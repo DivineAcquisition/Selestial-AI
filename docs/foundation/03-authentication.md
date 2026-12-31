@@ -217,5 +217,4 @@ that.
   set to send links, but that path has not been run.
 - A member whose access is removed while they have the workspace open is moved to their other
   company or to setup by the record's own refusal; there is no dedicated "access removed" screen.
-- Single sign-on (SAML/OIDC) per customer: designed for in `docs/foundation/09-organization-model.md`,
-  needs the sign-in service's enterprise plan.
+- Provisioning people from a company's directory (SCIM). Single sign-on is built: `docs/foundation/11-single-sign-on.md`.

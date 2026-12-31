@@ -12,6 +12,7 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(state.search), usePathname: () => "/login" }));
 
+const { companySignInEnabled } = await import("@/lib/auth/social");
 const { LoginScreen } = await import("./login");
 const { SignupScreen } = await import("./signup");
 const { ContinueScreen, googleRequest, SsoCallbackScreen } = await import("./google");
@@ -85,5 +86,23 @@ describe("signing in and creating an account with Google", () => {
   it("shows Google's return while the session is confirmed", () => {
     reset();
     expect(renderToStaticMarkup(<SsoCallbackScreen />)).toContain("Finishing with Google");
+  });
+});
+
+describe("a company's own sign-in", () => {
+  it("is offered on the sign-in page only once some company has one", () => {
+    reset();
+    expect(renderToStaticMarkup(<LoginScreen sso />)).toContain("Use single sign-on");
+    expect(renderToStaticMarkup(<LoginScreen google />)).not.toContain("Use single sign-on");
+    expect(companySignInEnabled({ enterprise_sso: { enabled: true } })).toBe(true);
+    for (const settings of [null, {}, { enterprise_sso: { enabled: false } }]) expect(companySignInEnabled(settings)).toBe(false);
+  });
+
+  it("comes back to its own words, and says so when it didn't finish", () => {
+    reset();
+    state.search = "via=sso";
+    expect(renderToStaticMarkup(<SsoCallbackScreen />)).toContain("Finishing with your company");
+    state.search = "reason=sso";
+    expect(renderToStaticMarkup(<LoginScreen sso />)).toContain("company’s sign-in didn’t finish");
   });
 });
