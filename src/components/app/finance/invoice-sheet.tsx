@@ -289,6 +289,9 @@ function Summary({ detail }: { detail: Detail }) {
 function PayLink({ detail }: { detail: Detail }) {
   const { companyId, timezone } = useCompany();
   const share = useMutation(api.finance.markShared);
+  // The link goes out inside the messages below, so one that went is said here too, not only what was copied by hand.
+  const sent = useQuery(api.financeMessages.forInvoice, { companyId, invoiceId: detail.id })?.history.filter((row) => row.status === "approved" && row.approvedAt && row.delivery?.state !== "needs_attention") ?? [];
+  const sentAt = sent.length ? Math.max(...sent.map((row) => row.approvedAt!)) : null;
   const [copied, setCopied] = useState(false);
   const { error, run } = useRun();
   if (!detail.payLink) {
@@ -305,7 +308,7 @@ function PayLink({ detail }: { detail: Detail }) {
         <div>
           <p className="text-sm font-medium text-strong">Pay link</p>
           <p className="text-xs text-muted-foreground">
-            {detail.shared ? (detail.shared.how === "marked_sent" ? `You sent it ${moment(detail.shared.at, timezone)}` : `Copied ${moment(detail.shared.at, timezone)}, not marked sent`) : "Not shared yet. Send it below, or copy the link."}
+            {detail.shared && !(sentAt && sentAt > detail.shared.at) ? (detail.shared.how === "marked_sent" ? `You sent it ${moment(detail.shared.at, timezone)}` : `Copied ${moment(detail.shared.at, timezone)}, not marked sent`) : sentAt ? `Sent to the customer ${moment(sentAt, timezone)}` : "Not shared yet. Send it below, or copy the link."}
             {detail.cardPayments ? (detail.online.provider === "square" ? ` · Paid through Square${detail.online.where ? ` at ${detail.online.where}` : ""}` : " · Card and bank payments on") : ` · Online payments off until ${detail.online.name} is ready`}
           </p>
         </div>

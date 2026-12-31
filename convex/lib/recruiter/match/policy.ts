@@ -150,7 +150,7 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
 async function sendingProblem(ctx: Ctx, company: Doc<"companies">): Promise<string | null> {
   if (!linksConfigured()) return "Applicant links aren't set up, so an offer couldn't be answered.";
   const settings = recruiterSettings(company);
-  if (!settings.replyTo && !(await managedRepliesReady(ctx, company._id))) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox first.";
+  if (!settings.replyTo && !(await managedRepliesReady(ctx, company._id))) return "No reply address is set, so an applicant's reply would reach nobody. Turn on business email in Settings › Email & texting, or connect a hiring inbox first.";
   const mailbox = (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20)).some((row) => row.provider === "gmail" && row.canSend && row.status === "connected");
   if (!mailbox && !emailProvider() && !(await highlevelEmailProvider(ctx, company._id, undefined))) return "Email isn't connected, so no offer could be sent.";
   return null;

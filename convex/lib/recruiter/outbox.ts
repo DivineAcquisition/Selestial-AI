@@ -107,7 +107,7 @@ function emailProblem(application: Doc<"applications">, settings: RecruiterSetti
   if (!USABLE_CONTACT.includes(contact.status) || !contact.address || !isEmail(contact.address)) return "There is no address this applicant can be written to.";
   if (contact.bouncedAt) return "The last email to this address bounced.";
   // With Selestial business email, a reply comes back to the conversation's own address in Selestial (lib/email/managed.ts).
-  if (!settings.replyTo && !managedReplies) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox in the Playbook.";
+  if (!settings.replyTo && !managedReplies) return "No reply address is set, so an applicant's reply would reach nobody. Turn on business email in Settings › Email & texting, or connect a hiring inbox in the Playbook.";
   return null;
 }
 
