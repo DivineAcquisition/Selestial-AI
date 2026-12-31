@@ -5,7 +5,7 @@
 The Owner's December 2026 repricing (Scenario B, with the Owner's December 17 choices for Operate's credits and the
 early-user price; docs/economics/08-pricing-recommendations.md). Launch and Operate went live in Autumn on December 17,
 Recruiter and Expand on December 18. Recruiter went to
-$69 on December 30, with Operate's early-user price at $249 for new companies, and Operate went back to $299 on December 31 ([09-catalog-process.md](09-catalog-process.md)).
+$69 on December 30, with Operate's early-user price at $249 for new companies ([09-catalog-process.md](09-catalog-process.md)).
 
 | Plan | Price a month | Credits a month | Autumn plan id |
 | --- | --- | --- | --- |
@@ -13,9 +13,9 @@ $69 on December 30, with Operate's early-user price at $249 for new companies, a
 | Recruiter | $69 (was $49) | 500 | `recruiter` |
 | Recruiter, first month | $39, then $69 | 500 | `recruiter_intro` |
 | Launch | $149 (was $129), no discount | 1,500 | `essentials` |
-| Operate | $299 (was $349 from December 17 to 31, 2026) | 5,000 | `operate` |
-| Operate, early-user (25 places) | $249 for 12 months, then $299 (was $199) | 5,000 | `operate_early_249` |
-| Operate, early-user, bought before December 30, 2026 | $199 for 12 months, then $299; not sold any more | 5,000 | `operate_early` |
+| Operate | $349 (was $299) | 5,000 | `operate` |
+| Operate, early-user (25 places) | $249 for 12 months, then $349 (was $199) | 5,000 | `operate_early_249` |
+| Operate, early-user, bought before December 30, 2026 | $199 for 12 months, then $349; not sold any more | 5,000 | `operate_early` |
 | Expand (internal, not on sale) | $699 (was $499) | 7,500 (was 10,000) | `expand` |
 
 The rest of this page was written earlier and quotes the prices of its day.

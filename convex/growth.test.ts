@@ -570,7 +570,7 @@ describe("growth", () => {
       await ctx.db.insert("billingAccounts", account(trying, "operate", "operate", NOW + 5 * 86_400_000));
       // What the ledger recorded before: Expand's list price, and a trial as if it paid.
       await ctx.db.insert("growthMrrChanges", { env: "production", companyId: big, fromCents: 0, toCents: 69_900, kind: "new", autumnPlanId: "enterprise_big_1", at: NOW - 3_600_000 });
-      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: trying, fromCents: 0, toCents: 29_900, kind: "new", autumnPlanId: "operate", at: NOW - 3_600_000 });
+      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: trying, fromCents: 0, toCents: 34_900, kind: "new", autumnPlanId: "operate", at: NOW - 3_600_000 });
     });
     const read = () => admin.query(api.growthRevenue.summary, { env: "production", from: NOW - 86_400_000, to: NOW + 86_400_000 });
     const before = await read();
@@ -580,7 +580,7 @@ describe("growth", () => {
     await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
     await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
     const { movements } = await read();
-    expect(movements).toMatchObject({ expansion: { count: 0 }, churn: { count: 0 }, baseline: { count: 2, cents: 250_000 - 69_900 - 29_900 } });
+    expect(movements).toMatchObject({ expansion: { count: 0 }, churn: { count: 0 }, baseline: { count: 2, cents: 250_000 - 69_900 - 34_900 } });
     // A contract that isn't on record is said, never guessed.
     await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("enterpriseContracts").first())!._id));
     const missing = await read();

@@ -582,7 +582,7 @@ await check("hosted upgrade: the review shows the amounts and the $1.00 check ap
   const dialog = page.getByRole("dialog", { name: "Review upgrade to Operate" });
   await dialog.waitFor();
   const text = await dialog.innerText();
-  for (const words of ["$100.00", "Then each month, from Jan 3, 2027", "$299.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
+  for (const words of ["$133.33", "Then each month, from Jan 3, 2027", "$349.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
   same(await dialog.getByRole("button", { name: /Pay|Confirm/ }).count(), 0, "buttons that read as a charge");
   same(await cardCalls(page), 0, "card forms opened");
   same(await dialog.locator("iframe").count(), 0, "embedded frames");
@@ -602,7 +602,7 @@ await check("hosted upgrade: a double click asks billing once, with the total th
   await page.goto(`${base}?screen=hosted-review`);
   await page.evaluate(() => (window.__holdNext = "billing:confirmIntent"));
   await page.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
-  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [10000], "what Continue sends");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
 });
 
 await check("free trial with no card: one Stripe page is promised, and coming back says the trial is starting, never a payment", async (page) => {

@@ -43,7 +43,7 @@ const foundingNotices = (t: T, companyId: Id<"companies">) => t.run(async (ctx) 
 
 describe("the founding offer, as data", () => {
   it("is the billing rule's own terms, not new ones", () => {
-    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early_249", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 249_00, foundingMonths: 12, renewalMonthlyCents: 299_00, trial: true });
+    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early_249", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 249_00, foundingMonths: 12, renewalMonthlyCents: 349_00, trial: true });
     expect(FOUNDING_OFFER.capacity).toBe(EARLY_OFFER.places);
     expect(FOUNDING_OFFER.bonusAgents).toEqual(["quality"]);
   });

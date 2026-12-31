@@ -41,10 +41,9 @@ names it. Then remove it from `catalog.plan.ts`.
 
 ## Next, not applied yet
 
-`operate` from $349 to $299 (catalog `2026-12-31.1`, the Owner's decision of December 31, 2026), once the code that shows it
-is live. `plans.update` with the price alone, as on December 17, then the drift check, which until then stops on this one price.
-Read on December 31, before the change: `operate` had one active subscription (the Owner's test company, on version 1), nobody
-pays $349, and three companies are in their trial on `operate_early` at $199.
+`operate` from $299 back to $349 (catalog `2026-12-31.2`, the Owner's correction of December 31, 2026), straight after the code that
+shows $349 is live, so nobody is charged more than the page said. `plans.update` with the price alone, then the drift check, which
+until then stops on this one price. No company or billing account was made while $299 was shown.
 
 ## Last run
 

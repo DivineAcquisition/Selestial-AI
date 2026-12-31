@@ -89,7 +89,7 @@ describe("where the Owner may be sent", () => {
 });
 
 describe("terms that changed since the review", () => {
-  const terms = { currency: "usd", dueNowCents: 10_000, nextCycleCents: 29_900, effectiveAt: null };
+  const terms = { currency: "usd", dueNowCents: 10_000, nextCycleCents: 34_900, effectiveAt: null };
   it("lets proration tick by, and nothing more", () => {
     expect(termsChanged(terms, { ...terms, dueNowCents: 9_960 }, "plan_change")).toBe(false);
     expect(termsChanged(terms, { ...terms, dueNowCents: 9_899 }, "plan_change")).toBe(true);

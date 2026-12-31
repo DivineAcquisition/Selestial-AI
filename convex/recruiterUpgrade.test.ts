@@ -71,16 +71,16 @@ describe("a Recruiter-only company moving to Operate", () => {
   it("changes the one subscription, shows the provider's prorated charge and the next price, and unlocks only from Autumn's record", async () => {
     // With no early-user place on offer (switched off here), the upgrade is to Operate's full price.
     process.env.EARLY_OFFER = "off";
-    // Ten days of the Recruiter month are left: the upgrade costs a third of the difference now, not $230.
+    // Ten days of the Recruiter month are left: the upgrade costs a third of the difference now, not $280.
     const s = await recruiterCompany({ periodEnd: NOW + 10 * DAY });
     expect(agentVerdict((await s.t.run((ctx) => ctx.db.get(s.companyId)))!, "sales").ok).toBe(false);
     const { intentId, shown } = await upgrade(s);
-    // The amount is the provider's, read from its preview: about $76.67 for ten days left (a minute has passed).
-    expect(shown.preview).toMatchObject({ nextCycleCents: 299_00, lostAgents: [] });
-    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(75_67);
-    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(76_67);
+    // The amount is the provider's, read from its preview: about $93.33 for ten days left (a minute has passed).
+    expect(shown.preview).toMatchObject({ nextCycleCents: 349_00, lostAgents: [] });
+    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(92_34);
+    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(93_34);
     expect(shown.preview!.lines.reduce((sum, line) => sum + line.cents, 0)).toBe(shown.preview!.dueNowCents);
-    expect(shown.preview!.dueNowCents).not.toBe(299_00 - 69_00);
+    expect(shown.preview!.dueNowCents).not.toBe(349_00 - 69_00);
     expect(shown.offer).toBeNull();
     expect(attaches()).toHaveLength(1);
     expect(attaches()[0]).toMatchObject({ key: `intent:${intentId}`, body: { plan_id: "operate", customer_id: `company_${s.companyId}` } });
@@ -101,7 +101,7 @@ describe("a Recruiter-only company moving to Operate", () => {
     expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "available", monthlyCents: 249_00 });
     const { intentId, shown } = await upgrade(s);
     expect(shown).toMatchObject({ offer: "early", preview: { nextCycleCents: 249_00 } });
-    // Prorated by the provider against $249, not $299: about $60.00 for ten days left.
+    // Prorated by the provider against $249, not $349: about $60.00 for ten days left.
     expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(59_00);
     expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(60_00);
     expect(attaches()).toHaveLength(1);
