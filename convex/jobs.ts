@@ -4,6 +4,7 @@
  * created, changed, moved, cancelled or closed, Dispatch looks at it in the same step. A visit is closed
  * by a person's review of the crew's report, or by an override that says why there was none.
  */
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
@@ -68,6 +69,31 @@ function checkedArrival(minutes: number): number {
 }
 
 
+/** The most visits `jobs.list` returns. A longer range uses `jobs.listPage`, which says when more remain. */
+export const LIST_CAP = 200;
+
+async function withCoverage(ctx: QueryCtx & MemberAccess, jobs: Doc<"jobs">[]) {
+  const byJob = new Map<string, Doc<"assignments">[]>();
+  if (jobs.length > 0) {
+    const from = Math.min(...jobs.map((job) => job.startsAt));
+    const to = Math.max(...jobs.map((job) => job.startsAt)) + 1;
+    const wanted = new Set(jobs.map((job) => job._id as string));
+    for (const status of ACTIVE_ASSIGNMENT) {
+      const near = await ctx.db
+        .query("assignments")
+        .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", from - 86_400_000).lt("jobStartsAt", to + 86_400_000))
+        .take(2000);
+      for (const row of near) {
+        if (!wanted.has(row.jobId)) continue;
+        const list = byJob.get(row.jobId) ?? [];
+        list.push(row);
+        byJob.set(row.jobId, list);
+      }
+    }
+  }
+  return jobs.map((job) => ({ ...job, coverage: coverageOf(byJob.get(job._id) ?? [], job), requiredCrew: requiredCrew(job) }));
+}
+
 export const list = companyQuery({
   args: { from: v.number(), to: v.number(), status: v.optional(jobStatusValidator) },
   handler: async (ctx, args) => {
@@ -76,14 +102,34 @@ export const list = companyQuery({
       ? await ctx.db
           .query("jobs")
           .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("startsAt", args.from).lt("startsAt", args.to))
-          .take(200)
+          .take(LIST_CAP)
       : await ctx.db
           .query("jobs")
           .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", args.from).lt("startsAt", args.to))
-          .take(200);
-    const out = [];
-    for (const job of rows) out.push({ ...job, coverage: coverageOf(await assignmentsOf(ctx, job), job), requiredCrew: requiredCrew(job) });
-    return out;
+          .take(LIST_CAP);
+    return withCoverage(ctx, rows);
+  },
+});
+
+/**
+ * The same visits as `list`, one page at a time. A busy week is thousands of visits; the first page
+ * alone would hide the rest, so the screen asks for the next page until `isDone`.
+ */
+export const listPage = companyQuery({
+  args: { from: v.number(), to: v.number(), status: v.optional(jobStatusValidator), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const status = args.status;
+    const opts = { ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), 100) };
+    const page = status
+      ? await ctx.db
+          .query("jobs")
+          .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("startsAt", args.from).lt("startsAt", args.to))
+          .paginate(opts)
+      : await ctx.db
+          .query("jobs")
+          .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", args.from).lt("startsAt", args.to))
+          .paginate(opts);
+    return { ...page, page: await withCoverage(ctx, page.page) };
   },
 });
 

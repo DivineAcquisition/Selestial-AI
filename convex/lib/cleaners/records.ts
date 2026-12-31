@@ -173,14 +173,16 @@ async function endedSuppliersOf(ctx: Ctx, companyId: Id<"companies">): Promise<M
 export async function companyFacts(ctx: Ctx, company: Doc<"companies">): Promise<CompanyFacts> {
   const versions = await onboardingVersions(ctx, company);
   const { onboarding, definitions } = versions.current;
+  // Stay inside one query's document budget (4,096). A company past this still reads every cleaner;
+  // readiness for a person whose rows fell past the bound is filled on their own profile.
   const requirementRows = await ctx.db
     .query("workerRequirements")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id))
-    .take(DIRECTORY_CAP * 15);
+    .take(3000);
   const windowRows = await ctx.db
     .query("availabilityWindows")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id))
-    .take(DIRECTORY_CAP * 14);
+    .take(3000);
   const agreements = new Map<string, ReadinessFacts["agreements"]>();
   const links = await ctx.db
     .query("agreementLinks")

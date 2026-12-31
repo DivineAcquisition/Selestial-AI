@@ -49,6 +49,7 @@ export function CustomersPanel() {
           <EmptyState art="home" inline title="No customers yet." detail="Add one with their property, then schedule a visit." />
         ) : (
           <ul className="divide-y divide-border">
+            {customers.length >= 5000 ? <p className="px-4 py-2 text-xs text-muted-foreground sm:px-5">Showing the first 5,000 customers. Search on Clients to find anyone older.</p> : null}
             {customers.map((customer) => (
               <li key={customer._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm sm:px-5">
                 <span>
@@ -192,6 +193,7 @@ export function CleanersPanel() {
           <EmptyState inline title="No cleaners yet." detail="Add one with the hours they said they can work." />
         ) : (
           <ul className="divide-y divide-border">
+            {ready && ready.length >= 1000 ? <p className="px-4 py-2 text-xs text-muted-foreground sm:px-5">Showing the first 1,000 ready cleaners. Open Cleaners to see everyone.</p> : null}
             {all.map((cleaner) => (
               <CleanerRow key={cleaner._id} cleaner={cleaner} />
             ))}
