@@ -124,4 +124,16 @@ describe("the CI workflow", () => {
     expect(workflow).not.toMatch(/CONVEX_DEPLOY_KEY:\s*\$\{\{/);
     expect(workflow).not.toMatch(/VERCEL_ENV:\s*production/);
   });
+
+  it("starts the throwaway backend from the current Convex image, pinned to a commit", () => {
+    expect(journeys).toMatch(/CONVEX_BACKEND_IMAGE: ghcr\.io\/convex\/convex-backend:[0-9a-f]{40}/);
+    expect(journeys).toContain('docker pull "$CONVEX_BACKEND_IMAGE"');
+    expect(journeys).toContain('"$CONVEX_BACKEND_IMAGE"');
+    expect(journeys).not.toContain("ghcr.io/get-convex/convex-backend");
+    expect(journeys).not.toMatch(/convex-backend:latest/);
+    expect(journeys).toContain("curl -sf http://127.0.0.1:3210/version");
+    expect(journeys).toContain("npx convex env set CLERK_JWT_ISSUER_DOMAIN none");
+    expect(journeys.indexOf("npx convex env set CLERK_JWT_ISSUER_DOMAIN none")).toBeLessThan(journeys.indexOf("npx convex deploy --yes"));
+    expect(journeys).toContain("npx convex deploy --yes --codegen disable --typecheck disable");
+  });
 });
