@@ -132,6 +132,9 @@ export const turnOn = ownerMutation({
         ...(before?.itemId && before.income.id === income.id ? { itemId: before.itemId } : {}),
         ...(before?.taxItemId && before.tax && before.tax.id === tax?.id ? { taxItemId: before.taxItemId } : {}),
         cursor: before && from === before.from ? before.cursor : from,
+        // A run under way keeps its hold, and reads the new accounts from its next invoice on.
+        ...(before?.leaseUntil !== undefined ? { leaseUntil: before.leaseUntil } : {}),
+        ...(before?.lastRunAt !== undefined ? { lastRunAt: before.lastRunAt } : {}),
         turnedOnBy: ctx.member._id, turnedOnAt: now,
       },
     });

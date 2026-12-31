@@ -316,6 +316,9 @@ describe("Copying to QuickBooks", () => {
     });
     await s.later(60_000);
     expect(qb.kept.Invoice).toEqual([]);
+    // Nor does saving the accounts again let a second one in.
+    await s.turnOn({ taxId: "3" });
+    expect(qb.kept.Invoice).toEqual([]);
     await s.later();
     expect(qb.kept.Invoice).toHaveLength(1);
   });
