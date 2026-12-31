@@ -461,7 +461,9 @@ jobs:
       - name: Sign-in stays closed until journeys set the development issuer
         run: npx convex env set CLERK_JWT_ISSUER_DOMAIN none
       - name: Deploy this commit to it
-        run: npx convex deploy --yes
+        # CI already type-checks the backend with TypeScript 7. The site's TypeScript 5 turns this
+        # generated API into `never` once the module list is this large, so deploy skips its own check.
+        run: npx convex deploy --yes --typecheck disable
       - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)
