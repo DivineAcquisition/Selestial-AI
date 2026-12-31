@@ -18,6 +18,7 @@ describe("the website, watched from the backend", () => {
   beforeEach(() => {
     status = 200;
     vi.useFakeTimers();
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://stoic-gazelle-731.convex.cloud");
     vi.stubEnv("APP_ORIGIN", "https://app.selestial.test");
     vi.stubEnv("LINK_ORIGIN", "https://link.selestial.test");
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status })));
@@ -28,9 +29,7 @@ describe("the website, watched from the backend", () => {
     vi.unstubAllGlobals();
   });
   const probe = async (t: T) => {
-    const done = t.action(internal.siteWatch.probe, {});
-    await vi.advanceTimersByTimeAsync(6000);
-    await done;
+    await t.action(internal.siteWatch.probe, {});
     vi.setSystemTime(Date.now() + 5 * MINUTE);
   };
 
@@ -51,9 +50,11 @@ describe("the website, watched from the backend", () => {
   });
 
   it("asks nothing from a backend that isn't production", async () => {
-    vi.stubEnv("CONVEX_CLOUD_URL", "https://terrific-avocet-835.convex.cloud");
     const t = start();
-    await probe(t);
+    for (const url of ["https://terrific-avocet-835.convex.cloud", ""]) {
+      vi.stubEnv("CONVEX_CLOUD_URL", url);
+      await probe(t);
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 });

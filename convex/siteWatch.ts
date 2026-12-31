@@ -4,7 +4,7 @@
  * way (src/app/api/watch/route.ts). Two misses in a row are an incident (`website`, convex/lib/operations/detectors.ts),
  * and staff are alerted as for any other.
  *
- *   probe   internal action, production only: loads two public pages, each tried twice
+ *   probe   internal action, production only: loads two public pages
  *   record  internal mutation: keeps the answer, and only the last week of answers
  */
 import { v } from "convex/values";
@@ -12,7 +12,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { linkOrigin } from "./lib/dispatch/links";
-import { isNonProduction } from "./lib/environment";
+import { environment } from "./lib/environment";
 import { appOrigin } from "./lib/invitations";
 
 const KEEP = 7 * 24 * 60 * 60 * 1000;
@@ -25,25 +25,20 @@ function pages(): string[] {
 }
 
 async function problemWith(url: string): Promise<string | null> {
-  let problem: string | null = null;
-  for (const wait of [0, 5000]) {
-    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-    try {
-      const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { "user-agent": "selestial-uptime-monitor" } });
-      if (response.status < 400) return null;
-      problem = `answered ${response.status}`;
-    } catch {
-      problem = "did not answer";
-    }
+  const page = `${new URL(url).host}${new URL(url).pathname}`;
+  try {
+    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { "user-agent": "selestial-uptime-monitor" } });
+    return response.status < 400 ? null : `${page} answered ${response.status}`;
+  } catch {
+    return `${page} did not answer`;
   }
-  return `${new URL(url).host}${new URL(url).pathname} ${problem}`;
 }
 
 export const probe = internalAction({
   args: {},
   handler: async (ctx): Promise<null> => {
+    if (environment() !== "production") return null;
     const asked = pages();
-    if (isNonProduction() || asked.length === 0) return null;
     const problems = (await Promise.all(asked.map(problemWith))).filter((problem) => problem !== null);
     await ctx.runMutation(internal.siteWatch.record, { ok: problems.length === 0, detail: problems.join("; ") || "Answered." });
     return null;

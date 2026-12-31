@@ -62,7 +62,7 @@ Vercel serves the website and Convex runs the backend, so when one stops the oth
 
 | Who asks | What | When it fails |
 |---|---|---|
-| The backend (`convex/siteWatch.ts`, every 5 minutes, production only) | `APP_ORIGIN/login` and `LINK_ORIGIN/robots.txt`, two tries each | Two misses in a row open the critical incident `website_down`, and staff are emailed as for any other |
+| The backend (`convex/siteWatch.ts`, every 5 minutes, production only) | `APP_ORIGIN/login` and `LINK_ORIGIN/robots.txt` | Two misses in a row open the critical incident `website_down`, and staff are emailed as for any other |
 | Vercel (`/api/watch`, every 5 minutes, `vercel.json`) | The backend's `/health`, two tries | It stops checking in with the paging service, which then calls someone |
 
 **The paging service is told when things are well, not when they aren't.** So a dead backend, a dead website, a failed

@@ -654,7 +654,7 @@ const companyAccounts: Detector = {
     const highlevel = await ctx.db.query("highlevelConnections").withIndex("by_status", (q) => q.eq("status", "reconnect_required")).take(200);
     const square = await ctx.db.query("squareConnections").withIndex("by_status_expires", (q) => q.eq("status", "needs_reconnect")).take(200);
     const quo: Doc<"quoConnections">[] = [];
-    // A refused key reads "disconnected", as one the Owner disconnected does. Newest first: those are the ones that just stopped.
+    // A refused key reads "disconnected", as one the Owner disconnected does, so both are read and told apart below.
     for (const status of ["disconnected", "degraded"] as const) quo.push(...(await ctx.db.query("quoConnections").withIndex("by_status", (q) => q.eq("status", status)).order("desc").take(1000)));
     return [
       ...highlevel.map((row) => ref("highlevelConnections", row._id)),
