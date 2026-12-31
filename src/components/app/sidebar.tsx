@@ -19,7 +19,7 @@ import { useSidebarStore } from "@/components/app/sidebar-state";
 import { Check, ChevronDown, ChevronRight } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
-import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
+import { AGENTS, DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
   activeFor,
   agentsIn,
@@ -29,6 +29,7 @@ import {
   selectDepartment,
   shownDepartment,
   toggleAgent,
+  forAreas,
   forLimited,
 } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
@@ -355,27 +356,27 @@ function BusinessSelector({ company, businesses, activeId, onSwitch }: { company
  * small mark shows which department holds the page that is open, so it can be found again after
  * browsing another department.
  */
-function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { selected: DepartmentId; onSelect: (department: DepartmentId) => void; panelId: string; tabId: (department: DepartmentId) => string; holdsCurrent: DepartmentId | null }) {
+function DepartmentTabs({ departments, selected, onSelect, panelId, tabId, holdsCurrent }: { departments: readonly { id: DepartmentId; label: string }[]; selected: DepartmentId; onSelect: (department: DepartmentId) => void; panelId: string; tabId: (department: DepartmentId) => string; holdsCurrent: DepartmentId | null }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const go = (index: number) => {
-    const next = DEPARTMENTS[(index + DEPARTMENTS.length) % DEPARTMENTS.length];
+    const next = departments[(index + departments.length) % departments.length];
     onSelect(next.id);
     refs.current[next.id]?.focus();
   };
-  const at = DEPARTMENTS.findIndex((department) => department.id === selected);
+  const at = departments.findIndex((department) => department.id === selected);
   return (
     <div
       role="tablist"
       aria-label="Department"
       className={cn(trayGroup, "flex flex-nowrap justify-self-stretch")}
       onKeyDown={(event) => {
-        const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: DEPARTMENTS.length - 1 };
+        const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: departments.length - 1 };
         if (!(event.key in keys)) return;
         event.preventDefault();
         go(keys[event.key]);
       }}
     >
-      {DEPARTMENTS.map((department) => {
+      {departments.map((department) => {
         const on = department.id === selected;
         const here = holdsCurrent === department.id && !on;
         return (
@@ -482,16 +483,21 @@ export function Sidebar({
   const ids = useId();
   const panelId = `${ids}-agents`;
   const tabId = (department: DepartmentId) => `${ids}-tab-${department}`;
-  const department = shownDepartment(state, recruiterOnly);
   const scroller = useRef<HTMLDivElement>(null);
   // Collapsing is for the sidebar beside the page. In the phone's drawer (which closes when a destination is
   // chosen, so it passes onNavigate) the whole list is always shown.
   const collapsed = state.collapsed === true && !onNavigate;
   useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const { workflowPowers: powers, limited } = useOptionalCompany() ?? {};
+  const { workflowPowers: powers, limited, areas } = useOptionalCompany() ?? {};
+  // A department with none of this person's agents isn't offered, and isn't the one open.
+  const departments = DEPARTMENTS.filter((row) => forAreas(forLimited(agentsIn(row.id), limited), areas).length > 0);
+  const remembered = shownDepartment(state, recruiterOnly);
+  const department = departments.some((row) => row.id === remembered) ? remembered : (departments[0]?.id ?? remembered);
+  // Without day-to-day work there are one or two agents at most: listed as they are, not under departments that would be empty.
+  const few = areas && !areas.includes("operations") ? forAreas(forLimited(AGENTS, limited), areas) : null;
   // Workflows follows what the Owner let this person do with them, which may differ from their role.
-  const shown = (items: readonly NavItem[]) => forLimited(items, limited).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
+  const shown = (items: readonly NavItem[]) => forAreas(forLimited(items, limited), areas).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
 
   if (collapsed) {
     return (
@@ -530,13 +536,14 @@ export function Sidebar({
             )}
           </ul>
 
+          {few?.length === 0 ? null : (
           <section aria-labelledby={`${ids}-agents-heading`} className="grid gap-2">
             <h2 id={`${ids}-agents-heading`} className={heading}>
               Agents
             </h2>
-            <DepartmentTabs selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
-            <ul id={panelId} role="tabpanel" aria-labelledby={tabId(department)} className="grid gap-0.5">
-              {forLimited(agentsIn(department), limited).map((agent) => (
+            {few ? null : <DepartmentTabs departments={departments} selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />}
+            <ul id={panelId} {...(few ? { "aria-labelledby": `${ids}-agents-heading` } : { role: "tabpanel", "aria-labelledby": tabId(department) })} className="grid gap-0.5">
+              {(few ?? forAreas(forLimited(agentsIn(department), limited), areas)).map((agent) => (
                 <AgentRow
                   key={agent.id}
                   agent={agent}
@@ -550,6 +557,7 @@ export function Sidebar({
               ))}
             </ul>
           </section>
+          )}
 
           <section aria-labelledby={`${ids}-company-heading`} className="grid gap-2">
             <h2 id={`${ids}-company-heading`} className={heading}>

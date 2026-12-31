@@ -176,7 +176,7 @@ describe("branches", () => {
       // What covers the whole company isn't theirs to change, and Chat and connected assistants read across it.
       expect(await refusal(austin.mutation(api.commercialSupplies.saveItem, { companyId, name: "Liners", unit: "case" }))).toMatch(/whole company/);
       expect(await refusal(austin.mutation(api.agentChat.send, { companyId, agent: "dispatch", text: "Show me every client" } as never))).toMatch(/whole company/);
-      expect(await refusal(austin.query(api.hiringNeeds.list, { companyId } as never))).toMatch(/Recruiting/);
+      expect(await refusal(austin.query(api.hiringNeeds.list, { companyId } as never))).toMatch(/Hiring/);
 
       // A client they add is in their branch, so they don't lose sight of it. The Owner's goes where the Owner is looking.
       const added = await austin.mutation(api.customers.create, { companyId, name: "Barton Books", kind: "commercial" });

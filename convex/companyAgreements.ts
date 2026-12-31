@@ -354,6 +354,7 @@ export const compare = companyQuery({
 
 /** The exact text of one version, for download. Recorded in the audit trail; the text itself is not. */
 export const exportVersion = companyMutation({
+  anyArea: true,
   args: { agreementId: v.string(), version: v.optional(v.number()), format: v.literal("pdf") },
   handler: async (ctx, args) => {
     const agreement = await load(ctx, args.agreementId);

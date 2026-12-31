@@ -428,6 +428,7 @@ export const thread = companyQuery({
 });
 
 export const markRead = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("emailThreads") },
   handler: async (ctx, args) => {
     const row = await threadOf(ctx, args.threadId);
@@ -513,6 +514,7 @@ export const reply = companyMutation({
 
 /** Opens an attachment someone sent: a short-lived link for members who can see the conversation. Recorded. */
 export const openAttachment = companyMutation({
+  anyArea: true,
   args: { inboundId: v.id("emailInbound"), index: v.number() },
   handler: async (ctx, args) => {
     const email = await ctx.db.get(args.inboundId);

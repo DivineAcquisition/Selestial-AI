@@ -216,7 +216,7 @@ async function main() {
     const officeRow = (await as(owner).query("members:list", { companyId })).find((row) => row.email === office.email);
     await as(office).query("applications:list", { companyId });
     await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: ["operations"] });
-    expect(/doesn't include Recruiting/.test(await refused(as(office).query("applications:list", { companyId }))), "a member limited to Operations still read applications");
+    expect(/doesn't include Hiring/.test(await refused(as(office).query("applications:list", { companyId }))), "a member limited to day-to-day work still read applications");
     await as(office).query("jobs:list", { companyId, from: 0, to: Date.now() });
     expect(/not allowed/i.test(await refused(as(office).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null }))), "a member changed their own areas");
     await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null });

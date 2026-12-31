@@ -60,7 +60,7 @@ describe("Company Chat: list_applicants", () => {
     expect(JSON.stringify(all.data)).toContain("Cal Closed");
   });
 
-  it("refuses an unknown stage, and a member whose areas leave out Recruiting", async () => {
+  it("refuses an unknown stage, and a member whose areas leave out Hiring", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     await addMember(t, as, companyId, "office-a", "office");
@@ -69,11 +69,11 @@ describe("Company Chat: list_applicants", () => {
       const office = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId && row.role === "office")!;
       await ctx.db.patch(office._id, { areas: ["operations"] });
     });
-    expect(await run(t, companyId, "office", {})).toMatchObject({ status: "refused", why: expect.stringContaining("Recruiting") });
+    expect(await run(t, companyId, "office", {})).toMatchObject({ status: "refused", why: expect.stringContaining("Hiring") });
     // The older applicant tools keep to the same areas.
     const applicationId = await applicant(t, companyId, "Test Person", "invited");
     expect(await run(t, companyId, "office", { kind: "applicants", query: "test" }, "find_records")).toMatchObject({ status: "refused" });
-    expect(await run(t, companyId, "office", { applicationId }, "inspect_application")).toMatchObject({ status: "refused", why: expect.stringContaining("Recruiting") });
+    expect(await run(t, companyId, "office", { applicationId }, "inspect_application")).toMatchObject({ status: "refused", why: expect.stringContaining("Hiring") });
     expect(await run(t, companyId, "office", { kind: "customers", query: "x" }, "find_records")).toMatchObject({ status: "done" });
   });
 
@@ -86,13 +86,13 @@ describe("Company Chat: list_applicants", () => {
     expect(whoActs({ withPersonSince: undefined, questionSince: undefined, nextAction: { what: "x", by: "recruiter" } })).toBe("Recruiter");
   });
 
-  it("keeps every Recruiter chat tool inside Recruiting, except onboarding reminders, which are Operations'", () => {
+  it("keeps every Recruiter chat tool inside Hiring, except onboarding reminders, which are day-to-day work", () => {
     const opsOnly = { areas: ["operations"] };
     const offered = toolsFor("manager", { plan: "operate" }, undefined, opsOnly).map((tool) => tool.name);
     for (const tool of TOOLS.filter((row) => row.specialist === "recruiter" && row.name !== "prepare_onboarding_reminders")) {
       expect(toolArea(tool)).toBe("recruiting");
       expect(offered).not.toContain(tool.name);
-      expect(areaBlock(opsOnly, "manager", tool)).toContain("Recruiting");
+      expect(areaBlock(opsOnly, "manager", tool)).toContain("Hiring");
     }
     expect(offered).toContain("prepare_onboarding_reminders");
     // Owners and members with no areas set keep every tool.

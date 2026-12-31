@@ -1,4 +1,4 @@
-import { memberMayUse, outsideAreaWords, type Area } from "../areas";
+import { LOOK_ONLY_WORDS, memberMayChange, memberMayUse, outsideAreaWords, type Area } from "../areas";
 /**
  * What Company Chat can do: the server-side capability registry (docs/chat/00-architecture.md, section
  * "Capabilities"). A model chooses a tool and its inputs; it never writes to the database. Each tool:
@@ -130,6 +130,8 @@ export type ChatTool = {
   alsoIn?: readonly ("recruiter" | "marketing")[];
   /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
   area?: Area;
+  /** Writes something of the person's own (a document drafted in chat), so it needs no area. */
+  anyArea?: true;
   /** Offered only while agents may work together for the company (agents/collab/settings.ts). It checks that again itself. */
   together?: true;
   /** The person approves the exact preview before anything happens. */
@@ -818,6 +820,7 @@ const TOOLS: ChatTool[] = [
   // ── Create and revise ──
   {
     name: "save_draft",
+    anyArea: true,
     label: "Saving the draft",
     description:
       "Save a long output (agreement, proposal, pricing worksheet, SOP, checklist, onboarding guide, role description, message, campaign, plan, report) as an editable, versioned draft in Markdown. Mark every unknown term as [[TO CONFIRM: what is needed]]. Use this instead of pasting a long document into the reply.",
@@ -855,6 +858,7 @@ const TOOLS: ChatTool[] = [
   },
   {
     name: "revise_draft",
+    anyArea: true,
     label: "Revising the draft",
     description: "Save a new version of an existing draft. Give the whole revised document and the version you revised from; it is refused if the draft changed since.",
     kind: "draft",
@@ -876,6 +880,7 @@ const TOOLS: ChatTool[] = [
   },
   {
     name: "record_draft_status",
+    anyArea: true,
     label: "Recording the document's status",
     description:
       "Record, for the exact version shown, that a document's terms were approved, that it was sent, or that it was signed. These are a person's records of things done outside Selestial; no signing service is connected. The person approves in chat first. Managers and Owners only.",
@@ -967,10 +972,12 @@ export function toolArea(tool: Pick<ChatTool, "area" | "specialist">): Area | un
 type ToolMember = { areas?: readonly string[]; workflowPowers?: readonly WorkflowPower[] };
 
 /** Why this member may not use this tool: its area isn't theirs, or the Owner hasn't given them that workflow permission. Null when they may. */
-export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "area" | "specialist" | "power">): string | null {
+export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "area" | "specialist" | "power" | "kind" | "anyArea">): string | null {
   if (tool.power && !mayWorkflow(member, role, tool.power)) return POWER_WORDS[tool.power].refused;
   const area = toolArea(tool);
-  return area && !memberMayUse(member, role, area) ? outsideAreaWords(area) : null;
+  if (area) return memberMayUse(member, role, area) ? null : outsideAreaWords(area);
+  // Day-to-day work: reading is open, and a tool that writes or drafts is a change to it.
+  return (tool.kind === "write" || tool.kind === "draft") && !tool.anyArea && !memberMayChange(member, role, undefined) ? LOOK_ONLY_WORDS : null;
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */

@@ -6,7 +6,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { memberMayUse } from "../../lib/areas";
+import { LOOK_ONLY_WORDS, memberMayChange, memberMayUse } from "../../lib/areas";
 import type { ContextRef } from "../../lib/chat/schema";
 import { agentVerdict } from "../../lib/billing/access";
 import { AGENT_PROFILES } from "../../lib/departments";
@@ -54,6 +54,8 @@ export function mayUse(access: Pick<Access, "member" | "role">, agent: Agent): b
 /** Whether this person may talk to this agent now, and if not, why, in words. */
 export async function availability(ctx: QueryCtx | MutationCtx, access: Access, agent: Agent): Promise<{ ok: true } | { ok: false; why: string; fix?: "settings" | "plan" }> {
   if (!mayUse(access, agent)) return { ok: false, why: "Your access doesn't include this agent's work. Ask the Owner if you need it." };
+  // An agent does what it is asked, so someone who may only look at its work can't ask it.
+  if (!memberMayChange(access.member, access.role, AGENT_AREAS[agent])) return { ok: false, why: LOOK_ONLY_WORDS };
   if (!runtimeOffered(agent)) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't available to chat with yet.` };
   const verdict = agentVerdict(access.company, agent);
   if (!verdict.ok && agent !== "prospector") return { ok: false, why: verdict.message, fix: "plan" };

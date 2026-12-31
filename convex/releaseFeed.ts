@@ -57,6 +57,7 @@ async function store(ctx: MutationCtx & { companyId: Id<"companies">; member: { 
 
 /** Their first visit: the archive is not news. Asking again changes nothing. */
 export const begin = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     const row = await preferencesOf(ctx, ctx.companyId, ctx.member._id);
@@ -67,6 +68,7 @@ export const begin = companyMutation({
 });
 
 export const seen = companyMutation({
+  anyArea: true,
   args: { ids: v.array(v.string()) },
   handler: async (ctx, args) => {
     const real = new Set(CHANGELOG.map((entry) => entry.id));

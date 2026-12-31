@@ -133,6 +133,7 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
  * a retry after a dropped connection), it is kept once and answered once.
  */
 export const send = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: {
@@ -234,6 +235,7 @@ export const send = companyMutation({
 
 /** Stop the response being written. What was already carried out stays done, and the reply says what. */
 export const stop = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -246,6 +248,7 @@ export const stop = companyMutation({
 
 /** Answer the last message again after a failure or a stop. Actions the earlier attempt carried out are not repeated. */
 export const retry = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: { conversationId: v.string() },
@@ -264,6 +267,7 @@ export const retry = companyMutation({
 
 /** The person approves or declines a step that waits on them. */
 export const decideStep = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: { stepId: v.string(), approve: v.boolean() },
@@ -422,6 +426,7 @@ export const thread = companyQuery({
 });
 
 export const rename = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), title: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -433,6 +438,7 @@ export const rename = companyMutation({
 });
 
 export const setPinned = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), pinned: v.boolean() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -443,6 +449,7 @@ export const setPinned = companyMutation({
 
 /** Archiving sets a chat aside. Work it is doing keeps going; Stop is separate. */
 export const setArchived = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), archived: v.boolean() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -457,6 +464,7 @@ export const setArchived = companyMutation({
  * never cancels work behind the person's back.
  */
 export const remove = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -475,6 +483,7 @@ export const remove = companyMutation({
 // ── Files ────────────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (!(await allow(ctx, `chat.upload:${ctx.member._id}`, 30, SEND_WINDOW_MS))) throw userError("Too many uploads in a few minutes. Wait a moment.", "limit");
@@ -484,6 +493,7 @@ export const uploadUrl = companyMutation({
 
 /** Claims an uploaded file for this member in this company. Only they can attach it. */
 export const registerUpload = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -530,6 +540,7 @@ export const models = companyQuery({
 
 /** Change the model for the rest of this chat. The next answer uses it; earlier answers are unchanged. */
 export const setModel = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), model: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);

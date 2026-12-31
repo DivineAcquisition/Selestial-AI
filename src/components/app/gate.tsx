@@ -31,6 +31,7 @@ import { rememberCleanKind } from "@/lib/app/clean-suggestion";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
 import { AgentChatDock } from "@/components/app/agent-dock";
+import { AreaGate } from "@/components/app/area-gate";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -66,6 +67,7 @@ import { backoffDelay, RETRY_RULES } from "@/lib/app/retry-policy";
 import { api } from "../../../convex/_generated/api";
 import { currentVersion } from "../../../convex/lib/trust/documents";
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { Area } from "../../../convex/lib/areas";
 import type { WorkflowPower } from "../../../convex/lib/workflows/powers";
 import { Checkbox } from "@/components/ui/selection";
 
@@ -297,7 +299,7 @@ function SupervisorGate(props: { companyId: Id<"companies">; userId: string; bus
   return <SupervisorWorkspace {...props} onSignOut={() => void signOut()} loading={<Loading />} />;
 }
 
-type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; areas?: readonly Area[]; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
 
 /**
  * A company whose Owner requires two-step verification refuses every read from a sign-in without it
@@ -325,7 +327,7 @@ function TeamTwoStepRequired() {
   );
 }
 
-function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, support, children }: WorkspaceProps) {
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, areas, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
@@ -386,7 +388,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, support: support ? true : undefined }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, areas, support: support ? true : undefined }}>
         <UnhandledFailures />
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
@@ -397,7 +399,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, support: support ? true : undefined }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, areas, support: support ? true : undefined }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
@@ -429,7 +431,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
               }
               dock={<AgentChatDock />}
             >
-              {children}
+              <AreaGate>{children}</AreaGate>
             </AppShell>
             </CommandPaletteProvider>
           </SidebarStateProvider>
@@ -574,7 +576,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   if (current.role === "supervisor") return <SupervisorGate key={current.companyId} companyId={current.companyId as Id<"companies">} userId={userId} businesses={businesses} onSwitch={switchTo} />;
   return (
     <BranchView key={current.companyId} companyId={current.companyId}>
-    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} userId={userId} businesses={businesses} onSwitch={switchTo}>
+    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} areas={current.areas} userId={userId} businesses={businesses} onSwitch={switchTo}>
       {children}
     </Workspace>
     </BranchView>

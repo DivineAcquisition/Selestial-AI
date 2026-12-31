@@ -200,6 +200,7 @@ export const finalize = companyMutation({
 
 /** A short-lived link to an original or a supporting record. Only people allowed to read the document get one; the download is recorded. */
 export const downloadUrl = companyMutation({
+  anyArea: true,
   args: { fileId: v.id("agreementFiles") },
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);

@@ -286,6 +286,7 @@ function scopesOf(wanted: readonly McpScope[]): McpScope[] {
 
 /** Access for one assistant, acting as the person who makes it. The token is in this answer and nowhere else: only its hash is kept. */
 export const createToken = managerMutation({
+  anyArea: true,
   args: { name: v.string(), scopes: v.array(mcpScopeValidator), days: v.number() },
   handler: async (ctx, args) => {
     inPerson(ctx);
@@ -311,6 +312,7 @@ export const createToken = managerMutation({
 
 /** Stops one assistant at its next call, for good. A person's own, or anyone's for the Owner. Works while the account is locked. */
 export const revokeToken = managerMutation({
+  anyArea: true,
   whileLocked: true,
   args: { tokenId: v.id("mcpTokens") },
   handler: async (ctx, args) => {
@@ -326,6 +328,7 @@ export const revokeToken = managerMutation({
 
 /** The same for an assistant connected by signing in. */
 export const disconnect = managerMutation({
+  anyArea: true,
   whileLocked: true,
   args: { connectionId: v.id("mcpConnections") },
   handler: async (ctx, args) => {
@@ -400,6 +403,7 @@ export const connectChoices = signedInQuery({
  * person's earlier connection of the same assistant, at whichever company.
  */
 export const connect = managerMutation({
+  anyArea: true,
   args: { clientId: v.string(), scopes: v.array(mcpScopeValidator) },
   handler: async (ctx, args) => {
     inPerson(ctx);

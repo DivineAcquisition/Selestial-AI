@@ -243,6 +243,7 @@ export const decide = companyMutation({
 });
 
 export const recordingUrl = companyMutation({
+  anyArea: true,
   fullPlan: true,
   args: {},
   handler: async (ctx) => ctx.storage.generateUploadUrl(),
