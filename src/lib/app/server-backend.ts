@@ -1,7 +1,7 @@
 /**
  * The backend address a server action may call. Server actions read their settings when they RUN, so the
  * build-time guard in scripts/build.mjs (which leaves the live backend's address out of a preview build)
- * does not cover them: on Vercel a preview's server still receives the shared NEXT_PUBLIC_CONVEX_URL.
+ * does not cover them: on Vercel a preview's server may still receive the shared NEXT_PUBLIC_CONVEX_URL.
  *
  * So the same rule is applied again here, at run time: a deployment that is not Vercel production
  * (a preview, or `vercel dev`) never calls the live backend. Which backend is live is the one list in

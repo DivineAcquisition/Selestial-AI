@@ -441,11 +441,18 @@ jobs:
       - run: npm ci
       - name: Start a throwaway backend
         run: |
-          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
+          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/convex/convex-backend:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
           echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
       - name: Deploy this commit to it
-        run: npx convex deploy --yes
+        run: |
+          # A new backend refuses code until CLERK_JWT_ISSUER_DOMAIN is set. "none" keeps everyone
+          # signed out until the journeys step writes the development instance's issuer.
+          npx convex env set CLERK_JWT_ISSUER_DOMAIN none
+          # CI already type-checked this commit ("Type-check the Convex backend"). The deploy
+          # typecheck regenerates bindings against the throwaway backend and then fails with
+          # DataModel never, even though `tsc -p convex` is clean on the checked-in files.
+          npx convex deploy --yes --typecheck disable
       - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)

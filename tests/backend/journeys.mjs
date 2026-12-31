@@ -89,6 +89,15 @@ function as(who) {
   };
   return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args), action: (name, args) => call("action", name, args) };
 }
+/** The runtime drops `fva` from the identity. Sensitive Owner writes need the session to confirm its factors first. */
+async function confirmSignIn(who) {
+  const token = await who.token();
+  const fva = claimsOf(token).fva;
+  const client = new ConvexHttpClient(URL_);
+  client.setAuth(token);
+  const answer = await client.action("signInFactors:confirm", { token });
+  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)} fva=${JSON.stringify(fva)}`);
+}
 /** The backend's own console (admin key): only for setting up staff, as `npx convex run` would. */
 function admin() {
   const client = new ConvexHttpClient(URL_);
@@ -136,7 +145,9 @@ async function main() {
     expect(ownerClaims.aud === "convex" && ownerClaims.email && ownerClaims.email_verified === true, "session token lacks aud, email or email_verified");
     expect(Array.isArray(ownerClaims.fva), "session token lacks fva");
     expect(!("fva" in template), "the template unexpectedly carries fva; the client could go back to it");
-    return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort() };
+    // Manager invites need a factor confirmed in the last ten minutes.
+    expect(typeof ownerClaims.fva[0] === "number" && ownerClaims.fva[0] >= 0 && ownerClaims.fva[0] <= 10, `test session first factor is not recent: ${JSON.stringify(ownerClaims.fva)}`);
+    return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort(), fva: ownerClaims.fva };
   });
 
   await check("a caller who is not signed in is told nothing", async () => {
@@ -164,6 +175,7 @@ async function main() {
   };
 
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {
+    await confirmSignIn(owner);
     const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
     const wrong = await as(office).mutation("invitations:accept", { token: managerLink });
@@ -195,6 +207,7 @@ async function main() {
   await check("a role change takes effect on the very next call", async () => {
     const list = await as(owner).query("members:list", { companyId });
     const officeRow = list.find((row) => row.email === office.email);
+    await confirmSignIn(owner);
     await as(owner).mutation("members:setRole", { companyId, memberId: officeRow.id, role: "manager" });
     await as(office).query("approvalRules:list", { companyId });
     await as(owner).mutation("members:setRole", { companyId, memberId: officeRow.id, role: "office" });

@@ -69,10 +69,33 @@ describe("scripts/build.mjs on a production build", () => {
     expect(calls(scenario.log)[0].args).toEqual(expect.arrayContaining(["--typecheck", "enable"]));
   });
 
-  it("never deploys a backend from a preview, even with the key", () => {
+  it("never deploys a backend from a preview that holds the production key", () => {
     const scenario = env({ ...production, VERCEL_ENV: "preview", FAKE_NPX: "0" });
+    const result = node("scripts/build.mjs", scenario);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/preview deploy key/);
+    expect(calls(scenario.log)).toEqual([]);
+  });
+
+  it("deploys a Convex preview deployment when Preview holds a preview deploy key", () => {
+    const scenario = env({ VERCEL_ENV: "preview", CONVEX_DEPLOY_KEY: "preview:selestial:selestial-ai|not-a-real-key", VERCEL_GIT_COMMIT_SHA: SHA, FAKE_NPX: "0" });
     expect(node("scripts/build.mjs", scenario).status).toBe(0);
-    expect(calls(scenario.log).map((call) => call.args.slice(0, 2))).toEqual([["next", "build"]]);
+    const [call] = calls(scenario.log);
+    expect(call.args.slice(0, 4)).toEqual(["convex", "deploy", "--cmd", "node scripts/next-build.mjs"]);
+    expect(call.args).toEqual(expect.arrayContaining(["--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL", "--typecheck", "enable"]));
+    expect(call.args.join(" ")).not.toMatch(/launchEssentialsOnce/);
+  });
+
+  it("refuses a preview Clerk production key before talking to Convex", () => {
+    const scenario = env({ VERCEL_ENV: "preview", NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_example", FAKE_NPX: "0" });
+    expect(node("scripts/build.mjs", scenario).status).toBe(1);
+    expect(calls(scenario.log)).toEqual([]);
+  });
+
+  it("refuses a preview deploy key on Production, so the live backend is never replaced by a preview", () => {
+    const scenario = env({ ...production, CONVEX_DEPLOY_KEY: "preview:selestial:selestial-ai|not-a-real-key", FAKE_NPX: "0" });
+    expect(node("scripts/build.mjs", scenario).status).toBe(1);
+    expect(calls(scenario.log)).toEqual([]);
   });
 
   it("passes a failed preview build through", () => {
@@ -106,6 +129,13 @@ describe("scripts/next-build.mjs (inside Convex's --cmd)", () => {
   it("exits non-zero when the site does not build, and zero when it does (no gate outside production)", () => {
     expect(node("scripts/next-build.mjs", env({ ...address, VERCEL_ENV: "preview", FAKE_NPX: "2" })).status).toBe(1);
     expect(node("scripts/next-build.mjs", env({ ...address, VERCEL_ENV: "preview", FAKE_NPX: "0" })).status).toBe(0);
+  });
+
+  it("refuses to build a preview against the live backend or the sandbox", () => {
+    const previewKey = { VERCEL_ENV: "preview", CONVEX_DEPLOY_KEY: "preview:selestial:selestial-ai|not-a-real-key", FAKE_NPX: "0" };
+    expect(node("scripts/next-build.mjs", env({ ...previewKey, NEXT_PUBLIC_CONVEX_URL: "https://stoic-gazelle-731.convex.cloud" })).status).toBe(1);
+    expect(node("scripts/next-build.mjs", env({ ...previewKey, NEXT_PUBLIC_CONVEX_URL: "https://terrific-avocet-835.convex.cloud" })).status).toBe(1);
+    expect(node("scripts/next-build.mjs", env({ ...previewKey, NEXT_PUBLIC_CONVEX_URL: "https://happy-otter-123.convex.cloud" })).status).toBe(0);
   });
 
   it("with the emergency bypass for this exact commit, the build result alone decides", () => {

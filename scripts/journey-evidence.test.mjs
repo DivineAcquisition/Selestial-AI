@@ -124,4 +124,25 @@ describe("the CI workflow", () => {
     expect(workflow).not.toMatch(/CONVEX_DEPLOY_KEY:\s*\$\{\{/);
     expect(workflow).not.toMatch(/VERCEL_ENV:\s*production/);
   });
+
+  it("signs journey people in, because a Backend API session reports a first factor that is never fresh", () => {
+    const source = readFileSync("tests/backend/clerk-dev.mjs", "utf8");
+    expect(source).toContain('"/sign_in_tokens"');
+    expect(source).toContain("/v1/dev_browser");
+    expect(source).toContain("__clerk_db_jwt");
+    expect(source).not.toMatch(/api\("POST", "\/sessions"/);
+  });
+
+  it("starts the throwaway backend from Convex's current public image", () => {
+    // ghcr.io/get-convex/convex-backend now answers denied; the image lives at ghcr.io/convex/convex-backend.
+    expect(journeys).toContain("ghcr.io/convex/convex-backend:latest");
+    expect(workflow).not.toContain("ghcr.io/get-convex/convex-backend");
+  });
+
+  it("sets CLERK_JWT_ISSUER_DOMAIN before deploying, because a new backend refuses code without it", () => {
+    const setIssuer = journeys.indexOf("npx convex env set CLERK_JWT_ISSUER_DOMAIN none");
+    const deploy = journeys.indexOf("npx convex deploy --yes --typecheck disable");
+    expect(setIssuer).toBeGreaterThanOrEqual(0);
+    expect(deploy).toBeGreaterThan(setIssuer);
+  });
 });

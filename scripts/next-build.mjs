@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Run by `npx convex deploy --cmd` on the production build (scripts/build.mjs). Convex runs this command BEFORE it
+ * Run by `npx convex deploy --cmd` on the production build and on a Preview build that holds a preview
+ * deploy key (scripts/build.mjs). Convex runs this command BEFORE it
  * type-checks or pushes anything, and pushes only if it exits 0; Vercel publishes only after the whole build
  * exits 0. So this is where the release gate sits:
  *
@@ -16,6 +17,7 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 import { clientAddress } from "./convex-address.mjs";
+import { deployKeyKind, isLiveBackend, previewBackendProblem } from "./preview-build.mjs";
 import { gateSettings, waitForChecks } from "./release-gate.mjs";
 
 const started = Date.now();
@@ -33,6 +35,18 @@ const record = (extra) => {
 
 const chosen = await clientAddress({ given: process.env.NEXT_PUBLIC_CONVEX_URL, deployKey: process.env.CONVEX_DEPLOY_KEY, fallbackName: process.env.SELESTIAL_PRODUCTION_DEPLOYMENT, fetchImpl: fetch });
 for (const line of chosen.log) console.log(line);
+const previewDeploy = process.env.VERCEL_ENV === "preview" && deployKeyKind(process.env.CONVEX_DEPLOY_KEY) === "preview";
+if (previewDeploy) {
+  // A preview key does not name a deployment, so clientAddress cannot fall back to one. Convex still
+  // hands --cmd the preview deployment's own address; that address is enough if it is not production.
+  const previewUrl = (chosen.url ?? process.env.NEXT_PUBLIC_CONVEX_URL ?? "").trim().replace(/\/+$/, "");
+  const previewProblem = previewBackendProblem(previewUrl, isLiveBackend);
+  if (previewProblem) {
+    console.error(`Preview build refused: ${previewProblem}`);
+    process.exit(1);
+  }
+  chosen.url = previewUrl;
+}
 if (!chosen.url) process.exit(1);
 
 // The gate runs on every production build. Only scripts/build.mjs's emergency bypass (inside waitForChecks) skips it.

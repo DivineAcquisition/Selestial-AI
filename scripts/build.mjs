@@ -15,9 +15,11 @@
  *    site: never remove or rename a function or a required argument in the same release as the site change
  *    that stops using it, and keep schema changes additive. See docs/foundation/06-deployments.md.
  *
- * Everywhere else (preview builds, local builds, CI, or production without the key) it is the plain
- * `next build` it always was. A preview never deploys a backend, even if the key is visible to it,
- * because only `main` may change what the live site runs on. See docs/foundation/06-deployments.md.
+ * A Vercel Preview build with a Convex preview deploy key creates or updates that branch's own Convex
+ * preview deployment and builds the site against it. A preview never deploys to the live backend, even
+ * if a production key is visible to it. Without a preview key it is still the plain `next build`.
+ * Local builds, CI, and production without the key stay a plain `next build`.
+ * See docs/foundation/06-deployments.md.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
@@ -26,6 +28,7 @@ import { join } from "node:path";
 
 import { buildPlan, releaseReport } from "./build-plan.mjs";
 import { presenterDemoProblem, sandboxBuildProblem } from "./presenter-demo-build.mjs";
+import { deployKeyKind, previewBuildProblem, productionKeyProblem } from "./preview-build.mjs";
 
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
@@ -46,7 +49,19 @@ function isLiveBackend(url) {
 }
 
 const production = process.env.VERCEL_ENV === "production";
+const preview = process.env.VERCEL_ENV === "preview";
 const key = process.env.CONVEX_DEPLOY_KEY?.trim();
+
+const productionProblem = productionKeyProblem(process.env);
+if (productionProblem) {
+  console.error(`Production build refused: ${productionProblem}`);
+  process.exit(1);
+}
+const previewProblem = previewBuildProblem(process.env);
+if (previewProblem) {
+  console.error(`Preview build refused: ${previewProblem}`);
+  process.exit(1);
+}
 
 // A presenter demo build runs on the demo's own backend only (scripts/presenter-demo-build.mjs).
 const demoProblem = presenterDemoProblem(process.env, isLiveBackend);
@@ -76,10 +91,10 @@ else if (plan.typecheck === "run") delete process.env.SELESTIAL_BUILD_TYPECHECK;
 console.log(`Build: ${plan.kind}. Site type check ${process.env.SELESTIAL_BUILD_TYPECHECK === "skip" ? "skipped" : "runs here"}${plan.convexTypecheck ? `, backend type check ${plan.convexTypecheck === "disable" ? "skipped" : "runs here"}` : ""} (${plan.why}).`);
 
 /**
- * A preview must never read or write the live record. Vercel gives previews the production backend address
- * unless its Preview setting says otherwise, so a preview built against the live backend is built with no
- * backend at all: its signed-in and link pages say Selestial isn't available, and nothing reaches real data.
- * Point Preview's NEXT_PUBLIC_CONVEX_URL at the test backend to get working previews.
+ * A preview must never read or write the live record. Vercel may still give Preview the production backend
+ * address, so that address is stripped before anything else. A preview with a Convex preview deploy key then
+ * receives its own deployment's address from `npx convex deploy`. Without that key the preview is built with
+ * no backend at all.
  */
 if (process.env.VERCEL_ENV === "preview" && isLiveBackend(process.env.NEXT_PUBLIC_CONVEX_URL)) {
   console.log("Preview build: NEXT_PUBLIC_CONVEX_URL is the live backend, so it is left out. This preview shows no live data.");
@@ -93,6 +108,15 @@ if (spawnSync("node", ["scripts/turnstile-secret-check.mjs"], { stdio: "inherit"
 if (demoBuild || sandboxSite) {
   console.log(`${demoBuild ? "Presenter demo" : "Sandbox"} build: building the site only, against its own backend. The backend is deployed separately.`);
   run("npx", ["next", "build"]);
+} else if (preview && key && deployKeyKind(key) === "preview") {
+  console.log("Preview build: deploying this branch's own Convex preview deployment, then building the site against it. Production is not touched.");
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA ?? "";
+  const result = spawnSync(
+    "npx",
+    ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL", "--typecheck", "enable", "--message", `Vercel preview build of ${sha.slice(0, 12) || "an unknown commit"}`],
+    { stdio: "inherit", env: process.env },
+  );
+  process.exit(result.status ?? 1);
 } else if (production && key) {
   console.log("Production build: building the site while the release gate waits for CI, then deploying the Convex backend it was built for.");
   // The app's own connection always uses the deployment's own address, never a custom domain (scripts/convex-address.mjs).
@@ -125,6 +149,7 @@ if (demoBuild || sandboxSite) {
   process.exit(result.status ?? 1);
 } else {
   if (production) console.log("Production build without CONVEX_DEPLOY_KEY: building the site only. The backend is not deployed.");
+  else if (preview) console.log("Preview build without a Convex preview deploy key: building the site only. Add a preview CONVEX_DEPLOY_KEY to give this pull request its own backend.");
   else if (key) console.log(`Not a production build (${process.env.VERCEL_ENV ?? "local"}): the backend is not deployed.`);
   run("npx", ["next", "build"]);
 }

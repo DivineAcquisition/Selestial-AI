@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
 
 import { testedSha } from "../../scripts/journey-evidence.mjs";
-import { assertDevelopment, removeTestPeople, testPerson } from "./clerk-dev.mjs";
+import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 if (!["127.0.0.1", "localhost", "::1"].includes(new URL(URL_ || "http://invalid").hostname)) throw new Error("Set CONVEX_SELF_HOSTED_URL to a backend on this machine.");
@@ -51,7 +51,16 @@ function as(who) {
     client.setAuth(await who.token());
     return client[kind](name, args ?? {});
   };
-  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args) };
+  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args), action: (name, args) => call("action", name, args) };
+}
+/** The runtime drops `fva` from the identity. Inviting a Manager needs the Owner to confirm the session first. */
+async function confirmSignIn(who) {
+  const token = await who.token();
+  const fva = claimsOf(token).fva;
+  const client = new ConvexHttpClient(URL_);
+  client.setAuth(token);
+  const answer = await client.action("signInFactors:confirm", { token });
+  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)} fva=${JSON.stringify(fva)}`);
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -70,7 +79,7 @@ async function main() {
     companyId = await O.mutation("companies:create", { acceptTerms: (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId, name: "Redesign Cleaning", timezone: "America/Chicago", setupKey: `rd-${Date.now()}` });
     const state = await O.query("setup:state", { companyId });
     expect(state.required === true && state.setup.step === "outcome", `setup did not start on the outcome: ${JSON.stringify({ required: state.required, step: state.setup?.step })}`);
-    expect(state.scope.recruiterOnly === false && state.scope.outcomes.length === 6, `scope was ${JSON.stringify(state.scope)}`);
+    expect(state.scope.recruiterOnly === false && JSON.stringify(state.scope.outcomes) === JSON.stringify(["sales", "pricing", "booking", "recruiter", "dispatch", "retention", "marketing", "prospector", "care", "quality"]), `scope was ${JSON.stringify(state.scope)}`);
     expect((await O.query("billing:planScope", { companyId })).recruiterOnly === false, "Home would hide operations from a company without a Recruiter-only plan");
     return state.scope;
   });
@@ -171,6 +180,7 @@ async function main() {
     const { invitationId } = await O.mutation("invitations:create", { companyId, email: office.email, name: "Office", role: "office" });
     const { token } = await O.mutation("invitations:link", { companyId, invitationId });
     expect((await as(office).mutation("invitations:accept", { token })).status === "joined", "office did not join");
+    await confirmSignIn(owner);
     const { invitationId: mId } = await O.mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" });
     const { token: mToken } = await O.mutation("invitations:link", { companyId, invitationId: mId });
     expect((await as(manager).mutation("invitations:accept", { token: mToken })).status === "joined", "manager did not join");

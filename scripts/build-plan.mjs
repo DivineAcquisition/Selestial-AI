@@ -44,7 +44,7 @@ export function buildPlan(env) {
   if (production) return { kind: "production-no-key", typecheck: "run", why: "a production build without the release gate checks types itself" };
   if (env.VERCEL_ENV === "preview") {
     const on = (env.SELESTIAL_PREVIEW_TYPECHECK ?? "").trim().toLowerCase() === "on";
-    return { kind: "preview", typecheck: on ? "run" : "skip", why: on ? "SELESTIAL_PREVIEW_TYPECHECK=on" : "previews deploy no backend; CI type-checks every pull request" };
+    return { kind: "preview", typecheck: on ? "run" : "skip", why: on ? "SELESTIAL_PREVIEW_TYPECHECK=on" : "previews do not wait for the release gate; CI type-checks every pull request" };
   }
   return { kind: "local", typecheck: "inherit", why: "CI and local builds keep the caller's SELESTIAL_BUILD_TYPECHECK" };
 }
