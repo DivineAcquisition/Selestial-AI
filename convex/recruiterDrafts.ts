@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -86,7 +87,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.recruiterDrafts.stopped, { findingId: args.findingId, why: "There was nothing to write from: their message or the role is no longer on the record. Write the reply yourself." });
       return null;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "recruiter", what: "recruiter.reply_draft" }));
     const drafter = replyDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.recruiterDrafts.settle, { findingId: args.findingId, outcome: { kind: "unavailable", why: "Drafting replies isn't available. Write the reply yourself." } });

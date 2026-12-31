@@ -78,11 +78,11 @@ describe("governor records", () => {
   test("observe: the month adds up, a crossed threshold is recorded once, unknown costs are counted apart, and sweeps still run", { timeout: 30_000 }, async () => {
     process.env.COST_GOVERNOR = "observe";
     const { t, companyId } = await setup("user_gov_observe");
-    // Operate's budget at 75%: $74.75 − $8.97 fees = $65.78. 30M Sonnet input tokens = $60, past 85%.
-    for (let i = 0; i < 3; i += 1) await t.run((ctx) => recordUsage(ctx, { companyId, feature: "chat", capability: "chat", model: sonnet, units: { inputTokens: 10_000_000, outputTokens: 0 }, outcome: "ok" }));
+    // Operate's budget at 75%: $87.25 − $10.42 fees = $76.83. 33M Sonnet input tokens = $66, past 85%.
+    for (let i = 0; i < 3; i += 1) await t.run((ctx) => recordUsage(ctx, { companyId, feature: "chat", capability: "chat", model: sonnet, units: { inputTokens: 11_000_000, outputTokens: 0 }, outcome: "ok" }));
     await t.run((ctx) => recordUsage(ctx, { companyId, feature: "agent_work", capability: "chat", model: { provider: "openrouter", model: "unknown/model", rates: { inputPerMTok: null, outputPerMTok: null } }, units: { inputTokens: 10, outputTokens: 10 }, outcome: "ok" }));
     const [row] = await t.run((ctx) => ctx.db.query("costGovernorMonths").collect());
-    expect(row).toMatchObject({ month: monthOf(Date.now()), knownMicros: 60_000_000, unknownCalls: 1, revenueCents: 29_900, budgetCents: 6_578, highestThresholdBps: 8_500 });
+    expect(row).toMatchObject({ month: monthOf(Date.now()), knownMicros: 66_000_000, unknownCalls: 1, revenueCents: 34_900, budgetCents: 7_683, highestThresholdBps: 8_500 });
     const events = await t.run((ctx) => ctx.db.query("costGovernorEvents").collect());
     expect(events.map((event) => event.thresholdBps)).toEqual([5_000, 8_500]);
     expect(events.every((event) => event.mode === "observe")).toBe(true);

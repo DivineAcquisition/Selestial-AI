@@ -15,6 +15,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, noSpend } from "../aiBudget/paid";
+import type { UsageMeter } from "../ai/meter";
 import { bytesToBase64 } from "../ai/http";
 import { REGISTRY, type ModelEntry } from "../ai/registry";
 import { escalationSignal, routeFor, routeLabel, tierModel, type PolicyId, type Signal, type Tier } from "../ai/routing";
@@ -48,7 +50,7 @@ export type ReaderOutcome =
   | { ok: true; reading: RawReading; byModel: boolean; /** The routing path taken (lib/ai/routing.ts), for Selestial's cost records only. */ route?: string }
   | { ok: false; state: "not_available" | "failed" | "refused"; why: string };
 
-export type DocumentReader = (input: ReaderInput, context: { role: string | null }, fetcher?: typeof fetch) => Promise<ReaderOutcome>;
+export type DocumentReader = (input: ReaderInput, context: { role: string | null }, meter?: UsageMeter) => Promise<ReaderOutcome>;
 
 let override: DocumentReader | null = null;
 /** Tests only. */
@@ -150,10 +152,10 @@ function ask(input: ReaderInput, context: { role: string | null }): Anthropic.Be
   return [file, { type: "text", text: `${role}File name: ${input.fileName}\nThe attached ${input.kind === "pdf" ? "PDF" : "photo"} is the document. Transcribe it into pages and read it.` }];
 }
 
-async function claudeReader(input: ReaderInput, context: { role: string | null }, fetcher?: typeof fetch, entry: ModelEntry = READER_MODEL): Promise<ReaderOutcome> {
+async function claudeReader(input: ReaderInput, context: { role: string | null }, meter?: UsageMeter, entry: ModelEntry = READER_MODEL): Promise<ReaderOutcome> {
   const apiKey = claudeKey();
   if (!apiKey) return { ok: false, state: "not_available", why: "Reading files isn't available right now." };
-  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: fetcher });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
@@ -166,6 +168,8 @@ async function claudeReader(input: ReaderInput, context: { role: string | null }
       messages: [{ role: "user", content: ask(input, context) }],
     });
   } catch (error) {
+    const denied = budgetDenial(error);
+    if (denied) return { ok: false, state: "not_available", why: denied.words };
     if (error instanceof Anthropic.AuthenticationError) return { ok: false, state: "not_available", why: "Reading files isn't available right now." };
     if (error instanceof Anthropic.BadRequestError) return { ok: false, state: "refused", why: "This file couldn't be sent for reading. It may be damaged, locked or too large." };
     if (error instanceof Anthropic.RateLimitError) return { ok: false, state: "failed", why: "Reading is busy right now. Try again in a minute." };
@@ -215,31 +219,31 @@ export function readingSignals(outcome: ReaderOutcome, localText: string | null)
  * policy flags off this is the old behavior exactly: one reading on the advanced model.
  */
 export async function routedDocumentReader(
-  call: (input: ReaderInput, context: { role: string | null }, fetcher: typeof fetch | undefined, entry: ModelEntry) => Promise<ReaderOutcome>,
+  call: (input: ReaderInput, context: { role: string | null }, meter: UsageMeter | undefined, entry: ModelEntry) => Promise<ReaderOutcome>,
   input: ReaderInput,
   context: { role: string | null },
-  fetcher?: typeof fetch,
+  meter?: UsageMeter,
   flags?: ReadonlySet<PolicyId>,
 ): Promise<ReaderOutcome> {
   const text = input.kind === "text";
   const route = routeFor(text ? "applicant_document_text" : "applicant_document_scan", { complex: text && input.text.length > COMPLEX_TEXT_CHARS }, flags);
   const first = route.model ?? READER_MODEL;
   const budget = new TaskBudget(route.limits);
-  const outcome = await call(input, context, fetcher, first);
+  const outcome = await call(input, context, meter, first);
   const signal = escalationSignal(route, readingSignals(outcome, text ? input.text : null));
   const label = (path: Tier[], on: Signal | null) => routeLabel(route, path, on);
   if (!signal || !route.escalateTo) return outcome.ok ? { ...outcome, route: label([route.tier], null) } : outcome;
   const expected = text ? roughTokens(input.text) + roughTokens(RULES) : 0;
   budget.spend({ calls: 1, inputTokens: expected });
   if (!budget.allowsCall({ inputTokens: expected, maxOutputTokens: MAX_OUTPUT, escalation: true }).ok) return outcome.ok ? { ...outcome, route: label([route.tier], null) } : outcome;
-  const deeper = await call(input, context, fetcher, tierModel("advanced"));
+  const deeper = await call(input, context, meter, tierModel("advanced"));
   if (deeper.ok) return { ...deeper, route: label([route.tier, route.escalateTo], signal) };
   // The deeper reading failed: the first one still stands if it had any answer; every fact is checked either way.
   return outcome.ok ? { ...outcome, route: label([route.tier], null) } : deeper;
 }
 
 export function documentReader(): DocumentReader {
-  return override ?? ((input, context, fetcher) => routedDocumentReader(claudeReader, input, context, fetcher));
+  return override ?? ((input, context, meter) => routedDocumentReader(claudeReader, input, context, meter));
 }
 
 // ── Checking what came back ──────────────────────────────────────────────────────────────────────

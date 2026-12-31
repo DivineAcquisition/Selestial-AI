@@ -17,6 +17,7 @@
  * Nothing leaves the building except through the outbox (convex/messaging.ts). A run never calls a
  * provider itself, so a provider timeout is never mistaken for a failed send.
  */
+import { noSpend, paidAi } from "./lib/aiBudget/paid";
 import { agentMayAct } from "./lib/billing/access";
 import { v } from "convex/values";
 
@@ -248,7 +249,7 @@ export const run = internalAction({
       const started = await ctx.runMutation(internal.salesAgent.begin, { runId: args.runId, messageId: args.messageId });
       if (!started) return null;
       const notes: string[] = [];
-      const meter = usageMeter();
+      const meter = usageMeter(started.executionId ? paidAi(ctx, { payer: { executionId: started.executionId }, agent: "sales", what: "sales.inquiry_read" }) : noSpend);
       let model = salesModel(undefined, meter);
       // The AI reader is used only with credits verified as held for this reading.
       if (model.name !== "rules") {

@@ -6,12 +6,16 @@
  * Model ids are OpenRouter's ("anthropic/claude-sonnet-5.5"). The registry's Anthropic ids ("claude-sonnet-5-5") are
  * translated by `openRouterModelId`, so the router's per-level choice still applies through OpenRouter.
  */
+import { boundCompletion } from "../../../lib/aiBudget/bounds";
+import type { PaidAi } from "../../../lib/aiBudget/paid";
+import { completionCost } from "../../../lib/aiBudget/settle";
+import { openRouterMaxPrice } from "../../../lib/aiBudget/tariffs";
 import { openRouterModelId } from "../../../lib/ai/claude";
 import { AiError } from "../../../lib/ai/errors";
 import { providerFetch, readJson } from "../../../lib/ai/http";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
-type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"] };
+type Options = { spend: PaidAi; apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"] };
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } };
 type OpenAiMessage =
@@ -102,20 +106,24 @@ export function openRouterProvider(options: Options): LLMProvider {
     model: options.model,
     rates: options.rates,
     async chat(request: LLMRequest): Promise<LLMReply> {
+      const cap = openRouterMaxPrice(options.model);
+      const body = {
+        model: options.model,
+        // Anthropic's models cache only what is marked, as its own adapter does (anthropic.ts).
+        messages: toOpenRouterMessages(request.system, request.messages, options.model.startsWith("anthropic/")),
+        ...(request.tools.length ? { tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })), tool_choice: "auto" } : {}),
+        max_tokens: request.maxTokens,
+        // Only hosts that keep no data, at the price on record: OpenRouter refuses a dearer one itself (lib/aiBudget/tariffs.ts).
+        provider: { data_collection: "deny", ...(cap ? { max_price: cap } : {}) },
+      };
       try {
         const response = await providerFetch("openrouter", "https://openrouter.ai/api/v1/chat/completions", {
+          charge: { spend: options.spend, bound: boundCompletion(body, Date.now()), cost: (answer) => completionCost(options.model, answer) },
           method: "POST",
           timeoutMs: options.timeoutMs,
           signal: request.signal,
           headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json", "X-Title": "Selestial" },
-          body: JSON.stringify({
-            model: options.model,
-            // Anthropic's models cache only what is marked, as its own adapter does (anthropic.ts).
-            messages: toOpenRouterMessages(request.system, request.messages, options.model.startsWith("anthropic/")),
-            ...(request.tools.length ? { tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })), tool_choice: "auto" } : {}),
-            max_tokens: request.maxTokens,
-            provider: { data_collection: "deny" },
-          }),
+          body: JSON.stringify(body),
         });
         const reply = fromOpenRouter(await readJson<Completion>(response), options.model);
         if (reply.text && request.onText) request.onText(reply.text);
@@ -125,6 +133,7 @@ export function openRouterProvider(options: Options): LLMProvider {
         if (error instanceof AiError) {
           if (error.kind === "cancelled") throw new ProviderError("Stopped.", false);
           if (error.kind === "business_refusal") throw new ProviderError(error.words, true);
+          if (error.kind === "budget") throw new ProviderError(error.words, false);
           if (error.kind === "not_configured" || error.status === 401 || error.status === 403) throw new ProviderError("The model provider refused the key.", false);
           if (error.kind === "rejected_input") throw new ProviderError("The model could not take this request.", false);
           // A model call writes nothing, so a lost answer may be asked again.

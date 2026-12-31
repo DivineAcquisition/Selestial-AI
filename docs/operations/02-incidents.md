@@ -105,6 +105,8 @@ and no model, and tells normal waiting apart from failure.
 | mailboxes | 10 min | An expired inbox (owner reconnects); reads failing 3+ times (recovering), 6+ or `error` (needs staff) | A mailbox a person disconnected |
 | google | 10 min | Expired Google connections; failed jobs (7 days); writes uncertain for an hour | A write uncertain for less than an hour (reconciled by key) |
 | connectors | 15 min | Expired Jobber or Housecall Pro connections | — |
+| company_accounts | 10 min | The company's own account stopped accepting Selestial: HighLevel needs reconnecting, Quo refuses the key, is out of credits or its subscription ended (agents can't text), or Square needs reconnecting (customers can't pay: **high**). The owner's card has the way back; it closes once they've fixed it | An account the Owner disconnected; Quo or HighLevel slow for a while, which the connection retries |
+| website | 5 min | Selestial's own website missed two five-minute checks in a row (`convex/siteWatch.ts`). **Critical** | One missed answer; any backend that isn't production |
 | texting | 15 min | Needs the owner (correction, code, number); interrupted by carriers; failed; provisioning stalled 2 h with nothing running; registration unchecked for 12 h; campaign approved an hour ago with no number attached | Waiting for the carriers' review while it is being checked |
 | ai_billing | 10 min | AI charges `unverified` after every retry (per company); settlements due an hour ago (platform: the sweep stopped) | Settlements waiting on their backoff |
 | messaging_billing | 10 min | The same, for messaging charges | Same |
@@ -116,6 +118,7 @@ and no model, and tells normal waiting apart from failure.
 | plan_payments | 15 min | A plan payment from the billing workspace whose outcome is still unknown an hour after it was marked unconfirmed (high, needs staff); a bank debit still processing after 10 days (waiting on the provider). One incident per company | A payment `reconcilePayments` is still checking with Stripe in its first hour; a debit settling normally |
 | file_checks | 15 min | Uploads held because their scan failed after its retries in the last 7 days (one grouped incident); uploads still `checking` 30 minutes after their last change, because their scheduled check was lost (another) | A check waiting for its next retry |
 | usage_cost | 60 min | A paying company whose AI cost this month reached 85% of its margin budget (medium, needs staff) or passed it (high: staff are alerted at the default level). Kept by the cost governor (`docs/economics/07-cost-governor.md`); the company is never told and nothing is limited. Staff may close it once reviewed; it opens again at a higher threshold, and closes when the month ends | Companies with no paid plan (an acquisition subsidy, not a budget); internal companies; anything while `COST_GOVERNOR` is off |
+| ai_ceiling | 15 min | An open notice from the monthly AI ledger (docs/economics/11-ai-ceiling.md): a company near its limit, a provider that billed more than was allowed, work refused because its price is unknown or out of date, a call whose cost nobody knows. One for each company, month and condition. It closes when the notice is marked as handled in Staff › Platform economics, or when its condition is gone. |
 
 ## Monitoring the monitoring
 

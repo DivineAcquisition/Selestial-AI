@@ -42,9 +42,9 @@ const once = <T,>(key: string, make: () => Promise<T>): Promise<T> => {
 };
 
 /** Staff pages a journey opens, without the console's frame around them. The server still refuses anyone who isn't staff. */
-const staffPages = import.meta.glob<Module>("../../src/app/(product)/staff/creative-economics/page.tsx");
+const staffPages = import.meta.glob<Module>(["../../src/app/(product)/staff/creative-economics/page.tsx", "../../src/app/(product)/staff/platform-economics/page.tsx"]);
 function StaffPage({ load }: { load: () => Promise<Module> }) {
-  const Screen = use(once("staff", load)).default;
+  const Screen = use(once(`staff:${load.toString()}`, load)).default;
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-8">
       <Screen />

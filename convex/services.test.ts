@@ -10,6 +10,8 @@ import { blankSpec, type Spec } from "./lib/services/spec";
 
 vi.mock("./lib/services/webResearch", () => ({
   ResearchError: class ResearchError extends Error {},
+  searchModel: vi.fn(() => undefined),
+  searchWeb: vi.fn(),
   searchAndWrite: vi.fn(async () => ({
     text: '```json\n{"sources":[{"url":"https://a.example/pricing","title":"A Clean","publisher":"A Clean","geography":"Austin","excerpt":"Standard clean from $129","limitation":"Starting price"},{"url":"https://invented.example/x","title":"Invented","geography":"Austin","excerpt":"","limitation":""}],"findings":[{"statement":"A Clean advertises standard cleans from $129.","basis":"advertised_starting","sourceUrls":["https://a.example/pricing"],"geography":"Austin","scope":"Standard clean, 2 bed","limitation":"Starting price","priceDollars":129,"unit":"per visit","comparable":true},{"statement":"Competitors earn a 50% margin.","basis":"firm_published","sourceUrls":["https://invented.example/x"],"geography":"Austin","scope":"","limitation":"","priceDollars":null,"unit":"","comparable":false}],"summary":{"found":["One advertised starting price."],"comparable":["A Clean\'s standard clean"],"uncertain":["Only one business showed a price."],"options":[{"label":"Hold your price","tradeoff":"One source is not a market."}]}}\n```',
     pages: [{ url: "https://a.example/pricing", title: "A Clean pricing", pageAge: null }],

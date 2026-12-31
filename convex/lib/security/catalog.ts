@@ -72,6 +72,10 @@ export const SECURITY_EVENT_TYPES: Readonly<Record<string, SecurityKind>> = {
   "google.connected": k("credentials", "notice"),
   "google.reconnected": k("credentials", "info"),
   "google.disconnected": k("credentials", "info"),
+  // Access a company ended here that Google or Intuit never confirmed ending: it may still be open there.
+  "google.revoke_failed": k("credentials", "warning"),
+  "mailbox.revoke_failed": k("credentials", "warning"),
+  "quickbooks.revoke_failed": k("credentials", "warning"),
   "google.lead_key_rotated": k("credentials", "notice"),
   "mailbox.connected": k("credentials", "notice"),
   "mailbox.disconnected": k("credentials", "info"),

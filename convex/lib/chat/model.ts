@@ -6,6 +6,7 @@
  *
  * A model only ever returns text and tool calls. It writes nothing: tools do, after their own checks.
  */
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { openRouterChatModel } from "../ai/openrouter";
 import { chatModelOption, DEFAULT_CHAT_MODEL } from "../ai/chatModels";
 import { providerConfigured, REGISTRY, resolve, type Override } from "../ai/registry";
@@ -102,9 +103,10 @@ export type ModelChoice = { model: ChatModel; label: string; fallback: { model: 
  *    5.5 through OpenRouter unless OPENROUTER_CHAT_MODEL names another).
  *  - Any other model goes through OpenRouter. On an outage or rate limit, Claude Sonnet 5.5 continues
  *    directly, when Anthropic is connected.
- * Never after a refusal. Under CHAT_MODEL=mock the scripted model answers whatever was chosen.
+ * Never after a refusal. `spend` is who pays (lib/aiBudget/paid.ts): without it, the answer only says whether a model is
+ * set up, and nothing can be sent. Under CHAT_MODEL=mock the scripted model answers whatever was chosen.
  */
-export function chatModel(override?: Override | null, key?: string | null): ModelChoice {
+export function chatModel(override?: Override | null, key?: string | null, spend: PaidAi = noSpend): ModelChoice {
   // The presenter demo answers from prepared responses, labelled as such, never a model (lib/presenter/preparedChat.ts).
   if (isPresenterDemo()) return { model: preparedChat, label: PREPARED_LABEL, fallback: null };
   const choice = modelChoice("CHAT_MODEL")?.trim().toLowerCase();
@@ -118,17 +120,17 @@ export function chatModel(override?: Override | null, key?: string | null): Mode
   if (option.route === "openrouter") {
     if (!providerConfigured("openrouter")) return { model: null, why: `${option.label} isn’t available yet.` };
     return {
-      model: openRouterChatModel(option.entry),
+      model: openRouterChatModel(spend, option.entry),
       label: `openrouter:${option.entry.model}`,
-      fallback: anthropicKey ? { model: claudeChatModel(anthropicKey, REGISTRY.chat.primary), label: `anthropic:${REGISTRY.chat.primary.model}` } : null,
+      fallback: anthropicKey ? { model: claudeChatModel(anthropicKey, REGISTRY.chat.primary, { spend }), label: `anthropic:${REGISTRY.chat.primary.model}` } : null,
     };
   }
   if (!resolved.ready || !anthropicKey) return { model: null, why: "Company Chat isn’t available yet, so no answer was written." };
   const backup = resolved.fallbacks.find((row) => row.provider === "openrouter");
   return {
-    model: claudeChatModel(anthropicKey, option.entry),
+    model: claudeChatModel(anthropicKey, option.entry, { spend }),
     label: `${option.entry.provider}:${option.entry.model}`,
-    fallback: backup ? { model: openRouterChatModel(backup), label: `openrouter:${backup.model}` } : null,
+    fallback: backup ? { model: openRouterChatModel(spend, backup), label: `openrouter:${backup.model}` } : null,
   };
 }
 

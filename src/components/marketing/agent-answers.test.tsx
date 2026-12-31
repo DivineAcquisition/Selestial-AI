@@ -200,7 +200,7 @@ describe("one set of plan facts", () => {
   it("takes the plans on sale from the pricing page's own view", () => {
     expect(launched.map(({ id, name, price, trialDays }) => ({ id, name, price, trialDays }))).toEqual([
       { id: "essentials", name: "Launch", price: "$149", trialDays: 7 },
-      { id: "operate", name: "Operate", price: "$299", trialDays: 7 },
+      { id: "operate", name: "Operate", price: "$349", trialDays: 7 },
     ]);
     // Waitlisted plans are never on sale, and without the backend only the code default is.
     expect(saleOf(pricingView(null, null)).map((plan) => plan.id)).toEqual(DEFAULT_SALE.map((plan) => plan.id));
@@ -236,7 +236,7 @@ describe("one set of plan facts", () => {
     for (const [slug, agent] of [["dispatch-agent", "dispatch"], ["recruiter-agent", "recruiter"], ["sales-agent", "sales"], ["cleaner-links", "dispatch"], ["quality-agent", "quality"]] as const) expect(guides.find((guide) => guide.slug === slug)?.plans, slug).toBe(plansWith(agent));
     expect(plansWith("dispatch")).toBe("Launch, Operate and Expand");
     expect(agentsOn("essentials")).toBe("Sales, Recruiter and Dispatch");
-    expect(PLAN_PRICES).toBe("Launch is $149 a month. Operate is $299 a month. Recruiter is $69 a month.");
+    expect(PLAN_PRICES).toBe("Launch is $149 a month. Operate is $349 a month. Recruiter is $69 a month.");
     expect(JSON.stringify(guides)).toContain(PLAN_PRICES);
   });
 });

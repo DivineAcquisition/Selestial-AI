@@ -15,6 +15,7 @@
  */
 import { v } from "convex/values";
 
+import { noSpend, paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
@@ -157,7 +158,7 @@ export const read = internalAction({
       const started = await ctx.runMutation(internal.clientCareWork.begin, { runId: args.runId });
       if (!started) return null;
       const notes: string[] = [];
-      const meter = usageMeter();
+      const meter = usageMeter(started.executionId ? paidAi(ctx, { payer: { executionId: started.executionId }, agent: "customer-care", what: "care.message_read" }) : noSpend);
       let model = careModel(undefined, meter);
       if (model.name !== "rules") {
         const held = started.executionId ? await reserveExecution(ctx, started.executionId) : null;

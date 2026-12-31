@@ -33,7 +33,7 @@ import { activeConnection } from "./lib/google/connection";
 import { enabledFeatures, FEATURE_INFO, FEATURES, missingScopes, scopesFor, type Feature } from "./lib/google/features";
 import { GoogleError } from "./lib/google/http";
 import { gmailInboxOn } from "./lib/inbox/mailboxes";
-import { consentUrl, googleApp, redirectUri, refresh, revoke } from "./lib/google/oauth";
+import { consentUrl, endGrant, googleApp, redirectUri, refresh, revoke, REVOKE_AGAIN } from "./lib/google/oauth";
 import { featureValidator, resourceKindValidator } from "./lib/google/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
@@ -388,10 +388,38 @@ export async function disconnectGoogleForDeletion(ctx: MutationCtx, companyId: I
 }
 
 export const revokeGrant = internalAction({
-  args: { connectionId: v.id("googleConnections"), sealedRefreshToken: v.string() },
-  handler: async (_ctx, args) => {
+  args: { connectionId: v.id("googleConnections"), sealedRefreshToken: v.string(), attempt: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     const token = await unseal(args.sealedRefreshToken, args.connectionId);
-    if (token) await revoke(token);
+    const outcome = token ? await endGrant(token) : "refused";
+    if (outcome !== "ended") await ctx.runMutation(internal.google.revokeUnanswered, { ...args, again: outcome === "again" });
+    return null;
+  },
+});
+
+/**
+ * Google didn't end the grant. It is asked again for about a day while it isn't answering, and then the record says the
+ * access may still be open. Ending a grant ends it for everything on that Google account, so once the account is
+ * connected here again nothing more is asked.
+ */
+export const revokeUnanswered = internalMutation({
+  args: { connectionId: v.id("googleConnections"), sealedRefreshToken: v.string(), attempt: v.optional(v.number()), again: v.boolean() },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (!connection || (await accountInUse(ctx, connection.googleSub, connection.email))) return null;
+    const attempt = args.attempt ?? 0;
+    if (args.again && attempt < REVOKE_AGAIN.length) await ctx.scheduler.runAfter(REVOKE_AGAIN[attempt], internal.google.revokeRetry, { connectionId: args.connectionId, sealedRefreshToken: args.sealedRefreshToken, attempt: attempt + 1 });
+    else await recordEvent(ctx, { companyId: connection.companyId, type: "google.revoke_failed", actor: { kind: "system" }, subject: { table: "companies", id: connection.companyId }, data: { feature: connection.feature ?? "legacy" } });
+    return null;
+  },
+});
+
+/** The wait is over: asked again only if the account still isn't in use. */
+export const revokeRetry = internalMutation({
+  args: { connectionId: v.id("googleConnections"), sealedRefreshToken: v.string(), attempt: v.number() },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (connection && !(await accountInUse(ctx, connection.googleSub, connection.email))) await ctx.scheduler.runAfter(0, internal.google.revokeGrant, args);
     return null;
   },
 });

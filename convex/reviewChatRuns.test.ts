@@ -178,17 +178,18 @@ describe("provider calls from Chat", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       calls.push({ url, method: "POST", body: "" });
       if (!swept && url.includes("api.anthropic.com")) {
-        // The provider takes four minutes to look at the photos (inside its own 120 s timeout and two retries);
+        // The provider takes over three minutes to look at the photos (inside its own 120 s timeout and two retries);
         // meanwhile the two-minute cron runs the sweep.
         swept = true;
-        vi.setSystemTime(Date.now() + 4 * 60_000);
+        vi.setSystemTime(Date.now() + 3.5 * 60_000);
         await t.mutation(internal.chatRuns.sweep, {});
       }
       return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
     });
     mockChat.script = [{ toolCalls: [{ name: "review_visit_photos", input: { jobId } }] }, { text: "Here is what the photos show." }];
     const sent = await as.mutation(api.chat.send, { companyId, text: "Check the photos from this visit.", clientKey: key() });
-    await settle(t);
+    // A little at a time: running every timer would end the client's own time limit before the ledger has answered.
+    await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(100));
     expect(swept).toBe(true);
     const view = await as.query(api.chat.thread, { companyId, conversationId: sent.conversationId });
     expect(view.run).toMatchObject({ status: "completed", error: null });

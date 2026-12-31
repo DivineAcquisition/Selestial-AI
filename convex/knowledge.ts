@@ -6,6 +6,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -99,11 +100,12 @@ export const index = internalAction({
     const resolved = resolve("embed", current.setting);
     if (!resolved.ready) return null;
     const passages = chunks(current.text);
+    const spend = paidAi(ctx, { payer: { companyId: current.companyId }, agent: "knowledge", what: "knowledge.index" });
     try {
       const vectors: number[][] = [];
       let inputTokens = 0;
       for (let start = 0; start < passages.length; start += 64) {
-        const batch = await embed(resolved.model, passages.slice(start, start + 64));
+        const batch = await embed(spend, resolved.model, passages.slice(start, start + 64));
         vectors.push(...batch.vectors);
         inputTokens += batch.inputTokens;
       }

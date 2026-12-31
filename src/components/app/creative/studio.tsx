@@ -113,7 +113,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
   const select = useMutation(api.creative.selectForCampaign);
   const drafts = useQuery(api.chatArtifacts.list, { companyId, paginationOpts: { numItems: 50, cursor: null } });
   const [now] = useState(() => Date.now());
-  const visits = useQuery(api.jobs.list, { companyId, from: now - 90 * 86_400_000, to: now + 86_400_000, status: "completed" });
+  const visits = usePaginatedQuery(api.jobs.listPage, { companyId, from: now - 90 * 86_400_000, to: now + 86_400_000, status: "completed" }, { initialNumItems: 100 });
   const [kind, setKind] = useState<"image" | "video" | "logo">("image");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -180,12 +180,17 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
               onValueChange={(jobId) => {
                 if (jobId) void run("import", async () => setNotice(`${(await importPhotos({ companyId, jobId: jobId as Id<"jobs"> })).added} photo(s) added from the visit.`));
               }}
-              loading={visits === undefined}
-              options={(visits ?? []).map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString()} · ${visit.serviceType}` }))}
-              placeholder={visits === undefined ? "Loading visits…" : visits.length ? "Choose a completed visit" : "No completed visits in 90 days"}
+              loading={visits.status === "LoadingFirstPage"}
+              options={visits.results.map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString()} · ${visit.serviceType}` }))}
+              placeholder={visits.status === "LoadingFirstPage" ? "Loading visits…" : visits.results.length ? "Choose a completed visit" : "No completed visits in 90 days"}
               emptyText="No completed visits in 90 days."
               searchable="auto"
             />
+            {visits.status === "CanLoadMore" ? (
+              <button type="button" className="text-left text-xs font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => visits.loadMore(100)}>
+                Load more completed visits
+              </button>
+            ) : null}
           </div>
         </div>
         </section>

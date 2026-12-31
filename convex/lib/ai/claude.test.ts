@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { claudeClient, claudeKey, claudeRoute, nativeClaudeId, openRouterModelId } from "./claude";
 import { usageMeter } from "./meter";
 import { providerConfigured } from "./registry";
+import { openRouterMaxPrice } from "../aiBudget/tariffs";
+import { allowed } from "../../../tests/paid";
 
 afterEach(() => {
   for (const name of ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_PROVIDER"]) delete process.env[name];
@@ -47,8 +49,8 @@ describe("Claude's route", () => {
       seen.push({ url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
       return new Response(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "anthropic/claude-haiku-5.5", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 12, output_tokens: 3 } }), { status: 200, headers: { "content-type": "application/json" } });
     };
-    const meter = usageMeter(base);
-    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: meter.fetch });
+    const meter = usageMeter(allowed(), base);
+    const client = claudeClient({ spend: allowed(), apiKey: claudeKey()!, maxRetries: 0, fetch: meter.fetch });
     const message = await client.beta.messages.create({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }], betas: ["server-side-fallback-2026-07-01"], ...({ fallbacks: "default" } as object) });
     expect(message.content[0]).toMatchObject({ type: "text", text: "ok" });
     expect(seen[0].url).toBe("https://openrouter.ai/api/v1/messages");
@@ -57,14 +59,15 @@ describe("Claude's route", () => {
     expect(seen[0].headers.get("anthropic-beta")).toBeNull();
     expect(seen[0].body).toMatchObject({ model: "anthropic/claude-haiku-5.5", max_tokens: 10 });
     expect(seen[0].body.fallbacks).toBeUndefined();
-    expect(seen[0].body.provider).toEqual({ data_collection: "deny" });
+    // Only hosts that don't keep the data, and none dearer than the price on record.
+    expect(seen[0].body.provider).toEqual({ data_collection: "deny", max_price: openRouterMaxPrice("anthropic/claude-haiku-5.5") });
     expect(meter.calls[0]).toMatchObject({ model: "claude-haiku-5-5", inputTokens: 12, outputTokens: 3, ok: true });
   });
 
   it("leaves Anthropic's own client alone when Anthropic is the route", async () => {
     process.env.ANTHROPIC_API_KEY = "a-key";
     const seen: string[] = [];
-    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: (async (input: Parameters<typeof fetch>[0]) => {
+    const client = claudeClient({ spend: allowed(), apiKey: claudeKey()!, maxRetries: 0, fetch: (async (input: Parameters<typeof fetch>[0]) => {
       seen.push(String(input));
       return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-haiku-5-5", content: [], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
     }) as typeof fetch });
@@ -84,7 +87,7 @@ describe("Claude's route", () => {
       if (String(input).startsWith("https://openrouter.ai/")) return ok("anthropic/claude-haiku-5.5");
       return anthropicStatus === 200 ? ok("claude-haiku-5-5") : new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: anthropicStatus, headers: { "content-type": "application/json" } });
     };
-    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: base });
+    const client = claudeClient({ spend: allowed(), apiKey: claudeKey()!, maxRetries: 0, fetch: base });
     const ask = () => client.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "hi" }] });
 
     await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
@@ -113,7 +116,7 @@ describe("Claude's route", () => {
       if (String(input).startsWith("https://openrouter.ai/")) return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "anthropic/claude-haiku-5.5", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: anthropic.message } }), { status: anthropic.status, headers: { "content-type": "application/json" } });
     };
-    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: base });
+    const client = claudeClient({ spend: allowed(), apiKey: claudeKey()!, maxRetries: 0, fetch: base });
     const ask = () => client.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "hi" }] });
     await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
     expect(hosts).toEqual(["api.anthropic.com", "openrouter.ai"]);

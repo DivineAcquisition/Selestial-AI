@@ -61,6 +61,6 @@ export function hiringModel(meter?: UsageMeter): HiringModel {
   const choice = modelChoice("RECRUITER_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = claudeKey();
-  if (choice === "claude" && key) return claudeModel(key, { fetch: meter?.fetch });
+  if (choice === "claude" && key) return claudeModel(key, { fetch: meter?.fetch, spend: meter?.spend });
   return rulesModel;
 }

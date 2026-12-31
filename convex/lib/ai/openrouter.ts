@@ -9,6 +9,10 @@
  *
  * Model IDs are from OpenRouter's public model list (2026-11-16). Live calls are checked after deploy.
  */
+import { boundCompletion } from "../aiBudget/bounds";
+import type { PaidAi } from "../aiBudget/paid";
+import { completionCost } from "../aiBudget/settle";
+import { openRouterMaxPrice } from "../aiBudget/tariffs";
 import type { ChatModel, ModelMessage, ModelReply } from "../chat/model";
 import { ModelError } from "../chat/model";
 import { AiError } from "./errors";
@@ -88,35 +92,39 @@ export function fromOpenAi(body: Completion, fallbackModel: string): ModelReply 
 
 const hasPdf = (messages: ModelMessage[]) => messages.some((message) => Array.isArray(message.content) && (message.content as Block[]).some((block) => block.type === "document"));
 
-export function openRouterChatModel(entry: ModelEntry): ChatModel {
+export function openRouterChatModel(spend: PaidAi, entry: ModelEntry): ChatModel {
   return {
     name: "openrouter",
     async respond(request) {
       const key = process.env.OPENROUTER_API_KEY?.trim();
       if (!key) throw new ModelError("This AI model isn’t available right now.", false);
+      const cap = openRouterMaxPrice(entry.model);
+      const body = {
+        model: entry.model,
+        messages: toOpenAi(request.system, request.messages),
+        tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })),
+        tool_choice: "auto",
+        max_completion_tokens: request.maxTokens,
+        // Only hosts that keep no data, at the price on record: OpenRouter refuses a dearer one itself (lib/aiBudget/tariffs.ts).
+        provider: { data_collection: "deny", ...(cap ? { max_price: cap } : {}) },
+        // A model without native PDF input gets the PDF's text from OpenRouter's own extraction.
+        ...(entry.pdfEngine && hasPdf(request.messages) ? { plugins: [{ id: "file-parser", pdf: { engine: entry.pdfEngine } }] } : {}),
+      };
       try {
         const response = await providerFetch("openrouter", "https://openrouter.ai/api/v1/chat/completions", {
+          charge: { spend, bound: boundCompletion(body, Date.now()), cost: (answer) => completionCost(entry.model, answer) },
           method: "POST",
           timeoutMs: entry.timeoutMs,
           signal: request.signal,
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Selestial" },
-          body: JSON.stringify({
-            model: entry.model,
-            messages: toOpenAi(request.system, request.messages),
-            tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })),
-            tool_choice: "auto",
-            max_completion_tokens: request.maxTokens,
-            provider: { data_collection: "deny" },
-            // A model without native PDF input gets the PDF's text from OpenRouter's own extraction.
-            ...(entry.pdfEngine && hasPdf(request.messages) ? { plugins: [{ id: "file-parser", pdf: { engine: entry.pdfEngine } }] } : {}),
-          }),
+          body: JSON.stringify(body),
         });
         const reply = fromOpenAi(await readJson<Completion>(response), entry.model);
         if (reply.text) request.onText(reply.text);
         return reply;
       } catch (error) {
         if (error instanceof ModelError) throw error;
-        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : `The model you chose could not answer: ${error.words}`, error.fallbackEligible);
+        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : error.kind === "budget" ? error.words : `The model you chose could not answer: ${error.words}`, error.fallbackEligible);
         throw new ModelError("The model you chose could not answer. Try again, or choose another.", true);
       }
     },

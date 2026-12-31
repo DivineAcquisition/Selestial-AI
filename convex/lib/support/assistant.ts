@@ -8,6 +8,7 @@
  * Off on a deployment when SUPPORT_ASSISTANT=off. When it is off, limited or down, Help & Support works as
  * before: guide search, Report a problem and every request. The assistant is never the only way to a person.
  */
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { estimateMicros, providerConfigured, REGISTRY, openRouterChatModel as openRouterEntry, type ModelEntry } from "../ai/registry";
@@ -164,7 +165,7 @@ export function otherProvidersAllowed(company: Pick<Doc<"companies">, "aiFeature
  * Company Chat, unless the company's Owner turned off models from other providers. Never after a refusal.
  * CHAT_MODEL=mock gives the scripted model in tests (and its scripted backup under CHAT_MOCK_FALLBACK=1).
  */
-export function assistantModel(otherProviders: boolean): AssistantModel {
+export function assistantModel(otherProviders: boolean, spend: PaidAi = noSpend): AssistantModel {
   const primary = REGISTRY.chat.primary;
   if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "mock") {
     const mock = chatModel();
@@ -175,10 +176,10 @@ export function assistantModel(otherProviders: boolean): AssistantModel {
   if (!key || modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return { model: null, why: "The assistant isn't available right now." };
   const backup = openRouterEntry();
   return {
-    model: claudeChatModel(key, primary),
+    model: claudeChatModel(key, primary, { spend }),
     label: `${primary.provider}:${primary.model}`,
     entry: primary,
-    fallback: otherProviders && backup && providerConfigured("openrouter") ? { model: openRouterChatModel(backup), label: `openrouter:${backup.model}`, entry: backup } : null,
+    fallback: otherProviders && backup && providerConfigured("openrouter") ? { model: openRouterChatModel(spend, backup), label: `openrouter:${backup.model}`, entry: backup } : null,
   };
 }
 

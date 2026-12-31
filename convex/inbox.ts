@@ -11,6 +11,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -851,7 +852,7 @@ export const runAssist = internalAction({
   handler: async (ctx, args) => {
     const started = await ctx.runQuery(internal.inbox.assistInput, { assistId: args.assistId });
     if (!started) return null;
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: started.companyId }, agent: "chat", what: "inbox.reply_assist" }));
     const writer = inboxWriter(meter);
     const held = writer ? await reserveExecution(ctx, started.executionId) : null;
     if (!writer || !held?.ok) {

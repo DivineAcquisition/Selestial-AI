@@ -2,6 +2,7 @@
  * Reading a receipt with the photo-understanding model (convex/lib/ai/registry.ts). Tests replace the
  * model call with a stand-in, the same way they replace Stripe, so no test ever reaches a provider.
  */
+import type { PaidAi } from "../aiBudget/paid";
 import { readReceipt, type ReceiptFile, type ReceiptReading } from "../ai/anthropic";
 import { AiError } from "../ai/errors";
 import { resolve, type ModelEntry } from "../ai/registry";
@@ -33,15 +34,16 @@ export function sniffReceipt(head: Uint8Array): ReceiptFile["mimeType"] | null {
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_RECEIPT_BYTES = 15 * 1024 * 1024;
 
-export async function readReceiptFile(file: ReceiptFile, categories: string[]): Promise<ReadOutcome> {
+export async function readReceiptFile(spend: PaidAi, file: ReceiptFile, categories: string[]): Promise<ReadOutcome> {
   if (override) return override(file, categories);
   const resolved = resolve("image_understanding");
   if (!resolved.ready) return { ok: false, state: "not_available", note: "Selestial can't read receipts right now. Enter the details from the receipt." };
   try {
-    const { reading, usage } = await readReceipt(resolved.model, { file, categories });
+    const { reading, usage } = await readReceipt(spend, resolved.model, { file, categories });
     return { ok: true, reading, usage, model: resolved.model };
   } catch (error) {
     if (error instanceof AiError && error.kind === "not_configured") return { ok: false, state: "not_available", note: "Selestial can't read receipts right now. Enter the details from the receipt." };
+    if (error instanceof AiError && error.kind === "budget") return { ok: false, state: "not_available", note: `${error.words} Enter the details from the receipt.` };
     return { ok: false, state: "failed", note: "Selestial couldn't read this receipt. Enter the details from it.", model: resolved.model };
   }
 }

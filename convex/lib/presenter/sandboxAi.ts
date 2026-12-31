@@ -53,6 +53,27 @@ export function modelHostOf(input: Parameters<typeof fetch>[0]): string | null {
   }
 }
 
+/** Hosts that bill for AI work, with the ones only production reaches. */
+const PAID_HOSTS: readonly string[] = [...MODEL_HOSTS, "api.x.ai", "api.grok.com"];
+/** What these hosts do for nothing: reads, a token count, a price, a file upload, dropping queued work. */
+const FREE_PATHS = /\/(count_tokens|v1\/user|v1\/user\/subscription)$|^\/(estimate|files|upload)\/|^\/requests\/[\w-]+\/(status|cancel)$/;
+
+/** Whether this request may cost Selestial money at an AI provider. */
+export function bills(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]): boolean {
+  try {
+    const url = new URL(urlOf(input));
+    if (!PAID_HOSTS.includes(url.hostname.toLowerCase())) return false;
+    const method = (init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET")).toUpperCase();
+    return method !== "GET" && method !== "HEAD" && !FREE_PATHS.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export const NOT_AUTHORIZED = "Refused: this AI request wasn't allowed by the monthly ceiling (convex/lib/aiBudget/paid.ts). Nothing was sent.";
+const AUTHORIZED = Symbol.for("selestial.ai.authorized");
+export const isAuthorized = (init: Parameters<typeof fetch>[1]): boolean => typeof (init as Record<symbol, unknown> | undefined)?.[AUTHORIZED] === "string";
+
 export function liveAiSwitch(env: Env = process.env): boolean {
   return env.SANDBOX_LIVE_AI?.trim().toLowerCase() === "on";
 }

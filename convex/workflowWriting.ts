@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -85,7 +86,7 @@ export const recruiterReminder = internalAction({
       await ctx.runMutation(internal.workflowWriting.settleRecruiter, { findingId: args.findingId, outcome: { kind: "unavailable", why: "There was nothing to write from." } });
       return null;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "recruiter", what: "recruiter.reminder_writing" }));
     const writer = messageWriter("recruiter", meter);
     if (!writer) {
       await ctx.runMutation(internal.workflowWriting.settleRecruiter, { findingId: args.findingId, outcome: { kind: "unavailable", why: "AI writing isn't set up for Recruiter yet." } });
@@ -177,7 +178,7 @@ export const settleRecruiter = internalMutation({
  */
 export const salesInput = internalQuery({
   args: { followUpId: v.id("salesFollowUps") },
-  handler: async (ctx, args): Promise<{ input: WriteInput; approved: string } | null> => {
+  handler: async (ctx, args): Promise<{ companyId: Id<"companies">; input: WriteInput; approved: string } | null> => {
     const followUp = await ctx.db.get(args.followUpId);
     if (!followUp || followUp.status !== "scheduled" || followUp.purpose !== "quote") return null;
     // A person wrote this one reminder's words: nothing for AI to write, and no credit is spent.
@@ -197,7 +198,7 @@ export const salesInput = internalQuery({
     const facts = [`Service: ${quoteService(quote)}`, `Kind of work: ${KIND_WORDS[opportunity.agent.kind]}`, "Where they are: they have the quote and haven't answered it yet.", `This is reminder ${followUp.attempt} of ${followUp.maxAttempts}.`];
     const input: WriteInput = { kind: "quote_reminder", part: design.mode === "personalize" ? "line" : "body", company: await agentSender(ctx, company), channel: opportunity.agent.channel, facts, template: design.mode === "personalize" ? `${design.body}` : null, instructions: design.instructions ?? null };
     // The owner's own words count as approved: they published them.
-    return { input, approved: [facts.join("\n"), design.instructions, design.body, design.subject].filter(Boolean).join("\n") };
+    return { companyId: followUp.companyId, input, approved: [facts.join("\n"), design.instructions, design.body, design.subject].filter(Boolean).join("\n") };
   },
 });
 
@@ -242,7 +243,7 @@ export type QuoteWriting = {
 export async function writeQuoteReminder(ctx: ActionCtx, followUpId: Id<"salesFollowUps">): Promise<QuoteWriting | null> {
   const loaded = await ctx.runQuery(internal.workflowWriting.salesInput, { followUpId });
   if (!loaded) return null;
-  const meter = usageMeter();
+  const meter = usageMeter(paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "sales", what: "sales.reminder_writing" }));
   const writer = messageWriter("sales", meter);
   if (!writer) return { note: "AI writing isn't set up for Sales yet." };
   const opened = await ctx.runMutation(internal.workflowWriting.openSales, { followUpId });

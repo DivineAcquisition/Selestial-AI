@@ -87,7 +87,7 @@ export const TASK_COSTS: Partial<Record<Task, TaskCostAssumption>> = {
   campaign_generation: { legacy: [{ tier: "advanced", inputTokens: 20_000, outputTokens: 8_000 }], note: "One campaign's content on the advanced model." },
   research_brief: {
     legacy: [{ tier: "balanced", inputTokens: 30_000, outputTokens: 4_000 }],
-    external: { label: "Web searches (5)", usd: 0.05, basis: "assumed", source: "Up to 5 searches at an assumed 10 dollars per 1,000; confirm against the provider's current price." },
+    external: { label: "Web searches (5)", usd: 0.05, basis: "verified", source: "Up to 5 searches at 10 dollars per 1,000 (Anthropic web search, read 2026-12-31)." },
     note: "Up to 5 searches and one written brief.",
   },
   knowledge_document_draft: { legacy: [{ tier: "balanced", inputTokens: 15_000, outputTokens: 4_000 }], note: "One document drafted into entries." },
@@ -98,9 +98,9 @@ export const TASK_COSTS: Partial<Record<Task, TaskCostAssumption>> = {
     external: { label: "Transcription (10 minutes)", usd: 0.2 / 6, basis: "verified", source: "ElevenLabs Scribe at 0.20 dollars an hour (lib/ai/registry.ts, verified 2026-12-06)." },
     note: "Each started 10 minutes.",
   },
-  image_generation: { legacy: null, external: { label: "Image (1024 × 1024)", usd: 0.04, basis: "assumed", source: "The registry has no verified per-image rate; 0.04 dollars is a planning assumption." }, note: "One standard image." },
-  image_edit: { legacy: null, external: { label: "Edited image", usd: 0.04, basis: "assumed", source: "The registry has no verified per-image rate; 0.04 dollars is a planning assumption." }, note: "One edited image." },
-  video_generation: { legacy: null, external: { label: "Video (6 seconds)", usd: 2.4, basis: "assumed", source: "The registry has no verified per-second rate; 0.40 dollars a second is a planning assumption." }, note: "One 6-second clip." },
+  image_generation: { legacy: null, external: { label: "Image (1024 × 1024)", usd: 0.0528, basis: "verified", source: "1,756 output tokens at 30 dollars a million (OpenAI, read and measured 2026-12-31)." }, note: "One standard image." },
+  image_edit: { legacy: null, external: { label: "Edited image", usd: 0.061, basis: "verified", source: "One image made, and one 1024 × 1024 image read at 1,024 tokens and 8 dollars a million (OpenAI, read and measured 2026-12-31)." }, note: "One edited image." },
+  video_generation: { legacy: null, external: { label: "Video (6 seconds)", usd: 0.417, basis: "verified", source: "5,792 tokens a second at 12 dollars a million, 720p (Google, read 2026-12-31; not yet measured)." }, note: "One 6-second clip." },
   /**
    * One agent runtime run (convex/agents/runtime, 1 credit on rate card 2026-12r), at the four reasoning levels of
    * convex/intelligence/router.ts with an ASSUMED mix. Each level's budget caps a run (5, 15, 30 and 50 cents); these

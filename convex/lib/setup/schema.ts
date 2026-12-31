@@ -229,7 +229,9 @@ export const setupTables = {
     requestedBy: v.id("members"),
     startedAt: v.number(),
     finishedAt: v.optional(v.number()),
-  }).index("by_company_started", ["companyId", "startedAt"]),
+  })
+    .index("by_company_started", ["companyId", "startedAt"])
+    .index("by_status_started", ["status", "startedAt"]),
 
   /** The words of a website's most useful pages, kept from the read until they become drafts in Company Knowledge. */
   websitePages: defineTable({

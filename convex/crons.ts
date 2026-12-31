@@ -173,7 +173,7 @@ crons.interval("prospector link requests retry routing", { minutes: 5 }, interna
 crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: lock on day 7, stop systems 7 days later", { hours: 1 }, internal.billingLock.sweep, {});
 crons.interval("plan payments: check processing and unconfirmed payments with Stripe", { minutes: 15 }, internal.billingWorkspace.reconcilePayments, {});
-// The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
+// The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $349 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
 crons.interval("Recruiter introductory month: abandoned checkouts and the move to $69", { hours: 1 }, internal.recruiterOffer.sweep, {});
@@ -258,6 +258,8 @@ crons.interval("support files past their time are removed", { hours: 24 }, inter
 // The support assistant: answers whose worker stopped are closed; conversations nobody escalated go after 90 days.
 crons.interval("support assistant closes interrupted answers", { minutes: 2 }, internal.supportAssistant.sweep, {});
 crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
+// Selestial's own website, asked from here (convex/siteWatch.ts). Vercel asks the same of this backend (src/app/api/watch).
+crons.interval("the website answers", { minutes: 5 }, internal.siteWatch.probe, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
 // Selestial's OpenAI account still pays: one word embedded, so staff hear it ran out before a customer does.
@@ -305,5 +307,10 @@ crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, in
 
 // Contractor pay over Stripe Connect: a run whose next step was lost is taken up again, so no company's money is ever left waiting.
 crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, internal.connectPay.sweep, {});
+
+// The monthly AI ceiling (docs/economics/11-ai-ceiling.md): sends whose worker stopped are found, and once a day the ledger is
+// compared with the older cost record and staff hear about prices that are about to go out of date.
+crons.interval("ai ceiling: find sends that never reported back", { minutes: 5 }, internal.aiBudget.sweep, {});
+crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC: 37 }, internal.aiBudget.daily, {});
 
 export default crons;

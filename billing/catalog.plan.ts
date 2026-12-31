@@ -43,10 +43,10 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, AUTUMN_FEA
  *   introductory month don't change. The early-user price of Operate is $249 for new companies, as a new plan,
  *   "operate_early_249"; "operate_early" stays at $199 for the companies already on it. Both made in live Autumn the
  *   same day (docs/billing/09-catalog-process.md).
- * 2026-12-31.1: the Owner's decision of December 31, 2026: "operate" $299 (was $349). Its credits, agents and features, and
- *   both early-user prices, don't change.
+ * 2026-12-31.2: the Owner's correction of December 31, 2026: "operate" is $349, as before. It was $299 for part of that day
+ *   (2026-12-31.1), and nobody bought it then. The early-user price stays $249, then $349.
  */
-export const CATALOG_VERSION = "2026-12-31.1";
+export const CATALOG_VERSION = "2026-12-31.2";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };

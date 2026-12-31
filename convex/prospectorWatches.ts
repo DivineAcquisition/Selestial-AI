@@ -52,7 +52,7 @@ export const turnOn = ownerMutation({
   args: { kind: watchKindValidator },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const can = await canLook(ctx, ctx.company, now);
+    const can = await canLook(ctx, ctx.company, now, args.kind);
     if (!can.ok) throw userError(can.reason);
     const existing = await watchOf(ctx, ctx.companyId, args.kind);
     if (existing?.on) return null;

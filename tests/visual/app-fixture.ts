@@ -947,14 +947,14 @@ export const planChangeScreens = {
       planId: "operate",
       quantity: null,
       stage: "awaiting_confirmation",
-      preview: { currency: "usd", dueNowCents: 10_000, nextCycleCents: 29_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 19_934 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
+      preview: { currency: "usd", dueNowCents: 13_333, nextCycleCents: 34_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 23_267 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
       url: null,
       problem: null,
       offer: null,
       trialDays: null,
       promo: null,
-      terms: { planName: "Operate", regularMonthlyCents: 29_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 29_900, discountMonths: null, trialDays: null, messagingSeparate: true },
-      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 29_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
+      terms: { planName: "Operate", regularMonthlyCents: 34_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 34_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
       card,
       payInvoiceId: null,
       checkout: { hosted: null },
@@ -978,7 +978,7 @@ export const planChangeScreens = {
       trialDays: null,
       promo: null,
       terms: { planName: "Launch", regularMonthlyCents: 14_900, includedCredits: 1_500, agents: ["Sales", "Recruiter", "Dispatch"], firstMonthlyCents: 14_900, discountMonths: null, trialDays: null, messagingSeparate: true },
-      change: { fromName: "Operate", fromMonthlyCents: 29_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
+      change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
       card,
       payInvoiceId: null,
       atRenewal: true,
@@ -1020,7 +1020,7 @@ function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Rec
 }
 export const hostedScreens = {
   "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
-  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 29_900, lines: [{ label: "Operate", cents: 29_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
   "hosted-review-trial": hostedPlan("awaiting_confirmation", "ready", { trialDays: 7, card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 0, lines: [{ label: "Operate", cents: 0 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: null, startsHere: true } }),
   "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
   "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
@@ -1049,7 +1049,7 @@ export const operateMoves = {
   catalog: {
     plans: [
       { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
-      { id: "operate", name: "Operate", monthlyCents: 29_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
       { id: "recruiter", name: "Recruiter", monthlyCents: 4_900, summary: "Hiring only, from applications to onboarding.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: true, features: [] } },
     ],
     features: [
@@ -1087,7 +1087,7 @@ export const planMomentsData = {
   catalog: {
     plans: [
       { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
-      { id: "operate", name: "Operate", monthlyCents: 29_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
     ],
     agents: [
       { agent: "sales", name: "Sales", released: true, essentials: true, operate: true, expand: true, recruiter: false },

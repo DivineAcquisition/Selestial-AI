@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+import { paidAi } from "./lib/aiBudget/paid";
 import { companyQuery, managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -217,7 +218,7 @@ export const runArranging = internalAction({
   handler: async (ctx, args) => {
     const work = await ctx.runQuery(internal.servicesImports.arrangingContext, args);
     if (!work) return null;
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: work.companyId }, agent: "services", what: "services.import_arrange", leaseMs: 6 * 60_000 }));
     const outcome = await arrangeWithModel(tagNumbers(work.kind, work.source).text, meter);
     await recordMeter(ctx, meter, { companyId: work.companyId, agent: "services", task: "services.import_arrange" });
     await ctx.runMutation(internal.servicesImports.finishArranging, { ...args, ...(outcome.ok ? { answer: JSON.stringify(outcome.raw) } : { problem: outcome.why }) });

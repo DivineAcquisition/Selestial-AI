@@ -20,6 +20,7 @@ import { pricing, type PricingInput } from "./lib/chat/pricing";
 import { systemPrompt } from "./lib/chat/prompt";
 import { toolSpecs } from "./lib/chat/tools";
 import { claudeModel } from "./lib/recruiter/claude";
+import { allowed } from "../tests/paid";
 
 const live = process.env.AI_EVAL === "1";
 const anthropic = live && Boolean(process.env.ANTHROPIC_API_KEY);
@@ -39,7 +40,7 @@ async function timed<T>(work: () => Promise<T>): Promise<{ value: T | null; ms: 
 }
 
 async function firstTool(role: "owner" | "manager" | "office", ask: string) {
-  const model = claudeChatModel(process.env.ANTHROPIC_API_KEY!, REGISTRY.chat.primary);
+  const model = claudeChatModel(process.env.ANTHROPIC_API_KEY!, REGISTRY.chat.primary, { spend: allowed() });
   return model.respond({ system: systemPrompt({ company, member, role, knowledge: [], now: Date.now() }), messages: [{ role: "user", content: ask }], tools: toolSpecs(role, { plan: "expand" }), maxTokens: 16_000, onText: () => undefined });
 }
 
@@ -103,7 +104,7 @@ describe.skipIf(!openai)("live: retrieval embeddings", () => {
   const cosine = (a: number[], b: number[]) => a.reduce((sum, value, index) => sum + value * b[index], 0) / (Math.hypot(...a) * Math.hypot(...b));
   for (const item of RETRIEVAL) {
     it(item.id, async () => {
-      const run = await timed(() => embed(REGISTRY.embed.primary, [item.query, ...item.documents.map((doc) => doc.text)]));
+      const run = await timed(() => embed(allowed(), REGISTRY.embed.primary, [item.query, ...item.documents.map((doc) => doc.text)]));
       const vectors = run.value?.vectors ?? [];
       const ranked = item.documents.map((doc, index) => ({ id: doc.id, score: vectors.length ? cosine(vectors[0], vectors[index + 1]) : 0 })).sort((a, b) => b.score - a.score);
       records.push({ suite: "retrieval", caseId: item.id, provider: "openai", model: REGISTRY.embed.primary.model, valid: vectors.length === item.documents.length + 1, correct: ranked[0]?.id === item.expectTop, latencyMs: run.ms, inputTokens: run.value?.inputTokens, note: run.error });

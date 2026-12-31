@@ -1,4 +1,5 @@
 /** Picks the runtime's provider from the deployment's settings (see provider.ts for the variables). */
+import { noSpend, type PaidAi } from "../../../lib/aiBudget/paid";
 import { anthropicWithStandIn } from "../../../lib/ai/claude";
 import { agentProviderName, anthropicKey, isOpenRouterKey, nativeClaudeId, openRouterKey } from "../../../lib/ai/claudeRoute";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
@@ -25,7 +26,8 @@ function anthropicEntryFor(model: string) {
   return match ? knownModel("anthropic", `claude-${match[1]}-${match[2]}-${match[3]}`) : null;
 }
 
-export function agentProvider(env: Record<string, string | undefined> = process.env): ProviderChoice {
+/** `spend` is who pays (lib/aiBudget/paid.ts). Without it the answer only says whether a model is set up: nothing can be sent. */
+export function agentProvider(env: Record<string, string | undefined> = process.env, spend: PaidAi = noSpend): ProviderChoice {
   // The presenter demo and a sandbox without live AI use the stand-in model, as every other agent path there does.
   const name = preparedResponsesOnly() ? "mock" : agentProviderName(env);
   if (name === "off") return { ok: false, why: "The agent runtime's model is switched off on this deployment." };
@@ -39,14 +41,14 @@ export function agentProvider(env: Record<string, string | undefined> = process.
     const model = nativeClaudeId(env.AGENT_LLM_MODEL?.trim() || entry.model);
     // OpenRouter answers a step Anthropic can't answer now, when its key is set (lib/ai/claude.ts).
     const standIn = openRouterKey(env);
-    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), ...(standIn ? { fetch: anthropicWithStandIn(standIn) } : {}) }) };
+    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), fetch: standIn ? anthropicWithStandIn(standIn, spend.messagesFetch(undefined, { timeoutMs: entry.timeoutMs })) : spend.messagesFetch(undefined, { timeoutMs: entry.timeoutMs }) }) };
   }
   if (name === "openrouter") {
     const agentKey = env.AGENT_LLM_API_KEY?.trim();
     const apiKey = agentKey && isOpenRouterKey(agentKey) ? agentKey : (openRouterKey(env) ?? agentKey);
     if (!apiKey) return { ok: false, why: "No OpenRouter key is set for the agent runtime." };
     const model = openRouterModelId(env.AGENT_LLM_MODEL?.trim() || env.OPENROUTER_AGENT_MODEL?.trim() || entry.model);
-    return { ok: true, provider: openRouterProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model) }) };
+    return { ok: true, provider: openRouterProvider({ spend, apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model) }) };
   }
   return { ok: false, why: `Unknown agent model provider "${name}".` };
 }

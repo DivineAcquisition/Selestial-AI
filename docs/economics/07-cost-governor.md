@@ -1,5 +1,8 @@
 # 07 · Cost governor, flags and Staff › Platform economics
 
+> The governor is optional: it watches margin and can let Selestial's own daily work wait. What actually stops spending is the
+> monthly AI limit in [11-ai-ceiling.md](11-ai-ceiling.md), which nothing here can raise or switch off.
+
 ## Cost governor (`convex/lib/economics/governor.ts`, `governorStore.ts`)
 
 | Setting `COST_GOVERNOR` | What happens |

@@ -7,11 +7,12 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, LEDGER_WAIT_MS } from "../../../lib/aiBudget/paid";
 import { nativeClaudeId } from "../../../lib/ai/claude";
 import { sandboxRefusal } from "../../../lib/presenter/sandboxAi";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
-type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; fetch?: typeof fetch };
+type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; /** The paid route (index.ts): every attempt asks the monthly ceiling first. */ fetch: typeof fetch };
 
 type MediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 const MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
@@ -67,7 +68,7 @@ function providerSays(error: InstanceType<typeof Anthropic.APIError>): string {
 }
 
 export function anthropicProvider(options: Options): LLMProvider {
-  const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs, maxRetries: 2, fetch: options.fetch });
+  const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs + LEDGER_WAIT_MS, maxRetries: 2, fetch: options.fetch });
   return {
     name: "anthropic",
     model: options.model,
@@ -98,6 +99,8 @@ export function anthropicProvider(options: Options): LLMProvider {
         return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens, cacheReadTokens: usage.cache_read_input_tokens ?? 0, cacheWriteTokens: usage.cache_creation_input_tokens ?? 0 }, model: nativeClaudeId(message.model) };
       } catch (error) {
         if (error instanceof Anthropic.APIUserAbortError) throw new ProviderError("Stopped.", false);
+        const denied = budgetDenial(error);
+        if (denied) throw new ProviderError(denied.words, false);
         const refused = sandboxRefusal(error);
         if (refused) throw new ProviderError(refused, true);
         if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError(`The model provider refused the key.${providerSays(error)}`, false);

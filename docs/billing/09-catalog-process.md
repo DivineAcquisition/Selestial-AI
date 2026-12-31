@@ -39,14 +39,14 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
 
-## Next, not applied yet
-
-`operate` from $349 to $299 (catalog `2026-12-31.1`, the Owner's decision of December 31, 2026), once the code that shows it
-is live. `plans.update` with the price alone, as on December 17, then the drift check, which until then stops on this one price.
-Read on December 31, before the change: `operate` had one active subscription (the Owner's test company, on version 1), nobody
-pays $349, and three companies are in their trial on `operate_early` at $199.
-
 ## Last run
+
+December 31, 2026, against live Autumn, at the Owner's request: `operate` from $299 back to $349 with `plans.update`, the price alone,
+straight after the site showed $349 (#655). It had been $299 for part of that day (#647). Updated in place, still version 2. Its 12 items and
+5,000 credits, every other plan and all eight customers' plans read the same before and after, and the drift check reported no changes.
+Nobody was on `operate` at $299.
+
+### December 30
 
 December 30, 2026, against live Autumn, at the Owner's request: `operate_early_249` created with `plans.create`, the
 early-user price of Operate at $249 a month for new companies. Same group, features and 5,000 credits as `operate_early`,
