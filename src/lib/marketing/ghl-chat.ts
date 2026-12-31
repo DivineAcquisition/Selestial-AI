@@ -6,8 +6,13 @@
  * The path is the address the browser shows. The access host shows the campaign at / and booking at
  * /book-a-call; the partners host shows the program at /, /help, /terms and /privacy. Those are included.
  * Never: the signed-in workspace, sign-in, the partner portal, docs, updates, or a customer's own pages.
+ *
+ * It is an optional tool like the others (src/lib/consent/tools.ts, the Advertising category): it loads only after the
+ * visitor allows that category, and only where optional tools may run (src/lib/consent/pages.ts).
  */
 import { internalBuild } from "@/lib/app/internal-build";
+import { allowed, type Choice } from "@/lib/consent/model";
+import { trackingAllowedOn } from "@/lib/consent/pages";
 
 export const GHL_CHAT_SRC = "https://widgets.leadconnectorhq.com/loader.js";
 export const GHL_CHAT_RESOURCES_URL = "https://widgets.leadconnectorhq.com/chat-widget/loader.js";
@@ -63,4 +68,12 @@ export function ghlChatWidgetEnabled(env: Record<string, string | undefined> = {
 export function ghlChatOnPage(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
   return EXACT.has(path) || SLUG.test(path);
+}
+
+/**
+ * Whether the chat may load right now: this page shows it, optional tools may run at this address, and the visitor allowed
+ * Advertising while the chat was listed there.
+ */
+export function ghlChatMayLoad(at: { pathname: string; search: string; choice: Choice | null; gpc: boolean; now: number }): boolean {
+  return ghlChatOnPage(at.pathname) && trackingAllowedOn(at.pathname, at.search) && allowed("advertising", at.choice, at.gpc, at.now) && at.choice?.c === true;
 }

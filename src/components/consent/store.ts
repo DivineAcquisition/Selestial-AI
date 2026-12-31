@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import { CONSENT_COOKIE, CONSENT_LIFETIME_DAYS, CONSENT_VERSION, choiceFromCookieHeader, isCurrent, makeChoice, serializeChoice, type Choice } from "@/lib/consent/model";
-import { OPTIONAL_COOKIE_PREFIXES } from "@/lib/consent/tools";
+import { OPTIONAL_COOKIE_PREFIXES, OPTIONAL_STORAGE } from "@/lib/consent/tools";
 
 export const CHANGED = "selestial:consent";
 export const OPEN = "selestial:consent-open";
@@ -67,8 +67,13 @@ export function useConsent(): Snapshot {
   return useSyncExternalStore(subscribe, read, () => SERVER);
 }
 
-/** Removes cookies the optional tools left, on this host and its parent domain. Best effort: a browser may keep some. */
+/** Removes what the optional tools left: cookies on this host and its parent domain, and the website chat's storage. Best effort: a browser may keep some. */
 function clearOptionalCookies() {
+  try {
+    for (const key of Object.keys(window.localStorage)) if (OPTIONAL_STORAGE.test(key)) window.localStorage.removeItem(key);
+  } catch {
+    // No storage to clear.
+  }
   const names = document.cookie
     .split(/;\s*/)
     .map((part) => part.split("=")[0])
