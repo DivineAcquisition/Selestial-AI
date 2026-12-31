@@ -91,8 +91,12 @@ function as(who) {
 }
 /** The runtime drops `fva` from the identity. Sensitive Owner writes need the session to confirm its factors first. */
 async function confirmSignIn(who) {
-  const answer = await as(who).action("signInFactors:confirm", { token: await who.token() });
-  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)}`);
+  const token = await who.token();
+  const fva = claimsOf(token).fva;
+  const client = new ConvexHttpClient(URL_);
+  client.setAuth(token);
+  const answer = await client.action("signInFactors:confirm", { token });
+  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)} fva=${JSON.stringify(fva)}`);
 }
 /** The backend's own console (admin key): only for setting up staff, as `npx convex run` would. */
 function admin() {
@@ -141,7 +145,9 @@ async function main() {
     expect(ownerClaims.aud === "convex" && ownerClaims.email && ownerClaims.email_verified === true, "session token lacks aud, email or email_verified");
     expect(Array.isArray(ownerClaims.fva), "session token lacks fva");
     expect(!("fva" in template), "the template unexpectedly carries fva; the client could go back to it");
-    return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort() };
+    // Manager invites need a factor confirmed in the last ten minutes.
+    expect(typeof ownerClaims.fva[0] === "number" && ownerClaims.fva[0] >= 0 && ownerClaims.fva[0] <= 10, `test session first factor is not recent: ${JSON.stringify(ownerClaims.fva)}`);
+    return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort(), fva: ownerClaims.fva };
   });
 
   await check("a caller who is not signed in is told nothing", async () => {

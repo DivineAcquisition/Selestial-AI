@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
 
 import { testedSha } from "../../scripts/journey-evidence.mjs";
-import { assertDevelopment, removeTestPeople, testPerson } from "./clerk-dev.mjs";
+import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 if (!["127.0.0.1", "localhost", "::1"].includes(new URL(URL_ || "http://invalid").hostname)) throw new Error("Set CONVEX_SELF_HOSTED_URL to a backend on this machine.");
@@ -55,8 +55,12 @@ function as(who) {
 }
 /** The runtime drops `fva` from the identity. Inviting a Manager needs the Owner to confirm the session first. */
 async function confirmSignIn(who) {
-  const answer = await as(who).action("signInFactors:confirm", { token: await who.token() });
-  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)}`);
+  const token = await who.token();
+  const fva = claimsOf(token).fva;
+  const client = new ConvexHttpClient(URL_);
+  client.setAuth(token);
+  const answer = await client.action("signInFactors:confirm", { token });
+  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)} fva=${JSON.stringify(fva)}`);
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
