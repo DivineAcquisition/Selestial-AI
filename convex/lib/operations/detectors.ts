@@ -635,6 +635,52 @@ const connectors: Detector = {
 };
 
 /** QuickBooks Online: Intuit ended the authorization (convex/quickbooks.ts), so only the Owner reconnecting helps. */
+/** What the Owner does about each Quo problem only they can fix. The rest clear by themselves or have their own notice. */
+const QUO_STOPPED: Partial<Record<string, { title: string; nextAction: string }>> = {
+  key_rejected: { title: "Quo no longer accepts the company's key", nextAction: "The owner pastes a new Quo key." },
+  no_credits: { title: "The company's Quo account is out of credits", nextAction: "The owner adds credits in Quo." },
+  subscription_expired: { title: "The company's Quo subscription ended", nextAction: "The owner renews it in Quo." },
+};
+
+/**
+ * The company's own HighLevel, Quo or Square account stopped accepting Selestial. The provider breaker doesn't cover
+ * these on purpose (one company's account says nothing about anyone else's), so this is where staff see it: that
+ * company's agents can't text, or its customers can't pay, until the Owner acts.
+ */
+const companyAccounts: Detector = {
+  check: "company_accounts",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const highlevel = await ctx.db.query("highlevelConnections").withIndex("by_status", (q) => q.eq("status", "reconnect_required")).take(200);
+    const square = await ctx.db.query("squareConnections").withIndex("by_status_expires", (q) => q.eq("status", "needs_reconnect")).take(200);
+    const quo: Doc<"quoConnections">[] = [];
+    // A refused key reads "disconnected", as one the Owner disconnected does, so both are read and told apart below.
+    for (const status of ["disconnected", "degraded"] as const) quo.push(...(await ctx.db.query("quoConnections").withIndex("by_status", (q) => q.eq("status", status)).order("desc").take(1000)));
+    return [
+      ...highlevel.map((row) => ref("highlevelConnections", row._id)),
+      ...quo.filter((row) => row.disconnectedAt === undefined && row.problem && QUO_STOPPED[row.problem.kind]).map((row) => ref("quoConnections", row._id)),
+      ...square.map((row) => ref("squareConnections", row._id)),
+    ];
+  },
+  async evaluate(ctx, source) {
+    const base = { kind: "company_account_stopped" as const, area: "connections" as const, severity: "medium" as const, state: "waiting_owner" as const, source, attempts: 0 };
+    if (source.table === "highlevelConnections") {
+      const row = await load(ctx, "highlevelConnections", source);
+      if (!row || row.status !== "reconnect_required") return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "highlevel", title: "HighLevel needs reconnecting", impact: "Agents can't read or send messages through this company's HighLevel account. What was already read is saved.", nextAction: "The owner reconnects HighLevel.", diagnostics: row.problem?.slice(0, 200), since: row.lastSuccessAt ?? row.connectedAt };
+    }
+    if (source.table === "quoConnections") {
+      const row = await load(ctx, "quoConnections", source);
+      const stopped = row?.problem && row.disconnectedAt === undefined ? QUO_STOPPED[row.problem.kind] : undefined;
+      if (!row?.problem || !stopped) return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "quo", title: stopped.title, impact: "Agents can't text from this company's Quo numbers. Conversations already here are saved.", nextAction: stopped.nextAction, diagnostics: row.problem.words.slice(0, 200), since: row.problem.at };
+    }
+    const row = await load(ctx, "squareConnections", source);
+    if (!row || row.status !== "needs_reconnect") return null;
+    return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "square", severity: "high", title: "Square needs reconnecting", impact: "Customers can't pay this company by card through Square. Payments already recorded are safe.", nextAction: "The owner reconnects Square.", diagnostics: row.problem?.slice(0, 200), since: row.updatedAt };
+  },
+};
+
 const quickbooks: Detector = {
   check: "quickbooks",
   everyMinutes: 15,
@@ -1783,6 +1829,40 @@ const formVerification: Detector = {
   },
 };
 
+/** Selestial's own website, asked every five minutes (convex/siteWatch.ts). One missed answer is not an outage; two in a row are. */
+const website: Detector = {
+  check: "website",
+  everyMinutes: 5,
+  scan: async (ctx) => {
+    const latest = await ctx.db.query("opsSignals").withIndex("by_kind_at", (q) => q.eq("kind", "site_probe")).order("desc").first();
+    return latest ? [ref("opsSignals", "website")] : [];
+  },
+  evaluate: async (ctx, source, now) => {
+    const recent = await ctx.db
+      .query("opsSignals")
+      .withIndex("by_kind_at", (q) => q.eq("kind", "site_probe").gt("at", now - 6 * HOUR))
+      .order("desc")
+      .take(80);
+    if (recent[0]?.outcome !== "unreachable" || recent[1]?.outcome !== "unreachable") return null;
+    const up = recent.findIndex((row) => row.outcome === "ok");
+    const failing = up === -1 ? recent : recent.slice(0, up);
+    return {
+      key: "platform:website",
+      kind: "website_down",
+      area: "platform",
+      severity: "critical",
+      state: "needs_staff",
+      title: "Selestial's website isn't answering",
+      impact: "Nobody can open Selestial, and customers' and cleaners' links don't open. Agents, texts and incoming messages go on.",
+      nextAction: "Look at Vercel's status page and the latest deployment. If a release just went out, promote the last good one (docs/operations/11-disaster-recovery.md, 2.6).",
+      diagnostics: recent[0].detail.slice(0, 200),
+      source,
+      since: failing[failing.length - 1].at,
+      attempts: failing.length,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1794,6 +1874,7 @@ export const DETECTORS: readonly Detector[] = [
   google,
   connectors,
   quickbooks,
+  companyAccounts,
   texting,
   aiBilling,
   messagingBilling,
@@ -1811,6 +1892,7 @@ export const DETECTORS: readonly Detector[] = [
   usageCost,
   aiCeiling,
   formVerification,
+  website,
 ];
 
 export function detectorFor(check: Check): Detector {
