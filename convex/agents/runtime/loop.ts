@@ -52,6 +52,12 @@ import { wakeRunsFor } from "../../lib/workflows/custom/wake";
 
 const TRANSCRIPT_CHARS = 600_000;
 const MAX_TOKENS = 4096;
+/** The room a turn gets after an action didn't fit: a whole document or a long workflow, written in one call. */
+const MAX_TOKENS_LONG = 16_000;
+/** Before each new try of a turn the provider was too busy for, or whose connection dropped. */
+const BUSY_WAITS_MS = [2_000, 6_000];
+/** Past this much of the action's ten minutes, a turn isn't tried again here. */
+const BUSY_UNTIL_MS = 3 * 60_000;
 
 /** Keeps the stored conversation inside a document's size by shortening the oldest tool results first. */
 export function fitTranscript(messages: LLMMessage[]): string {
@@ -490,6 +496,8 @@ export const run = internalAction({
     // An answer cut off at its length limit goes on where it stopped; what it wrote before is kept in front of the rest.
     let written = "";
     let cuts = 0;
+    let room = MAX_TOKENS;
+    let busy = 0;
     for (;;) {
       const gate = await ctx.runMutation(internal.agents.runtime.loop.checkpoint, { runId: args.runId });
       if (!gate.ok) return;
@@ -497,10 +505,17 @@ export const run = internalAction({
       let reply;
       const live = started.live ? liveWriter(ctx, args.runId, written) : null;
       try {
-        reply = await provider.chat({ system, messages: await withImages(ctx, messages, pictures), tools, maxTokens: MAX_TOKENS, ...(live ? { onText: live.add } : {}) });
+        reply = await provider.chat({ system, messages: await withImages(ctx, messages, pictures), tools, maxTokens: room, ...(live ? { onText: live.add } : {}) });
         await live?.settled();
       } catch (error) {
         await live?.settled();
+        // Busy for a moment, or a dropped connection: nothing of this turn was carried out, so it is asked for again before
+        // anyone is told it failed. News that came with this turn is already in the conversation.
+        if (error instanceof ProviderError && error.retryable && !spend.denied && busy < BUSY_WAITS_MS.length && Date.now() - began < BUSY_UNTIL_MS) {
+          await new Promise((resolve) => setTimeout(resolve, BUSY_WAITS_MS[busy]));
+          busy += 1;
+          continue;
+        }
         const words = error instanceof ProviderError ? error.message : "The model could not be reached.";
         // The month's ceiling, not the model: the run stops at a limit, nothing marks the model as down for everyone, and the
         // older checks pick the record up by their rules (unfinished.ts). What it finished stays, and nothing is charged.
@@ -531,7 +546,10 @@ export const run = internalAction({
         await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: "I couldn't take that on as it was asked. Tell me what you need it for, and I'll find a way to help.", reason: "declined" } });
         return;
       }
+      busy = 0;
       const cutOff = reply.stop === "max_tokens";
+      // An action that was cut off is asked for again. In the same room it would only be cut off again, so it gets more.
+      if (cutOff && reply.toolCalls.length > 0) room = MAX_TOKENS_LONG;
       if (reply.toolCalls.length === 0 && cutOff && cuts < MAX_CUTS) {
         cuts += 1;
         written += reply.text;

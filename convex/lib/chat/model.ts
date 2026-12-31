@@ -61,6 +61,8 @@ export class ModelError extends Error {
     readonly retryable: boolean,
     /** True only for an outage or a rate limit: another allowed provider may continue. Never for a refusal. */
     readonly fallbackEligible = false,
+    /** True when the answer was cut short on its way here, not refused: the same request may simply be sent again. */
+    readonly dropped = false,
   ) {
     super(message);
   }
@@ -68,7 +70,7 @@ export class ModelError extends Error {
 
 // ── The scripted model for tests ─────────────────────────────────────────────────────────────────
 
-export type MockTurn = { text?: string; toolCalls?: { name: string; input: unknown }[]; stop?: "refusal" | "max_tokens"; error?: string; outage?: boolean };
+export type MockTurn = { text?: string; toolCalls?: { name: string; input: unknown }[]; stop?: "refusal" | "max_tokens"; error?: string; outage?: boolean; /** With `error`: the connection dropped, after `text` had been written. */ dropped?: boolean };
 
 /** What the mock model answers, turn by turn, and what it was shown. Tests set `script`. */
 export const mockChat: { script: MockTurn[]; seen: { system: string; messages: ModelMessage[]; tools: string[] }[]; onRespond: (() => void | Promise<void>) | null; fallbackScript: MockTurn[]; fallbackSeen: { system: string; messages: ModelMessage[]; tools: string[] }[] } = { script: [], seen: [], onRespond: null, fallbackScript: [], fallbackSeen: [] };
@@ -79,9 +81,16 @@ const mock: ChatModel = {
   name: "mock",
   async respond(request) {
     mockChat.seen.push({ system: request.system, messages: JSON.parse(JSON.stringify(request.messages)), tools: request.tools.map((tool) => tool.name) });
-    if (mockChat.onRespond) await mockChat.onRespond();
+    if (mockChat.onRespond) {
+      const { signal } = request;
+      // Ended part way when it is told to stop, as a real request is.
+      await Promise.race([mockChat.onRespond(), new Promise<void>((_, reject) => signal?.addEventListener("abort", () => reject(new ModelError("Stopped.", false)), { once: true }))]);
+    }
     const turn = mockChat.script.shift() ?? { text: "Mock answer." };
-    if (turn.error) throw new ModelError(turn.error, true, Boolean(turn.outage));
+    if (turn.error) {
+      if (turn.dropped && turn.text) request.onText(turn.text);
+      throw new ModelError(turn.error, true, Boolean(turn.outage), Boolean(turn.dropped));
+    }
     const text = turn.text ?? "";
     // Delivered in pieces, the way a stream arrives.
     for (const piece of text.match(/[\s\S]{1,12}/g) ?? []) request.onText(piece);
