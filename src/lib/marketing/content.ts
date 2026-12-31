@@ -28,7 +28,7 @@ export const SIGNUP_PATH = "/signup";
 export const OPERATE_SIGNUP_PATH = `/signup?next=${encodeURIComponent("/app/settings/billing?plan=operate")}`;
 
 /**
- * "Start free trial", the primary call to action (the Owner's decision of December 25, 2026): account creation, then
+ * "Try 7 days free", the primary call to action (the Owner's decisions of December 25 and 31, 2026): account creation, then
  * Plan & Usage, where Launch and Operate each show their trial, price and first charge date to confirm.
  */
 export const TRIAL_SIGNUP_PATH = `/signup?next=${encodeURIComponent("/app/settings/billing")}`;
@@ -38,7 +38,7 @@ export type AgentId = CatalogAgentId;
 export type PlanAgentId = CatalogAgentId;
 
 /** The primary call to action, everywhere it appears. The note says where it leads before the click. */
-export const PRIMARY_CTA = { label: "Start free trial", note: `${FREE_TRIAL.days} days free on Launch or Operate. Card required.`, short: "Start free trial" } as const;
+export const PRIMARY_CTA = { label: `Try ${FREE_TRIAL.days} days free`, note: "On Launch or Operate. Card required.", short: `Try ${FREE_TRIAL.days} days free` } as const;
 /** The second way in, beside or under the primary one. */
 export const SECONDARY_CTA = { label: "Book a call", lead: "Prefer to talk first?" } as const;
 

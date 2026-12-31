@@ -78,7 +78,7 @@ on any plan". `FREE_TRIAL` in `convex/lib/billing/publicCatalog.ts`, the rule in
 - **Checked twice:** at the preview and again at confirmation. A second trial confirmed at the same moment on the other
   plan is refused before anything is sent to Autumn (`runIntent`).
 - **Switch:** on by default. `FREE_TRIAL=off` in Convex stops it for plan cards, purchases and the pricing page. The
-  site's "Start free trial" buttons are fixed copy (`PRIMARY_CTA`, `src/lib/marketing/content.ts`): change them too.
+  site's "Try 7 days free" buttons are fixed copy (`PRIMARY_CTA`, `src/lib/marketing/content.ts`): change them too.
 - Not yet exercised against live Autumn for Launch.
 
 ## The Operate trial (retired December 18, 2026)

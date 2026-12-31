@@ -111,5 +111,5 @@ export const SERVICE_PAGES: Record<ServicePageId, ServicePage> = {
   },
 };
 
-/** "Start free trial" from one of these pages: the usual sign-up, remembering what this visitor cleans. */
+/** "Try 7 days free" from one of these pages: the usual sign-up, remembering what this visitor cleans. */
 export const servicePageSignup = (id: ServicePageId) => `/signup?next=${encodeURIComponent(`/app/settings/billing?clean=${SERVICE_PAGES[id].kind}`)}`;

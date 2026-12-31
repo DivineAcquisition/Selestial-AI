@@ -183,7 +183,7 @@ describe("links between the pages", () => {
         expect(link.href.startsWith("/using-selestial/") ? guides.has(link.href) : paths.has(link.href), link.href).toBe(true);
       }
       expect(html).toContain(`href="${agentPagePath(ANSWERS[id]!.together.agent)}"`);
-      expect(html).toContain("Start free trial");
+      expect(html).toContain("Try 7 days free");
     }
     expect(RESOURCES["cleaner-call-out-plan"].agent).toBe("dispatch");
     expect(RESOURCES["cleaner-interview-questions"].agent).toBe("recruiter");

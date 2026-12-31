@@ -89,7 +89,7 @@ describe("calls to action", () => {
     expect(html).toContain('data-cta-position="hero"');
     expect(html).toContain("h-12!");
     expect(html).toContain("rounded-lg!");
-    expect(html).toContain(">Start free trial<");
+    expect(html).toContain(">Try 7 days free<");
     expect(renderToStaticMarkup(<BookCallLine position="hero-call" />)).toContain(`href="${BOOK_CALL_PATH}"`);
   });
 
@@ -98,8 +98,8 @@ describe("calls to action", () => {
     expect(HERO.headline).toEqual(["Grow your cleaning company.", "Your AI team runs the office."]);
     expect(HERO.supporting).toBe("Selestial is AI office software for cleaning companies. It helps teams respond to leads, hire cleaners and cover last-minute schedule changes.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
-    expect(HERO.primaryCta).toBe("Start free trial");
-    expect(HERO.primaryNote).toBe("7 days free on Launch or Operate. Card required.");
+    expect(HERO.primaryCta).toBe("Try 7 days free");
+    expect(HERO.primaryNote).toBe("On Launch or Operate. Card required.");
     expect(HERO.secondaryCta).toBe("Watch Demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
     expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");

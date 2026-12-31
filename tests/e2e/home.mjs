@@ -88,10 +88,10 @@ async function open(path = "/", options = {}) {
     check(`#${id} exists once`, (await page.locator(`[id="${id}"]`).count()) === 1);
   }
   const href = async (selector) => page.locator(selector).first().getAttribute("href");
-  check("hero Start free trial goes to sign-up", (await href('[data-cta-position="hero"]')).startsWith("/signup?next="));
+  check("hero Try 7 days free goes to sign-up", (await href('[data-cta-position="hero"]')).startsWith("/signup?next="));
   check("hero Watch Demo leads to the walkthrough without JavaScript", (await href('[data-cta-position="hero-demo"]')) === "#see-it-work");
-  check("the closing Start free trial goes to sign-up", (await href('[data-cta-position="final"]')).startsWith("/signup?next="));
-  check("the header has one Start free trial", (await page.locator("header").getByRole("link", { name: "Start free trial", exact: true }).count()) === 1);
+  check("the closing Try 7 days free goes to sign-up", (await href('[data-cta-position="final"]')).startsWith("/signup?next="));
+  check("the header has one Try 7 days free", (await page.locator("header").getByRole("link", { name: "Try 7 days free", exact: true }).count()) === 1);
   check("agent links keep their analytics position", (await page.locator('[data-cta-position^="agent-card-"]').count()) >= 1);
 
   const levels = await page.locator("main h1, main h2, main h3, main h4").evaluateAll((nodes) => nodes.map((node) => Number(node.tagName[1])));
