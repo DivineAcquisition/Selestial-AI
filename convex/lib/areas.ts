@@ -30,25 +30,30 @@ export const AREA_NAMES: Record<Area, string> = {
 };
 
 /**
- * What the Owner chooses between for someone (Settings › Office team & access), and what each holds. Two areas are not
- * choices. Revenue is the Owner's alone (lib/finance/authority.ts), so giving it to someone would open nothing. Connections
- * and agents comes with every choice: day-to-day pages read it, and what matters in it only the Owner can change.
+ * What the Owner chooses between for someone (Settings › Office team & access), and what each holds. Connections and
+ * agents is not a choice: it comes with every one, because day-to-day pages read it, and what matters in it only the
+ * Owner can change.
  */
-export const PARTS = ["operations", "recruiting", "reporting"] as const satisfies readonly Area[];
+export const PARTS = ["operations", "recruiting", "finance", "reporting"] as const satisfies readonly Area[];
 export type Part = (typeof PARTS)[number];
 export const PART_WORDS: Record<Part, string> = {
   operations: "Clients, visits, cleaners and messages",
   recruiting: "Applicants, interviews and offers",
+  finance: "Invoices, payments and expenses",
   reporting: "How the business is doing",
 };
+/** No limit. Revenue isn't in it: that is given by name and never comes along (lib/finance/authority.ts). */
+export const EVERYTHING = ["operations", "recruiting", "reporting"] as const satisfies readonly Part[];
 
-/** The parts a member has: `null` for no limit. */
-export function partsOf(areas: readonly string[] | null | undefined): Part[] | null {
-  return areas ? PARTS.filter((part) => areas.includes(part)) : null;
+const same = (a: readonly Part[], b: readonly Part[]) => a.length === b.length && a.every((part) => b.includes(part));
+
+/** The parts a member has. */
+export function partsOf(areas: readonly string[] | null | undefined): Part[] {
+  return areas ? PARTS.filter((part) => areas.includes(part)) : [...EVERYTHING];
 }
-/** What to keep for these parts. Every part is no limit at all, so what is added later is theirs too. */
+/** What to keep for these parts. Everything is no limit at all, so what is added later is theirs too. */
 export function areasFor(parts: readonly Part[]): Area[] | null {
-  return PARTS.every((part) => parts.includes(part)) ? null : AREAS.filter((area) => area === "admin" || (parts as readonly Area[]).includes(area));
+  return same(parts, EVERYTHING) ? null : AREAS.filter((area) => area === "admin" || (parts as readonly Area[]).includes(area));
 }
 
 /**
@@ -56,15 +61,16 @@ export function areasFor(parts: readonly Part[]): Area[] | null {
  * later never moves anyone: `jobOf` finds the one that matches, or none ("Choose yourself").
  */
 export const JOBS = [
-  { id: "everything", name: "Everything", parts: PARTS },
+  { id: "everything", name: "Everything", parts: EVERYTHING },
   { id: "dispatcher", name: "Dispatcher", parts: ["operations"] },
+  { id: "bookkeeper", name: "Bookkeeper", parts: ["finance", "reporting"] },
   { id: "hiring", name: "Hiring", parts: ["recruiting"] },
 ] as const satisfies readonly { id: string; name: string; parts: readonly Part[] }[];
 export type JobId = (typeof JOBS)[number]["id"];
 
 export function jobOf(areas: readonly string[] | null | undefined): JobId | null {
-  const has: readonly Part[] = partsOf(areas) ?? PARTS;
-  return JOBS.find((job) => job.parts.length === has.length && job.parts.every((part) => has.includes(part)))?.id ?? null;
+  const has = partsOf(areas);
+  return JOBS.find((job) => same(job.parts, has))?.id ?? null;
 }
 
 /**

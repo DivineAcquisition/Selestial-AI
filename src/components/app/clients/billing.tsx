@@ -37,7 +37,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
   if (!profile.canSeeBilling)
     return (
       <PartPage profile={profile} at="money" title="Money is the Owner’s.">
-        <Line icon={Lock} title="Only the Owner sees bills and payments" detail="Ask them if you need something about this client’s bills." />
+        <Line icon={Lock} title="Bills and payments aren’t part of your work here" detail="Ask them if you need something about this client’s bills." />
       </PartPage>
     );
   const says = billing ? moneySays(billing.amounts) : null;
@@ -58,7 +58,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
 }
 
 function Bills({ profile, billing }: { profile: Profile; billing: Billing }) {
-  const { timezone } = useCompany();
+  const { timezone, role } = useCompany();
   const now = useNow();
   const credit = useCredit(profile);
   const a = billing.amounts;
@@ -123,14 +123,14 @@ function Bills({ profile, billing }: { profile: Profile; billing: Billing }) {
           )}
           {billing.drafts ? <Small className="px-1">{plural(billing.drafts, "draft")} not sent yet, and not counted above.</Small> : null}
           <EveryAmount billing={billing} />
-          <OpeningBalances customerId={profile.id} />
+          {role === "owner" ? <OpeningBalances customerId={profile.id} /> : null}
         </div>
         <div className="grid min-w-0 gap-2.5">
           <Line icon={Mail} title={to ? `Bills go to ${to.map((c) => c.name).join(", ")}` : billing.billingEmail ? "Bills go to their email" : "No email for bills yet"} detail={to ? to.map((c) => c.email).filter(Boolean).join(", ") || "No email for them yet" : (billing.billingEmail ?? "Add one under Details")} />
           <Line icon={CircleDollarSign} title={billing.methods.length ? `Pays by ${billing.methods.join(", ").toLowerCase()}` : "Hasn’t paid here yet"} detail={`Due ${billing.termsDays} days after a bill is sent. Card and bank numbers are never shown here.`} />
           <CreditCard profile={profile} />
           <Small className="flex items-center gap-2 px-1">
-            <Lock className="size-4 shrink-0" aria-hidden /> Only the Owner sees this page.
+            <Lock className="size-4 shrink-0" aria-hidden /> {role === "owner" ? "Only you, and anyone you give Revenue to, see this page." : "Only the Owner, and anyone they give Revenue to, see this page."}
           </Small>
         </div>
       </div>

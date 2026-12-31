@@ -110,7 +110,8 @@ function useReceiptUpload() {
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────
 
 export function ExpensesTab({ nav }: { nav: Nav }) {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
+  const owner = role === "owner";
   const filter = (FILTERS.find((f) => f.id === nav.filter)?.id ?? "review") as Filter;
   const data = useQuery(api.expenses.overview, { companyId, period: nav.period, filter });
   const recordMany = useMutation(api.expenses.recordMany);
@@ -207,7 +208,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
         {[
           { label: `Spent · ${data.period.label}`, value: t.spentCents, sub: t.spentCount ? `Job costs ${usd(t.jobCostCents)} · Overhead ${usd(t.overheadCents)}` : "Nothing recorded in this period", filter: "recorded" as const },
           { label: "To review", value: t.reviewCents, sub: `${t.reviewCount} waiting${t.reading ? ` · ${t.reading} being read` : ""}${t.reviewMissing - t.reading > 0 ? ` · ${t.reviewMissing - t.reading} with no amount yet` : ""}${t.repeats ? ` · ${t.repeats} possible repeat${t.repeats === 1 ? "" : "s"}` : ""}`, tone: t.reviewCount ? "warning" : undefined, filter: "review" as const },
-          { label: "Owed back to you", value: t.owedBackCents, sub: t.owedBackCount ? `${t.owedBackCount} you paid personally` : "Nothing you paid personally is waiting", filter: "owed_back" as const },
+          { label: owner ? "Owed back to you" : "Owed back to the Owner", value: t.owedBackCents, sub: t.owedBackCount ? `${t.owedBackCount} ${owner ? "you" : "they"} paid personally` : `Nothing ${owner ? "you" : "they"} paid personally is waiting`, filter: "owed_back" as const },
         ].map((cell, i) => (
           <button
             key={cell.label}
@@ -254,7 +255,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
               </ul>
             )}
           </section>
-          {filter === "owed_back" && data.rows.length ? <RepaidBar rows={data.rows} /> : null}
+          {owner && filter === "owed_back" && data.rows.length ? <RepaidBar rows={data.rows} /> : null}
         </div>
 
         <aside className="grid min-w-0 gap-4 @4xl/main:sticky @4xl/main:top-app-sticky">

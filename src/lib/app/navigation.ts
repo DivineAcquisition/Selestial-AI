@@ -243,7 +243,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     path: `${APP_ROOT}/finance`,
     availability: LIVE,
     minimumRole: "owner",
-    accessNote: "The Owner only, by the owner's decision on November 15, 2026. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
+    accessNote: "The Owner, and from December 31, 2026 anyone the Owner gives Revenue to by name, such as a Bookkeeper: they read it, prepare drafts and record payments and expenses. Sending, refunds, setup and cleaner pay stay the Owner's. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
   },
   {
     // Takes the place "Move to Selestial" had, right after Revenue (the owner's decision, December 21, 2026). Moving

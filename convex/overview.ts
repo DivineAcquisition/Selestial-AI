@@ -635,8 +635,8 @@ export const week = companyQuery({
 
     // Cash: the Owner's Finance figure, from the Finance records themselves.
     let cashMeasure: Measure;
-    if (!(holds(ctx.role, "read") && memberMayUse(ctx.member, ctx.role, "finance"))) {
-      cashMeasure = { key: "cash", label: "Cash collected", why: "Money actually received, less refunds.", state: "restricted", kind: "cents", value: null, previous: null, limitation: "Finance figures are the Owner's." };
+    if (!(holds(ctx, "read"))) {
+      cashMeasure = { key: "cash", label: "Cash collected", why: "Money actually received, less refunds.", state: "restricted", kind: "cents", value: null, previous: null, limitation: "Revenue figures are for the Owner, and anyone they gave Revenue to." };
     } else {
       const payments = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", lastWeek.from).lt("succeededAt", thisWeek.to)).take(READ_CAP + 1);
       const refunds = await ctx.db.query("refunds").withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", lastWeek.from).lt("settledAt", thisWeek.to)).take(READ_CAP + 1);

@@ -82,7 +82,7 @@ export function audienceAllows(ctx: Pick<MemberAccess, "role" | "member">, audie
     case "manager":
       return isManager(ctx.role);
     case "finance":
-      return holds(ctx.role, "read") && memberMayUse(ctx.member, ctx.role, "finance");
+      return holds(ctx, "read");
     case "recruiting":
       return isManager(ctx.role) && memberMayUse(ctx.member, ctx.role, "recruiting");
     case "owner":

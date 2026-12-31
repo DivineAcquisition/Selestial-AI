@@ -14,7 +14,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { invitationOfMember, invitationState, joinByInvitation, revokeInvitation } from "./lib/invitations";
 import { grantableRoleValidator, roleOf } from "./lib/roles";
-import { areaValidator, AREAS } from "./lib/areas";
+import { type Area, areaValidator, AREAS } from "./lib/areas";
 import { powersOf, WORKFLOW_POWERS, workflowPowerValidator } from "./lib/workflows/powers";
 import { requireRecentSignIn } from "./lib/recentSignIn";
 
@@ -129,8 +129,11 @@ export const setAreas = ownerMutation({
     if (roleOf(target.role) === "owner") throw userError("The Owner works in every area.");
     const areas = args.areas ? AREAS.filter((area) => args.areas!.includes(area)) : null;
     if (areas && areas.length === 0) throw userError("Choose at least one area, or remove the member.");
+    if (areas?.includes("finance") && target.scope) throw userError("Revenue covers every branch, so someone limited to some branches can't have it. Give them every branch first.");
     // Giving someone more than they have now widens what they reach, so it needs the Owner at the keyboard. Taking away never asks.
-    if (target.areas && (areas ?? AREAS).some((area) => !target.areas!.includes(area))) await requireRecentSignIn(ctx, "give someone more access");
+    // No limit has never held Revenue (lib/finance/authority.ts), so naming it is always more.
+    const reach = (set: readonly Area[] | null | undefined) => set ?? AREAS.filter((area) => area !== "finance");
+    if (reach(areas).some((area) => !reach(target.areas).includes(area))) await requireRecentSignIn(ctx, "give someone more access");
     await ctx.db.patch(target._id, { areas: areas ?? undefined });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.areas_changed", actor: byMember(ctx), subject: { table: "members", id: target._id }, data: { areas: areas ? areas.join(",") : "all" } });
     return null;

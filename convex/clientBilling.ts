@@ -14,21 +14,21 @@ import { owned } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { giveCredit, usableCredits } from "./lib/booking/credit";
 import { userError } from "./lib/errors";
-import { areaBuilders } from "./lib/builders";
+import { areaBuilders, booksQuery } from "./lib/builders";
 import { requireFinance } from "./lib/finance/authority";
 import { amountRequested, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { invoiceRows, liveInvoiceForJob, paidByFee, REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
-const { ownerQuery, ownerMutation } = areaBuilders("finance");
+const { ownerMutation } = areaBuilders("finance");
 
 const DAY = 86_400_000;
 const ESTIMATE_DAYS = 60;
 
 const METHOD_WORDS: Record<Doc<"payments">["method"], string> = { card: "Card", bank_debit: "Bank debit", cash: "Cash", check: "Check", bank_transfer: "Bank transfer", zelle: "Zelle", venmo: "Venmo", other: "Other" };
 
-export const summary = ownerQuery({
+export const summary = booksQuery({
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -153,7 +153,7 @@ export const summary = ownerQuery({
 const MOST_CREDIT = 5_000_00;
 
 /** What this client can use on a booking, where it came from, and what each part was used on. */
-export const credit = ownerQuery({
+export const credit = booksQuery({
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
