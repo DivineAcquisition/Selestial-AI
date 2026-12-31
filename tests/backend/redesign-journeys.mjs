@@ -70,7 +70,7 @@ async function main() {
     companyId = await O.mutation("companies:create", { acceptTerms: (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId, name: "Redesign Cleaning", timezone: "America/Chicago", setupKey: `rd-${Date.now()}` });
     const state = await O.query("setup:state", { companyId });
     expect(state.required === true && state.setup.step === "outcome", `setup did not start on the outcome: ${JSON.stringify({ required: state.required, step: state.setup?.step })}`);
-    expect(state.scope.recruiterOnly === false && state.scope.outcomes.length === 6, `scope was ${JSON.stringify(state.scope)}`);
+    expect(state.scope.recruiterOnly === false && state.scope.outcomes.join() === "sales,pricing,booking,recruiter,dispatch,retention,marketing,prospector,care,quality", `scope was ${JSON.stringify(state.scope)}`);
     expect((await O.query("billing:planScope", { companyId })).recruiterOnly === false, "Home would hide operations from a company without a Recruiter-only plan");
     return state.scope;
   });
