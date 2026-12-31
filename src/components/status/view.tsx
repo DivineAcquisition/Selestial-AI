@@ -7,7 +7,7 @@ import { LocalTime } from "./refresh";
 const HEADLINE: Record<Status["overall"], { title: string; words: string }> = {
   ok: { title: "Selestial is working", words: "Nothing needs your attention." },
   trouble: { title: "Part of Selestial is having trouble", words: "The rest is working. What is waiting goes ahead by itself once this clears." },
-  down: { title: "Selestial isn't answering", words: "We're working on it. Nothing you saved is lost. Check back here: this page keeps itself up to date." },
+  down: { title: "Selestial isn't answering", words: "Your records can't be reached, so the app won't load. This page checks again every minute." },
 };
 const LOOK: Record<PartState, { word: string; icon: typeof CheckCircle2; tone: string }> = {
   ok: { word: "Working", icon: CheckCircle2, tone: "text-success" },

@@ -12,9 +12,10 @@ export type Part = { id: PartId; name: string; state: PartState; words: string; 
 export type Status = { overall: "ok" | "trouble" | "down"; parts: Part[]; checkedAt: number };
 
 const NAMES: Record<PartId, string> = { website: "Website and app", work: "Your records and scheduled work", agents: "Agents", texting: "Texting", email: "Email" };
+/** Only what the page knows. In an outage nobody has looked yet, so it never says that nothing is lost or that someone is on it. */
 const WORDS: Record<PartId, Partial<Record<PartState, string>>> = {
-  website: { trouble: "Some pages aren't opening. We're working on it.", down: "Pages open, but what's inside them won't load until your records are back." },
-  work: { trouble: "Scheduled work is running late. Your records are safe.", down: "Not answering. Nothing you saved is lost, and we're working on it." },
+  website: { trouble: "Some pages aren't opening.", down: "Pages open, but what's inside them won't load." },
+  work: { trouble: "Scheduled work is running late. Your records open as usual.", down: "Your records can't be reached right now." },
   agents: { trouble: "Agents are slower than usual or can't finish some requests." },
   texting: { trouble: "Texts are waiting and will go out by themselves. Nothing needs sending again." },
   email: { trouble: "Emails are waiting and will go out by themselves. Nothing needs sending again." },
