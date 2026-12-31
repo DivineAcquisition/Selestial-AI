@@ -47,6 +47,8 @@ export function setQuickBooksFetchForTests(next: Fetcher | null, wait: Wait | nu
   waiter = wait;
 }
 const go: Fetcher = (url, init) => (fetcher ?? fetch)(url, init);
+/** How every call to Intuit is sent, for convex/quickbooksSync.ts. */
+export const quickbooksFetch: Fetcher = go;
 const wait: Wait = (ms) => (waiter ?? realWait)(ms);
 
 /**

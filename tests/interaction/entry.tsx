@@ -23,6 +23,7 @@ import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/scree
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
 import { QualityStandardsScreen } from "@/components/app/screens/quality/standards";
 import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
+import { QuickBooksSetupScreen } from "@/components/app/screens/quickbooks-setup";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
+  quickbooks: () => <QuickBooksSetupScreen />,
   leave: () => <LeaveDemo />,
   "credit-checkout": () => <CreditCheckoutDemo />,
   "credit-checkout-form": () => <CreditCheckoutDemo />,

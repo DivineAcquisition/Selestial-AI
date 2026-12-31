@@ -436,6 +436,8 @@ export const financeTables = {
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_issued", ["companyId", "issuedAt"])
+    // Every payment, refund and credit changes its invoice (ledger.ts recompute), so this finds whatever moved.
+    .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_due", ["companyId", "status", "dueAt"])
     .index("by_status_due", ["status", "dueAt"])
     .index("by_publicId", ["publicId"])

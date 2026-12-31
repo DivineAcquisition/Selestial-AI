@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { QuickBooksCopying } from "@/components/app/integrations/quickbooks-copying";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
@@ -107,7 +108,7 @@ export function QuickBooksSetupScreen() {
       <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
-      <PageHeader title="QuickBooks Online" lead="Connect your QuickBooks Online company. Selestial confirms the connection works, keeps it working, and asks you to reconnect if QuickBooks ever ends it. Syncing customers, invoices and payments is being built next; nothing is written to QuickBooks yet." />
+      <PageHeader title="QuickBooks Online" lead="Connect your QuickBooks Online company. Selestial keeps the connection working, and copies your invoices, payments and refunds into it once you turn that on. Nothing in QuickBooks changes Selestial." />
 
       {pendingToken ? <ConfirmPending token={pendingToken} onDone={setAnswered} /> : null}
 
@@ -218,6 +219,7 @@ export function QuickBooksSetupScreen() {
           </div>
         </Panel>
       )}
+      {view?.connection?.status === "connected" ? <QuickBooksCopying /> : null}
     </div>
   );
 }
