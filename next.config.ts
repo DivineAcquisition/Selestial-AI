@@ -42,14 +42,21 @@ function convexSite(): string | null {
   return match ? `https://${match[1].toLowerCase()}.convex.site` : null;
 }
 
+const builtConvexUrl = process.env.NEXT_PUBLIC_CONVEX_URL?.trim();
+
 const nextConfig: NextConfig = {
   // The settings filled from plain names above, built into the code like any NEXT_PUBLIC_ setting.
-  env: publicSettings.filled,
+  // The Convex address is baked from this build: a preview deploy sets it to that branch's own backend
+  // (`npx convex deploy --cmd`), so a leftover live URL on Vercel Preview cannot override it at runtime.
+  env: {
+    ...publicSettings.filled,
+    ...(builtConvexUrl ? { NEXT_PUBLIC_CONVEX_URL: builtConvexUrl } : {}),
+  },
   // `next build` type-checks the whole project: 5.3 of the production build's 19 minutes on December 14, 2026.
   // It skips that step only when scripts/build.mjs says the same commit's types are checked elsewhere
   // (SELESTIAL_BUILD_TYPECHECK=skip): the production build, which publishes nothing and pushes no backend until
   // the release gate has seen CI's type checks pass on this exact commit; CI's own build job, which runs beside
-  // CI's type-check job; and previews, which deploy no backend and whose pull request CI checks. `next dev` and a
+  // CI's type-check job; and previews, whose pull request CI checks. `next dev` and a
   // plain `next build` check types as before. docs/foundation/10-delivery-pipeline.md.
   typescript: { ignoreBuildErrors: process.env.SELESTIAL_BUILD_TYPECHECK === "skip" },
   // Google's return after an Owner allows access lands on Selestial's own domain, which Google can verify, and

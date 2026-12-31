@@ -13,7 +13,7 @@ A setting lives where the code that **reads it runs**, and nowhere else.
 | **Convex** (`convex/`) | Convex dashboard › Deployment › Settings › Environment Variables, or `npx convex env set`. One set per deployment. | Every provider credential and every integration: AI, email, texting, payments, billing, Google, HighLevel, QuickBooks, Square, Jobber, Meta CAPI, webhooks' signing secrets, the sealing keys. **All third-party calls are made here.** |
 | **Next.js server** (Vercel functions, `src/`) | Vercel › selestial-ai › Settings › Environment Variables, scoped to Production / Preview / Development. | Only what the site's own server needs: Clerk's server key, the form-signing secret it shares with Convex, host routing, and the server Places key for address search. |
 | **Browser** (`NEXT_PUBLIC_*`) | Vercel, same screen. Inlined into public JavaScript at build time. | Public identifiers only: the Convex address, the Clerk publishable key, restricted browser API keys, analytics ids. **Never a secret.** |
-| **Build** (`scripts/build.mjs`) | Vercel, Production only. | `CONVEX_DEPLOY_KEY`, so the production build can deploy the backend. |
+| **Build** (`scripts/build.mjs`) | Vercel. Production: the live backend's production deploy key. Preview: a Convex **preview** deploy key, which can create preview deployments only. | `CONVEX_DEPLOY_KEY`. The two targets must hold different keys. |
 | **A company's own accounts** | The database, sealed (AES-256-GCM) and tied to the company's connection row. See "Customer credentials" below. | OAuth tokens, API keys and tax ids a company gives Selestial. Never an environment variable. |
 | **Operator scripts** (`scripts/`, `tests/e2e/`, `tutorials/`) | The operator's own shell or a git-ignored `.env.local`. | Run by hand on a laptop. Never in Vercel or Convex for this reason alone. |
 
@@ -35,7 +35,7 @@ Cloudflare's Siteverify; `src/lib/turnstile/`), a provider key in Vercel has no 
 | Environment | Site | Convex backend | How it was checked |
 |---|---|---|---|
 | **Production** | Vercel Production (www, app, link, access, … selestial.io) | `stoic-gazelle-731` (live) | Build log of `dpl_CYxuKC7RVYVWMGC2qu74nJDrryEC`: "Deploying code to [Production] … stoic-gazelle-731" and "The app connects on https://stoic-gazelle-731.convex.cloud". Its browser bundle holds that address and a `pk_live_` Clerk key. ✅ |
-| **Preview** | Vercel Preview (every pull request) | **None that works.** The shared `NEXT_PUBLIC_CONVEX_URL` is the live backend's **`.convex.site`** address. | Browser bundle of preview `dpl_FVhAaC5P9BWt8hoh3Q3rrjGvWztK` holds `https://stoic-gazelle-731.convex.site/`. `scripts/build.mjs` only recognised `.convex.cloud`, so the address was not removed. The Convex client refuses a `.convex.site` address, so no preview reads live data; server actions refuse it as well (`isLiveBackend`). No Clerk key, so no sign-in. ⚠️ |
+| **Preview** | Vercel Preview (every pull request) | **Its own Convex preview deployment**, once Preview holds a preview `CONVEX_DEPLOY_KEY`. Until then: none. The live address is stripped at build time and refused at run time. | Verified in Vercel on December 31, 2026: `NEXT_PUBLIC_CONVEX_URL` is still Production **and** Preview; Clerk keys and `CONVEX_DEPLOY_KEY` are Production only. Code now refuses a production key or a live Clerk key on Preview. Working previews need the dashboard steps in "Preview: its own backend and sign-in". |
 | **Development** | `next dev` on a laptop | Whatever the developer's `.env.local` names (`npx convex dev` writes it) | Vercel's Development scope holds only `BLOB_READ_WRITE_TOKEN`, so `vercel env pull` gives no backend. |
 | **Test backend** | — | `terrific-avocet-835` (documented in 06-deployments.md) | **Not verified**: this session holds only the live deploy key, and the test backend could not be reached from here. |
 
@@ -82,12 +82,12 @@ provider's real key is already in Convex, where the code reads it.
 ### 3. Preview needs its own backend
 
 `NEXT_PUBLIC_CONVEX_URL` is one value shared by Production and Preview, and that value is the live backend's
-`.convex.site` address. Production works only because the production build replaces it with
-`stoic-gazelle-731.convex.cloud` (`scripts/convex-address.mjs`).
+address. Production works because the production build replaces it with `stoic-gazelle-731.convex.cloud`
+(`scripts/convex-address.mjs`). A preview build strips the live address. It does **not** point Preview at
+the sandbox (`terrific-avocet-835`): that backend is shared with every session.
 
-**Action:** split the variable. Production: `https://stoic-gazelle-731.convex.cloud`. Preview: the test
-backend's `https://<name>.convex.cloud`, once that backend exists with test keys and `TEST_RECIPIENTS`
-(06-deployments.md, "One-time setup"). Give Preview a Clerk **development** publishable key as well.
+**Action:** follow "Preview: its own backend and sign-in" below. Do not put the production deploy key or
+production Clerk keys on Preview.
 
 ### 4. Convex settings with no reader
 
@@ -199,14 +199,14 @@ They come from a team-level shared variable or an integration. Keep them **Produ
 safe to publish) · **Config** (not secret, but server-side).
 
 **Environments:** **Prod** = Vercel Production + Convex `stoic-gazelle-731`. **Preview** = Vercel Preview +
-the test backend. **Dev** = a laptop's `.env.local` + a developer's own Convex deployment. "Optional" means
+that branch's Convex preview deployment. **Dev** = a laptop's `.env.local` + a developer's own Convex deployment. "Optional" means
 the code has a safe default.
 
 ### Vercel: the Next.js server and browser
 
 | Name | Purpose | Location | Sensitivity | Environments |
 |---|---|---|---|---|
-| `NEXT_PUBLIC_CONVEX_URL` | The Convex client address (`<name>.convex.cloud`, never `.convex.site`) | Vercel | Public | Prod, Preview (each its own backend), Dev |
+| `NEXT_PUBLIC_CONVEX_URL` | The Convex client address (`<name>.convex.cloud`, never `.convex.site`) | Vercel | Public | Prod: the live backend. Preview: leave unset; the preview build sets it to that branch's Convex preview deployment. Dev: the laptop's backend |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk sign-in in the browser | Vercel | Public | Prod (`pk_live_`), Preview and Dev (`pk_test_`) |
 | `CLERK_SECRET_KEY` | Clerk session checks in `src/proxy.ts` and server components | Vercel (currently team-shared) | Secret | Prod; Preview and Dev with a development instance key |
 | `PUBLIC_FORM_SECRET` | Signs public form submissions to Convex | Vercel **and** Convex (must match) | Secret | Prod, Preview (test value), Dev |
@@ -228,7 +228,7 @@ the code has a safe default.
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
 | `NEXT_PUBLIC_GHL_CHAT_WIDGET` | The public marketing chat widget. On unless set to `off` (`src/lib/marketing/ghl-chat.ts`) | Vercel | Public | Optional; unset means on |
 | `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
-| `CONVEX_DEPLOY_KEY` | Lets the production build deploy the live backend (`scripts/build.mjs`) | Vercel | Secret | **Prod only** |
+| `CONVEX_DEPLOY_KEY` | Production: the live backend's production deploy key. Preview: a Convex preview deploy key (`preview:…`). Never the same value on both targets (`scripts/build.mjs`) | Vercel | Secret | Prod: production key. Preview: preview key |
 | `VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` | Set by Vercel | Vercel (system) | Config | Automatic |
 
 ### Convex: platform and identity
@@ -351,6 +351,59 @@ the code has a safe default.
 
 CI (`.github/workflows/ci.yml`) holds **no** settings: it builds with no backend and no keys, and fails
 if `CONVEX_DEPLOY_KEY` or a production `VERCEL_ENV` ever appears.
+
+## Preview: its own backend and sign-in
+
+Each pull request gets a Convex preview deployment named after the Git branch. Production's deploy path is
+unchanged: only `VERCEL_ENV=production` with the live production key deploys `stoic-gazelle-731`. A preview
+key cannot deploy to production. The build refuses a production or development key on Preview, refuses
+`pk_live_` / `sk_live_` on Preview, strips the live backend address, and refuses to publish a preview whose
+Convex address is the live backend or the sandbox.
+
+The product has no seeded company. A new preview backend starts empty; the reviewer signs up and creates a
+company. Do not load the sandbox sample onto a preview.
+
+These dashboard steps cannot be done from the repository. Names only; never paste a value into git.
+
+### Convex (project that holds `stoic-gazelle-731`)
+
+1. Project Settings › Generate Preview Deploy Key. This key looks like `preview:<team>:<project>|…`.
+2. Project Settings › Default environment variables, for **preview** deployments (new preview deployments
+   copy these; existing ones keep what they already have):
+
+| Name | Preview default |
+|---|---|
+| `CLERK_JWT_ISSUER_DOMAIN` | The **development** Clerk instance issuer (`https://<name>.clerk.accounts.dev`), never production Clerk |
+| `ACTION_LINK_SECRET` | A new random value, 32+ characters, not production's |
+| `PUBLIC_FORM_SECRET` | A new random value; the same value goes on Vercel Preview |
+| `MAILBOX_TOKEN_KEY` | 32 random bytes, base64; not production's |
+| `TEST_RECIPIENTS` | The team's own test emails and phones |
+| `EMAIL_PROVIDER` | `mock` |
+| `MESSAGING_PROVIDER` | `mock` |
+
+Do not copy production provider keys onto preview defaults. A preview backend is not production by name, so
+it already refuses live sends except to `TEST_RECIPIENTS`.
+
+### Clerk (development instance)
+
+Use the existing development instance (docs/foundation/03-authentication.md), not production Clerk and not
+the sandbox Clerk app. Confirm it has the `convex` JWT template. Development instances accept Vercel preview
+hosts; if sign-in is refused, add the preview host in Clerk.
+
+### Vercel › selestial-ai › Environment Variables
+
+| Name | Production | Preview |
+|---|---|---|
+| `CONVEX_DEPLOY_KEY` | Keep the existing **production** key. Production only. | Add the **preview** deploy key. Preview only. |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Keep `pk_live_…` | Add the development `pk_test_…` |
+| `CLERK_SECRET_KEY` | Keep `sk_live_…` | Add the development `sk_test_…` |
+| `PUBLIC_FORM_SECRET` | Keep the production value | Add the preview value (must match Convex preview defaults) |
+| `NEXT_PUBLIC_CONVEX_URL` | Production only: `https://stoic-gazelle-731.convex.cloud` | **Remove Preview** from this variable so a preview cannot inherit the live address. The preview build sets the branch backend itself. |
+
+Leave `APP_ORIGIN` and the other host settings Production only, so a preview host can serve every page.
+
+After those are saved, redeploy a pull request and confirm the preview build log says it is deploying that
+branch's Convex preview deployment, and that the address is not `stoic-gazelle-731`.
 
 ## Checking that each key works
 

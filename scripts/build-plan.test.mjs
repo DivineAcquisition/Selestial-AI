@@ -35,7 +35,8 @@ describe("what each kind of build checks", () => {
     expect(buildPlan({ VERCEL_ENV: "production", NEXT_PUBLIC_SANDBOX: "on", NEXT_PUBLIC_PRESENTER_DEMO: "on" })).toMatchObject({ kind: "demo", typecheck: "run" });
   });
 
-  it("keeps previews apart from production: no backend, type check opt-in", () => {
+  it("keeps previews apart from production: type check opt-in, never the production deploy path", () => {
+    expect(buildPlan({ VERCEL_ENV: "preview", CONVEX_DEPLOY_KEY: "preview:team:project|y" })).toMatchObject({ kind: "preview", typecheck: "skip" });
     expect(buildPlan({ VERCEL_ENV: "preview", CONVEX_DEPLOY_KEY: "prod:x|y" })).toMatchObject({ kind: "preview", typecheck: "skip" });
     expect(buildPlan({ VERCEL_ENV: "preview", SELESTIAL_PREVIEW_TYPECHECK: "on" })).toMatchObject({ typecheck: "run" });
     expect(buildPlan({ VERCEL_ENV: "preview" }).convexTypecheck).toBeUndefined();

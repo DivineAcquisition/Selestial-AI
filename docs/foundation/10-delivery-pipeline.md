@@ -100,7 +100,7 @@ type information its rules read; the shard balancing replaces Vitest's run-order
 | Routine production deploy | 21 min (P90 27) | about 5 to 6 min (P90 about 7 to 8) | CI's app type check (4 to 5 min cold, less with saved state), then the aggregate (about 15s), gate detection (≤5s), Convex push (about 15s), publishing (about 20 to 30s) |
 | Frontend-only production deploy | about 21 min | about 3 to 6 min | Same; nearer 3 to 4 when the app type check's saved state covers most files |
 | Docs-only commit on `main` | about 17 min, full rebuild | No production build (Vercel shows it as skipped); CI still runs on `main` | — |
-| Preview | about 6m 40s of build | about 1 to 2 min of build | Clone, install from cache, `next build` without type check, publish |
+| Preview | about 6m 40s of build | about 1 to 2 min of build, plus the Convex preview deploy when Preview holds a preview key | Clone, install from cache, `npx convex deploy` to that branch's preview backend, `next build` without type check, publish |
 
 What still sets the floor: the app's type check (TypeScript 5.9 takes about 4 minutes on these machines), and
 Vercel's single build slot when previews are queued.

@@ -172,7 +172,8 @@ the gate's. `scripts/release-readiness.test.mjs` covers the aggregate (a failed,
 main; a planned and an unplanned skip on a pull request; journeys that failed; missing configuration reported,
 then enforced; a fork's pull request) and reads the workflow; `scripts/build-pipeline.test.mjs` runs the
 production build scripts with a stand-in `npx`: a failed gate kills the site build, a failed Convex deploy fails
-the build, and a preview never deploys a backend.
+the build, a preview with the production key is refused, and a preview with a preview deploy key deploys
+only a Convex preview deployment.
 
 The gate has **not** run inside a real Vercel production build in this form yet. The first production build after
 merge is its first real run. Check that build's log for the lines `Release gate: …` and `Release report for …`.

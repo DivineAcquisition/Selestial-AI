@@ -68,6 +68,20 @@ function file, run `npx convex codegen` (needs `CONVEX_DEPLOY_KEY`; it does not
 change what runs on the deployment). Tests run locally with `convex-test` and
 need no deployment.
 
+Production (`main`) deploys the live backend `stoic-gazelle-731` from Vercel.
+A pull-request preview never uses that backend. With a Convex **preview**
+`CONVEX_DEPLOY_KEY` on Vercel Preview, the preview build creates that branch's
+own Convex deployment and points the site at it. Sign-in on a preview uses
+Clerk **development** keys (`pk_test_` / `sk_test_`), never the production
+Clerk instance. The exact Vercel and Convex settings are in
+[`docs/foundation/08-configuration.md`](docs/foundation/08-configuration.md)
+("Preview: its own backend and sign-in"). Until those are set, a preview still
+builds with no backend and no sign-in, and never reads production data.
+
+There is no sample company on a preview: the product has no seeded workspace.
+A reviewer signs up on the preview, creates a company, and works in that empty
+record. The sandbox sample business stays sandbox-only.
+
 ### Sign-in
 
 Clerk signs people in, used without any of its own screens: sign-in, account

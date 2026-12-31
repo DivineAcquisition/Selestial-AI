@@ -46,6 +46,11 @@ describe("Which backend this is, and what a backend that is not production may d
     expect(JSON.parse(listed!.replace(/'/g, '"'))).toEqual([...PRODUCTION_DEPLOYMENTS]);
     const domains = /const DEPLOYMENT_DOMAINS = (\{[^}]*\})/.exec(script)?.[1];
     expect(JSON.parse(domains!.replace(/'/g, '"'))).toEqual({ ...DEPLOYMENT_DOMAINS });
+    const preview = readFileSync(path.join(process.cwd(), "scripts/preview-build.mjs"), "utf8");
+    const previewListed = /export const PRODUCTION_DEPLOYMENTS = (\[[^\]]*\])/.exec(preview)?.[1];
+    expect(JSON.parse(previewListed!.replace(/'/g, '"'))).toEqual([...PRODUCTION_DEPLOYMENTS]);
+    const previewDomains = /export const DEPLOYMENT_DOMAINS = (\{[^}]*\})/.exec(preview)?.[1];
+    expect(JSON.parse(previewDomains!.replace(/'/g, '"'))).toEqual({ ...DEPLOYMENT_DOMAINS });
   });
 
   test("a preview built against the live backend is built with no backend; against the test backend it keeps it", () => {

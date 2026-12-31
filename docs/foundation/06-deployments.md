@@ -32,8 +32,12 @@ was lost, but the work had to be redeployed.
    - The backend fails its type check or schema check: the build fails, the site just built is not published,
      and the previous site and backend stay live.
    - Both succeed: the new backend is live at once; the new site follows when Vercel finishes publishing.
-3. Preview builds (pull requests) and local builds only run `next build`. A preview never deploys a
-   backend, even if it can see the key, and skips the site's type check (CI checks every pull request).
+3. Preview builds (pull requests) with a Convex **preview** `CONVEX_DEPLOY_KEY` run
+   `npx convex deploy --cmd "node scripts/next-build.mjs"` against that branch's own preview deployment.
+   They never deploy to `stoic-gazelle-731`. A production or development key on Preview fails the build.
+   Without a preview key, a preview still only runs `next build`. Local builds only run `next build`.
+   Previews skip the site's type check (CI checks every pull request); the preview Convex deploy type-checks
+   the backend.
 4. A commit that changes only documentation since the last successful deployment is not built at all
    (`vercel.json` `ignoreCommand`, `scripts/vercel-ignore-build.mjs`). Timings for every stage:
    `docs/foundation/10-delivery-pipeline.md`.
@@ -103,15 +107,12 @@ any setting, and:
 - ignores live Stripe (`sk_live_`/`rk_live_`) and Autumn (`am_sk_live_`) keys, so card payments and
   billing are simply unavailable with them: nothing it does can charge a real card.
 
-**Previews never touch the live record.** `scripts/build.mjs` builds a preview whose `NEXT_PUBLIC_CONVEX_URL`
-is the live backend with no backend at all (signed-in and link pages then say Selestial isn't available).
-That covers what is decided at build time. Server actions (the early-access form, booking, the unsubscribe
-link, trust requests) read the address when they run, and Vercel still gives a preview's server the shared
-value, so they apply the same rule again at run time: `serverBackendUrl()` in
-`src/lib/app/server-backend.ts` returns nothing when `VERCEL_ENV` is set to anything but `production` and
-the address is the live backend's (by name or by `api.selestial.io`). The forms then say they are not open.
-Previews today also have no sign-in key (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is Production only), so no one
-can sign in on one.
+**Previews never touch the live record.** `scripts/build.mjs` strips the live backend address from a preview
+build. With a preview deploy key, the build then deploys that branch's Convex preview deployment and builds
+the site against it (`scripts/preview-build.mjs` refuses a production key, production Clerk keys, the live
+backend and the sandbox). Server actions still refuse the live backend at run time
+(`serverBackendUrl()` in `src/lib/app/server-backend.ts`). Sign-in on a preview needs Clerk development keys
+on Vercel Preview (08-configuration.md, "Preview: its own backend and sign-in").
 
 ### Still to do in the dashboards (not verified as done)
 
@@ -120,9 +121,9 @@ can sign in on one.
    deployment's (`dev:terrific-avocet-835`). Create the test deployment, give it test provider keys and
    `TEST_RECIPIENTS`, and replace the key in Claude's environment with the test deployment's (step 3).
    Until then a session could deploy the live backend by hand; none has since the split.
-2. **Working previews.** In Vercel › selestial-ai › Environment Variables, give **Preview** its own
-   `NEXT_PUBLIC_CONVEX_URL` (the test backend's address) and a development Clerk publishable key. Today the
-   one value is shared by Production and Preview, so previews are built without a backend.
+2. **Working previews.** Follow 08-configuration.md, "Preview: its own backend and sign-in": a Convex
+   preview deploy key and Clerk development keys on Vercel Preview, preview default environment variables
+   on the Convex project, and Preview removed from the shared live `NEXT_PUBLIC_CONVEX_URL`.
 3. **Production credentials, Production only.** `CONVEX_DEPLOY_KEY` and `CONVEX_PROD_DEPLOY_KEY` are
    Production only (good). Several provider keys in Vercel (`TELNYX_API_KEY`, `STRIPE_SECRET_KEY`,
    `CLAUDE_API_KEY`, `GOOGLE_PRIVATE_KEY`, others) are set for **Production and Preview**. The site itself
@@ -137,9 +138,9 @@ can sign in on one.
 
 ## Notes
 
-- Pull request previews use the live backend's address for reading (`NEXT_PUBLIC_CONVEX_URL`), so a preview
-  of a branch with new backend functions shows errors on those pages until it is merged. Convex preview
-  deployments (a backend per preview) fix that and need a paid Convex plan.
+- Pull request previews use that branch's Convex preview deployment when Preview holds a preview deploy key.
+  Convex preview deployments need a Convex plan that includes them. They expire on their own (Convex's
+  preview lifetime).
 - Older docs that say "run `npx convex deploy`" (for example `docs/ai/02-status.md`) describe what a deploy
   does. On the live backend it now happens through the merge, not by hand.
 
