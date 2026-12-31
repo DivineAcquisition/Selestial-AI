@@ -14,6 +14,7 @@ import { BarChart3, CalendarCheckIcon, MessagesSquare, ListChecks, Wallet } from
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -147,7 +148,7 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
               <h3 id="reported" className="text-base font-semibold text-strong">
                 What the platform reported
               </h3>
-              <p className="text-sm text-muted-foreground">{f.reported.days ? `${plural(f.reported.days, "day")} from ${f.reported.sources.map((source) => REPORTED_FROM[source] ?? source).join(" and ")}, ${f.reported.firstDay} to ${f.reported.lastDay}.` : "Nothing reported yet."}</p>
+              <p className="text-sm text-muted-foreground">{f.reported.days ? `${plural(f.reported.days, "day")} from ${f.reported.sources.map((source) => REPORTED_FROM[source] ?? source).join(" and ")}, ${calendarDate(f.reported.firstDay)} to ${calendarDate(f.reported.lastDay)}.` : "Nothing reported yet."}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Figure label="Spend" value={f.reported.days ? dollars(f.reported.spendCents) : "—"} />
                 <Figure label="Clicks" value={f.reported.days ? f.reported.clicks.toLocaleString() : "—"} />

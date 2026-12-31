@@ -341,7 +341,7 @@ function FindingCard({ finding, nav }: { finding: Finding; nav: Nav }) {
                   )}
                 </li>
               ))}
-              {finding.records.length > 3 ? <li className="px-1 text-xs text-muted-foreground">and {finding.records.length - 3} more</li> : null}
+              {finding.recordCount > 3 ? <li className="px-1 text-xs text-muted-foreground">and {finding.recordCount - 3} more</li> : null}
             </ul>
           ) : null}
           <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">

@@ -20,6 +20,7 @@ import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KNOWLEDGE_ROOT } from "@/lib/app/knowledge";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { HISTORY_ENTITIES, HISTORY_FIELDS, suggestMapping, type HistoryEntity } from "../../../../convex/lib/learning/history";
@@ -383,7 +384,7 @@ function PreviewView({ importId }: { importId: string }) {
         {p.ready} ready of {p.rows} · {p.duplicates.inFile} repeated in the file · {p.duplicates.alreadyImported} already imported · {p.missingIds} without an ID · {p.invalid.count} with values that can&apos;t be read · {p.excluded} empty
       </p>
       <p>
-        Dates {p.dateSpan ? `${p.dateSpan.from} to ${p.dateSpan.to}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
+        Dates {p.dateSpan ? `${calendarDate(p.dateSpan.from)} to ${calendarDate(p.dateSpan.to)}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
       </p>
       <p>Mapped: {p.mapped.map((m) => `${m.label} ← ${m.column ?? "not mapped"}`).join(" · ")}</p>
       {p.invalid.byField.length ? <p>Problems by field: {p.invalid.byField.map((f) => `${f.field} ${f.count}`).join(", ")}</p> : null}

@@ -1,9 +1,10 @@
 /**
  * Turns events into sentences a person can check. The words come from the event's type and the records
- * it points at; nothing here is written by a model. An event type without words reads "made a change",
- * never its internal name.
+ * it points at; nothing here is written by a model. A type without words here is named from what it is about
+ * (eventNames.ts), never by its internal name.
  */
 import type { Doc, Id } from "../_generated/dataModel";
+import { nameOf } from "./eventNames";
 import type { QueryCtx } from "../_generated/server";
 import type { MemberAccess } from "./builders";
 import { isRuleKey, RULES, type RuleKey } from "./notices/catalog";
@@ -23,7 +24,7 @@ export type Described = {
   actor: { kind: "member" | "agent" | "system" | "integration"; label: string; agent: Agent | null };
   /** What happened, without the actor: "offered the visit to Rosa". */
   text: string;
-  /** False when there are no words for this event yet, and `text` is only a neutral "made a change". */
+  /** False when there are no closer words for this event, and `text` says only what kind of thing it was about. */
   described: boolean;
   ref: EventRef | null;
 };
@@ -422,7 +423,7 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
       text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", residential_playbook_applied: "turned on the Residential playbook for visits at homes", residential_playbook_changed: "changed the Residential playbook", residential_playbook_turned_off: "turned off the Residential playbook", field_saved: "changed the field settings", email_branding_changed: "changed how the company's email looks", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }
 
-    out.push({ id: event._id, at: event.at, type: event.type, actor, text: text ?? "made a change", described: text !== null, ref });
+    out.push({ id: event._id, at: event.at, type: event.type, actor, text: text ?? nameOf(event.type) ?? "made a change", described: text !== null, ref });
   }
   return out;
 }
