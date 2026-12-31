@@ -126,6 +126,19 @@ export function acknowledgeNotice() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** Whether the cookie banner is on the screen now. The chat bubble waits for it, so the two never stack on a phone. */
+let bannerShowing = false;
+
+export function setBannerShowing(showing: boolean) {
+  if (bannerShowing === showing) return;
+  bannerShowing = showing;
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+export function useBannerShowing(): boolean {
+  return useSyncExternalStore(subscribe, () => bannerShowing, () => false);
+}
+
 export function openPreferences() {
   window.dispatchEvent(new Event(OPEN));
 }

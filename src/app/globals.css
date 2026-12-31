@@ -2970,6 +2970,13 @@ html[data-calm="true"] .work-hero-halo-on {
   box-shadow: none;
 }
 
+/* A sign-in form's main button that can't be pressed yet: plainly off, not a lighter violet. A busy one keeps its colour. */
+.auth-main:disabled:not([aria-busy="true"]) {
+  border-color: transparent;
+  background: #e7e3f2;
+  color: #5f5a78;
+}
+
 /* While a button's request runs, a band of light crosses it: the work is under way. */
 .icon-gradient[aria-busy="true"] {
   background-image:
@@ -2998,6 +3005,11 @@ html[data-calm="true"] .work-hero-halo-on {
   .icon-gradient[aria-busy="true"] {
     animation: none;
   }
+}
+
+/* Room for the cookie banner while it shows (components/consent/banner.tsx), so nothing is stuck underneath it. */
+body {
+  padding-bottom: var(--consent-space, 0px);
 }
 
 /* One control style for every sign-in field, so labels, focus and errors look the same everywhere. */
@@ -3037,7 +3049,7 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 .auth-input::placeholder {
-  color: #98a1b3;
+  color: #667085;
 }
 
 .auth-input:hover {

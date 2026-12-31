@@ -157,7 +157,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
               <AuthLink href={withNext(AUTH.login, next)}>Sign in</AuthLink> or <AuthLink href={AUTH.forgot}>reset your password</AuthLink>.
             </p>
           ) : null}
-          <SubmitButton busy={false} busyLabel="Continue" disabled={!emailGiven}>
+          <SubmitButton busy={false} busyLabel="Continue" disabled={!emailGiven} needs={emailGiven ? null : "Enter your work email to continue."}>
             Continue
           </SubmitButton>
           {google ? (
@@ -262,7 +262,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
         {withGoogle ? (
           <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={!ready} onStart={() => setProblem(null)} onProblem={setProblem} />
         ) : (
-          <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || !ready}>
+          <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || !ready} needs={name.trim() === "" ? "Enter your full name to continue." : birthProblem !== null ? "Enter your date of birth to continue." : agreed ? null : "Agree to the terms to continue."}>
             Create account
           </SubmitButton>
         )}
@@ -387,7 +387,7 @@ export function CheckEmailScreen() {
         <CodeField value={code} onChange={setCode} error={fieldError} autoFocus disabled={busy || entering || !pending} hint="Not there? Check spam." />
         {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
         {resent && !problem ? <Notice tone="success">A new code is on its way. Earlier codes no longer work.</Notice> : null}
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Checking"} disabled={code.length !== 6 || !pending}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Checking"} disabled={code.length !== 6 || !pending} needs={code.length !== 6 ? "Enter all 6 digits to continue." : null}>
           Confirm email
         </SubmitButton>
         <QuietButton plain onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || entering || !pending}>

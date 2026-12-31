@@ -28,7 +28,16 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
     confirm.current = onConfirm;
   }, [onConfirm]);
 
+  /** Let go too soon: for a moment the button says what it wants, because a tap does nothing by design. */
+  const [early, setEarly] = useState(false);
+  useEffect(() => {
+    if (!early) return;
+    const timer = window.setTimeout(() => setEarly(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [early]);
+
   const stop = useCallback(() => {
+    if (started.current !== null) setEarly(true);
     if (frame.current) cancelAnimationFrame(frame.current);
     frame.current = null;
     started.current = null;
@@ -86,7 +95,16 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
       <span aria-hidden className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${progress * 100}%` }} />
       <span className="relative inline-flex items-center gap-2">
         {busy || progress > 0 ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Hand className="size-4" aria-hidden />}
-        {progress > 0 ? holdingLabel : label}
+        {progress > 0 ? (
+          holdingLabel
+        ) : early && !busy ? (
+          <>
+            <span aria-hidden>Press and hold</span>
+            <span className="sr-only">{label}</span>
+          </>
+        ) : (
+          label
+        )}
       </span>
     </button>
   );

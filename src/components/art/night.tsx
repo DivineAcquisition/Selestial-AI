@@ -51,7 +51,7 @@ export function teamDay({ night, today, agents }: { night: NightEvent[]; today: 
   return { part: "team", agents };
 }
 
-export function TeamArc({ day, timezone, onOpen, children }: { day: TeamDay; timezone: string; onOpen: (ref: EventRef) => void; children: React.ReactNode }) {
+export function TeamArc({ day, timezone, onOpen, brief = false, children }: { day: TeamDay; timezone: string; onOpen: (ref: EventRef) => void; /** Something needs the owner: on a phone the team's line steps aside, so the decision comes sooner. */ brief?: boolean; children: React.ReactNode }) {
   const night = day.part === "night";
   const faces = day.part === "team" ? day.agents.map((agent) => ({ agent, event: null })) : day.events.map((event) => ({ agent: event.actor.agent, event }));
   const n = faces.length;
@@ -123,7 +123,7 @@ export function TeamArc({ day, timezone, onOpen, children }: { day: TeamDay; tim
           })}
         </ol>
         <div className="@4xl/main:absolute @4xl/main:inset-x-[24%] @4xl/main:bottom-5 @4xl/main:grid @4xl/main:justify-items-center @4xl/main:text-center">{children}</div>
-        <p className={cn("mt-3 flex items-center gap-3 text-sm text-muted-foreground @4xl/main:hidden", n > 4 && "flex-wrap gap-y-2.5", n === 0 && "hidden")}>
+        <p className={cn("mt-3 flex items-center gap-3 text-sm text-muted-foreground @4xl/main:hidden", n > 4 && "flex-wrap gap-y-2.5", n === 0 && "hidden", brief && "@max-lg/main:hidden")}>
           <span aria-hidden className="flex shrink-0 -space-x-1.5">
             {faces.map(({ agent }) => (
               <span key={agent} className="rounded-full bg-card" style={{ boxShadow: `0 0 0 2.5px ${THREAD[agent]}` }}>

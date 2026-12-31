@@ -75,6 +75,16 @@ function accessLine(row: OutcomeAccess): string | null {
   return row.words;
 }
 
+function outcomeOption(row: OutcomeAccess) {
+  const line = accessLine(row);
+  return {
+    value: row.id,
+    label: OUTCOMES[row.id].title,
+    description: `${row.agentName}${line ? ` · ${line}` : ""}`,
+    icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
+  };
+}
+
 /**
  * Screen 1: what the Owner wants help with. Several outcomes at once, one of them first. The plan's answer for each
  * card comes from the server (setup.state scope.access); a card no plan on sale includes is kept off the main list and
@@ -82,9 +92,15 @@ function accessLine(row: OutcomeAccess): string | null {
  * being unchosen: it stays on this list and nothing is prepared or bought for it.
  */
 export function OutcomeStep({ form, update, access, proposal, onLater }: { form: Form; update: (patch: Patch) => void; access: OutcomeAccess[]; proposal: Proposal | null | undefined; onLater: () => void }) {
-  const main = access.filter((row) => SELECTABLE.includes(row.state));
+  const selectable = access.filter((row) => SELECTABLE.includes(row.state));
+  // What the plan already covers comes first. What needs a bigger plan is one press below it, never mixed in.
+  const main = selectable.filter((row) => row.state !== "upgrade");
+  const bigger = selectable.filter((row) => row.state === "upgrade");
   const off = access.filter((row) => !SELECTABLE.includes(row.state));
-  const chosen = chosenOutcomes(form).filter((id) => main.some((row) => row.id === id));
+  const chosen = chosenOutcomes(form).filter((id) => selectable.some((row) => row.id === id));
+  const biggerChosen = bigger.filter((row) => chosen.includes(row.id)).length;
+  // Decided once, on arrival: clearing a card must not fold the list away under the pointer.
+  const [biggerOpen] = useState(biggerChosen > 0);
   const primary = form.priority ? outcomeOf(form.priority) : null;
   const aside = [...new Set(form.deferred.map(outcomeOf))].filter((id) => id !== primary && chosen.includes(id));
   const active = chosen.filter((id) => !aside.includes(id));
@@ -97,7 +113,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Pick what you want help with." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="What should your team help with?" lead="Pick one to start. You can add more any time." />
       <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
         <SelectionCards
           type="multiple"
@@ -105,17 +121,22 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
           columns={1}
           value={chosen}
           onValueChange={(next) => choose(next as OutcomeId[])}
-          options={main.map((row) => {
-            const line = accessLine(row);
-            return {
-              value: row.id,
-              label: OUTCOMES[row.id].title,
-              description: `${row.agentName}${line ? ` · ${line}` : ""}`,
-              icon: <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />,
-            };
-          })}
+          options={main.map(outcomeOption)}
         />
       </TeamThreads>
+      {bigger.length ? (
+        <details className="group rounded-2xl border border-border bg-card" open={biggerOpen}>
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            More with a bigger plan ({bigger.length})
+            {biggerChosen ? <span className="text-xs font-normal text-muted-foreground">{biggerChosen} chosen</span> : null}
+            <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+          </summary>
+          <div className="grid gap-3 border-t border-border p-4">
+            <p className="text-sm text-muted-foreground">Your plan doesn’t include these. Choose one and setup shows you the plan it needs before you pay for anything.</p>
+            <SelectionCards type="multiple" aria-label="Needs a bigger plan" columns={1} value={chosen} onValueChange={(next) => choose(next as OutcomeId[])} options={bigger.map(outcomeOption)} />
+          </div>
+        </details>
+      ) : null}
       <details className="group rounded-2xl border border-border bg-card" open={Boolean(form.firstRequest.trim()) || undefined}>
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
           <PenLine className="size-4 text-brand-600" aria-hidden />

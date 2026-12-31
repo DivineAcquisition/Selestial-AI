@@ -91,7 +91,7 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
 export function HomeHeader({ firstName, now, timezone, connected, decisions, day, onOpen }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions" | "onOpen"> & { day: TeamDay }) {
   return (
     <header className="glass-hero overflow-hidden px-4 pt-3.5 pb-3.5 @2xl/main:px-6 @4xl/main:pt-12 @4xl/main:pb-0">
-      <TeamArc day={day} timezone={timezone} onOpen={onOpen}>
+      <TeamArc day={day} timezone={timezone} onOpen={onOpen} brief={!!decisions}>
         <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong @max-lg/main:text-[1.625rem] @max-lg/main:leading-8">
           {greeting(now, timezone)}
           {firstName ? ", " + firstName : ""}.

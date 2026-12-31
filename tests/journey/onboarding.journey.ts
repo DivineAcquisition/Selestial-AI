@@ -27,7 +27,7 @@ describe("onboarding, as an Owner sees it", () => {
 
     // 1. What they want help with.
     await page.waitForURL("**/app/setup*");
-    await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
+    await page.getByRole("heading", { name: "What should your team help with?" }).waitFor();
     // The first lesson never opens over setup. It waits for the workspace.
     const lesson = page.getByRole("dialog", { name: "Set up your company and find your first result" });
     await page.waitForTimeout(1_000);

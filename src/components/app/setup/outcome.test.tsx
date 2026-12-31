@@ -20,8 +20,8 @@ describe("Setup: what you want help with", () => {
   it("leads with the new heading, and offers all eight outcomes on Operate", () => {
     const page = renderToStaticMarkup(<OutcomeStep form={empty as never} update={() => undefined} access={accessOn("operate")} proposal={null} onLater={() => undefined} />);
     if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/setup-outcome.html`, page);
-    expect(page).toContain("Who’s on your team?");
-    expect(page).toContain("Pick what you want help with.");
+    expect(page).toContain("What should your team help with?");
+    expect(page).toContain("Pick one to start.");
     for (const title of ["Answer leads and prepare quotes", "Hire cleaners", "Keep jobs covered", "Bring customers back", "Plan a campaign", "Find commercial clients", "Handle customer requests", "Check completed cleans"]) expect(page, title).toContain(title);
     expect(page).not.toContain("Not on a plan you can choose today");
   });
@@ -29,6 +29,14 @@ describe("Setup: what you want help with", () => {
   it("names the plan an outcome needs, and keeps waitlisted outcomes off the main list", () => {
     const launch = renderToStaticMarkup(<OutcomeStep form={empty as never} update={() => undefined} access={accessOn("essentials")} proposal={null} onLater={() => undefined} />);
     expect(launch).toContain("Needs Operate");
+    // What the plan covers leads; what needs a bigger one is folded under it, and open only when something in it is chosen.
+    expect(launch).toContain("More with a bigger plan (5)");
+    expect(launch.indexOf("Keep jobs covered")).toBeLessThan(launch.indexOf("More with a bigger plan"));
+    expect(launch.indexOf("Plan a campaign")).toBeGreaterThan(launch.indexOf("More with a bigger plan"));
+    expect(launch).not.toMatch(/<details[^>]* open=""/);
+    const picked = renderToStaticMarkup(<OutcomeStep form={{ ...empty, priority: "sales", secondary: ["marketing"] } as never} update={() => undefined} access={accessOn("essentials")} proposal={null} onLater={() => undefined} />);
+    expect(picked).toMatch(/<details[^>]* open=""/);
+    expect(picked).toContain("1 chosen");
     const waitlisted = renderToStaticMarkup(<OutcomeStep form={empty as never} update={() => undefined} access={accessOn("essentials", { essentials: "public", operate: "retired", expand: "waitlist", enterprise: "waitlist" })} proposal={null} onLater={() => undefined} />);
     expect(waitlisted).toContain("Not on a plan you can choose today (5)");
   });

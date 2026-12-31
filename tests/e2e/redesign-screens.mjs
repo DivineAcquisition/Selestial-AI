@@ -72,7 +72,7 @@ try {
     await page.getByRole("option", { name: /Central Time/ }).first().click();
     await page.getByRole("checkbox", { name: /I accept the/ }).first().click();
     await page.getByRole("button", { name: "Create company" }).click();
-    await page.getByRole("heading", { name: "Who’s on your team?" }).first().waitFor({ timeout: 45000 });
+    await page.getByRole("heading", { name: "What should your team help with?" }).first().waitFor({ timeout: 45000 });
   });
 
   await report.check("setup essentials confirms the name and time zone given at creation instead of asking again", async () => {

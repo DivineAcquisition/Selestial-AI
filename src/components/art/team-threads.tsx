@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Who's on your team?": the outcomes as one column, and from each chosen one its agent's line running into the
+ * "What should your team help with?": the outcomes as one column, and from each chosen one its agent's line running into the
  * company's mark. An agent not chosen has a short dotted end, so the picture says "could join", not "missing". The rows
  * are measured, because a description wraps to a different height on every screen. Below a wide page there is no room
  * beside the rows and the list stands on its own; the count is said in words either way.

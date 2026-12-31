@@ -88,7 +88,7 @@ describe("setup keeps its word", () => {
     await page.goBack();
     await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
     await page.goBack();
-    await page.getByRole("heading", { name: "Who’s on your team?" }).waitFor();
+    await page.getByRole("heading", { name: "What should your team help with?" }).waitFor();
     await page.goForward();
     await page.getByRole("heading", { name: "What’s your website?" }).waitFor();
     await page.goForward();

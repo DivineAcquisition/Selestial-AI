@@ -195,17 +195,28 @@ export function ConsentField({ checked, onChange, disabled }: { checked: boolean
 }
 
 /** The main button of a form. While the request runs it is disabled, so it cannot be sent twice. */
-export function SubmitButton({ busy, children, busyLabel, disabled }: { busy: boolean; children: React.ReactNode; busyLabel: string; disabled?: boolean }) {
-  return (
+export function SubmitButton({ busy, children, busyLabel, disabled, needs }: { busy: boolean; children: React.ReactNode; busyLabel: string; disabled?: boolean; /** What is still missing, said under the button while it is off. Null once nothing is; the line keeps its height, so nothing jumps. */ needs?: string | null }) {
+  const id = useId();
+  const button = (
     <button
       type="submit"
       disabled={busy || disabled}
+      aria-describedby={needs && !busy ? id : undefined}
       aria-busy={busy}
       className="auth-main icon-gradient relative flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#5126c7]/40 px-4 text-[15px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-14px_rgba(104,56,239,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:shadow-none"
     >
       {busy ? <Loader className="size-4 animate-spin" aria-hidden /> : null}
       {busy ? busyLabel : children}
     </button>
+  );
+  if (needs === undefined) return button;
+  return (
+    <div className="grid gap-1.5">
+      {button}
+      <p id={id} className="min-h-4 text-center text-xs text-muted-foreground">
+        {busy ? null : needs}
+      </p>
+    </div>
   );
 }
 

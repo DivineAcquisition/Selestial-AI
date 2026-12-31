@@ -19,6 +19,12 @@ describe("the GoHighLevel chat widget", () => {
     expect(widget).toContain("src={GHL_CHAT_SRC}");
   });
 
+  it("waits for the cookie banner, which it would cover on a phone", () => {
+    const widget = read("../../components/marketing/ghl-chat-widget.tsx");
+    expect(widget).toContain("useBannerShowing()");
+    expect(widget).toContain("if (!clear ||");
+  });
+
   it("is mounted once, in the root layout, so taking it off is one removal", () => {
     const layout = read("../../app/layout.tsx");
     expect(layout.match(/<GhlChatWidget \/>/g)).toHaveLength(1);

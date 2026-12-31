@@ -654,9 +654,28 @@ export function ListedApplicants() {
   );
 }
 
-export const EveryoneWaiting = () => (
-  <div aria-busy className="mx-auto grid w-full max-w-6xl gap-5">
-    <Skeleton className="h-12 w-60 rounded-xl" />
-    <Skeleton className="h-96 rounded-3xl" />
-  </div>
-);
+/** How long the outline shows on its own before the page says something is slow. */
+const SLOW_MS = 10_000;
+
+/** An outline while the list is on its way. If it doesn't arrive, the page says so and offers to try again. */
+export function EveryoneWaiting() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div aria-busy className="mx-auto grid w-full max-w-6xl gap-5">
+      {slow ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-strong">
+          <p className="min-w-0 flex-1 basis-60">Applicants are taking longer than usual to load. Check your connection, or try again.</p>
+          <Button variant="outline" size="sm" className="max-sm:min-h-11" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
+      <Skeleton className="h-12 w-60 rounded-xl" />
+      <Skeleton className="h-96 rounded-3xl" />
+    </div>
+  );
+}

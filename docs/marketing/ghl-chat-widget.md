@@ -8,7 +8,7 @@ The snippet is loaded by `src/components/marketing/ghl-chat-widget.tsx`, mounted
 <script src="https://widgets.leadconnectorhq.com/loader.js" data-resources-url="https://widgets.leadconnectorhq.com/chat-widget/loader.js" data-widget-id="6b3569784dc41ad87274deeb"></script>
 ```
 
-It uses `next/script` with `lazyOnload`. Which pages show it is `ghlChatOnPage` in `src/lib/marketing/ghl-chat.ts`: the public marketing pages, the campaign pages, the demo pages, and the public partner program pages. It stays off the signed-in workspace (`/app`, `/work`, `/staff`, `/sales`), sign-in, the partner portal, the docs, the updates pages, and pages in a customer's own brand.
+It uses `next/script` with `lazyOnload`, and waits until the cookie banner has been answered or closed, so the bubble never sits on the banner on a phone. Which pages show it is `ghlChatOnPage` in `src/lib/marketing/ghl-chat.ts`: the public marketing pages, the campaign pages, the demo pages, and the public partner program pages. It stays off the signed-in workspace (`/app`, `/work`, `/staff`, `/sales`), sign-in, the partner portal, the docs, the updates pages, and pages in a customer's own brand.
 
 The site sets no Content-Security-Policy that would block `widgets.leadconnectorhq.com` or `services.leadconnectorhq.com`. `X-Frame-Options: DENY` stops other sites framing Selestial; it does not stop this page loading the widget.
 

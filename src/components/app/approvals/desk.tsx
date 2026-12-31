@@ -204,7 +204,7 @@ export function DeskCard({
         <span className={cn("shrink-0 text-right text-sm font-medium", due.late ? "text-destructive-foreground" : due.soon ? "font-semibold text-state-selected-ink" : "text-muted-foreground")}>{due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}</span>
       </header>
 
-      <div data-desk-sheet={item?.kind ?? "words"} className={cn(paper, TILT[index % TILT.length], "flex min-h-60 flex-1 flex-col justify-center", selected && "outline-3 outline-offset-2 outline-brand-500")}>
+      <div data-desk-sheet={item?.kind ?? "words"} className={cn(paper, TILT[index % TILT.length], "flex flex-1 flex-col justify-center sm:min-h-60", selected && "outline-3 outline-offset-2 outline-brand-500")}>
         {item ? (
           <>
             <h3 className="sr-only">{decision.title}</h3>

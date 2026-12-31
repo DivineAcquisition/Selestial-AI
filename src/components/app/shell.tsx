@@ -61,6 +61,9 @@ export function AppShell({
     // data-operator scopes Violet Glass (violet-glass.css): the shell has it, and so does full-screen setup (gate.tsx).
     // data-sidebar narrows --app-sidebar-width for everything placed beside the sidebar, not only the sidebar itself.
     <div data-app-text data-operator data-sidebar={folding?.collapsed ? "collapsed" : "open"} className="glass-canvas flex min-h-dvh">
+      <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-popover focus:inline-flex focus:h-9 focus:items-center focus:rounded-lg focus:bg-primary focus:px-3.5 focus:text-sm focus:font-medium focus:text-primary-foreground">
+        Skip to content
+      </a>
       <aside id={sidebarId} data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) glass-nav shrink-0 overflow-hidden border-r transition-[width] duration-(--duration-normal) ease-standard motion-reduce:transition-none lg:block">
         {sidebar()}
       </aside>
@@ -129,7 +132,7 @@ export function AppShell({
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
-        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
+        <main id="app-main" tabIndex={-1} className="@container/main outline-none mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
       {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the agent chat button would sit. */}
       <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>

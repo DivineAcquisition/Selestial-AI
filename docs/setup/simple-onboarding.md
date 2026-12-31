@@ -5,7 +5,7 @@ One question to a screen, with a drawing that shows where it stands. It replaces
 
 | Screen | Address | What it asks |
 |---|---|---|
-| Who's on your team? | `?step=outcome` | Which agents. Their own words are optional, folded under it. |
+| What should your team help with? | `?step=outcome` | Which agents. Their own words are optional, folded under it. |
 | What's your website? | `?step=essentials&part=website` | An address, or "I don't have a website". One of the two is needed. |
 | Where are you based? / Is this right? | `part=place` | Place, name and time zone, shown to confirm when known. |
 | What do you clean? | `part=kinds` | Six pictures. |
