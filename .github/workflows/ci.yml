@@ -548,6 +548,64 @@ jobs:
             redesign-journeys.json
           if-no-files-found: ignore
 
+  first-day:
+    name: "A new owner's first day (real app, sign-up and backend)"
+    # The product as a new owner meets it: the marketing site, a real sign-up on the development sign-in instance, this
+    # commit's built app and this commit's Convex functions on a throwaway backend, through a booking, a hire and an invoice
+    # (tests/trial-owner/stack.mjs). Billing and Stripe are answered inside the job; nobody is written to and nothing is
+    # deployed. It needs the same development key as the backend journeys, and follows the same rules: it starts only when
+    # "configuration" says ready, and once started any step that breaks fails it.
+    needs: journeys-config
+    if: needs.journeys-config.outputs.state == 'ready'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      CONVEX_BACKEND_IMAGE: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
+    steps:
+      - name: This job must not be able to deploy anywhere but its own backend
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+      - name: A development sign-in key, never production
+        run: node scripts/journey-evidence.mjs preflight
+      - uses: ./.github/actions/setup
+      # What the live sign-in instance asks of a new person, the development one asks too. Otherwise a sign-up that works
+      # here can be one no customer meets. Reads the settings each publishes; changes nothing.
+      - name: Sign-up asks the same questions here as live
+        run: node scripts/sign-in-parity.mjs
+      # Billing and Stripe are answered on this machine under their own names, which means port 443.
+      - name: Chrome, the backend's image, and port 443
+        run: |
+          google-chrome --version
+          docker pull "$CONVEX_BACKEND_IMAGE"
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - name: The whole day
+        run: FIRST_DAY_REPORT=first-day.json node tests/trial-owner/stack.mjs
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
+          STACK_SHOTS: shots
+      - name: The day was gone through on this commit and every step worked
+        run: node scripts/journey-evidence.mjs verify first-day.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-day
+          path: |
+            first-day.json
+            shots
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The one check production waits for (scripts/release-gate.mjs), and the run's readiness summary: what ran, what
   # passed, what did not run and why, and what no machine can check (scripts/release-readiness.mjs). `always()`
   # makes it report even when a job it needs failed or was cancelled; it then fails, so it is never green by
@@ -557,7 +615,7 @@ jobs:
   # the full run production requires when the same commit reaches main.
   readiness:
     name: ${{ github.event_name == 'pull_request' && 'Pull request readiness' || 'Release readiness' }}
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, first-day]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -583,7 +641,7 @@ jobs:
   # this run's own job list. Not part of the aggregate, and it runs after it, so it never delays a release.
   report:
     name: Pipeline timing
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, readiness]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, first-day, readiness]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

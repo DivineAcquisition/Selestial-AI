@@ -19,6 +19,8 @@
  *     has no key (missing_configuration) or is a fork's pull request (untrusted). Only "ready" starts the job, so
  *     a run without its key shows as skipped, never as a pass, and "Release readiness" names the missing setting.
  *
+ * "A new owner's first day" (tests/trial-owner/stack.mjs) follows the same rules with a report of its own, first-day.json.
+ *
  * When the job runs, it runs preflight and verify, so "Backend journeys" is green only when the journeys ran and
  * passed on this revision. "Release readiness" (scripts/release-readiness.mjs), which the release gate requires,
  * fails if they ran and failed; it fails on a missing key too once the repository variable
@@ -26,8 +28,8 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
-/** The checks each script defines (`await check(` in its source); scripts/journey-evidence.test.mjs keeps these in step. */
-export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9 };
+/** The checks each script defines (`await check(` in its source, `await step(` in tests/trial-owner/day.ts); scripts/journey-evidence.test.mjs keeps these in step. */
+export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9, "first-day": 17 };
 /** A report older than this is not evidence for this run. */
 export const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 

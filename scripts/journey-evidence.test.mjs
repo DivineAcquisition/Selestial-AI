@@ -83,6 +83,10 @@ describe("journey evidence: the reports", () => {
       const defined = (readFileSync(file, "utf8").match(/await check\(/g) ?? []).length;
       expect(MIN_CHECKS[kind], kind).toBe(defined);
     }
+    // Signing in by a link stands in for signing up on a machine without the key. Such a run writes no report.
+    const day = readFileSync("tests/trial-owner/day.ts", "utf8");
+    expect(MIN_CHECKS["first-day"]).toBe((day.match(/await step\("(?!sign in by link")/g) ?? []).length);
+    expect(day).toContain("if (report && !signedInBy)");
   });
 
   it("verifies files from the CLI: fails on a missing file and passes good ones", () => {
@@ -107,7 +111,7 @@ describe("journey evidence: the reports", () => {
 
 describe("the CI workflow", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
-  const journeys = workflow.slice(workflow.indexOf("  journeys:"));
+  const journeys = workflow.slice(workflow.indexOf("\n  journeys:\n"), workflow.indexOf("\n  first-day:\n"));
 
   // Without the key the job does not start (a skipped job, never a pass) and Release readiness reports missing
   // configuration; once started it fails closed: preflight first, then `verify` on SHA-bound reports

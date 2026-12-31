@@ -19,6 +19,7 @@ Every job runs in parallel (timings and caches: `docs/foundation/10-delivery-pip
 | Browser journeys (owner, 1/4) … (booking, 2/2) | The owner’s journeys and a customer’s booking in a real browser, over the app’s own server functions with stand-in providers (below, "Browser journeys") |
 | Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |
 | Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job (`ghcr.io/convex/convex-backend`, pinned to a commit SHA), this commit deployed to it without regenerating API types (the backend type check is the job above), `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, then `journey-evidence.mjs verify` (both reports exist, name this commit, are fresh, finished, and every check the scripts define passed) |
+| A new owner's first day (real app, sign-up and backend) | The whole trial, from the marketing site to an invoice sent (below). Starts and fails closed as the backend journeys do, on the same key |
 | Release readiness | The one aggregate check, and the only one the release gate requires. Runs last, whatever the others did (`scripts/release-readiness.mjs`). Writes a table to the run's summary: each job passed, failed, did not run, was not needed for this change, or is missing configuration, plus what no machine can check (pending manual verification). Fails on a required job that failed, was cancelled, was skipped, or skipped its checks without a planned reason; on journeys that ran and failed; and on journeys missing their key once `REQUIRE_BACKEND_JOURNEYS` is `true`. On pull requests it is named **Pull request readiness** |
 
 On pull requests each job first asks `scripts/change-scope.mjs` whether the change can affect it: a docs-only
@@ -99,19 +100,35 @@ journeys** › Run workflow. That one is not a required check, so a green Releas
 A journey that fails without a cause in the change is **quarantined, never deleted**: skip it with `it.skip`, and put the link of
 its GitHub issue in a comment on the line above. Until the issue is closed, what it covered is not covered.
 
+## A new owner's first day
+
+`tests/trial-owner/` is the whole trial, one step after another, from the marketing site to an invoice sent: sign up, finish setup,
+start the trial, create a service, take a booking, see it on the Calendar on a computer and a phone, post a job, receive an applicant,
+book the interview, send the offer, connect Stripe, send the invoice. The steps are written once (`steps.mjs`) and run twice on every
+pull request and on `main`:
+
+| Where | Real | Stood in for |
+|---|---|---|
+| Browser journeys (`tests/journey/trial-owner.journey.ts`) | The screens and the server functions | Sign-in, Next.js's own server, Convex's runtime, every provider |
+| **A new owner's first day** (`stack.mjs`, `day.ts`) | This commit's built app under `next start`, sign-up on the development instance, this commit's functions and scheduler on a throwaway Convex backend | Billing and Stripe (answered inside the job under their own names); email and texts are the product's own mock |
+
+A step that breaks, a page that throws, or an answer of 400 or more from the app fails the second one, and with it the pull request and
+the release. Its screenshots, the app's log and the backend's are kept for 14 days as the `first-day` artifact. It uses the same
+`CLERK_SECRET_KEY` and the same rules as the backend journeys. **Not covered:** Stripe's own pages and answers. That takes a Stripe test
+key; until then see "Before the first pilot company".
+
+On a machine with Docker and the development key: `CLERK_SECRET_KEY=sk_test_… node tests/trial-owner/stack.mjs`, about four minutes.
+
 ## Sign-in settings: development against live
 
 CI signs up in Clerk's development instance, customers in the live one, and each is set by hand. `node scripts/sign-in-parity.mjs`
-compares what the two ask of a new person, from the settings page each publishes (no key), and fails when they differ. Run it after
-any change in the Clerk dashboard. It joins CI once development matches live: today live needs a confirmed phone number and a first
-and last name, and development does not.
+compares what the two ask of a new person, from the settings page each publishes (no key), and fails when they differ. The first-day job
+runs it before anything else, so after changing one instance in the Clerk dashboard, change the other the same way.
 
 ## Not in CI yet
 
 - The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`).
-  They need the running app as well as the backend. They can reuse the journeys job's backend once its
-  secret exists.
-- The journeys job uses the `latest` backend image. Pin it to a digest once it has run green.
+  They need the running app as well as the backend, which `tests/trial-owner/stack.mjs` now starts.
 
 ## Branch protection (needs a repository administrator)
 
