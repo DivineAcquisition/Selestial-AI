@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Thumbnail</title><link rel="stylesheet" href="../intro/style.css"><link rel="stylesheet" href="style.css">
+<style>html, body { width: 1920px; height: 1080px; } .abs { position: absolute; } #me { left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }</style>
+<body><div class="sky v abs"></div><svg id="s" class="abs" width="1920" height="1080" fill="none" stroke-linecap="round"></svg>
+<img class="abs" src="../../public/brand/selestial-logo-white.svg" style="left:96px;top:78px;height:104px">
+<div class="t w abs" style="left:96px;top:300px;font-size:158px;line-height:.98">One owner.<br><span class="p" style="color:#ffe9a8">8 jobs done.</span></div>
+<div class="abs" style="left:96px;top:735px;height:128px;padding:0 56px;border-radius:64px;background:#fff;color:#4a22c4;font-size:62px;font-weight:600;letter-spacing:-.05em;display:grid;place-items:center;box-shadow:0 40px 80px -24px rgba(20,4,90,.7)">See your AI office team</div>
+<div class="abs" style="left:1130px;top:300px;width:620px;height:620px;border-radius:50%;background:linear-gradient(155deg,#efe6ff,#b99cff);box-shadow:0 0 0 18px #fff,0 60px 120px -20px rgba(20,4,90,.7)"></div>
+<div class="abs" style="inset:0;clip-path:path('M1130 0H1750V610A310 310 0 0 1 1130 610Z')"><img id="me" class="abs" src="footage/me.webp" style="transform:translate(880px,-196px) scale(1.02)"></div>
+<script>const A = ["sales", "dispatch", "recruiter", "retention", "customer-care", "marketing", "quality", "prospector"], C = ["#9a78ff", "#ffae35", "#3ec98f", "#ee82d2", "#d08fd0", "#ff8a6b", "#4fb4ff", "#7f95ff"];
+A.forEach((a, i) => { const k = (-205 + i * (230 / 7)) * Math.PI / 180, x = 1440 + 400 * Math.cos(k), y = 610 + 400 * Math.sin(k); document.body.insertAdjacentHTML("beforeend", `<img class="abs" src="../../public/agents/${a}.webp" style="left:${x - 62}px;top:${y - 62}px;width:124px;height:124px;border-radius:50%;box-shadow:0 0 0 8px #fff,0 0 0 14px ${C[i]},0 26px 50px -14px rgba(20,4,90,.8)">`); });
+document.querySelector("#s").innerHTML = `<path d="M${1440 + 400 * Math.cos(-205 * Math.PI / 180)} ${610 + 400 * Math.sin(-205 * Math.PI / 180)}A400 400 0 0 1 ${1440 + 400 * Math.cos(25 * Math.PI / 180)} ${610 + 400 * Math.sin(25 * Math.PI / 180)}" stroke="#fff" stroke-opacity=".5" stroke-width="10"/>`;</script></body></html>

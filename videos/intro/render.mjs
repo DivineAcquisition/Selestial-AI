@@ -5,13 +5,13 @@
  * --film is the folder of the film, from here: its page may set window.DURATION and window.FAST. The default is this one.
  * --resume takes the film-* folder a stopped render left in the temp folder and draws only what is missing (same options, unchanged film).
  * --reel is 1080x1920 and --feed 1080x1350: the page gets ?format=reel or ?format=feed.
- * --size draws at any other size and tells the page nothing. --query is added to the film's address, for a page with versions,
+ * --size draws at any other size and tells the page nothing. --query is added to the film's address, for a page with versions or acts,
  * and --audio is its sound, from the film's folder.
  * Fast passages are drawn at SUB samples a frame over a half-frame shutter and averaged: real motion blur.
  */
 import { createRequire } from "node:module"; import { spawn, spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-const { chromium } = createRequire(import.meta.url)("playwright");
+const { chromium } = createRequire(process.env.PW ?? import.meta.url)("playwright");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : Number(process.argv[i + 1]); };
 const word = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : process.argv[i + 1]; };
 const out = process.argv[2], scale = arg("scale", 1), jobs = arg("jobs", 4), FPS = 60, draft = process.argv.includes("--draft"), format = ["reel", "feed"].find((f) => process.argv.includes("--" + f));
