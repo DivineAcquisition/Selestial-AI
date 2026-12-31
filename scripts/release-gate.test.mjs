@@ -221,6 +221,77 @@ describe("release gate: waiting on GitHub", () => {
     expect(result.waitedMs).toBeGreaterThan(5_000);
   });
 
+  /** GitHub with two allowances: the token's, spent until `backAt`, and the address's own. Every answer is the same checks. */
+  const spentToken = (c, backAt, answers, { remaining = 0, address = 60 } = {}) => {
+    const calls = [];
+    let i = 0;
+    let left = address;
+    return {
+      calls,
+      fetchImpl: async (url, init) => {
+        const signed = Boolean(init.headers.authorization);
+        calls.push({ at: c.now(), signed });
+        const out = (body, status, headers) => new Response(JSON.stringify(body), { status, headers });
+        if (signed && c.now() < backAt) {
+          const headers = { "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": String(backAt / 1000) };
+          return remaining ? out({ check_runs: answers[0] }, 200, headers) : out({}, 403, headers);
+        }
+        if (!signed && left <= 0) return out({}, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "7200" });
+        if (!signed) left -= 1;
+        return out({ check_runs: answers[Math.min(i++, answers.length - 1)] }, 200, { "x-ratelimit-remaining": signed ? "4000" : String(left), "x-ratelimit-reset": "7200" });
+      },
+    };
+  };
+  const waitingFor = (n) => [...Array(n).fill([run(AGGREGATE_CHECK, "in_progress", null)]), allPassed()];
+
+  it("asks without the token when the token's hourly allowance is spent, and says so (6a5b155, 31 Dec 2026)", async () => {
+    const c = clock();
+    const { fetchImpl, calls } = spentToken(c, 35 * 60_000, waitingFor(3));
+    const logs = [];
+    const result = await waitForChecks(settings({ token: "secret", intervalMs: 5_000 }), { fetchImpl, ...c, log: (line) => logs.push(line) });
+    expect(result).toMatchObject({ ok: true, outcome: "passed" });
+    expect(calls.filter((call) => call.signed)).toHaveLength(1);
+    expect(calls.length).toBeLessThanOrEqual(15);
+    expect(logs.join("\n")).toMatch(/used its hourly allowance.*asking without it/);
+    expect(logs.join("\n")).not.toContain("secret");
+  });
+
+  it("still stops for a failed check when it is asking without the token", async () => {
+    const c = clock();
+    const failed = [run("Lint", "completed", "failure")];
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(c, 35 * 60_000, [failed]).fetchImpl, ...c, log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("rests the token before its last requests are gone, instead of waiting for the reset", async () => {
+    const c = clock();
+    const { fetchImpl } = spentToken(c, 35 * 60_000, waitingFor(2), { remaining: 4 });
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(result.waitedMs).toBeLessThan(15 * 60_000);
+  });
+
+  it("goes back to the token once its allowance is back", async () => {
+    const c = clock();
+    const { fetchImpl, calls } = spentToken(c, 9 * 60_000, waitingFor(40));
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(calls.slice(1).filter((call) => call.at < 9 * 60_000).every((call) => !call.signed)).toBe(true);
+    expect(calls.at(-1).signed).toBe(true);
+  });
+
+  it("with both allowances spent, waits for the first one back, and fails closed when neither comes in time", async () => {
+    const c = clock();
+    const back = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(c, 12 * 60_000, [allPassed()], { address: 0 }).fetchImpl, ...c, log: quiet });
+    expect(back.ok).toBe(true);
+    expect(back.waitedMs).toBeGreaterThanOrEqual(12 * 60_000);
+    expect(back.waitedMs).toBeLessThan(13 * 60_000);
+    const d = clock();
+    const never = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(d, 90 * 60_000, [allPassed()], { address: 0 }).fetchImpl, ...d, log: quiet });
+    expect(never).toMatchObject({ ok: false, outcome: "rate_limited" });
+    expect(never.reason).toMatch(/with the token and without it/);
+  });
+
   it("tells an invalid token apart and stops at once (invalid deployment credentials)", async () => {
     const result = await waitForChecks(settings({ token: "bad" }), { fetchImpl: github([401]).fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "credentials", polls: 1 });

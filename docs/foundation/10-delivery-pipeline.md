@@ -118,6 +118,8 @@ Vercel's single build slot when previews are queued.
   once a minute after a quiet start and uses at most 15 of GitHub's 60 anonymous requests an hour, so about four releases an hour fit. Fine-grained token, this repository only,
   read-only **Checks**, **Contents** and **Metadata**. The build log's first gate line says whether it is
   there (`Release gate: waiting for … checking every 5s`, or "no RELEASE_GATE_GITHUB_TOKEN").
+  A personal token shares its owner's 5,000 requests an hour with everything else signed in as them. When they are used up the
+  gate asks without the token, once a minute, until they are back (on 31 Dec 2026 it stopped 6a5b155 instead).
 - Optional: `SELESTIAL_PREVIEW_TYPECHECK=on` (Preview) to type-check previews too; `SELESTIAL_FORCE_BUILD=1` to
   build a commit the Ignored Build Step would skip.
 
