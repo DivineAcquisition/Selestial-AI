@@ -239,6 +239,8 @@ describe("a role screened by rules the Owner approved", () => {
     for (const [label, answer] of [["Which state's law should govern, usually where the work is done?", "TX"], ["Does the worker choose which jobs to accept and when?", "Yes"], ["Does the worker use their own tools and supplies?", "No"]] as const) {
       await card.getByRole("combobox", { name: label }).click();
       await page.getByRole("option", { name: answer, exact: true }).click();
+      // A list fades as it closes, and the next question offers the same answers: without this, "No" can be found in the old one.
+      await page.getByRole("listbox").waitFor({ state: "hidden" });
     }
     await card.getByText("governed by the law of TX").waitFor();
     const signing = page.getByTestId("sign-ahead");
