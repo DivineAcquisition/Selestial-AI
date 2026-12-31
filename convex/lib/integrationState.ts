@@ -97,8 +97,10 @@ export async function integrationStates(ctx: QueryCtx, companyId: Id<"companies"
     .order("desc")
     .first();
   const qboAvailable = quickbooksApp() !== null && quickbooksRedirect() !== null && (await secretsConfigured());
+  // Invoices QuickBooks refused wait for someone: the card says so, as the QuickBooks page does (convex/quickbooksSync.ts).
+  const notCopied = qbo?.status === "connected" && qbo.sync?.on ? await ctx.db.query("quickbooksRecords").withIndex("by_connection_state", (q) => q.eq("connectionId", qbo._id).eq("state", "failed")).first() : null;
   const quickbooksCard: Card =
-    qbo?.status === "connected" ? { state: "connected", detail: qbo.companyName ?? null, reason: "connected" } : qbo?.status === "needs_reconnect" ? { state: "in_progress", detail: "Reconnect needed", reason: "reconnect" } : { state: qboAvailable ? "ready" : "not_set_up", detail: null, reason: qboAvailable ? "not_connected" : "not_offered" };
+    notCopied ? { state: "in_progress", detail: "Some invoices weren't copied", reason: "needs_attention" } : qbo?.status === "connected" ? { state: "connected", detail: qbo.companyName ?? null, reason: "connected" } : qbo?.status === "needs_reconnect" ? { state: "in_progress", detail: "Reconnect needed", reason: "reconnect" } : { state: qboAvailable ? "ready" : "not_set_up", detail: null, reason: qboAvailable ? "not_connected" : "not_offered" };
 
   // HighLevel: connected only once the Owner turned it on in setup; installed but not turned on is setup still to do.
   const highlevel = (

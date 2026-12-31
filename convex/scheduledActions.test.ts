@@ -132,6 +132,7 @@ const KNOWN: Record<string, string> = {
   qualityComms: "check sync",
   qualityWork: "interpret",
   quickbooks: "check refreshDiscovery revokePending revokeSealed",
+  quickbooksSync: "loadAccounts run",
   quo: "askWebhook check checkRotation cleanup sendTestText",
   quoSend: "reconcile",
   recruiterDrafts: "run",

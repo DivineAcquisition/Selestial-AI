@@ -29,6 +29,7 @@ crons.interval("dispatch watches the day of service", { minutes: 5 }, internal.d
 // Finance: card payments and refunds still in flight are read back from Stripe when its notification is late,
 // and payments a customer started and abandoned are stopped. Nothing is ever charged or refunded again here.
 crons.interval("finance reconciles payments with Stripe", { minutes: 10 }, internal.financeStripe.reconcile, {});
+crons.interval("QuickBooks: copy what changed on invoices", { minutes: 10 }, internal.quickbooksSync.sweep, {});
 crons.interval("finance reconciles payments with Square", { minutes: 10 }, internal.financeSquarePay.reconcile, {});
 crons.interval("finance collects agreed balances a finished visit's own run missed", { hours: 1 }, internal.financeAutopay.sweep, {});
 crons.interval("finance looks at card holds whose own alarm was lost", { minutes: 10 }, internal.paymentHolds.sweep, {});
