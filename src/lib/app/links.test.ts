@@ -54,6 +54,9 @@ const FILLED_IN = [
   /^\/app\/agents\/retention\/0$/, // A case's page, one of Retention's own (lib/notify/compose.ts CASE_PAGE).
 ];
 
+/** The beginnings of addresses, compared with where someone is (navigation-helpers.ts areaOfPath, isWorkPath). Nobody is sent to them. */
+const BEGINNINGS = new Set(["/app/agents in src/lib/app/navigation-helpers.ts", "/app/recruiter-setup in src/lib/app/navigation-helpers.ts"]);
+
 describe("in-app links", () => {
   const all = [...files(path.join(ROOT, "src")), ...files(path.join(ROOT, "convex"))];
   const known = [...routePatterns(all), ...redirected(), ...FILLED_IN];
@@ -66,7 +69,7 @@ describe("in-app links", () => {
 
   it("every one opens a page", () => {
     const dead = all.flatMap((file) => addressesIn(readFileSync(file, "utf8")).filter((address) => !opens(address)).map((address) => `${address} in ${path.relative(ROOT, file)}`));
-    expect([...new Set(dead)]).toEqual([]);
+    expect([...new Set(dead)].filter((found) => !BEGINNINGS.has(found))).toEqual([]);
   });
 
   it("a page that moved keeps what the link named", () => {
