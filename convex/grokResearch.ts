@@ -1,5 +1,5 @@
 /**
- * Running one public research request with Grok (agent autonomy brief, workstream 5). The provider call happens here,
+ * Running one public research request, with Grok or with Claude's web search (agent autonomy brief, workstream 5). The provider call happens here,
  * in an action, never inside a transaction; the rules are in lib/research/grok.ts.
  *
  * reserve credits → call the Responses API (bounded turns, timeout) → validate findings against the request's own
@@ -9,8 +9,8 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { managerQuery } from "./lib/builders";
@@ -20,7 +20,9 @@ import { presenterEnvironment } from "./lib/presenter/identity";
 import { boundUnits } from "./lib/aiBudget/bounds";
 import { budgetDenial, markAuthorized, paidAi, type Ticket } from "./lib/aiBudget/paid";
 import { turnedAway } from "./lib/aiBudget/settle";
-import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, researchPrice, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding } from "./lib/research/grok";
+import { buildRequest, dedupe, extractFindings, grokConfig, normalName, parseResponse, plainLink, providerCostMicros, researchPrice, SEARCHES_PER_UNIT, TIMEOUT_MS, withoutPoster, type Finding, type GrokConfig, type Parsed, type ResearchAsk } from "./lib/research/grok";
+import { ResearchError, searchModel, searchWeb } from "./lib/services/webResearch";
+import { usageMeter } from "./lib/ai/meter";
 import { findingValidator } from "./lib/research/schema";
 
 export const context = internalQuery({
@@ -92,6 +94,71 @@ export const save = internalMutation({
   },
 });
 
+type Run = Doc<"publicResearchRuns">;
+type Answered = { parsed: Parsed; costMicros: number } | { state: "held" | "failed"; why: string };
+const askOf = (run: Run): ResearchAsk => ({ question: run.question, location: run.location, ...run.options, ...(run.watch ? { watch: run.watch } : {}) });
+const spendFor = (ctx: ActionCtx, researchId: Id<"publicResearchRuns">, run: Run, once: boolean) => paidAi(ctx, { payer: { companyId: run.companyId }, agent: run.agent, what: "research.public_brief", ...(once ? { task: `research:${researchId}`, once: true } : {}), leaseMs: TIMEOUT_MS + 60_000 });
+
+/**
+ * The same question to Claude's web search, under the same instructions, while Grok has no limit it keeps to. What comes back
+ * is read the same way: a finding counts only when its source is a page the search returned. It doesn't look at posts on X.
+ */
+async function askClaude(ctx: ActionCtx, researchId: Id<"publicResearchRuns">, run: Run): Promise<Answered> {
+  const ask = { ...askOf(run), includeX: false };
+  const [system, user] = (buildRequest(ask, "claude").input as { content: string }[]).map((row) => row.content);
+  try {
+    const model = searchModel(await ctx.runQuery(internal.aiBudget.left, { payer: { companyId: run.companyId } }));
+    const found = await searchWeb({ system: system!, user: user!, maxSearches: SEARCHES_PER_UNIT, domains: ask.domains, excludeDomains: ask.excludeDomains, model }, usageMeter(spendFor(ctx, researchId, run, false)));
+    return {
+      parsed: { text: found.text, citations: found.pages.map((page) => ({ url: page.url, title: page.title })), webCalls: found.searches, xCalls: 0, xPosts: 0, xUsers: 0, inputTokens: found.usage.inputTokens, cachedTokens: 0, outputTokens: found.usage.outputTokens, reasoningTokens: 0 },
+      costMicros: found.costMicros,
+    };
+  } catch (error) {
+    if (error instanceof ResearchError) return { state: "failed", why: error.message };
+    throw error;
+  }
+}
+
+async function askGrok(ctx: ActionCtx, researchId: Id<"publicResearchRuns">, run: Run, config: Extract<GrokConfig, { ok: true }>): Promise<Answered> {
+  let pass: Ticket;
+  try {
+    pass = await spendFor(ctx, researchId, run, true).attempt(boundUnits(researchPrice(config.model), 1, Date.now()));
+  } catch (error) {
+    const denied = budgetDenial(error);
+    if (!denied) throw error;
+    return { state: "held", why: denied.words };
+  }
+  const body = buildRequest(askOf(run), config.model);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${config.baseUrl}/responses`, markAuthorized({ method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${config.key}` }, body: JSON.stringify(body), signal: controller.signal }, pass.attemptId));
+  } catch (error) {
+    clearTimeout(timer);
+    await pass.leave("no_answer");
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    return { state: "failed", why: timedOut ? "The research took too long and was stopped. Nothing was charged." : "Grok couldn't be reached. Nothing was charged." };
+  }
+  clearTimeout(timer);
+  if (!response.ok) {
+    await (turnedAway(response.status) ? pass.release(`http_${response.status}`) : pass.leave(`http_${response.status}`));
+    const why =
+      response.status === 429
+        ? "Grok is limiting requests right now. Nothing was charged; try again later."
+        : response.status === 401 || response.status === 403
+          ? "Grok refused Selestial's developer key. Nothing was charged."
+          : `Grok answered ${response.status}. Nothing was charged.`;
+    return { state: "failed", why };
+  }
+  const answer: unknown = await response.json().catch(() => null);
+  const parsed = parseResponse(answer);
+  // An answer with no usage says nothing about its cost, so everything it could have cost stays set aside.
+  if ((answer as { usage?: unknown } | null)?.usage) await pass.settle(providerCostMicros(parsed), "usage_reported", { used: { inputTokens: parsed.inputTokens, outputTokens: parsed.outputTokens } });
+  else await pass.leave("no_usage_reported");
+  return { parsed, costMicros: providerCostMicros(parsed) };
+}
+
 export const run = internalAction({
   args: { researchId: v.id("publicResearchRuns") },
   handler: async (ctx, args) => {
@@ -102,42 +169,9 @@ export const run = internalAction({
     const reserved = await reserveExecution(ctx, read.run.executionId);
     if (!reserved.ok) return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "held", why: `Research didn't run: ${reserved.message}` }));
     await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "running" });
-    let pass: Ticket;
-    try {
-      pass = await paidAi(ctx, { payer: { companyId: read.run.companyId }, agent: read.run.agent, what: "research.public_brief", task: `research:${args.researchId}`, once: true, leaseMs: TIMEOUT_MS + 60_000 }).attempt(boundUnits(researchPrice(config.model), 1, Date.now()));
-    } catch (error) {
-      const denied = budgetDenial(error);
-      if (!denied) throw error;
-      return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "held", why: denied.words }));
-    }
-    const body = buildRequest({ question: read.run.question, location: read.run.location, ...read.run.options, ...(read.run.watch ? { watch: read.run.watch } : {}) }, config.model);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    let response: Response;
-    try {
-      response = await fetch(`${config.baseUrl}/responses`, markAuthorized({ method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${config.key}` }, body: JSON.stringify(body), signal: controller.signal }, pass.attemptId));
-    } catch (error) {
-      clearTimeout(timer);
-      await pass.leave("no_answer");
-      const timedOut = error instanceof Error && error.name === "AbortError";
-      return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "failed", why: timedOut ? "The research took too long and was stopped. Nothing was charged." : "Grok couldn't be reached. Nothing was charged." }));
-    }
-    clearTimeout(timer);
-    if (!response.ok) {
-      await (turnedAway(response.status) ? pass.release(`http_${response.status}`) : pass.leave(`http_${response.status}`));
-      const why =
-        response.status === 429
-          ? "Grok is limiting requests right now. Nothing was charged; try again later."
-          : response.status === 401 || response.status === 403
-            ? "Grok refused Selestial's developer key. Nothing was charged."
-            : `Grok answered ${response.status}. Nothing was charged.`;
-      return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, state: "failed", why }));
-    }
-    const answer: unknown = await response.json().catch(() => null);
-    const parsed = parseResponse(answer);
-    // An answer with no usage says nothing about its cost, so everything it could have cost stays set aside.
-    if ((answer as { usage?: unknown } | null)?.usage) await pass.settle(providerCostMicros(parsed), "usage_reported", { used: { inputTokens: parsed.inputTokens, outputTokens: parsed.outputTokens } });
-    else await pass.leave("no_usage_reported");
+    const answered = config.via === "grok" ? await askGrok(ctx, args.researchId, read.run, config) : await askClaude(ctx, args.researchId, read.run);
+    if ("state" in answered) return void (await ctx.runMutation(internal.grokResearch.mark, { researchId: args.researchId, ...answered }));
+    const { parsed, costMicros } = answered;
     const now = Date.now();
     const extracted = extractFindings(parsed, now);
     const known = { domains: new Set(read.knownDomains), names: new Set(read.knownNames) };
@@ -151,8 +185,8 @@ export const run = internalAction({
       merged,
       citations: parsed.citations.map((c) => plainLink(c.url)),
       usage: { webCalls: parsed.webCalls, xPosts: parsed.xPosts, xUsers: parsed.xUsers, inputTokens: parsed.inputTokens, cachedTokens: parsed.cachedTokens, outputTokens: parsed.outputTokens, reasoningTokens: parsed.reasoningTokens },
-      providerCostMicros: providerCostMicros(parsed),
-      ...(extracted.problem ? { problem: extracted.problem } : parsed.webCalls + parsed.xCalls === 0 ? { problem: "No search ran, so nothing here is verified as current." } : {}),
+      providerCostMicros: costMicros,
+      ...(extracted.problem ? { problem: extracted.problem } : config.via === "claude" && read.run.options.includeX ? { problem: "Posts on X weren't searched: only web pages were." } : parsed.webCalls + parsed.xCalls === 0 ? { problem: "No search ran, so nothing here is verified as current." } : {}),
     });
   },
 });

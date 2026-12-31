@@ -7,14 +7,14 @@
  *   - who may see an offer, and why not, decided only from Selestial's copy of Autumn's record and Stripe's
  *     own subscription read back by the server (never from anything the browser sends);
  *   - the payment schedule an offer produces, in whole cents, renewal by renewal, from the base price each
- *     renewal will actually have (an early-user year that ends inside the offer is priced at $349 from then).
+ *     renewal will actually have (an early-user year that ends inside the offer is priced at $299 from then).
  *
  * Where the discount lives: on Stripe's subscription underneath Autumn (Autumn's API applies discounts only
  * when a plan is attached, and its customer record does not report them). One Stripe coupon per accepted
  * offer, limited to the subscription's own base product and redeemable once, so it never discounts SMS,
  * email, credit top-ups or other usage lines (docs/billing/05-cancellation.md, sandbox check 4).
  */
-import { AUTUMN, PLANS } from "./catalog";
+import { AUTUMN, earlyCentsOf, isEarlyAutumnPlan, PLANS } from "./catalog";
 
 const DAY = 86_400_000;
 /** Autumn's and Stripe's period ends may differ by rounding; this much is the same renewal. */
@@ -77,7 +77,8 @@ export const OFFERS: Record<OfferId, { percent: number; renewals: number }> = {
  */
 export const OFFER_PLANS: Record<string, { cents: number; name: string }> = {
   [AUTUMN.plans.operate]: { cents: PLANS.operate.monthlyCents, name: "Operate" },
-  [AUTUMN.earlyPlan]: { cents: 199_00, name: "Operate (early-user price)" },
+  [AUTUMN.earlyPlan]: { cents: earlyCentsOf(AUTUMN.earlyPlan), name: "Operate (early-user price)" },
+  [AUTUMN.earlyPlan199]: { cents: earlyCentsOf(AUTUMN.earlyPlan199), name: "Operate (early-user price)" },
   [AUTUMN.plans.expand]: { cents: PLANS.expand.monthlyCents, name: "Expand" },
 };
 
@@ -284,7 +285,7 @@ export function accountProblem(input: EligibilityInput): Ineligible | null {
   if (input.inFlight) return "in_progress";
   if (input.lastAcceptedAt !== null && input.now - input.lastAcceptedAt < OFFER_COOLDOWN_MS) return "used_recently";
   // A scheduled change other than the early-user move would change the base product under the discount.
-  if (account.scheduledAutumnPlanId && !(account.autumnPlanId === AUTUMN.earlyPlan && account.scheduledAutumnPlanId === AUTUMN.plans.operate)) return "scheduled_change";
+  if (account.scheduledAutumnPlanId && !(isEarlyAutumnPlan(account.autumnPlanId) && account.scheduledAutumnPlanId === AUTUMN.plans.operate)) return "scheduled_change";
   const facts = input.facts;
   if (!facts) return "checking";
   if (!facts.ok) return facts.reason;
@@ -306,13 +307,13 @@ export function offerVerdict(offerId: OfferId, input: EligibilityInput): OfferVe
   if (problem) return { eligible: false, reason: problem };
   const facts = input.facts as Extract<SubscriptionFacts, { ok: true }>;
   const account = input.account!;
-  const early = account.autumnPlanId === AUTUMN.earlyPlan ? input.earlyEndsAt : null;
+  const early = isEarlyAutumnPlan(account.autumnPlanId) ? input.earlyEndsAt : null;
   // An early-user subscription without a known end of its year can't be priced honestly.
-  if (account.autumnPlanId === AUTUMN.earlyPlan && early === null) return { eligible: false, reason: "unsupported_plan" };
+  if (isEarlyAutumnPlan(account.autumnPlanId) && early === null) return { eligible: false, reason: "unsupported_plan" };
   const preview = schedule(offerId, { planCents: facts.baseCents, periodEnd: facts.periodEnd, anchorAt: facts.anchorAt, earlyEndsAt: early, currency: facts.currency, subscriptionId: facts.subscriptionId, fetchedAt: facts.fetchedAt });
   const crosses = preview.renewals.some((row) => row.baseCents !== facts.baseCents);
-  // The move to $349 happens through Autumn, which swaps the subscription's product; a coupon limited to the
-  // $199 product would not follow it. Until that is verified in the sandbox the offer is not made then.
+  // The move to $299 happens through Autumn, which swaps the subscription's product; a coupon limited to the
+  // early-user product would not follow it. Until that is verified in the sandbox the offer is not made then.
   if (crosses && !input.acrossPriceChange) return { eligible: false, reason: "crosses_price_change" };
   // Stripe's own schedule on the subscription (the early-user move, once requested) could replace its discounts.
   if (facts.scheduleId !== null && !(crosses && input.acrossPriceChange)) return { eligible: false, reason: "provider_schedule" };

@@ -5,8 +5,8 @@
  */
 import { CREDIT_PACKS } from "../convex/lib/billing/catalog";
 
-/** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
-type PlanId = "essentials" | "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free" | "operate_founding_partner";
+/** Autumn's plan ids: operate_early_249 is the early-user price of Operate and operate_early the $199 one sold before it, each its own plan in the same group. */
+type PlanId = "essentials" | "operate" | "expand" | "operate_early_249" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free" | "operate_founding_partner";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
 type Customer = {
   id: string;
@@ -34,8 +34,8 @@ type Customer = {
 
 export type Outage = "none" | "network" | "server" | "degraded";
 
-export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150, operate_founding_partner: 1000 };
-export const PRICES: Record<PlanId, number> = { essentials: 149, operate: 349, expand: 699, operate_early: 199, recruiter: 49, recruiter_intro: 39, recruiter_free: 0, operate_founding_partner: 0 };
+export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early_249: 1000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150, operate_founding_partner: 1000 };
+export const PRICES: Record<PlanId, number> = { essentials: 149, operate: 299, expand: 699, operate_early_249: 249, operate_early: 199, recruiter: 69, recruiter_intro: 39, recruiter_free: 0, operate_founding_partner: 0 };
 
 export function fakeAutumn() {
   // Per fake: a company's own Enterprise plan made with plans.create (convex/enterprise.ts) adds its price and grant here.

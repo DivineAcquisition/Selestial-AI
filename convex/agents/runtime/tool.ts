@@ -46,6 +46,8 @@ export type Review = {
   urgent?: boolean;
   /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
   ownerOnly?: boolean;
+  /** Everything the person approves, word for word (an email as it will go), up to WHOLE_CHARS. Shown under the summary, never cut. */
+  whole?: string;
   /**
    * What the preview a person approves is bound to: a Company Chat preview's bindsTo, or what the summary says and the
    * words rest on (the visit's time and pay, the quote's price, the conversation as it stood). Kept with the proposal;
@@ -89,6 +91,14 @@ export type Display =
   | { kind: "plan"; planId: Id<"configurationPlans"> }
   /** Shared work with other agents (agents/collab): the card reads it live, for whoever may see it. */
   | { kind: "collab"; conversationId: Id<"agentConversations"> };
+
+/** The longest preview kept whole on an approval. A longer one is refused before it is asked, never cut. */
+export const WHOLE_CHARS = 6000;
+/** How an approval that carries its whole preview begins. */
+const WHOLE_LEAD = "Exactly this, once:\n\n";
+/** What an approval's `authorizes` says for a review, and the whole preview read back from it. */
+export const authorizesFor = (review: Pick<Review, "summary" | "whole">, lead = "Exactly this, once: "): string => (review.whole ? `${WHOLE_LEAD}${review.whole}` : `${lead}${review.summary}`.slice(0, 2000));
+export const wholeOf = (authorizes: string | undefined): string | null => (authorizes?.startsWith(WHOLE_LEAD) ? authorizes.slice(WHOLE_LEAD.length) : null);
 
 /** The most pictures one tool result shows the model. */
 export const MAX_TOOL_IMAGES = 10;

@@ -120,7 +120,8 @@ describe("the navigation definition", () => {
     expect(SIDEBAR_SECTIONS).toEqual(["business", "persistent", "departments", "agents", "shared", "footer"]);
     // Calendar sits directly under Approvals (November 23, 2026).
     // Chat moved up next to Inbox on December 9, 2026 (the Company consolidation).
-    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Chat", "Search"]);
+    // Search left the sidebar on December 30, 2026, at the owner's request: it is the button in the header, and Cmd/Ctrl+K.
+    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Chat"]);
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
     // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
     // Reports was folded into Home.

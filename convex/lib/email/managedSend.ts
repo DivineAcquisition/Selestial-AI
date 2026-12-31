@@ -105,7 +105,7 @@ export async function recordManagedOutcome(ctx: MutationCtx, message: Doc<"messa
  */
 export async function queueThreadEmail(
   ctx: MutationCtx,
-  input: { thread: Doc<"emailThreads">; purpose: "conversation_reply" | "email_test"; subject: string; body: string; memberId: Id<"members">; dedupeKey: string; to?: string },
+  input: { thread: Doc<"emailThreads">; purpose: "conversation_reply" | "email_test"; subject: string; body: string; memberId: Id<"members">; dedupeKey: string; to?: string; /** What the button says, when the words hold a link on a line of its own. */ action?: string },
 ): Promise<Doc<"messages">> {
   const { thread } = input;
   // One address per email: the conversation's own unless the caller chose another it already checked is known here.
@@ -143,6 +143,7 @@ export async function queueThreadEmail(
     ...(thread.cleanerId ? { cleanerId: thread.cleanerId } : {}),
     to: start.status === "not_sent" ? undefined : to,
     body: input.body,
+    ...(input.action ? { frame: { action: input.action } } : {}),
     dedupeKey: input.dedupeKey,
     authorId: input.memberId,
     draftedBy: "person",

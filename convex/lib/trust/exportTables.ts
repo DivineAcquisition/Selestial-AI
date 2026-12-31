@@ -82,6 +82,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "timeEntries", index: "by_company_job" },
   { table: "timeCorrections", index: "by_company_status" },
   { table: "cleanerAccounts", index: "by_company_cleaner", omit: ["userId", "issuer"], why: "The sign-in provider's internal identifiers." },
+  // The mobile app (convex/lib/mobile/schema.ts).
+  { table: "mobileInstallations", index: "by_company", omit: ["userId", "issuer", "expoToken", "installationId"], why: "Sign-in identifiers and the phone's push address." },
+  { table: "mobileNotices", index: "by_company_created", omit: ["push"], why: "Delivery receipts from the push service." },
   { table: "toolRuns", index: "by_company_key" },
   { table: "events", index: "by_company_at" },
   { table: "dataExports", index: "by_company_created", omit: ["storageId"], why: "Internal file references." },
@@ -160,6 +163,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "sourceMessages", index: "by_company_received" },
   { table: "emailSenders", index: "by_company" },
   { table: "emailSettings", index: "by_company" },
+  // Email branding (convex/lib/email/brandingSchema.ts): every save of how the company's email looks.
+  { table: "emailBranding", index: "by_company_revision" },
   { table: "emailThreads", index: "by_company_activity", omit: ["replyKey"], why: "A private routing key for replies; it would let anyone who sees it write into the conversation." },
   { table: "emailInbound", index: "by_company_received", omit: ["attachments", "html"], why: "Attachments are files in storage (open each from the Inbox while it is kept); the text of each email is included." },
   { table: "emailDomains", index: "by_company" },
@@ -655,6 +660,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   googleWatches: "Notification channels with Google, renewed automatically; their secrets must not leave.",
   googleChoices: "A short-lived copy of what Google listed for the Owner to choose from.",
   googleSheetSources: "A working copy of a spreadsheet's worksheet names and first rows, as Google last listed them. What was imported is in the export as records and migration links.",
+  googleEvents: "A short-lived copy of events read from Google Calendar; the calendar itself is the record.",
   googleBusy: "A short-lived copy of busy times read from Google Calendar; the calendar itself is the record.",
   connectorCredentials: "A sealed authorization to the company's Jobber or Housecall Pro account; it opens that account, so a copy must never leave. The connection itself is exported.",
   qualityCredentials: "A sealed key to the company's phone platform; it opens that account, so a copy must never leave. The connection itself is exported.",

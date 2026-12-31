@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ClientNoticeChoice, CrewTold, noticeOutcome, type ClientNoticePreview } from "./client-notice";
 import { crewTold } from "./screens/dispatch/live/told";
-import { overlapWords, rowState } from "./settings/company-notices";
+import { nameMismatch, NameWarning, overlapWords, rowState } from "./settings/company-notices";
 import { smsWords } from "./settings/notice-drawer";
 
 const ready: ClientNoticePreview = { ready: true, words: "A text to Maya Ellison: “Hi Maya…”", channel: "sms", message: { subject: null, body: "Hi Maya, Cedar Lane Cleaning here." } };
@@ -50,6 +50,26 @@ describe("the words around the company's notices", () => {
     expect(rowState(row, { inForce: "on", paused: { at: 1, by: "Robin", reason: null } }).label).toBe("Paused");
     expect(rowState(row, { inForce: "on", paused: null }).label).toBe("On");
     expect(rowState({ ...row, state: "blocked" }, { inForce: "on", paused: null }).label).toBe("Can't send");
+  });
+
+  it("says when a customer could meet two names for one business, and how to put either right", () => {
+    const own = { name: "Cedar Lane Cleaning", source: "booking_profile", from: null } as const;
+    const text = (identity: Parameters<typeof NameWarning>[0]["identity"]) => renderToStaticMarkup(<NameWarning identity={identity} />).replace(/<\/(?:p|li)>/g, "\n").replace(/<[^>]+>/g, "");
+    expect(text({ ...own, registeredName: null, textingName: null })).toBe("");
+    const both = text({ ...own, registeredName: "Cedar Lane Holdings", textingName: "Cedar Lane Holdings" });
+    expect(both).toContain("Your texts are registered under another name");
+    expect(both).toContain("The phone carriers have “Cedar Lane Holdings” on file. Replies your agents write use that name too. These notices say “Cedar Lane Cleaning”");
+    expect(both).toContain("If “Cedar Lane Cleaning” is right, ask Selestial to correct the registration.\nThen change the sender name your agents use.\nIf “Cedar Lane Holdings” is right, change your public business name.");
+    expect(both).toContain("You can turn notices on either way.");
+    // Put right in Settings only: the carriers still have the old one.
+    const filed = nameMismatch({ ...own, registeredName: "Cedar Lane Holdings", textingName: null })!;
+    expect(filed.words).not.toContain("agents");
+    expect(filed.fixes.map((fix) => fix.href)).toEqual(["/app/help", "/app/agents/sales/booking-forms?panel=rules"]);
+    // Registered elsewhere, so what the carriers have isn't known here and isn't claimed.
+    const agents = nameMismatch({ ...own, registeredName: null, textingName: "CLC" })!;
+    expect(agents.title).toBe("Your agents sign their texts with another name");
+    expect(`${agents.title} ${agents.words}`).not.toMatch(/carrier|registered/);
+    expect(agents.fixes[0]).toMatchObject({ when: "If “Cedar Lane Cleaning” is right,", href: "/app/settings/messaging#messaging" });
   });
 
   it("says who already does it, and what a text costs", () => {

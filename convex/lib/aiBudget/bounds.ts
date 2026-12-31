@@ -9,9 +9,12 @@
  *  - Anthropic's own fallback for a refused request bills again on another model, so every model it may use is added.
  *
  * A request this file doesn't fully understand is refused, not guessed at: an unknown field could change the price. So is
- * anything with no limit the provider enforces, such as a web search that may read any number of pages.
+ * anything with no limit the provider enforces, such as a search billed for every post it reads.
+ *
+ * Work that searches is taken at its worst: every round it is allowed, each with the model's whole context. That is far more
+ * than a real one costs, and the difference comes back as soon as the provider says what it used.
  */
-import { isFresh, TARIFF_VERSION, tariffFor, tokenMicros, unitTariff, type TokenRates, type TokenTariff } from "./tariffs";
+import { clipTariff, isFresh, pictureTariff, TARIFF_VERSION, tariffFor, tokenMicros, unitTariff, watchTariff, WEB_SEARCH, type TokenRates, type TokenTariff } from "./tariffs";
 
 export type BoundUnits = { inputTokens?: number; outputTokens?: number; seconds?: number; characters?: number };
 export type Bound = { ok: true; provider: string; model: string; micros: number; tariff: string; units: BoundUnits } | { ok: false; provider: string; model: string; code: BlockedCode; why: string };
@@ -139,9 +142,16 @@ export function boundMessages(provider: "anthropic" | "openrouter", body: unknow
   if (typeof maxTokens !== "number" || !Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > tariff.maxOutputTokens) return no(provider, model, "no_output_limit");
   const tools = Array.isArray(body.tools) ? body.tools : [];
   let atProvider = 0;
+  let searches = 0;
   for (const tool of tools) {
     const type = isRecord(tool) ? tool.type : null;
     if (type === undefined || type === "custom" || type === "function") continue;
+    if (type === "web_search_20260209" && provider === "anthropic" && isFresh(WEB_SEARCH.verifiedOn, now) && isRecord(tool)) {
+      const uses = tool.max_uses;
+      if (typeof uses !== "number" || !Number.isSafeInteger(uses) || uses < 1 || uses > 10) return no(provider, model, "unbounded_tool", "max_uses");
+      searches += uses;
+      continue;
+    }
     // A tool with a type of its own runs at the provider. What it reads, and how often it goes round, have no limit the
     // provider publishes, so it needs a price for the most one whole request can cost.
     const whole = unitTariff(`${provider}:${String(type)}:request`);
@@ -165,7 +175,9 @@ export function boundMessages(provider: "anthropic" | "openrouter", body: unknow
   if (tariff.refuseAbove !== undefined && own > tariff.refuseAbove) return no(provider, model, "too_large");
   const counted = countedTokens !== null && Number.isSafeInteger(countedTokens) && countedTokens > 0 ? Math.ceil(countedTokens * COUNT_MARGIN) + COUNT_EXTRA : Infinity;
   const inputTokens = Math.min(own, counted, tariff.contextTokens);
-  let micros = passMicros(tariff, inputTokens, maxTokens, cached) + atProvider;
+  // Each round reads everything found so far, up to the context, and may be written to the provider's own cache.
+  if (searches && body.fallbacks !== undefined) return no(provider, model, "unbounded_tool", "fallbacks with a search");
+  let micros = searches ? WEB_SEARCH.rounds * passMicros(tariff, tariff.contextTokens, maxTokens, "5m") + searches * WEB_SEARCH.micros : passMicros(tariff, inputTokens, maxTokens, cached) + atProvider;
   let billedOutput = maxTokens;
   if (body.fallbacks !== undefined) {
     if (provider !== "anthropic") return no(provider, model, "unknown_option", "fallbacks");
@@ -227,6 +239,47 @@ export function boundUnits(id: string, amount: number, now: number): Bound {
   if (!Number.isFinite(amount) || amount < 0) return no(provider, model, "unbounded_input");
   const whole = Math.ceil(amount);
   return { ok: true, provider, model, micros: whole * tariff.microsPerUnit, tariff: TARIFF_VERSION, units: id.endsWith(":character") ? { characters: whole } : { seconds: whole } };
+}
+
+const priced = (provider: string, model: string, micros: number, units: BoundUnits): Bound => ({ ok: true, provider, model, micros, tariff: TARIFF_VERSION, units });
+
+/**
+ * A picture given to be changed counts one token for each 32-pixel square (measured December 31, 2026: 1,024 for a 1024 × 1024
+ * picture), and OpenAI refuses one over 30,000 squares.
+ */
+const PICTURE_INPUT_TOKENS = 30_000;
+/** One picture made or changed, at the most its size can be whatever its quality. */
+export function boundPicture(model: string, input: { prompt: string; size: string; n: number; sources: number }, now: number): Bound {
+  const tariff = pictureTariff(model);
+  if (!tariff) return no("openai", model, "missing_rate");
+  if (!isFresh(tariff.verifiedOn, now)) return no("openai", model, "stale_rate", tariff.verifiedOn);
+  const each = tariff.outputTokens[input.size];
+  if (each === undefined || !Number.isSafeInteger(input.n) || input.n < 1 || input.n > 10 || !Number.isSafeInteger(input.sources) || input.sources < 0) return no("openai", model, "unbounded_input", "size");
+  const text = bytesOf(input.prompt) + REQUEST_OVERHEAD;
+  const pictures = input.sources * PICTURE_INPUT_TOKENS;
+  return priced("openai", model, tokenMicros(text, tariff.text) + tokenMicros(pictures, tariff.imageInput) + tokenMicros(each * input.n, tariff.output), { inputTokens: text + pictures, outputTokens: each * input.n });
+}
+
+/** The most one of our source pictures counts as for Gemini, at any resolution setting. */
+const GEMINI_PICTURE_TOKENS = 2_240;
+/** One clip: its seconds, which the request fixes, and all the words the model could write or think besides. */
+export function boundClip(model: string, input: { prompt: string; seconds: number; resolution: string; sources: number }, now: number): Bound {
+  const tariff = clipTariff(model);
+  if (!tariff) return no("google", model, "missing_rate");
+  if (!isFresh(tariff.verifiedOn, now)) return no("google", model, "stale_rate", tariff.verifiedOn);
+  const perSecond = tariff.tokensPerSecond[input.resolution];
+  if (perSecond === undefined || !Number.isFinite(input.seconds) || input.seconds <= 0 || input.seconds > tariff.maxSeconds) return no("google", model, "unbounded_input", "length");
+  const text = bytesOf(input.prompt) + REQUEST_OVERHEAD + input.sources * GEMINI_PICTURE_TOKENS;
+  const video = perSecond * Math.ceil(input.seconds);
+  return priced("google", model, tokenMicros(text, tariff.input) + tokenMicros(video, tariff.video) + tokenMicros(tariff.maxOutputTokens, tariff.textOutput), { inputTokens: text, outputTokens: video + tariff.maxOutputTokens, seconds: Math.ceil(input.seconds) });
+}
+
+/** Watching one video: the most the model takes in, and its longest answer with as much thinking again. */
+export function boundWatch(model: string, now: number): Bound {
+  const tariff = watchTariff(model);
+  if (!tariff) return no("google", model, "missing_rate");
+  if (!isFresh(tariff.verifiedOn, now)) return no("google", model, "stale_rate", tariff.verifiedOn);
+  return priced("google", model, tokenMicros(tariff.contextTokens, tariff.input) + tokenMicros(2 * tariff.maxOutputTokens, tariff.output), { inputTokens: tariff.contextTokens, outputTokens: 2 * tariff.maxOutputTokens });
 }
 
 /** Work the provider itself priced for this exact request just before it is sent. `micros` is its answer, never ours. */

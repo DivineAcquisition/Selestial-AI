@@ -8,24 +8,24 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/agents/noLimits.test.ts",
     "convex/agents/runtimeRecovery.test.ts",
     "convex/approvalsBulk.test.ts",
-    "convex/chat.test.ts",
-    "convex/controls.test.ts"
+    "convex/buildingScreens.test.ts",
+    "convex/chat.test.ts"
   ],
   "dispatch.send_replacement_offer": [
+    "convex/buildingScreens.test.ts",
     "convex/dispatch.test.ts",
     "convex/dispatchFlow.test.ts",
     "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts",
-    "convex/noticeDefects.test.ts",
-    "convex/reliabilityBusinessJourney.test.ts"
+    "convex/noticeDefects.test.ts"
   ],
   "dispatch.run_backup_coverage": [
+    "convex/buildingScreens.test.ts",
     "convex/dispatchHandover.test.ts",
     "convex/linkAudit.test.ts",
     "convex/noticeDefects.test.ts",
     "convex/notifications.test.ts",
-    "convex/reliabilityDispatch.test.ts",
-    "convex/reliabilityMixedLoad.test.ts"
+    "convex/reliabilityDispatch.test.ts"
   ],
   "dispatch.broadcast_offer": [
     "convex/dispatchFlow.test.ts",
@@ -43,9 +43,9 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/agents/executionSafety.test.ts",
     "convex/agents/noLimits.test.ts",
     "convex/authority.test.ts",
+    "convex/buildingScreens.test.ts",
     "convex/controls.test.ts",
-    "convex/dispatchArrival.test.ts",
-    "convex/dispatchPlaybook.test.ts"
+    "convex/dispatchArrival.test.ts"
   ],
   "dispatch.act_on_cleaner_reply": [
     "convex/dispatchReplies.test.ts",
@@ -108,6 +108,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
     "convex/approvalsBulk.test.ts",
     "convex/authority.test.ts",
     "convex/controls.test.ts",
+    "convex/screenTools.test.ts",
     "convex/support.test.ts"
   ],
   "retention.request_feedback": [
@@ -154,6 +155,7 @@ export const ACTION_TESTS: Record<string, readonly string[]> = {
   "retention.reactivation_offer": [
     "convex/objectivesTeam.test.ts",
     "convex/retentionComplaintHold.test.ts",
+    "convex/screenTools.test.ts",
     "convex/workflowsHoldStop.test.ts",
     "convex/workflowsRetention.test.ts"
   ],

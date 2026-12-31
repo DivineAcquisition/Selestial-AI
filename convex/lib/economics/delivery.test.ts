@@ -63,11 +63,11 @@ describe("demand under a limit", () => {
     { task: "video_generation" as const, units: 1, usd: 3 },
   ];
   test("people waiting are served first, refused work is kept apart, and nothing over the limit counts as done", () => {
-    const row = underLimit(tasks, 20);
+    const row = underLimit(tasks, 20, new Set(["video_generation"]));
     expect(row).toMatchObject({ demandUsd: 38, blockedUsd: 3, spentUsd: 20, deferredUsd: 15, firstCompletedShare: 1, blockedUnits: 1 });
     expect(row.completedShare).toBeCloseTo((100 + 25) / 156, 10);
     expect(underLimit(tasks, 0)).toMatchObject({ spentUsd: 0, completedShare: 0 });
-    expect(underLimit(tasks, 1_000)).toMatchObject({ spentUsd: 35, deferredUsd: 0, deferredUnits: 0 });
+    expect(underLimit(tasks, 1_000)).toMatchObject({ spentUsd: 38, blockedUsd: 0, deferredUsd: 0, deferredUnits: 0 });
   });
   test("spending never passes the limit at any load", () => {
     for (const offerId of ["recruiter", "launch", "operate", "expand"]) for (const load of ["ordinary", "heavy", "peak", "full_credits", "one_expensive"] as const) expect(underLimit(demandOf(offerId, load), 45).spentUsd).toBeLessThanOrEqual(45);

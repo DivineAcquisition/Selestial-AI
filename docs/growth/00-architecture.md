@@ -249,7 +249,7 @@ From billing records only (`growthRevenue.summary`, `growth.finance`), per envir
 never mixed):
 
 - **MRR now**: the recurring plan price of each active subscription on `billingAccounts` (Operate $299, early
-  Operate $199, Expand $499, Recruiter $39; the $29 intro month counts at $39), by plan, with past-due and ending
+  Operate $249 ($199 if bought before December 30, 2026), Expand $499, Recruiter $39; the $29 intro month counts at $39), by plan, with past-due and ending
   counts. Coupons aren't on the billing record, so MRR is at plan price and says so.
 - **Movements**: new, expansion, contraction, churn, reactivation from the `growthMrrChanges` ledger (daily sweep).
   The first observation of an already-paying account is a **baseline**, never "new". The report says from when the

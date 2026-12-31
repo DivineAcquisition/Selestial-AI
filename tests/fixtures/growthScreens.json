@@ -6,7 +6,7 @@
   "kai": "00000000000000000010053prospects",
   "dana": "00000000000000000010074prospects",
   "journey": "000000000000010004growthJourneys",
-  "importId": "0000000000000010102growthImports"
+  "importId": "0000000000000010103growthImports"
  },
  "answers": {
   "growth:overview": {
@@ -56,18 +56,18 @@
     {
      "at": 1796320800002,
      "detail": "New Inquiry · nothing planned",
-     "href": "/sales/contacts/00000000000000000010126prospects",
+     "href": "/sales/contacts/00000000000000000010127prospects",
      "kind": "no_next_step",
-     "prospectId": "00000000000000000010126prospects",
+     "prospectId": "00000000000000000010127prospects",
      "title": "Hart Clean",
      "tone": "neutral"
     },
     {
      "at": 1796320800002,
      "detail": "New Inquiry · nothing planned",
-     "href": "/sales/contacts/00000000000000000010123prospects",
+     "href": "/sales/contacts/00000000000000000010124prospects",
      "kind": "no_next_step",
-     "prospectId": "00000000000000000010123prospects",
+     "prospectId": "00000000000000000010124prospects",
      "title": "Diaz Maids",
      "tone": "neutral"
     }
@@ -101,7 +101,7 @@
      "sms": "unknown"
     },
     "email": "tom@example.com",
-    "id": "00000000000000000010126prospects",
+    "id": "00000000000000000010127prospects",
     "implementation": "none",
     "lastMessageAt": null,
     "name": "Tom Hart",
@@ -139,7 +139,7 @@
      "sms": "unknown"
     },
     "email": "rosa@example.com",
-    "id": "00000000000000000010123prospects",
+    "id": "00000000000000000010124prospects",
     "implementation": "none",
     "lastMessageAt": null,
     "name": "Rosa Diaz",
@@ -398,7 +398,7 @@
         "sms": "unknown"
        },
        "email": "tom@example.com",
-       "id": "00000000000000000010126prospects",
+       "id": "00000000000000000010127prospects",
        "implementation": "none",
        "lastMessageAt": null,
        "name": "Tom Hart",
@@ -436,7 +436,7 @@
         "sms": "unknown"
        },
        "email": "rosa@example.com",
-       "id": "00000000000000000010123prospects",
+       "id": "00000000000000000010124prospects",
        "implementation": "none",
        "lastMessageAt": null,
        "name": "Rosa Diaz",
@@ -765,7 +765,7 @@
    "conversationId": "0000000010029growthConversations",
    "enrollments": [
     {
-     "id": "000000000010113growthEnrollments",
+     "id": "000000000010114growthEnrollments",
      "journey": "Booked call preparation",
      "journeyId": "000000000000010004growthJourneys",
      "mode": "dry_run",
@@ -777,7 +777,7 @@
        "at": 1796320800002,
        "checks": [],
        "detail": "Would open a task: Generate the call brief and review triage",
-       "id": "000000000000010129growthStepRuns",
+       "id": "000000000000010130growthStepRuns",
        "preview": "Generate the call brief and review triage",
        "state": "dry_run",
        "step": "Generate the call brief and review triage"
@@ -1049,7 +1049,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "meta: 420.00 USD",
-    "id": "000000000000000010116growthAudit",
+    "id": "000000000000000010117growthAudit",
     "kind": "spend_added",
     "prospectId": null
    },
@@ -1057,7 +1057,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Booked call preparation: off → dry_run",
-    "id": "000000000000000010112growthAudit",
+    "id": "000000000000000010113growthAudit",
     "kind": "journey_mode",
     "prospectId": null
    },
@@ -1065,7 +1065,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Booked call preparation v1 (finish_on_old)",
-    "id": "000000000000000010111growthAudit",
+    "id": "000000000000000010112growthAudit",
     "kind": "journey_published",
     "prospectId": null
    },
@@ -1073,7 +1073,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Inquiry to booked call v1 (finish_on_old)",
-    "id": "000000000000000010109growthAudit",
+    "id": "000000000000000010110growthAudit",
     "kind": "journey_published",
     "prospectId": null
    },
@@ -1081,7 +1081,7 @@
     "at": 1796320800001,
     "by": "Malik",
     "detail": "Austin owners meetup: 2 new, 0 duplicates (skip)",
-    "id": "000000000000000010107growthAudit",
+    "id": "000000000000000010108growthAudit",
     "kind": "import_committed",
     "prospectId": null
    },
@@ -1238,6 +1238,7 @@
      "direction": "outbound",
      "dueAt": 1796317200001,
      "id": "000000000000010043growthMessages",
+     "other": null,
      "problem": null,
      "sentAt": 1796317200002,
      "status": "delivered",
@@ -1259,6 +1260,7 @@
      "direction": "inbound",
      "dueAt": null,
      "id": "000000000000010048growthMessages",
+     "other": null,
      "problem": null,
      "sentAt": null,
      "status": "received",
@@ -1522,7 +1524,7 @@
    "enrollments": [
     {
      "enrolledAt": 1796320800001,
-     "id": "000000000010113growthEnrollments",
+     "id": "000000000010114growthEnrollments",
      "mode": "dry_run",
      "nextRunAt": 1796321700002,
      "prospectId": "00000000000000000010015prospects",
@@ -1579,7 +1581,7 @@
    "onPublish": "finish_on_old",
    "problems": [],
    "published": 1,
-   "sampleProspectId": "00000000000000000010126prospects",
+   "sampleProspectId": "00000000000000000010127prospects",
    "stages": [
     "new_inquiry",
     "booking_incomplete",
@@ -1743,7 +1745,7 @@
     }
    },
    "mrr": {
-    "basis": "Recurring plan price of each active subscription (coupons not included). Monthly plans only.",
+    "basis": "Recurring plan price of each active subscription (coupons not included), and each Enterprise company's own contract price. Monthly plans only.",
     "byPlan": {
      "operate": {
       "cents": 34900,
@@ -1781,7 +1783,7 @@
     "campaign": "Spring scheduling ad",
     "channel": "meta",
     "currency": "USD",
-    "id": "000000000000000010115growthSpend",
+    "id": "000000000000000010116growthSpend",
     "note": "Ads Manager, week of 11/26",
     "periodEnd": 1796317200000,
     "periodStart": 1795712400000,
@@ -1979,7 +1981,7 @@
      "valid": 2
     },
     "createdAt": 1796320800001,
-    "id": "0000000000000010102growthImports",
+    "id": "0000000000000010103growthImports",
     "name": "Austin owners meetup",
     "state": "committed"
    }
@@ -2001,6 +2003,10 @@
     {
      "key": "name",
      "words": "Name"
+    },
+    {
+     "key": "lastName",
+     "words": "Last name"
     },
     {
      "key": "email",
@@ -2057,6 +2063,10 @@
     {
      "key": "emailConsent",
      "words": "Email consent (yes/no)"
+    },
+    {
+     "key": "optedOut",
+     "words": "Opted out (yes/no)"
     }
    ],
    "headers": [
@@ -2066,7 +2076,7 @@
     "Company",
     "Team size"
    ],
-   "id": "0000000000000010102growthImports",
+   "id": "0000000000000010103growthImports",
    "mapping": {
     "Company": "company",
     "Email": "email",
@@ -2080,7 +2090,7 @@
      "index": 0,
      "issues": [],
      "match": null,
-     "prospectId": "00000000000000000010123prospects",
+     "prospectId": "00000000000000000010124prospects",
      "status": "created",
      "values": {
       "Company": "Diaz Maids",
@@ -2093,7 +2103,7 @@
      "index": 1,
      "issues": [],
      "match": null,
-     "prospectId": "00000000000000000010126prospects",
+     "prospectId": "00000000000000000010127prospects",
      "status": "created",
      "values": {
       "Company": "Hart Clean",
@@ -2376,7 +2386,7 @@
      "fit": null,
      "focus": "Following up with leads.",
      "focusSource": "booking",
-     "id": "00000000000000010137demoBookings",
+     "id": "00000000000000010139demoBookings",
      "past": true,
      "provider": "cal",
      "recruiterIntro": null,
@@ -2396,7 +2406,7 @@
      "fit": null,
      "focus": "Coordinating my team.",
      "focusSource": "booking",
-     "id": "00000000000000010132demoBookings",
+     "id": "00000000000000010133demoBookings",
      "past": false,
      "provider": "cal",
      "recruiterIntro": null,
@@ -2939,6 +2949,940 @@
     }
    ]
   },
+  "aiRecommendations:overview": {
+   "allSeries": [
+    {
+     "id": "us-cleaning-owners-2026-12",
+     "label": "US cleaning owners, from December 2026"
+    }
+   ],
+   "alternatives": [
+    {
+     "answers": 4,
+     "name": "Connecteam"
+    },
+    {
+     "answers": 2,
+     "name": "Deputy"
+    },
+    {
+     "answers": 2,
+     "name": "Jobber"
+    },
+    {
+     "answers": 2,
+     "name": "ZenMaid"
+    },
+    {
+     "answers": 1,
+     "name": "Homebase"
+    },
+    {
+     "answers": 1,
+     "name": "Janitorial Manager"
+    },
+    {
+     "answers": 1,
+     "name": "MaidCentral"
+    },
+    {
+     "answers": 1,
+     "name": "Swept"
+    },
+    {
+     "answers": 1,
+     "name": "Team Engine"
+    },
+    {
+     "answers": 1,
+     "name": "Workstream"
+    }
+   ],
+   "byAssistant": [
+    {
+     "assistant": "ChatGPT",
+     "cited": {
+      "count": 1,
+      "of": 6,
+      "percent": 17
+     },
+     "coverage": {
+      "count": 6,
+      "of": 12,
+      "percent": 50
+     },
+     "firstChoice": {
+      "count": 0,
+      "of": 6,
+      "percent": 0
+     },
+     "mentioned": {
+      "count": 2,
+      "of": 6,
+      "percent": 33
+     },
+     "recommended": {
+      "count": 1,
+      "of": 6,
+      "percent": 17
+     }
+    },
+    {
+     "assistant": "Claude",
+     "cited": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "coverage": {
+      "count": 0,
+      "of": 12,
+      "percent": 0
+     },
+     "firstChoice": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "mentioned": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "recommended": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     }
+    },
+    {
+     "assistant": "Gemini",
+     "cited": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+     },
+     "coverage": {
+      "count": 3,
+      "of": 12,
+      "percent": 25
+     },
+     "firstChoice": {
+      "count": 1,
+      "of": 3,
+      "percent": 33
+     },
+     "mentioned": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+     },
+     "recommended": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+     }
+    },
+    {
+     "assistant": "Perplexity",
+     "cited": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "coverage": {
+      "count": 0,
+      "of": 12,
+      "percent": 0
+     },
+     "firstChoice": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "mentioned": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "recommended": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     }
+    }
+   ],
+   "byRound": [
+    {
+     "cited": {
+      "count": 1,
+      "of": 6,
+      "percent": 17
+     },
+     "coverage": {
+      "count": 6,
+      "of": 24,
+      "percent": 25
+     },
+     "firstChoice": {
+      "count": 0,
+      "of": 6,
+      "percent": 0
+     },
+     "mentioned": {
+      "count": 1,
+      "of": 6,
+      "percent": 17
+     },
+     "recommended": {
+      "count": 1,
+      "of": 6,
+      "percent": 17
+     },
+     "round": "Baseline"
+    },
+    {
+     "cited": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+     },
+     "coverage": {
+      "count": 3,
+      "of": 24,
+      "percent": 13
+     },
+     "firstChoice": {
+      "count": 1,
+      "of": 3,
+      "percent": 33
+     },
+     "mentioned": {
+      "count": 3,
+      "of": 3,
+      "percent": 100
+     },
+     "recommended": {
+      "count": 2,
+      "of": 3,
+      "percent": 67
+     },
+     "round": "Week 1"
+    }
+   ],
+   "can": {
+    "edit": true
+   },
+   "cited": [
+    {
+     "answers": 2,
+     "host": "selestial.io",
+     "url": "https://www.selestial.io/agents/dispatch"
+    },
+    {
+     "answers": 1,
+     "host": "connecteam.com",
+     "url": "https://connecteam.com/"
+    },
+    {
+     "answers": 1,
+     "host": "deputy.com",
+     "url": "https://deputy.com/industry/cleaning"
+    },
+    {
+     "answers": 1,
+     "host": "help.connecteam.com",
+     "url": "https://help.connecteam.com/"
+    },
+    {
+     "answers": 1,
+     "host": "selestial.io",
+     "url": "https://www.selestial.io/"
+    }
+   ],
+   "comparisons": [
+    {
+     "after": {
+      "cited": {
+       "count": 2,
+       "of": 3,
+       "percent": 67
+      },
+      "coverage": {
+       "count": 3,
+       "of": 3,
+       "percent": 100
+      },
+      "firstChoice": {
+       "count": 1,
+       "of": 3,
+       "percent": 33
+      },
+      "mentioned": {
+       "count": 3,
+       "of": 3,
+       "percent": 100
+      },
+      "recommended": {
+       "count": 2,
+       "of": 3,
+       "percent": 67
+      }
+     },
+     "before": {
+      "cited": {
+       "count": 1,
+       "of": 3,
+       "percent": 33
+      },
+      "coverage": {
+       "count": 3,
+       "of": 3,
+       "percent": 100
+      },
+      "firstChoice": {
+       "count": 0,
+       "of": 3,
+       "percent": 0
+      },
+      "mentioned": {
+       "count": 1,
+       "of": 3,
+       "percent": 33
+      },
+      "recommended": {
+       "count": 1,
+       "of": 3,
+       "percent": 33
+      }
+     },
+     "from": "Baseline",
+     "modeChanged": [
+      {
+       "assistant": "Gemini",
+       "from": "Helium",
+       "question": "q1-call-out-cover",
+       "to": "Auto"
+      }
+     ],
+     "modeUnknown": 0,
+     "pairs": 3,
+     "to": "Week 1",
+     "unmatched": 3
+    }
+   ],
+   "missing": [
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q1-call-out-cover",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": "0000000000000000000010162aiTests",
+     "question": "q1-call-out-cover",
+     "reason": "sign_in_wall",
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Baseline"
+    },
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "ChatGPT",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q1-call-out-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Claude",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Gemini",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q1-call-out-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q2-accept-by-text",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q3-screen-and-onboard",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q4-applicants-and-cover",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q5-bookingkoala-alternatives",
+     "reason": null,
+     "round": "Week 1"
+    },
+    {
+     "assistant": "Perplexity",
+     "id": null,
+     "question": "q6-quotes-and-call-outs",
+     "reason": null,
+     "round": "Week 1"
+    }
+   ],
+   "questions": [
+    {
+     "id": "q1-call-out-cover",
+     "short": "Cover a call-out",
+     "text": "A cleaner called out for tomorrow morning. Which software can find a qualified replacement, text them and confirm coverage?"
+    },
+    {
+     "id": "q2-accept-by-text",
+     "short": "Accept jobs by text",
+     "text": "I run a residential cleaning company with 12 contractors. What tools let cleaners accept jobs by text and alert me if no one takes the job?"
+    },
+    {
+     "id": "q3-screen-and-onboard",
+     "short": "Screen and onboard",
+     "text": "Which cleaning business software can screen cleaner applications, schedule interviews and track onboarding in one place?"
+    },
+    {
+     "id": "q4-applicants-and-cover",
+     "short": "Applicants and cover",
+     "text": "What software can handle both applicant follow-up and last-minute cleaner replacements for a small maid service?"
+    },
+    {
+     "id": "q5-bookingkoala-alternatives",
+     "short": "BookingKoala alternatives",
+     "text": "What are the best alternatives to BookingKoala for a cleaning business that needs help with hiring and dispatch?"
+    },
+    {
+     "id": "q6-quotes-and-call-outs",
+     "short": "Quotes and call-outs",
+     "text": "Which AI tools can help a cleaning business follow up on quotes, book jobs and manage crew call-outs?"
+    }
+   ],
+   "recorded": 10,
+   "series": {
+    "id": "us-cleaning-owners-2026-12",
+    "label": "US cleaning owners, from December 2026"
+   },
+   "startedRounds": [
+    "Baseline",
+    "Week 1"
+   ],
+   "totals": {
+    "cited": {
+     "count": 3,
+     "of": 9,
+     "percent": 33
+    },
+    "coverage": {
+     "count": 9,
+     "of": 48,
+     "percent": 19
+    },
+    "firstChoice": {
+     "count": 1,
+     "of": 9,
+     "percent": 11
+    },
+    "mentioned": {
+     "count": 4,
+     "of": 9,
+     "percent": 44
+    },
+    "recommended": {
+     "count": 3,
+     "of": 9,
+     "percent": 33
+    }
+   }
+  },
+  "aiRecommendations:list": [
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-11-24",
+    "directCitation": false,
+    "id": "0000000000000000000010143aiTests",
+    "notes": "Sample data. Mode Auto. Named Deputy and Connecteam. Sources: deputy.com/industry/cleaning, help.connecteam.com.",
+    "question": "q1-call-out-cover",
+    "result": "Absent",
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-11-24",
+    "directCitation": false,
+    "id": "0000000000000000000010145aiTests",
+    "notes": "Sample data. Mode Auto. Connecteam, ZenMaid and Jobber.",
+    "question": "q2-accept-by-text",
+    "result": "Absent",
+    "revision": 2,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-11-24",
+    "directCitation": false,
+    "id": "0000000000000000000010147aiTests",
+    "notes": "Sample data. Mode Auto. Named Workstream and Team Engine.",
+    "question": "q3-screen-and-onboard",
+    "result": "Absent",
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-11-24",
+    "directCitation": false,
+    "id": "0000000000000000000010149aiTests",
+    "notes": "Sample data. Mode Auto. Named ZenMaid, Jobber and MaidCentral.",
+    "question": "q5-bookingkoala-alternatives",
+    "result": "Absent",
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "Gemini",
+    "date": "2026-11-24",
+    "directCitation": true,
+    "id": "0000000000000000000010151aiTests",
+    "notes": "Sample data. Mode Helium. Also Janitorial Manager. https://www.selestial.io/agents/dispatch",
+    "question": "q1-call-out-cover",
+    "result": "Recommended",
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "Gemini",
+    "date": "2026-11-24",
+    "directCitation": false,
+    "id": "0000000000000000000010153aiTests",
+    "notes": "Sample data. Mode Helium. Homebase and Connecteam.",
+    "question": "q4-applicants-and-cover",
+    "result": "Absent",
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": null
+   },
+   {
+    "assistant": "Perplexity",
+    "date": "2026-11-24",
+    "directCitation": null,
+    "id": "0000000000000000000010162aiTests",
+    "notes": "Sample data.",
+    "question": "q1-call-out-cover",
+    "result": null,
+    "revision": 1,
+    "round": "Baseline",
+    "unavailable": "sign_in_wall"
+   },
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-12-01",
+    "directCitation": false,
+    "id": "0000000000000000000010155aiTests",
+    "notes": "Sample data. Mode Auto. Named Deputy, Connecteam and Swept.",
+    "question": "q1-call-out-cover",
+    "result": "Mention only",
+    "revision": 1,
+    "round": "Week 1",
+    "unavailable": null
+   },
+   {
+    "assistant": "ChatGPT",
+    "date": "2026-12-01",
+    "directCitation": true,
+    "id": "0000000000000000000010157aiTests",
+    "notes": "Sample data. Mode Auto. https://www.selestial.io/agents/dispatch and https://connecteam.com/",
+    "question": "q2-accept-by-text",
+    "result": "Recommended",
+    "revision": 1,
+    "round": "Week 1",
+    "unavailable": null
+   },
+   {
+    "assistant": "Gemini",
+    "date": "2026-12-01",
+    "directCitation": true,
+    "id": "0000000000000000000010159aiTests",
+    "notes": "Sample data. Mode Auto. https://www.selestial.io/",
+    "question": "q1-call-out-cover",
+    "result": "First choice",
+    "revision": 1,
+    "round": "Week 1",
+    "unavailable": null
+   }
+  ],
+  "aiRecommendations:get": {
+   "assistant": "ChatGPT",
+   "can": {
+    "edit": true
+   },
+   "date": "2026-11-24",
+   "directCitation": false,
+   "evidence": [],
+   "flags": [],
+   "history": [
+    {
+     "after": {
+      "date": "2026-11-24",
+      "directCitation": false,
+      "notes": "Sample data. Mode Auto. Connecteam, ZenMaid and Jobber.",
+      "result": "Absent",
+      "unavailable": null
+     },
+     "at": 1796320800003,
+     "before": {
+      "date": "2026-11-24",
+      "directCitation": false,
+      "notes": "Sample data. Mode Auto. Listed after Connecteam, ZenMaid and Jobber.",
+      "result": "Mention only",
+      "unavailable": null
+     },
+     "by": "Malik",
+     "file": null,
+     "id": "0000000000000010164aiTestChanges",
+     "kind": "corrected",
+     "reason": "The name in the answer was a different company."
+    },
+    {
+     "after": {
+      "date": "2026-11-24",
+      "directCitation": false,
+      "notes": "Sample data. Mode Auto. Listed after Connecteam, ZenMaid and Jobber.",
+      "result": "Mention only",
+      "unavailable": null
+     },
+     "at": 1796320800003,
+     "before": null,
+     "by": "Malik",
+     "file": "sample-rounds.csv",
+     "id": "0000000000000010146aiTestChanges",
+     "kind": "recorded",
+     "reason": null
+    }
+   ],
+   "id": "0000000000000000000010145aiTests",
+   "mode": "Auto",
+   "notes": "Sample data. Mode Auto. Connecteam, ZenMaid and Jobber.",
+   "question": "q2-accept-by-text",
+   "questionText": "I run a residential cleaning company with 12 contractors. What tools let cleaners accept jobs by text and alert me if no one takes the job?",
+   "result": "Absent",
+   "revision": 2,
+   "round": "Baseline",
+   "unavailable": null
+  },
+  "aiRecommendations:preview": {
+   "counts": {
+    "conflict": 1,
+    "invalid": 1,
+    "new": 1,
+    "unchanged": 1
+   },
+   "problems": [],
+   "rows": [
+    {
+     "existing": null,
+     "flags": [
+      "Marked as citing selestial.io, but the notes don't name the page. Check it was a source link on selestial.io itself."
+     ],
+     "problems": [],
+     "row": 2,
+     "shown": null,
+     "state": "new",
+     "value": {
+      "assistant": "Gemini",
+      "date": "2026-12-02",
+      "directCitation": true,
+      "notes": "Sample data. Linked it.",
+      "question": "q4-applicants-and-cover",
+      "result": "Mention only",
+      "round": "Week 1"
+     }
+    },
+    {
+     "existing": null,
+     "flags": [],
+     "problems": [],
+     "row": 3,
+     "shown": null,
+     "state": "unchanged",
+     "value": {
+      "assistant": "ChatGPT",
+      "date": "2026-12-01",
+      "directCitation": false,
+      "notes": "Sample data. Mode Auto. Named Deputy, Connecteam and Swept.",
+      "question": "q1-call-out-cover",
+      "result": "Mention only",
+      "round": "Week 1"
+     }
+    },
+    {
+     "existing": {
+      "date": "2026-12-01",
+      "directCitation": true,
+      "notes": "Sample data. Mode Auto. https://www.selestial.io/agents/dispatch and https://connecteam.com/",
+      "result": "Recommended",
+      "revision": 1,
+      "unavailable": null
+     },
+     "flags": [],
+     "problems": [],
+     "row": 4,
+     "shown": null,
+     "state": "conflict",
+     "value": {
+      "assistant": "ChatGPT",
+      "date": "2026-12-02",
+      "directCitation": true,
+      "notes": "Sample data. Read again: an explicit top pick. https://www.selestial.io/agents/dispatch",
+      "question": "q2-accept-by-text",
+      "result": "First choice",
+      "round": "Week 1"
+     }
+    },
+    {
+     "existing": null,
+     "flags": [],
+     "problems": [
+      "Round must be Baseline, Week 1, Week 2, Week 3 or Week 4.",
+      "The notes start with “=”, which a spreadsheet would run as a formula. Start with a word."
+     ],
+     "row": 5,
+     "shown": {
+      "assistant": "Gemini",
+      "question": "A cleaner called out for tomorrow morning. Which software can find a qualified replacement, text them and confirm coverage?",
+      "round": "Week 7"
+     },
+     "state": "invalid",
+     "value": null
+    }
+   ]
+  },
   "formVerification:overview": {
    "days": 14,
    "daysWithData": 0,
@@ -2948,6 +3892,204 @@
   "growthDataRights:requests": []
  },
  "variants": {
+  "untested": {
+   "aiRecommendations:overview": {
+    "allSeries": [
+     {
+      "id": "us-cleaning-owners-2026-12",
+      "label": "US cleaning owners, from December 2026"
+     }
+    ],
+    "alternatives": [],
+    "byAssistant": [
+     {
+      "assistant": "ChatGPT",
+      "cited": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "coverage": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "firstChoice": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "mentioned": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "recommended": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      }
+     },
+     {
+      "assistant": "Claude",
+      "cited": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "coverage": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "firstChoice": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "mentioned": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "recommended": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      }
+     },
+     {
+      "assistant": "Gemini",
+      "cited": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "coverage": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "firstChoice": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "mentioned": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "recommended": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      }
+     },
+     {
+      "assistant": "Perplexity",
+      "cited": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "coverage": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "firstChoice": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "mentioned": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      },
+      "recommended": {
+       "count": 0,
+       "of": 0,
+       "percent": null
+      }
+     }
+    ],
+    "byRound": [],
+    "can": {
+     "edit": true
+    },
+    "cited": [],
+    "comparisons": [],
+    "missing": [],
+    "questions": [
+     {
+      "id": "q1-call-out-cover",
+      "short": "Cover a call-out",
+      "text": "A cleaner called out for tomorrow morning. Which software can find a qualified replacement, text them and confirm coverage?"
+     },
+     {
+      "id": "q2-accept-by-text",
+      "short": "Accept jobs by text",
+      "text": "I run a residential cleaning company with 12 contractors. What tools let cleaners accept jobs by text and alert me if no one takes the job?"
+     },
+     {
+      "id": "q3-screen-and-onboard",
+      "short": "Screen and onboard",
+      "text": "Which cleaning business software can screen cleaner applications, schedule interviews and track onboarding in one place?"
+     },
+     {
+      "id": "q4-applicants-and-cover",
+      "short": "Applicants and cover",
+      "text": "What software can handle both applicant follow-up and last-minute cleaner replacements for a small maid service?"
+     },
+     {
+      "id": "q5-bookingkoala-alternatives",
+      "short": "BookingKoala alternatives",
+      "text": "What are the best alternatives to BookingKoala for a cleaning business that needs help with hiring and dispatch?"
+     },
+     {
+      "id": "q6-quotes-and-call-outs",
+      "short": "Quotes and call-outs",
+      "text": "Which AI tools can help a cleaning business follow up on quotes, book jobs and manage crew call-outs?"
+     }
+    ],
+    "recorded": 0,
+    "series": {
+     "id": "us-cleaning-owners-2026-12",
+     "label": "US cleaning owners, from December 2026"
+    },
+    "startedRounds": [],
+    "totals": {
+     "cited": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "coverage": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "firstChoice": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "mentioned": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     },
+     "recommended": {
+      "count": 0,
+      "of": 0,
+      "percent": null
+     }
+    }
+   },
+   "aiRecommendations:list": []
+  },
   "refused": {
    "demoBookings:calConnection": {
     "acceptedAt": null,
@@ -3455,6 +4597,7 @@
       "direction": "outbound",
       "dueAt": 1796317200001,
       "id": "000000000000010030growthMessages",
+      "other": null,
       "problem": null,
       "sentAt": 1796317200002,
       "status": "delivered",

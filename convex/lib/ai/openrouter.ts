@@ -124,8 +124,8 @@ export function openRouterChatModel(spend: PaidAi, entry: ModelEntry): ChatModel
         return reply;
       } catch (error) {
         if (error instanceof ModelError) throw error;
-        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : error.kind === "budget" ? error.words : `${entry.model} could not answer: ${error.words}`, error.fallbackEligible);
-        throw new ModelError(`${entry.model} could not answer.`, true);
+        if (error instanceof AiError) throw new ModelError(error.kind === "cancelled" ? "Stopped." : error.kind === "budget" ? error.words : `The model you chose could not answer: ${error.words}`, error.fallbackEligible);
+        throw new ModelError("The model you chose could not answer. Try again, or choose another.", true);
       }
     },
     toolResults(results) {

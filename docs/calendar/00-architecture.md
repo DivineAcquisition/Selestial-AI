@@ -1,7 +1,7 @@
 # Calendar: architecture
 
 Calendar is the company's central scheduling workspace at `/app/calendar`, directly under Approvals in
-the persistent sidebar (Home, Approvals, Calendar, Inbox, Search). It stays visible whichever department
+the persistent sidebar (Home, Approvals, Calendar, Inbox, Chat). It stays visible whichever department
 is selected. Dispatch › Schedule stays the specialized staffing view; both read the same jobs and
 assignments, so a change made in one shows in the other.
 
@@ -42,7 +42,8 @@ does, traced on November 23, 2026, where that differs from comments and older do
 | Dated work | `tasks` | `dueAt` | `by_company_status_due` | Phase 2 (Deadlines, off by default) | each agent's workflow |
 | Sales follow-ups | `salesFollowUps` | `dueAt` | `by_company_status_due` | Phase 2 (Deadlines) | Sales |
 | Agreement renewals | `agreements.lifecycle.renewalOn` | date | `by_company_renewal` | Phase 2 (Deadlines, by agreement access) | Agreements |
-| Connected calendar busy time | `googleBusy` | blocks | `by_company_calendar` | Phase 2 (External, off by default) | `googleCalendar.refreshBusy` (every 10 min) |
+| Connected calendar busy time | `googleBusy` | blocks | `by_company_calendar` | Phase 2 (External) | `googleCalendar.refreshBusy` (every 10 min) |
+| Events on Google calendars shown | `googleEvents` | `startsAt`, `endsAt`, `allDay` | `by_company_calendar` | December 30, 2026 (External, on by default) | `googleCalendar.refreshEvents` (every 10 min) |
 
 Not scheduled anywhere today, built in phase 3: business events and members' unavailable time,
 training sessions, inspections, members' weekly hours.
@@ -230,6 +231,29 @@ after these fixes:
 
 Not covered by automation: a screen reader by ear. The labels it would read (each block's full
 sentence, the live range label, the dialogs' titles) are in place.
+
+## Google calendars and the whole window (December 30, 2026)
+
+The Owner asked for a bigger Calendar, for what is already in Google to appear on it, and for more than one Google calendar.
+
+- **Events from Google.** Under Settings › Integrations › Google Calendar the Owner turns on as many calendars as they like (up to
+  20) with "Show on Calendar" (`googleResources` kind `calendar_show`). A newly connected account's main calendar is on from the
+  start, which the confirmation says before anything is connected; an account connected earlier shows nothing until the Owner
+  chooses. This supersedes finding 6 above for calendars that are shown: the `calendar.events` scope already allowed it, so
+  nobody is asked for a new permission. A calendar chosen only for busy times still says "Busy" and nothing else.
+- **What is kept** (`googleEvents`): title, place, times and the link to the event, for the last month and the next three. Never
+  a description, a guest or an attachment: they are not asked for. An event marked private in Google is kept as "Busy" with its
+  times. Selestial's own events, declined invitations and working locations are left out. The copy is replaced on each read,
+  and deleted when the calendar is turned off or Google is disconnected.
+- **Who sees them**: Owners and Managers, as the External layer always was. Company Chat's calendar tools do not ask for this
+  layer, so no model is given them.
+- **To look at only.** They are changed in Google. They block nobody and warn about nothing by themselves: "Avoid its busy
+  times" is the separate choice that scheduling reads, and a calendar with both is drawn once, as its events.
+- **One Google account.** All of the calendars that account can open can be shown, including ones shared with it. A second
+  Google account at the same time is not supported.
+- **The page** fills the window, each view scrolls in its own frame, and Week opens near now. Expand (F) hides the sidebar and
+  the header until Escape. Needs attention takes a column only while something needs a person.
+- **Search** left the sidebar. It is the button in the header, and Cmd/Ctrl+K.
 
 ## Decided after the first build
 

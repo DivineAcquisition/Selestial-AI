@@ -2,7 +2,7 @@
  * What a finished call cost, from the usage the provider reported. Pure. An answer that doesn't say what it used, or names a
  * model with no price on record, has no verified cost: it returns null, and the caller keeps the whole amount held.
  */
-import { tariffFor, tokenMicros, type TokenTariff } from "./tariffs";
+import { clipTariff, pictureTariff, tariffFor, tokenMicros, watchTariff, type TokenTariff } from "./tariffs";
 
 type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -37,8 +37,9 @@ export function messagesCost(provider: "anthropic" | "openrouter", requestedMode
   const usage = message.usage;
   if (typeof usage.input_tokens !== "number" || typeof usage.output_tokens !== "number") return null;
   const tools = isRow(usage.server_tool_use) ? usage.server_tool_use : {};
-  // A web search is $10 per 1,000. Any other tool the provider ran has no price here, so the cost isn't known.
-  if (Object.entries(tools).some(([name, value]) => name !== "web_search_requests" && name !== "web_fetch_requests" && count(value) > 0)) return null;
+  // A web search is $10 per 1,000, and the code that sorts its results is free. Any other tool has no price here, so the cost isn't known.
+  const free = new Set(["web_search_requests", "web_fetch_requests", ...(count(tools.web_search_requests) > 0 ? ["code_execution_requests"] : [])]);
+  if (Object.entries(tools).some(([name, value]) => !free.has(name) && count(value) > 0)) return null;
   const searches = count(tools.web_search_requests) * 10_000;
   const answered = typeof message.model === "string" ? message.model : requestedModel;
   const passes = Array.isArray(usage.iterations) && usage.iterations.length > 0 ? usage.iterations : [{ ...usage, model: answered }];
@@ -76,6 +77,36 @@ export function embeddingCost(model: string, body: unknown): { micros: number; u
   if (!isRow(body) || !isRow(body.usage) || typeof body.usage.prompt_tokens !== "number") return null;
   const tariff = tariffFor("openai", model);
   return tariff ? passCost(tariff, { input_tokens: body.usage.prompt_tokens, output_tokens: 0 }) : null;
+}
+
+type Cost = { micros: number; used: Partial<Used> & { seconds?: number } } | null;
+
+export function pictureCost(model: string, body: unknown): Cost {
+  const tariff = pictureTariff(model);
+  if (!tariff || !isRow(body) || !isRow(body.usage) || typeof body.usage.output_tokens !== "number" || typeof body.usage.input_tokens !== "number") return null;
+  const details = isRow(body.usage.input_tokens_details) ? body.usage.input_tokens_details : null;
+  const input = count(body.usage.input_tokens);
+  // Without the split, every token is taken as the dearer kind.
+  const words = details ? Math.min(input, count(details.text_tokens)) : 0;
+  const output = count(body.usage.output_tokens);
+  return { micros: tokenMicros(words, tariff.text) + tokenMicros(input - words, tariff.imageInput) + tokenMicros(output, tariff.output), used: { inputTokens: input, outputTokens: output } };
+}
+
+/** Gemini's own count for a finished interaction. Thinking and anything a tool read are billed too. */
+function geminiUsed(usage: unknown): { input: number; output: number } | null {
+  if (!isRow(usage) || typeof usage.total_input_tokens !== "number" || typeof usage.total_output_tokens !== "number") return null;
+  return { input: count(usage.total_input_tokens) + count(usage.total_tool_use_tokens), output: count(usage.total_output_tokens) + count(usage.total_thought_tokens) };
+}
+/** All output is taken at the video price, which is the dearer one. */
+export function clipCost(model: string, usage: unknown): Cost {
+  const tariff = clipTariff(model);
+  const used = geminiUsed(usage);
+  return tariff && used ? { micros: tokenMicros(used.input, tariff.input) + tokenMicros(used.output, tariff.video), used: { inputTokens: used.input, outputTokens: used.output } } : null;
+}
+export function watchCost(model: string, usage: unknown): Cost {
+  const tariff = watchTariff(model);
+  const used = geminiUsed(usage);
+  return tariff && used ? { micros: tokenMicros(used.input, tariff.input) + tokenMicros(used.output, tariff.output), used: { inputTokens: used.input, outputTokens: used.output } } : null;
 }
 
 /**

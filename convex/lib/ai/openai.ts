@@ -3,12 +3,11 @@
  * shaped after OpenAI's current documentation (registry.ts records when it was read). Images come back
  * as base64 bytes, never as a link Selestial would have to fetch.
  *
- * NOT VERIFIED against the live API in this build: no key was available.
+ * Checked against the live API on December 31, 2026: a picture and an edit, and that what they used matches the published table.
  */
-import { boundEmbedding, boundUnits } from "../aiBudget/bounds";
+import { boundEmbedding, boundPicture } from "../aiBudget/bounds";
 import type { PaidAi } from "../aiBudget/paid";
-import { embeddingCost } from "../aiBudget/settle";
-import { unitTariff } from "../aiBudget/tariffs";
+import { embeddingCost, pictureCost } from "../aiBudget/settle";
 import { aiError } from "./errors";
 import { base64ToBytes, providerFetch, readJson, type Charge } from "./http";
 import type { ModelEntry } from "./registry";
@@ -33,13 +32,9 @@ function images(body: ImagesResponse, format: string): ImageResult {
   return { images: out, usage: body.usage ?? null, revisedPrompt: data[0]?.revised_prompt ?? null };
 }
 
-/**
- * What pictures may cost. OpenAI prices them by tokens and publishes no most for one picture, so there is no price here
- * (lib/aiBudget/tariffs.ts) and nothing is sent until there is one: "openai:<model>:image", the most one picture can cost.
- */
-function pictureCharge(spend: PaidAi, model: ModelEntry, count: number): Charge {
-  const id = `openai:${model.model}:image`;
-  return { spend, bound: boundUnits(id, count, Date.now()), cost: () => ({ micros: count * (unitTariff(id)?.microsPerUnit ?? 0) }) };
+/** What pictures may cost: at most the largest picture of that size, and then what OpenAI says it used (lib/aiBudget/bounds.ts). */
+function pictureCharge(spend: PaidAi, model: ModelEntry, input: { prompt: string; size: string; n: number; sources: number }): Charge {
+  return { spend, bound: boundPicture(model.model, input, Date.now()), cost: (body) => pictureCost(model.model, body) };
 }
 
 /**
@@ -51,7 +46,7 @@ export async function generateImage(spend: PaidAi, model: ModelEntry, input: { p
   const format = input.format ?? "png";
   const response = await providerFetch("openai", `${BASE}/images/generations`, {
     method: "POST",
-    charge: pictureCharge(spend, model, input.n ?? 1),
+    charge: pictureCharge(spend, model, { prompt: input.prompt, size: input.size, n: input.n ?? 1, sources: 0 }),
     timeoutMs: model.timeoutMs,
     waitWhenBusy: true,
     headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json" },
@@ -68,9 +63,11 @@ export async function editImage(spend: PaidAi, model: ModelEntry, input: { promp
   form.set("prompt", input.prompt);
   form.set("size", input.size);
   form.set("output_format", format);
+  // Left out, the provider chooses, up to a quality that costs four times as much.
+  form.set("quality", "high");
   if (input.safetyIdentifier) form.set("safety_identifier", input.safetyIdentifier);
   for (const image of input.images) form.append("image[]", new Blob([image.bytes.slice().buffer], { type: image.mimeType }), image.name);
-  const response = await providerFetch("openai", `${BASE}/images/edits`, { method: "POST", charge: pictureCharge(spend, model, 1), timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { Authorization: `Bearer ${key()}` }, body: form });
+  const response = await providerFetch("openai", `${BASE}/images/edits`, { method: "POST", charge: pictureCharge(spend, model, { prompt: input.prompt, size: input.size, n: 1, sources: input.images.length }), timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { Authorization: `Bearer ${key()}` }, body: form });
   return images(await readJson<ImagesResponse>(response), format);
 }
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ASKING_AND_NARRATION, systemPrompt } from "./prompt";
-import { actionLabel, facts, innerCall, pastTense, pendingLabels, stepWords } from "./stepWords";
+import { actionLabel, facts, innerCall, pastTense, pendingLabels, stepFacts, stepWords } from "./stepWords";
 
 describe("step words", () => {
   it("puts a label in the past once the step ran", () => {
@@ -33,8 +33,6 @@ describe("step words", () => {
     const done = stepWords({ tool: "send_check_in", decision: "executed", why: null, input: '{"customerId":"k57abcdefghijklmnopqrstuvwx1234","body":"Hi Dana"}', output: '{"ok":true,"summary":"Texted Dana.","result":{"messageCount":1}}' });
     expect(done.title).toBe("Sent a check-in");
     expect(done.detail).toBe("Texted Dana.");
-    expect(done.inputFacts).toEqual([{ label: "Message", value: "Hi Dana" }]);
-    expect(done.resultFacts).toEqual([{ label: "Message count", value: "1" }]);
     const proposed = stepWords({ tool: "use_app_action", decision: "proposed", why: "A person approves it.", input: '{"tool":"publish_booking_experience","arguments":"{}"}', output: null });
     expect(proposed.title).not.toMatch(/^Published/);
     expect(proposed.detail).toBe("Waiting for your approval");
@@ -43,11 +41,19 @@ describe("step words", () => {
     expect(refused.detail).toBe("The Owner switched this off.");
   });
 
-  it("leaves ids and nested objects out of the facts and shows money as money", () => {
+  it("shows none of what went in or came back, and says a fault of ours without its details", () => {
+    const step = stepWords({ tool: "send_check_in", decision: "invalid", why: "input.customerId is required.", input: '{"customer_id":"x"}', output: null });
+    expect(step).toEqual({ title: "Sending a check-in", detail: "That needed another detail, so nothing was done yet." });
+    expect(stepWords({ tool: "send_check_in", decision: "error", why: "Uncaught TypeError: x is undefined at handler (../convex/a.ts:3)", input: "{}", output: null }).detail).toBe("That didn't go through, and nothing was changed.");
+    expect(stepWords({ tool: "look_up", decision: "refused", why: "Use list_services first.", input: "{}", output: null }).detail).toBe("Use list services first.");
+  });
+
+  it("keeps a few readable facts for the activity log, apart from the words", () => {
     expect(facts({ jobId: "k57abcdefghijklmnopqrstuvwx1234", amountCents: 12_500, nested: { a: 1 }, urgent: true })).toEqual([
       { label: "Amount", value: "$125.00" },
       { label: "Urgent", value: "Yes" },
     ]);
+    expect(stepFacts({ tool: "send_check_in", decision: "executed", input: '{"body":"Hi Dana"}', output: '{"ok":true,"result":{"messageCount":1}}' })).toEqual({ inputFacts: [{ label: "Message", value: "Hi Dana" }], resultFacts: [{ label: "Message count", value: "1" }] });
   });
 
   it("lists what a model turn asked for by label", () => {

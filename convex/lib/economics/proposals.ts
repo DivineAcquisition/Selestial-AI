@@ -1,11 +1,12 @@
 /**
- * Commercial changes put to the Owner on December 30, 2026 (docs/economics/13-proposed-offers.md). NOTHING HERE IS SOLD.
+ * Commercial changes put to the Owner on December 30, 2026 (docs/economics/13-proposed-offers.md), beside the prices the Owner has
+ * since set: Recruiter $69, Operate $299, early $249. NOTHING THAT NAMES A NEW PLAN HERE IS SOLD.
  * No checkout, page or grant reads this file; tests/proposals keep it that way. An approved row is copied into the catalog
  * (convex/lib/billing/catalog.ts) with its new Autumn plan id, and only then can it be bought.
  *
  * An existing subscription keeps its own plan id, price, term and credits: a new price is always a new plan id.
  */
-import { APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, PLANS, type PlanId } from "../billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, earlyCentsOf, PLANS, type PlanId } from "../billing/catalog";
 import { PROPOSED_RATE_CARDS } from "../billing/creditEconomics";
 import type { RateCard, Task } from "../billing/rateCards";
 import { unitCost } from "../billing/simulator";
@@ -38,18 +39,17 @@ const STANDARD = PLANS.operate.monthlyCents / 100;
 export const MIGRATION_HELP_USD = 75;
 
 export const PROPOSED_OFFERS: readonly ProposedOffer[] = [
-  { id: "operate_early_kept", offerId: "operate_early", plan: "operate", name: "Operate, early-user price already sold", path: { startUsd: EARLY_OFFER.monthlyCents / 100, startMonths: EARLY_OFFER.months, thenUsd: STANDARD }, credits: APPROVED_INCLUDED_CREDITS.operate, autumnPlanId: null, role: "keep", note: "Every company that has it keeps its price, its 12 months, its credits and its renewal price." },
-  { ...operate({ id: "help", name: "Operate with migration help", path: { startUsd: STANDARD, setupUsd: MIGRATION_HELP_USD }, role: "recommended", note: "The same $349 from the first day. Selestial moves clients, cleaners and the next 30 days of jobs, up to three hours." }), autumnPlanId: null },
-  operate({ id: "299x12", name: "Operate, $299 for 12 months", path: { startUsd: 299, startMonths: 12, thenUsd: STANDARD }, role: "alternative", note: "Then the standard price." }),
+  { id: "operate_early_199_kept", offerId: "operate_early_199", plan: "operate", name: "Operate, $199 early price already sold", path: { startUsd: earlyCentsOf(AUTUMN.earlyPlan199) / 100, startMonths: EARLY_OFFER.months, thenUsd: STANDARD }, credits: APPROVED_INCLUDED_CREDITS.operate, autumnPlanId: null, role: "keep", note: "Every company that has it keeps its price, its 12 months, its credits and its renewal price." },
+  { id: "operate_early_kept", offerId: "operate_early", plan: "operate", name: `Operate, $${EARLY_OFFER.monthlyCents / 100} early price`, path: { startUsd: EARLY_OFFER.monthlyCents / 100, startMonths: EARLY_OFFER.months, thenUsd: STANDARD }, credits: APPROVED_INCLUDED_CREDITS.operate, autumnPlanId: null, role: "keep", note: "On sale since December 30, 2026, for the first companies." },
+  { ...operate({ id: "help", name: "Operate with migration help", path: { startUsd: STANDARD, setupUsd: MIGRATION_HELP_USD }, role: "recommended", note: "The same price from the first day. Selestial moves clients, cleaners and the next 30 days of jobs, up to three hours." }), autumnPlanId: null },
   operate({ id: "199x3", name: "Operate, $199 for 3 months", path: { startUsd: 199, startMonths: 3, thenUsd: STANDARD }, role: "alternative", note: "Then the standard price." }),
+  operate({ id: "349", name: "Operate at $349", path: { startUsd: 349 }, role: "price_test", note: "The price until December 31, 2026. For new companies only." }),
   operate({ id: "399", name: "Operate at $399", path: { startUsd: 399 }, role: "price_test", note: "For new companies only." }),
   operate({ id: "449", name: "Operate at $449", path: { startUsd: 449 }, role: "price_test", note: "For new companies only." }),
   { id: "launch_149", offerId: "launch", plan: "essentials", name: "Launch at $149", path: { startUsd: 149 }, credits: APPROVED_INCLUDED_CREDITS.essentials, autumnPlanId: null, role: "recommended", note: "No change." },
   { id: "launch_179", offerId: "launch", plan: "essentials", name: "Launch at $179", path: { startUsd: 179 }, credits: APPROVED_INCLUDED_CREDITS.essentials, autumnPlanId: `essentials_${NEW}_179`, role: "price_test", note: "For new companies only." },
   { id: "launch_199", offerId: "launch", plan: "essentials", name: "Launch at $199", path: { startUsd: 199 }, credits: APPROVED_INCLUDED_CREDITS.essentials, autumnPlanId: `essentials_${NEW}_199`, role: "price_test", note: "For new companies only." },
-  { id: "recruiter_49", offerId: "recruiter", plan: "recruiter", name: "Recruiter at $49", path: { startUsd: 49 }, credits: APPROVED_INCLUDED_CREDITS.recruiter, autumnPlanId: null, role: "keep", note: "Companies already on it keep it." },
-  { id: "recruiter_59", offerId: "recruiter", plan: "recruiter", name: "Recruiter at $59", path: { startUsd: 59 }, credits: APPROVED_INCLUDED_CREDITS.recruiter, autumnPlanId: `recruiter_${NEW}_59`, role: "price_test", note: "For new companies only." },
-  { id: "recruiter_69", offerId: "recruiter", plan: "recruiter", name: "Recruiter at $69", path: { startUsd: 69 }, credits: APPROVED_INCLUDED_CREDITS.recruiter, autumnPlanId: `recruiter_${NEW}_69`, role: "recommended", note: "For new companies only." },
+  { id: "recruiter_69", offerId: "recruiter", plan: "recruiter", name: "Recruiter at $69", path: { startUsd: PLANS.recruiter.monthlyCents / 100 }, credits: APPROVED_INCLUDED_CREDITS.recruiter, autumnPlanId: null, role: "recommended", note: "The Owner's price since December 30, 2026." },
   { id: "expand_699", offerId: "expand", plan: "expand", name: "Expand at $699", path: { startUsd: 699 }, credits: APPROVED_INCLUDED_CREDITS.expand, autumnPlanId: null, role: "keep", note: "Stays off sale." },
 ];
 

@@ -2,10 +2,13 @@
 /* The stage for the product film. Every screen here is a still copy of the running app (screens/, made by capture/),
    shown in its own frame so its layout, type and colours are exactly the product's. This file loads those copies,
    cuts single components out of them, and gives the film a camera and a phone. */
-const { set, val, E: Ez, clamp, lerp } = TL;
+const { set, E: Ez, clamp, lerp } = TL, val = (el, k, t) => TL.val(el, k, REMAP ? REMAP(t) : t);
 /** Scenes count time from their own start: inside scene(48, draw), `to(el, 1.5, …)` moves at 49.5 s. */
 let T0 = 0; const scene = (t0, draw) => { T0 = t0; draw(); T0 = 0; };
-const to = (el, t, ...rest) => TL.to(el, t + T0, ...rest), hook = (f) => { const t0 = T0; TL.hook((t) => f(t - t0)); };
+/** A second cut of a film: REMAP takes a second of the first cut to its second in this one (and .back returns it), so the scenes keep the times they were made with. Short moves keep their length. */
+let REMAP = null; const raw = (draw) => { const m = REMAP; REMAP = null; draw(); REMAP = m; };
+const to = (el, t, d, ...rest) => REMAP ? TL.to(el, REMAP(t), d > 1.3 ? Math.max(.4, REMAP(t + d) - REMAP(t)) : d, ...rest) : TL.to(el, t + T0, d, ...rest);
+const hook = (f) => { const t0 = T0, m = REMAP; TL.hook((t) => { if (!m) return f(t - t0); REMAP = m; f(m.back(t)); REMAP = null; }); };
 /** A film with another size, or screens in another folder, sets window.FILM = { w, h, screens } before this file. */
 const { w: W = 1920, h: H = 1080, screens: SCREENS = "screens" } = window.FILM ?? {}, stage = document.getElementById("stage");
 document.body.style.cssText = `width:${W}px;height:${H}px`;

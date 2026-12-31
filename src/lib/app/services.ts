@@ -1,20 +1,9 @@
 /**
- * Services, as the screens know it: its routes, its tools, the editor's sections, and small helpers
+ * Services, as the screens know it: its routes, the pages and windows of one service, and small helpers
  * for reading money people type. The record and every rule live in convex/lib/services.
  */
 
 export const SERVICES_ROOT = "/app/services";
-
-/**
- * The tools that used to be tabs. They open from the workspace's More menu, or from the service they
- * concern; their own addresses still work, so old links and bookmarks land where they did.
- */
-export const SERVICES_TOOLS = [
-  { id: "studio", label: "Compare example jobs", href: `${SERVICES_ROOT}/studio`, blurb: "Price sample jobs across services, side by side." },
-  { id: "research", label: "Market research", href: `${SERVICES_ROOT}/research`, blurb: "Local prices with their sources and dates." },
-  { id: "setup", label: "Costs and pricing setup", href: `${SERVICES_ROOT}/setup`, blurb: "Your pay, supplies and margin, for profit checks.", ownerOnly: true },
-  { id: "changes", label: "Review history", href: `${SERVICES_ROOT}/changes`, blurb: "Every change submitted, approved and published." },
-] as const;
 
 export const servicePath = (serviceId: string) => `${SERVICES_ROOT}/${serviceId}`;
 export const changePath = (changeId: string) => `${SERVICES_ROOT}/changes/${changeId}`;
@@ -23,23 +12,42 @@ export const importPath = (importId: string) => `${SERVICES_ROOT}/imports/${impo
 export const REVIEW_ALL_PATH = `${SERVICES_ROOT}/review`;
 
 /**
- * The service editor's three sections, on one page. Every amount sits beside its unit; less common
- * settings stay folded under More options until they are wanted.
+ * The parts of one service, each a page of its own under it (`?part=`). `when` is when the price changes, reached from Price;
+ * `guests` is only for a short-term rental; `finish` is what a draft still needs.
  */
-export const EDITOR_SECTIONS = [
-  { id: "service", label: "Service & scope", blurb: "Name, kind of work, what customers read, and what is and isn't included." },
-  { id: "price", label: "Price", blurb: "How it is priced, with the unit beside every amount, and any extras." },
-  { id: "booking", label: "Booking & team", blurb: "Crew, time, skills, questions and when a walkthrough is needed." },
-] as const;
-export type EditorSection = (typeof EDITOR_SECTIONS)[number]["id"];
+export const PARTS = ["price", "when", "included", "extras", "team", "booking", "guests", "own", "costs", "history", "finish"] as const;
+export type PartId = (typeof PARTS)[number];
+/** The windows that open over a service (`?open=`). */
+export const WINDOWS = ["review", "assistant", "words", "customers", "method", "back", "stop", "restore", "own", "conflict"] as const;
+export type WindowId = (typeof WINDOWS)[number];
+export const partPath = (serviceId: string, part?: PartId | null, open?: WindowId | null) => {
+  const query = [part ? `part=${part}` : null, open ? `open=${open}` : null].filter(Boolean).join("&");
+  return `${servicePath(serviceId)}${query ? `?${query}` : ""}`;
+};
 
-/** Where a check's field is edited. The old wizard's step names (saved on drafts) map the same way. */
-export function sectionOf(field: string | null | undefined): EditorSection | "review" {
+/** Where a check's field is edited: the page of the service it is on, and the window over it when it has one. */
+export function placeOf(field: string | null | undefined): { part: PartId; open?: WindowId } | null {
   const f = field ?? "";
-  if (f === "name" || f === "summary" || f === "basics" || f === "scope" || f.startsWith("included") || f.startsWith("excluded") || f === "category" || f === "visitWord") return "service";
-  if (f === "pricing" || f === "extras" || f.startsWith("pricing") || f.startsWith("addOns") || f.startsWith("modifiers")) return "price";
-  if (f === "team" || f.startsWith("team") || f.startsWith("requirements") || f.startsWith("str") || f.startsWith("questions") || f.startsWith("walkthrough")) return "booking";
-  return "review";
+  if (f === "name" || f === "summary" || f === "basics" || f === "category" || f === "visitWord") return { part: "included", open: "words" };
+  if (f === "scope" || f.startsWith("included") || f.startsWith("excluded")) return { part: "included" };
+  if (f.startsWith("addOns") || f === "extras") return { part: "extras" };
+  if (f.startsWith("modifiers")) return { part: "when" };
+  if (f.startsWith("pricing")) return { part: "price" };
+  if (f.startsWith("team") || f.startsWith("requirements")) return { part: "team" };
+  if (f.startsWith("str")) return { part: "guests" };
+  if (f.startsWith("questions") || f.startsWith("walkthrough")) return { part: "booking" };
+  return null;
+}
+
+/** Older links: `#price`, `#service` and `#booking` were sections of one long page, `?panel=` a panel beside it and `?finish=1` a pop-up. */
+export function olderPlace(hash: string, params: { get: (key: string) => string | null }): { part?: PartId; open?: WindowId } | null {
+  if (params.get("finish") === "1") return { part: "finish" };
+  const panel = params.get("panel");
+  if (panel === "review" || panel === "assistant") return { open: panel };
+  if (panel === "preview") return { open: "customers" };
+  const old: Record<string, PartId> = { price: "price", service: "included", booking: "booking" };
+  const part = old[hash.replace(/^#/, "")];
+  return part ? { part } : null;
 }
 
 /** "12.50", "$1,200" or "120" to cents, or null when it is not an amount. */
@@ -70,12 +78,13 @@ export function newId(label: string, taken: Iterable<string>): string {
   return id;
 }
 
+/** Where a change is, in the words the pages use. */
 export const CHANGE_STATE_WORDS: Record<string, { label: string; tone: "info" | "warning" | "success" | "outline" | "error" }> = {
-  in_review: { label: "In review", tone: "info" },
-  approved: { label: "Approved", tone: "success" },
-  scheduled: { label: "Scheduled", tone: "info" },
-  published: { label: "Published", tone: "success" },
-  returned: { label: "Returned to draft", tone: "warning" },
-  withdrawn: { label: "Withdrawn", tone: "outline" },
+  in_review: { label: "Waiting", tone: "info" },
+  approved: { label: "Said yes", tone: "success" },
+  scheduled: { label: "Coming up", tone: "info" },
+  published: { label: "Live", tone: "success" },
+  returned: { label: "Sent back", tone: "outline" },
+  withdrawn: { label: "Taken back", tone: "outline" },
   superseded: { label: "Replaced", tone: "outline" },
 };

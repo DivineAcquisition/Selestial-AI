@@ -423,7 +423,7 @@ describe("the Messaging tab", () => {
       catalog: {
         plans: [
           { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Creative Studio"] } },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 6900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],
@@ -560,8 +560,8 @@ describe("the overview and navigation", () => {
   it("reaches every page the Owner may open, from the menu or from the page above it, and each one is a real page", () => {
     // Settings › Jobber became an old address on December 11, 2026: it opens only for an earlier connection.
     // Import & Migration joined on December 21, 2026, when Move to Selestial left the sidebar.
-    // Assistants joined on December 26, 2026.
-    expect(listed).toHaveLength(16);
+    // Assistants joined on December 26, 2026, and Email branding, under Email & texting, on December 30.
+    expect(listed).toHaveLength(17);
     expect(listed.some((row) => row.id === "jobber")).toBe(false);
     const menu = renderToStaticMarkup(<SettingsNavList sections={menuSections(sectionsFor("owner"))} activeId={undefined} />);
     for (const section of listed) {
@@ -595,7 +595,7 @@ describe("the overview and navigation", () => {
     for (const group of ["Business", "Automation &amp; communication", "Subscription", "Account &amp; security"]) expect(html).toContain(group);
     for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "Notifications", "Privacy &amp; data"]) expect(html).toContain(label);
     // Reached from the page above them, not listed in the menu.
-    for (const id of ["support-access", "activity", "agreements", "company-messages", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
+    for (const id of ["support-access", "activity", "agreements", "company-messages", "email-branding", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
   });
 
   it("finds pages beneath others, and settings kept in other workspaces, by what people call them", () => {

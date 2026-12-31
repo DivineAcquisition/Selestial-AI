@@ -15,20 +15,22 @@ import { PLAN_RANK } from "./lib/subscriptions/plans";
 
 const DAY = 86_400_000;
 
-type Row = "recruiter_free" | "recruiter" | "essentials" | "operate" | "operate_early" | "operate_founding_partner" | "expand";
+type Row = "recruiter_free" | "recruiter" | "essentials" | "operate" | "operate_early_249" | "operate_early" | "operate_founding_partner" | "expand";
 const ROWS: { id: Row; label: string }[] = [
   { id: "recruiter_free", label: "Recruiter Free" },
   { id: "recruiter", label: "Recruiter (paid)" },
   { id: "essentials", label: "Launch" },
   { id: "operate", label: "Operate" },
-  { id: "operate_early", label: "Operate, early-user price" },
+  { id: "operate_early_249", label: "Operate, early-user price" },
+  { id: "operate_early", label: "Operate, early-user price (before December 30, 2026)" },
   { id: "operate_founding_partner", label: "Operate, Founding Partner (complimentary)" },
   { id: "expand", label: "Expand (existing)" },
 ];
 
 function rowOf(autumnPlanId: string | null | undefined, plan: PlanId): Row {
   if (autumnPlanId === AUTUMN.recruiterFreePlan) return "recruiter_free";
-  if (autumnPlanId === AUTUMN.earlyPlan) return "operate_early";
+  if (autumnPlanId === AUTUMN.earlyPlan) return "operate_early_249";
+  if (autumnPlanId === AUTUMN.earlyPlan199) return "operate_early";
   if (autumnPlanId === AUTUMN.foundingPartnerPlan) return "operate_founding_partner";
   if (plan === "recruiter") return "recruiter";
   return plan;
@@ -41,8 +43,8 @@ export const overview = staffQuery({
     const state = billingState();
     const now = Date.now();
     const since = now - 30 * DAY;
-    const byPlan: Record<Row, number> = { recruiter_free: 0, recruiter: 0, essentials: 0, operate: 0, operate_early: 0, operate_founding_partner: 0, expand: 0 };
-    const cents: Record<Row, number | null> = { recruiter_free: null, recruiter: null, essentials: null, operate: null, operate_early: null, operate_founding_partner: null, expand: null };
+    const byPlan: Record<Row, number> = { recruiter_free: 0, recruiter: 0, essentials: 0, operate: 0, operate_early_249: 0, operate_early: 0, operate_founding_partner: 0, expand: 0 };
+    const cents: Record<Row, number | null> = { recruiter_free: null, recruiter: null, essentials: null, operate: null, operate_early_249: null, operate_early: null, operate_founding_partner: null, expand: null };
     let mrrCents = 0;
     let paying = 0;
     let active = 0;

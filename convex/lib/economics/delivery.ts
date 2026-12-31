@@ -90,8 +90,8 @@ export const marginBand = (margin: number | null): MarginBand => (margin === nul
 
 // ── Demand, and what the monthly limit does to it ───────────────────────────────────────────────
 
-/** Work whose highest possible price couldn't be proven, so the ceiling refuses it (docs/economics/11-ai-ceiling.md). */
-export const BLOCKED_TASKS: ReadonlySet<Task> = new Set<Task>(["video_generation", "image_generation", "image_edit", "research_brief"]);
+/** Work whose highest possible price couldn't be proven, so the ceiling refuses it. None since December 31, 2026 (docs/economics/11-ai-ceiling.md). */
+export const BLOCKED_TASKS: ReadonlySet<Task> = new Set<Task>();
 
 /**
  * What goes first when a month's room is short. Someone is waiting for the first group; the second can be done by the

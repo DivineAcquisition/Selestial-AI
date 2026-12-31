@@ -309,7 +309,7 @@ const dispatchSchedule = {
   timezone: "America/Chicago", travelBufferMinutes: 30, jobs: scheduleJobs, truncated: false, cleanersTruncated: false, total: { total: scheduleJobs.length, atLeast: false },
   cleaners: [
     laneOf("cleaner_ana", "Ana Silva", everyDay(8 * 60, 18 * 60)),
-    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 17 * 60)),
+    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 15 * 60)),
     laneOf("cleaner_jo", "Jo Park", everyDay(8 * 60, 16 * 60)),
     laneOf("cleaner_maria", "Maria Lopez", everyDay(8 * 60, 18 * 60), [{ startsAt: NOW + 5 * HOUR, endsAt: NOW + 9 * HOUR }]),
     laneOf("cleaner_theo", "Theodora Papadimitriou-Castellanos", []),
@@ -517,6 +517,13 @@ const calendarItems = [
   calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
   calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
   { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+  // The Owner's own Google calendars, shown beside the work (convex/calendar.ts external).
+  ...([
+    ["g1", "Supplier call: Eco Clean", "Harbor Clean", at(10) + 3 * 24 * HOUR, 1, null],
+    ["g2", "School recital", "Family", at(17) + 24 * HOUR, 1.5, null],
+    ["g3", "Busy", "Family", at(12) + 4 * 24 * HOUR, 1, null],
+    ["g4", "Trade show, Austin", "Harbor Clean", at(0) + 4 * 24 * HOUR, 24, "2026-12-18"],
+  ] as const).map(([id, title, on, start, hours, allDay]) => ({ ...calVisit(id, title, on, start, hours, "google", "In Google Calendar", []), key: `googleEvents:${id}`, source: { table: "googleEvents", id }, kind: "external_event", layer: "external", allDay, customerId: null, customerName: null, propertyId: null, href: title === "Busy" ? null : "https://www.google.com/calendar/event?eid=1" })),
 ];
 const calendarRange = {
   timezone: "America/Chicago",
@@ -531,7 +538,7 @@ const calendarRange = {
     members: [],
   },
   limits: [],
-  external: null,
+  external: { state: "connected", email: "owner@harborclean.example.com", problem: null, fetchedAt: at(8), calendars: [{ label: "Harbor Clean", problem: null }, { label: "Family", problem: null }], covers: { from: at(0) - 31 * 24 * HOUR, to: at(0) + 92 * 24 * HOUR } },
   waiting: { googleChanges: [], interviews: [], corrections: [] },
   bufferMinutes: 30,
   asOf: NOW,
@@ -589,6 +596,24 @@ export const answers: Record<string, unknown> = {
   "finance:overview": financeOverview,
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
+  "google:status": {
+    canManage: true,
+    ready: true,
+    resources: [],
+    tools: ["drive", "sheets", "calendar", "business_profile", "ads", "conversions"].map((feature) => ({
+      feature,
+      label: feature === "calendar" ? "Google Calendar" : feature,
+      does: "",
+      connection: feature === "calendar" ? { id: "gc1", email: "owner@harborclean.example.com", status: "connected", problem: null, connectedAt: at(8), lastRefreshAt: at(8) } : null,
+      granted: feature === "calendar",
+      missing: [],
+      resources: feature !== "calendar" ? [] : ([["r1", "calendar_show", "owner@harborclean.example.com", "Harbor Clean"], ["r2", "calendar_show", "family", "Family"], ["r3", "calendar_busy", "owner@harborclean.example.com", "Harbor Clean"], ["r4", "calendar_sync", "visits", "Visits"]] as const).map(([id, kind, externalId, label]) => ({ id, kind, externalId, label, purpose: null, detail: null, access: "verified", accessNote: null, verifiedAt: at(8) })),
+    })),
+  },
+  "google:choices": { items: [["owner@harborclean.example.com", "Harbor Clean", "owner · primary"], ["family", "Family", "owner"], ["visits", "Visits", "owner"], ["holidays", "Holidays in United States", "reader"]].map(([id, label, detail]) => ({ id, label, detail })), problem: null, fetchedAt: at(8), scope: null },
+  "googleCalendar:busy": [],
+  "googleCalendar:changed": [],
+  "googleCalendar:overBusy": [],
   "workforce:directory": cleanerDirectory,
   "workforce:week": cleanerWeek,
   "workforce:availableIn": cleanerFree,
@@ -597,6 +622,19 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  "recruiter:staffingRequests": [
+    { taskId: "task_urgent", kind: "urgent_hire", title: "Urgent hire: nobody can cover Tuesday’s deep clean", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, about: null },
+    { taskId: "task_gap", kind: "staffing_gap", title: "Staffing gap: Friday mornings", what: "Three weekly visits have one cleaner between them.", dueAt: NOW - 2 * HOUR, about: null },
+  ],
+  "recruiter:urgentRequest": {
+    title: "Urgent hire: nobody can cover Tuesday’s deep clean", kind: "urgent_hire", status: "needs_decision", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, postalCode: "78701",
+    outreach: { a3: "pending", a5: "approved" },
+    candidates: [
+      { applicationId: "a5", name: "Ava Chen", role: "House Cleaner", stage: "offer_sent", coversArea: true, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"offer sent\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a3", name: "Lee Wong", role: "House Cleaner", stage: "interview", coversArea: false, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"interview\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a4", name: "Sam Ortiz with a much longer name than usual", role: "House Cleaner", stage: "invited", coversArea: null, qualificationGaps: ["Has not submitted the application."], readinessGaps: ["Not hired: the application is at \"invited\". A person's decision, an approved offer and its acceptance come first."] },
+    ],
+  },
   // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
   "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,
@@ -909,14 +947,14 @@ export const planChangeScreens = {
       planId: "operate",
       quantity: null,
       stage: "awaiting_confirmation",
-      preview: { currency: "usd", dueNowCents: 13_333, nextCycleCents: 34_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 23_267 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
+      preview: { currency: "usd", dueNowCents: 10_000, nextCycleCents: 29_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 19_934 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
       url: null,
       problem: null,
       offer: null,
       trialDays: null,
       promo: null,
-      terms: { planName: "Operate", regularMonthlyCents: 34_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 34_900, discountMonths: null, trialDays: null, messagingSeparate: true },
-      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
+      terms: { planName: "Operate", regularMonthlyCents: 29_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 29_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 29_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
       card,
       payInvoiceId: null,
       checkout: { hosted: null },
@@ -940,7 +978,7 @@ export const planChangeScreens = {
       trialDays: null,
       promo: null,
       terms: { planName: "Launch", regularMonthlyCents: 14_900, includedCredits: 1_500, agents: ["Sales", "Recruiter", "Dispatch"], firstMonthlyCents: 14_900, discountMonths: null, trialDays: null, messagingSeparate: true },
-      change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
+      change: { fromName: "Operate", fromMonthlyCents: 29_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
       card,
       payInvoiceId: null,
       atRenewal: true,
@@ -982,7 +1020,7 @@ function hostedBack(state: string, extra: Record<string, unknown> = {}, top: Rec
 }
 export const hostedScreens = {
   "hosted-review": hostedPlan("awaiting_confirmation", "ready"),
-  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 34_900, lines: [{ label: "Operate", cents: 34_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
+  "hosted-review-no-card": hostedPlan("awaiting_confirmation", "ready", { card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 29_900, lines: [{ label: "Operate", cents: 29_900 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: "stripe_checkout" } }),
   "hosted-review-trial": hostedPlan("awaiting_confirmation", "ready", { trialDays: 7, card: { status: "none", details: null }, change: { ...upgradeIntent.change, fromName: null, fromMonthlyCents: null }, preview: { ...upgradeIntent.preview, dueNowCents: 0, lines: [{ label: "Operate", cents: 0 }] } }, { hosted: { ...autumnPage, kind: "first_plan", page: null, startsHere: true } }),
   "hosted-card-needed": hostedPlan("card_needed", "card_needed", { card: { status: "none", details: null }, url: "https://checkout.stripe.com/c/setup/cs_test_example", problem: "Add a card to start your plan. We place a $1.00 hold to check it and release it right away. You aren't charged for it." }),
   "hosted-checking-card": hostedPlan("checking_card", "card_needed", { cardCheck: { status: "pending", strict: false, authExpiresAt: null } }),
@@ -1011,7 +1049,7 @@ export const operateMoves = {
   catalog: {
     plans: [
       { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
-      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "operate", name: "Operate", monthlyCents: 29_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
       { id: "recruiter", name: "Recruiter", monthlyCents: 4_900, summary: "Hiring only, from applications to onboarding.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: true, features: [] } },
     ],
     features: [
@@ -1049,7 +1087,7 @@ export const planMomentsData = {
   catalog: {
     plans: [
       { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: true, features: ["Client inbox triage"] } },
-      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
+      { id: "operate", name: "Operate", monthlyCents: 29_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: true, features: ["Client inbox triage", "Creative Studio"] } },
     ],
     agents: [
       { agent: "sales", name: "Sales", released: true, essentials: true, operate: true, expand: true, recruiter: false },

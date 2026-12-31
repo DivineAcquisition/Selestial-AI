@@ -28,6 +28,7 @@ const TITLES: Record<string, [string, ActivityArea]> = {
   "company.created": ["Company created", "business"],
   "company.updated": ["Company details updated", "business"],
   "company.business_settings_changed": ["Business hours, areas or services updated", "business"],
+  "company.email_branding_changed": ["Email branding changed", "business"],
   "company.dispatch_settings_changed": ["Dispatch rules changed", "dispatch"],
   "company.dispatch_policy_changed": ["Dispatch rules changed", "dispatch"],
   "company.residential_playbook_applied": ["Residential playbook turned on", "dispatch"],

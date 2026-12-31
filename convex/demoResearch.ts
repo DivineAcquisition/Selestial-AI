@@ -20,7 +20,7 @@ import { bookingOf, isOpen, knownFrom, note, openDemoTask, stepsOf } from "./lib
 import { sequenceSettings, type SequenceSettings } from "./lib/demo/sequence/settings";
 import { DAY } from "./lib/demo/sequence/time";
 import { userError } from "./lib/errors";
-import { searchAndWrite } from "./lib/services/webResearch";
+import { searchAndWrite, searchModel } from "./lib/services/webResearch";
 
 const factValidator = v.object({ kind: v.string(), url: v.string(), excerpt: v.string(), checkedAt: v.number() });
 const outcomeValidator = v.object({
@@ -110,7 +110,7 @@ export const claim = internalMutation({
 /** The company's name and a place it gave, and nothing else, go to the search. */
 const search = (ctx: ActionCtx): Search => async ({ company, location }) => {
   const meter = usageMeter(paidAi(ctx, { payer: { platform: "demo_research" }, agent: "platform", what: "platform.demo_research" }));
-  const { pages } = await searchAndWrite({ question: `What is the official website of the cleaning company named "${company}"? Name the site and one other page about the same business.`, geography: location, service: null, maxSearches: 1 }, meter);
+  const { pages } = await searchAndWrite({ question: `What is the official website of the cleaning company named "${company}"? Name the site and one other page about the same business.`, geography: location, service: null, maxSearches: 1, model: searchModel(0) }, meter);
   return pages.map((page) => ({ url: page.url, title: page.title ?? "" }));
 };
 const searchReady = () => process.env.DEMO_RESEARCH_SEARCH?.trim().toLowerCase() === "on";

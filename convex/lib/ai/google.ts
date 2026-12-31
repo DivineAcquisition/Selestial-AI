@@ -11,9 +11,9 @@
  * NOT VERIFIED against the live API in this build: no key was available. Response parsing is
  * deliberately tolerant and fails closed (invalid_output) when no video or text is found.
  */
-import { boundUnits } from "../aiBudget/bounds";
+import { boundClip, boundWatch } from "../aiBudget/bounds";
 import type { PaidAi } from "../aiBudget/paid";
-import { unitTariff } from "../aiBudget/tariffs";
+import { watchCost } from "../aiBudget/settle";
 import { aiError } from "./errors";
 import { base64ToBytes, bytesToBase64, providerFetch, readJson, type Charge } from "./http";
 import type { ModelEntry } from "./registry";
@@ -47,12 +47,6 @@ export function interactionVideo(interaction: Interaction): { bytes: Uint8Array;
   return part ? { bytes: base64ToBytes(part.data!), mimeType: part.mime_type ?? "video/mp4" } : null;
 }
 
-/**
- * Google's prices for these two models couldn't be read, and a video review has no limit on its answer, so neither has a
- * price here (lib/aiBudget/tariffs.ts) and neither is sent: "google:<model>:request" and "google:<model>:second".
- */
-const googleCharge = (spend: PaidAi, id: string, amount: number): Charge => ({ spend, bound: boundUnits(id, amount, Date.now()), cost: () => ({ micros: Math.ceil(amount) * (unitTariff(id)?.microsPerUnit ?? 0) }) });
-
 async function uploadFile(model: ModelEntry, bytes: Uint8Array, mimeType: string): Promise<string> {
   const start = await providerFetch("google", `${BASE}/upload/v1beta/files`, {
     method: "POST",
@@ -77,16 +71,16 @@ async function uploadFile(model: ModelEntry, bytes: Uint8Array, mimeType: string
 
 /** What is visible in an uploaded video, with MM:SS timestamps for each point. */
 export async function analyzeVideo(spend: PaidAi, model: ModelEntry, input: { prompt: string; bytes: Uint8Array; mimeType: string }): Promise<{ text: string; usage: Record<string, unknown> | null }> {
-  const charge = googleCharge(spend, `google:${model.model}:request`, 1);
+  const charge: Charge = { spend, bound: boundWatch(model.model, Date.now()), cost: (body) => watchCost(model.model, (body as { usage?: unknown } | null)?.usage) };
   // Asked before the file is uploaded, so nothing a customer recorded goes out for work that can't be done.
   if (!charge.bound.ok) await spend.attempt(charge.bound).catch((error: Error) => Promise.reject(aiError("budget", error.message)));
-  const video = input.bytes.length <= INLINE_VIDEO_LIMIT ? { type: "video", data: bytesToBase64(input.bytes), mime_type: input.mimeType } : { type: "video", uri: await uploadFile(model, input.bytes, input.mimeType), mime_type: input.mimeType };
+  const video = input.bytes.length <= INLINE_VIDEO_LIMIT ? { type: "video", data: bytesToBase64(input.bytes), mime_type: input.mimeType, processing: "static" } : { type: "video", uri: await uploadFile(model, input.bytes, input.mimeType), processing: "static", mime_type: input.mimeType };
   const response = await providerFetch("google", `${BASE}/v1beta/interactions`, {
     method: "POST",
     timeoutMs: model.timeoutMs,
     charge,
     headers: headers(),
-    body: JSON.stringify({ model: model.model, input: [video, { type: "text", text: input.prompt }] }),
+    body: JSON.stringify({ model: model.model, input: [video, { type: "text", text: input.prompt }], generation_config: { max_output_tokens: 8192 } }),
   });
   const interaction = await readJson<Interaction>(response);
   const text = interactionText(interaction);
@@ -103,7 +97,8 @@ export async function startVideo(spend: PaidAi, model: ModelEntry, input: VideoR
   const response = await providerFetch("google", `${BASE}/v1beta/interactions`, {
     method: "POST",
     timeoutMs: model.timeoutMs,
-    charge: googleCharge(spend, `google:${model.model}:second`, input.durationSeconds),
+    // Starting it says nothing about its cost. What it used is in the finished interaction, and is counted then (convex/media.ts).
+    charge: { spend, bound: boundClip(model.model, { prompt: input.prompt, seconds: input.durationSeconds, resolution: input.resolution ?? "720p", sources: input.image ? 1 : 0 }, Date.now()), cost: () => null },
     headers: headers(),
     body: JSON.stringify({ model: model.model, input: parts, response_format: { type: "video", aspect_ratio: input.aspectRatio, resolution: input.resolution ?? "720p", duration: `${input.durationSeconds}s` } }),
   });

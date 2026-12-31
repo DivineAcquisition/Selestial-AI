@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 
+import { useArrived, useWritten } from "@/components/motion/arrive";
 import { parseMarkdown, type Block, type Inline } from "@/lib/app/chat/markdown";
+import { mendMarkdown } from "@/lib/app/chat/typing";
 import { cn } from "@/lib/utils";
 
 function Inlines({ nodes }: { nodes: Inline[] }) {
@@ -140,15 +142,46 @@ function BlockView({ block }: { block: Block }) {
   }
 }
 
+const LOOK = "an-markdown grid gap-3 text-base leading-[1.5625rem] text-foreground";
+
 /** Markdown as React elements. Nothing in the text is ever treated as HTML. */
-export function Markdown({ source, className, streaming }: { source: string; className?: string; streaming?: boolean }) {
+export function Markdown({ source, className }: { source: string; className?: string }) {
   const blocks = useMemo(() => parseMarkdown(source), [source]);
   return (
-    <div className={cn("an-markdown grid gap-3 text-base leading-[1.5625rem] text-foreground", className)}>
+    <div className={cn(LOOK, className)}>
       {blocks.map((block, index) => (
         <BlockView key={index} block={block} />
       ))}
-      {streaming ? <span aria-hidden className="-mt-2 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-brand-400/70" /> : null}
+    </div>
+  );
+}
+
+/**
+ * A reply in a conversation: Markdown that is written out as its words arrive (motion/arrive.tsx), with the pen after the
+ * last of them while more may come. `onGrow` is told each time more of it is on the page.
+ */
+export function WrittenMarkdown({ source, className, writing, onGrow }: { source: string; className?: string; /** More words may still come. */ writing: boolean; onGrow?: () => void }) {
+  const { text, behind } = useWritten(source, writing);
+  const unfinished = writing || behind;
+  const blocks = useMemo(() => parseMarkdown(unfinished ? mendMarkdown(text) : text), [text, unfinished]);
+  useEffect(() => {
+    if (behind) onGrow?.();
+  }, [behind, onGrow, text]);
+  return (
+    <div className={cn(LOOK, unfinished && "chat-writing", className)}>
+      {blocks.map((block, index) => (
+        <WrittenBlock key={index} block={block} />
+      ))}
+    </div>
+  );
+}
+
+/** A paragraph, list or table that begins while the reply is being written steps in; its words then follow. */
+function WrittenBlock({ block }: { block: Block }) {
+  const arrived = useArrived();
+  return (
+    <div className={cn("min-w-0", arrived && "chat-block")}>
+      <BlockView block={block} />
     </div>
   );
 }

@@ -37,7 +37,7 @@ describe("unique watch intervals", () => {
       { start: 80, end: 100 },
     ]);
     expect(uniqueSeconds(merged)).toBe(40);
-    expect(maxPercent(40)).toBe(17);
+    expect(maxPercent(40)).toBe(Math.floor((40 / DEMO_VIDEO_DURATION_SECONDS) * 100));
   });
 
   it("does not inflate when the same seconds are watched twice", () => {
@@ -68,5 +68,11 @@ describe("unique watch intervals", () => {
     expect(parseIntervals([{ start: 0, end: 10, extra: 1 }])).toBeNull();
     expect(parseIntervals([{ start: "0", end: 10 }])).toBeNull();
     expect(parseIntervals([{ start: 0, end: 400 }])).toBeNull();
+  });
+
+  it("clamps coverage to the current duration so stored progress cannot exceed 100%", () => {
+    expect(uniqueSeconds([{ start: 0, end: DEMO_VIDEO_DURATION_SECONDS + 40 }])).toBe(DEMO_VIDEO_DURATION_SECONDS);
+    expect(maxPercent(DEMO_VIDEO_DURATION_SECONDS + 40)).toBe(100);
+    expect(maxPercent(10_000)).toBe(100);
   });
 });

@@ -14,7 +14,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { compareMonth, countBefore, workspacesOf } from "./lib/aiBudget/backfill";
 import { claim as claimOnce, hasRoom, leave as leaveOpen, limitFor, OFFER_SCOPES, ownerOf, periodOf, raise, release as letGo, reserve as setAside, settle as count, sweepLeases, type Reserved } from "./lib/aiBudget/ledger";
 import { effectiveLimit, exposureOf, forecastExhaustion, HARD_LIMIT_MICROS, monthBounds, monthOf, OPERATING_LIMIT_MICROS, PLATFORM_LIMITS_MICROS, type PlatformWork } from "./lib/aiBudget/policy";
-import { expiringTariffs, isFresh, TOKEN_TARIFFS, UNIT_TARIFFS } from "./lib/aiBudget/tariffs";
+import { expiringTariffs, isFresh, OTHER_TARIFFS, TOKEN_TARIFFS, UNIT_TARIFFS } from "./lib/aiBudget/tariffs";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { DELIVERY, deliveryMargin, supportUsd, USAGE_USD } from "./lib/economics/delivery";
 import { planRevenueCents } from "./lib/economics/governorStore";
@@ -504,7 +504,7 @@ export const overview = staffQuery({
       invoices,
       byProvider: rows.reduce<Record<string, number>>((all, row) => Object.entries(row.byProvider).reduce((sum, [key, micros]) => ({ ...sum, [key]: (sum[key] ?? 0) + micros }), all), {}),
       limits: (await ctx.db.query("aiBudgetLimits").take(500)).filter((row) => !row.scope.startsWith("company:")).map((row) => ({ scope: row.scope, limitMicros: row.limitMicros, rolling: row.rolling === true, note: row.note, at: row.at })),
-      tariffs: [...TOKEN_TARIFFS.map((row) => ({ id: `${row.provider} ${row.model}`, verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source })), ...UNIT_TARIFFS.map((row) => ({ id: row.id.replaceAll(":", " "), verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source }))],
+      tariffs: [...TOKEN_TARIFFS.map((row) => ({ id: `${row.provider} ${row.model}`, verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source })), ...[...UNIT_TARIFFS, ...OTHER_TARIFFS].map((row) => ({ id: row.id.replaceAll(":", " "), verifiedOn: row.verifiedOn, fresh: isFresh(row.verifiedOn, now), source: row.source }))],
       complete: rows.length < 2_000 && denials.length < 5_000,
     };
   },
@@ -548,6 +548,17 @@ export const company = staffQuery({
       denied: denials.map((row) => ({ what: row.what, reason: row.reason, boundMicros: row.boundMicros, at: row.at })),
       complete: rows.length < 3_000,
     };
+  },
+});
+
+/** What is left of a month, in millionths of a dollar, for an action choosing between two sizes of the same work. */
+export const left = internalQuery({
+  args: { payer: payerValidator },
+  handler: async (ctx, args): Promise<number> => {
+    const owner = await ownerOf(ctx, args.payer);
+    if (!owner) return 0;
+    const period = await periodOf(ctx, owner.owner, monthOf(Date.now()));
+    return Math.max(0, (await limitFor(ctx, owner)).micros - (period ? exposureOf(period) : 0));
   },
 });
 

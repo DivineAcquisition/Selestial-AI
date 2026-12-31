@@ -50,7 +50,7 @@ describe("nothing is live", () => {
     expect(readers).toEqual(["billing/proposed.plan.ts"]);
   });
   test("prices and credits on sale are the ones approved", () => {
-    expect([PLANS.recruiter.monthlyCents, PLANS.essentials.monthlyCents, PLANS.operate.monthlyCents, PLANS.expand.monthlyCents]).toEqual([4_900, 14_900, 34_900, 69_900]);
+    expect([PLANS.recruiter.monthlyCents, PLANS.essentials.monthlyCents, PLANS.operate.monthlyCents, PLANS.expand.monthlyCents]).toEqual([6_900, 14_900, 29_900, 69_900]);
     expect(APPROVED_INCLUDED_CREDITS).toEqual({ recruiter: 500, essentials: 1_500, operate: 5_000, expand: 7_500 });
   });
   test("every new price is a new plan, priced as the page would show it", () => {
@@ -68,7 +68,7 @@ describe("nothing is live", () => {
     expect(() => proposedCatalog({ ...ENV, AUTUMN_SECRET_KEY: "am_sk_live_x" })).toThrow("sandbox only");
   });
   test("a company that already pays keeps its plan, its price and its credits", () => {
-    const held = [{ companyId: "a", autumnPlanId: "operate_early", priceCents: 19_900, renewsCents: 34_900, purchasedCredits: 480 }, { companyId: "b", autumnPlanId: "recruiter", priceCents: 4_900, purchasedCredits: 0 }];
+    const held = [{ companyId: "a", autumnPlanId: "operate_early", priceCents: 19_900, renewsCents: 29_900, purchasedCredits: 480 }, { companyId: "b", autumnPlanId: "recruiter", priceCents: 6_900, purchasedCredits: 0 }];
     expect(dryRun(held)).toEqual(held.map((row) => ({ ...row, action: "keep", newPriceCents: row.priceCents, changes: [] })));
   });
   test("the words about the limit give no amount and don't say credits raise it", () => {

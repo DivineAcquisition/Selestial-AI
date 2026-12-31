@@ -2,13 +2,15 @@
  * How a company's email leaves through Selestial's shared sender (docs/email/00-architecture.md §2–3): from
  * "{Company} via Selestial" on Selestial's own verified address (convex/lib/email/senders.ts), set in the
  * company's frame (its logo and colour, from Booking's public profile), with a footer saying who sent it
- * and why the person got it. The words are exactly what was written; nothing is added to them.
+ * and why the person got it. The words are exactly what was written; nothing is added to them. How the frame looks is
+ * the company's to choose (Settings › Email branding, docs/email/08-branding.md); what the footer says is not.
  *
  * Email that goes from the company's own connected Gmail doesn't come through here: it's sent as a
  * plain, threaded message from that inbox.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { brandingForMessage, brandWith, currentBranding } from "../email/brandingStore";
 import { companySender } from "../email/senders";
 import { settingsOf } from "../email/managed";
 import { companyLetter, marketingFooterText, type CompanyBrand } from "../email/templates/company";
@@ -49,6 +51,9 @@ const ACTIONS: Partial<Record<Doc<"messages">["purpose"], string>> = {
   return_offer: "See the offer",
 };
 
+/** The words on the button for a kind of message, or null when its link is written out. */
+export const actionFor = (purpose: Doc<"messages">["purpose"]): string | null => ACTIONS[purpose] ?? null;
+
 /** The company's own privacy page: the one on its website when it gave that, or its page on Selestial once published. */
 async function privacyPage(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, handle: string | undefined): Promise<string | null> {
   const setup = await ctx.db
@@ -62,15 +67,16 @@ async function privacyPage(ctx: QueryCtx | MutationCtx, companyId: Id<"companies
 /**
  * The company as a reader sees it: Booking's public profile for the logo, colour and address. `name` is the account's own
  * name, for mail to its people and applicants. Without it, the name is the one its customers know (lib/messaging/identity.ts).
+ * `branding` is the save its email uses: the latest unless a message already went with another, or null for none.
  */
-export async function companyBrand(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, name?: string): Promise<CompanyBrand> {
+export async function companyBrand(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, name?: string, branding?: Doc<"emailBranding"> | null): Promise<CompanyBrand> {
   const settings = await ctx.db
     .query("bookingSettings")
     .withIndex("by_company", (q) => q.eq("companyId", company._id))
     .first();
   const profile = settings?.profile;
   const logoUrl = profile?.logo ? await fileUrl(ctx, profile.logo) : null;
-  return {
+  const brand: CompanyBrand = {
     name: oneLine(name || (await publicIdentity(ctx, company)).name || company.name),
     logoUrl,
     accent: profile?.brandColor ?? null,
@@ -78,10 +84,11 @@ export async function companyBrand(ctx: QueryCtx | MutationCtx, company: Doc<"co
     email: profile?.email ?? null,
     privacyUrl: await privacyPage(ctx, company._id, settings?.handle),
   };
+  return brandWith(ctx, brand, branding === undefined ? await currentBranding(ctx, company._id) : branding);
 }
 
 /** The From and the HTML for a company email sent through Selestial, or why it can't go. */
-export async function companyEmail(ctx: MutationCtx, message: Doc<"messages">, input: { fromName: string; text: string; /** The company's own managed or custom-domain From (lib/email/managed.ts). Without it, "{Company} via Selestial". */ from?: string; /** Marketing email only: the page that stops it. */ unsubscribeUrl?: string }): Promise<{ ok: true; from: string; html: string; text: string } | { ok: false; problem: string }> {
+export async function companyEmail(ctx: MutationCtx, message: Doc<"messages">, input: { fromName: string; text: string; /** The company's own managed or custom-domain From (lib/email/managed.ts). Without it, "{Company} via Selestial". */ from?: string; /** Marketing email only: the page that stops it. */ unsubscribeUrl?: string }): Promise<{ ok: true; from: string; html: string; text: string; /** The branding it used, kept on the message so a retry looks the same. */ brandingId: Id<"emailBranding"> | null } | { ok: false; problem: string }> {
   const company = await ctx.db.get(message.companyId);
   if (!company) return { ok: false, problem: "The company no longer exists." };
   const customer = audienceOf(message) === "customer";
@@ -95,7 +102,8 @@ export async function companyEmail(ctx: MutationCtx, message: Doc<"messages">, i
     if (!sender.ok) return { ok: false, problem: sender.words };
     from = sender.from;
   }
-  const brand = customer ? await companyBrand(ctx, company) : await companyBrand(ctx, company, company.name);
+  const branding = await brandingForMessage(ctx, message);
+  const brand = await companyBrand(ctx, company, customer ? undefined : company.name, branding);
   // The company's own sign-off, from its email settings, only on its managed identity.
   const settings = input.from ? await settingsOf(ctx, company._id) : null;
   const letter = companyLetter({
@@ -109,7 +117,7 @@ export async function companyEmail(ctx: MutationCtx, message: Doc<"messages">, i
     ...(message.frame?.facts ? { facts: message.frame.facts } : {}),
     attribution: customer ? "powered" : "via",
   });
-  return { ok: true, from, html: letter.html, text: letter.text };
+  return { ok: true, from, html: letter.html, text: letter.text, brandingId: branding?._id ?? null };
 }
 
 /** Marketing email from the company's own Gmail or HighLevel: the words, then who sent it, why, its address and how to stop it. */

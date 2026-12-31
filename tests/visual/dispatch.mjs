@@ -87,6 +87,8 @@ const jobs = [
   check("the week says which day is short and how full each person is", WEEK, async (page) => {
     assert.equal(await h1(page), "Monday is thin.");
     await page.getByText("4 visits are short a cleaner on Monday.").locator("visible=true").waitFor();
+    // What an unanswered offer holds is still time for the work it was for, so asking Grace doesn't make the day look shorter.
+    await page.getByText("11.5 hours free across the team, and 13 to fill.").locator("visible=true").waitFor();
     assert.match(await page.getByRole("link", { name: "Fill Monday" }).locator("visible=true").getAttribute("href"), /dispatch-board\?day=2026-12-14$/);
     assert.match(await page.getByRole("link", { name: "4 open on Monday, December 14" }).getAttribute("href"), /dispatch-board\?day=2026-12-14$/);
     for (const cell of ["Ana Silva, Monday, December 14: 6 of 10 h", "Jo Park, Monday, December 14: Clash", "Grace Kim, Monday, December 14: Asked twice", "Ana Silva, Saturday, December 19: Off", "Ana Silva, Tuesday, December 15: Free"]) await page.getByRole("button", { name: cell }).waitFor();

@@ -14,14 +14,16 @@ import type { ActionCtx } from "./_generated/server";
 import { claudeClient } from "./lib/ai/claude";
 import { reviewPhotos } from "./lib/ai/anthropic";
 import { embed, generateImage } from "./lib/ai/openai";
-import { analyzeVideo } from "./lib/ai/google";
+import { startVideo } from "./lib/ai/google";
 import { REGISTRY, resolve } from "./lib/ai/registry";
 import { recordUsage } from "./lib/ai/usage";
 import { BudgetDenied, budgetDenial, paidAi, type PaidWork } from "./lib/aiBudget/paid";
 import { exposureOf, monthOf, type DenyReason } from "./lib/aiBudget/policy";
 import { setUnitTariffForTests } from "./lib/aiBudget/tariffs";
 import { grokConfig } from "./lib/research/grok";
-import { searchAndWrite } from "./lib/services/webResearch";
+import { searchAndWrite, searchModel } from "./lib/services/webResearch";
+import { settleTask } from "./lib/aiBudget/ledger";
+import { clipCost } from "./lib/aiBudget/settle";
 import { usageMeter } from "./lib/ai/meter";
 
 const MINUTE = 60_000;
@@ -510,21 +512,74 @@ describe("every other adapter", () => {
     expect((await attempts(t)).map((row) => row.state)).toEqual(["released", "settled"]);
   });
 
-  test("work with no verified limit is off before anyone asks, and refused if it is asked for anyway", async () => {
+  test("work with no limit is off before anyone asks, and public research goes where there is one", async () => {
     for (const id of Object.keys(TEST_PRICES)) setUnitTariffForTests(id, null);
-    for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]) process.env[key] = "test-key";
-    const calls: string[] = [];
-    vi.stubGlobal("fetch", async (url: unknown) => (calls.push(String(url)), json(message())));
-    const spend = handle(t, one.companyId);
-    for (const capability of ["image_generate", "image_edit", "image_fast", "video_generate", "video_understanding"] as const) expect(resolve(capability)).toMatchObject({ ready: false, reason: "not_priced" });
-    await expect(generateImage(spend, REGISTRY.image_generate.primary, { prompt: "x", size: "1024x1024" })).rejects.toMatchObject({ kind: "budget" });
-    await expect(analyzeVideo(spend, REGISTRY.video_understanding.primary, { prompt: "x", bytes: new Uint8Array(4), mimeType: "video/mp4" })).rejects.toMatchObject({ kind: "budget" });
+    // Grok keeps to no limit, so the same question goes to Claude's search, and nowhere when Claude isn't connected directly.
     expect(grokConfig({ GROK_RESEARCH: "on", XAI_API_KEY: "x" })).toMatchObject({ ok: false, code: "not_priced" });
-    await expect(searchAndWrite({ question: "x", geography: "y", service: null }, usageMeter(spend))).rejects.toThrow(/isn't available right now/);
+    expect(grokConfig({ GROK_RESEARCH: "on", XAI_API_KEY: "x", ANTHROPIC_API_KEY: "sk-ant-test" })).toMatchObject({ ok: true, via: "claude" });
+    expect(grokConfig({ XAI_API_KEY: "x", ANTHROPIC_API_KEY: "sk-ant-test" })).toMatchObject({ ok: false, code: "rolled_out_off" });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: unknown) => (calls.push(String(url)), json({})));
+    process.env.OPENAI_API_KEY = "test-key";
+    const unlisted = { ...REGISTRY.image_generate.primary, model: "gpt-image-9" };
+    await expect(generateImage(handle(t, one.companyId), unlisted, { prompt: "x", size: "1024x1024" })).rejects.toMatchObject({ kind: "budget" });
+    delete process.env.OPENAI_API_KEY;
     expect(calls).toEqual([]);
     expect(await attempts(t)).toEqual([]);
-    expect((await incidents(t)).filter((row) => row.kind === "blocked_adapter").length).toBeGreaterThanOrEqual(3);
-    for (const key of ["OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]) delete process.env[key];
+    expect((await incidents(t)).filter((row) => row.kind === "blocked_adapter").length).toBe(1);
+  });
+
+  test("a picture sets aside the most its size can cost, then counts what it used", async () => {
+    process.env.OPENAI_API_KEY = "test-key";
+    expect(resolve("image_generate")).toMatchObject({ ready: true });
+    let held = 0;
+    vi.stubGlobal("fetch", async () => {
+      held = (await period(t, one.companyId))!.openMicros;
+      return json({ data: [{ b64_json: "AAAA" }], usage: { input_tokens: 17, input_tokens_details: { text_tokens: 17, image_tokens: 0 }, output_tokens: 1_756 } });
+    });
+    await generateImage(handle(t, one.companyId), REGISTRY.image_generate.primary, { prompt: "A kitchen", size: "1024x1024" });
+    delete process.env.OPENAI_API_KEY;
+    expect(held).toBeGreaterThanOrEqual(210_720);
+    expect((await period(t, one.companyId))!).toMatchObject({ openMicros: 0, settledMicros: 52_765 });
+    await audit(t);
+  });
+
+  test("a clip stays set aside until it is finished, then counts what it used, once", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    vi.stubGlobal("fetch", async () => json({ id: "int_1", status: "in_progress" }));
+    await startVideo(handle(t, one.companyId, { task: "media:job-1", once: true }), REGISTRY.video_generate.primary, { prompt: "A kitchen", durationSeconds: 4, aspectRatio: "16:9" });
+    delete process.env.GEMINI_API_KEY;
+    const held = (await period(t, one.companyId))!;
+    expect(held.settledMicros).toBe(0);
+    expect(exposureOf(held)).toBeGreaterThanOrEqual(4 * 5_792 * 12);
+    const cost = clipCost("gemini-omni-1.2-flash", { total_input_tokens: 100, total_output_tokens: 4 * 5_792, total_thought_tokens: 0 });
+    for (let i = 0; i < 2; i += 1) await t.run((ctx) => settleTask(ctx, "media:job-1", cost, "usage_reported", Date.now()));
+    const after = (await period(t, one.companyId))!;
+    expect(after.settledMicros).toBe(cost!.micros);
+    expect(exposureOf(after)).toBe(cost!.micros);
+    await audit(t);
+  });
+
+  test("a web search sets aside every round it could take, and gives back what it didn't use", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+    let held = 0;
+    const reply = { ...message(), content: [{ type: "text", text: "Found." }], usage: { ...usage(20_000, 1_000), server_tool_use: { web_search_requests: 2, web_fetch_requests: 0 } } };
+    const send = (async () => {
+      held = (await period(t, one.companyId))!.openMicros;
+      return json(reply);
+    }) as typeof fetch;
+    vi.stubGlobal("fetch", send);
+    const found = await searchAndWrite({ question: "x", geography: "y", service: null, model: searchModel(45_000_000) }, usageMeter(handle(t, one.companyId)));
+    expect(held).toBeGreaterThan(20_000_000);
+    expect(held).toBeLessThan(26_000_000);
+    expect(found).toMatchObject({ searches: 2, costMicros: 20_000 * 2 + 1_000 * 10 + 20_000 });
+    expect((await period(t, one.companyId))!).toMatchObject({ openMicros: 0, settledMicros: found.costMicros });
+    // With less room, the smaller model, whose worst fits.
+    expect(searchModel(35_999_999).model).toBe("claude-haiku-5-5");
+    await spent(t, one.companyId, 45_000_000 - (await period(t, one.companyId))!.settledMicros);
+    await expect(searchAndWrite({ question: "x", geography: "y", service: null, model: searchModel(0) }, usageMeter(handle(t, one.companyId)))).rejects.toThrow();
+    delete process.env.ANTHROPIC_API_KEY;
+    await audit(t);
   });
 
   test("a photo review pays like everything else, and says plainly why it didn't start", async () => {

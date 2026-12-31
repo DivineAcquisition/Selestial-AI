@@ -10,6 +10,7 @@ import { PRICING } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingSectionTitle, marketingShell } from "@/lib/marketing/ui";
 import { loadPricingView } from "@/lib/pricing/load";
 import { PRICING_PATH } from "@/lib/pricing/paths";
+import { saleOf } from "@/lib/pricing/sale";
 import { faqPage, software, webPage } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 import { sectionLabel } from "@/lib/ui";
@@ -31,7 +32,7 @@ export default async function PricingPage() {
   const origin = hostMap(process.env).public ?? SITE_ORIGIN;
   const url = `${origin}${PRICING_PATH}`;
   return (
-    <PublicPage trust={trust} offer="platform">
+    <PublicPage trust={trust} offer="platform" sale={saleOf(view)}>
       <JsonLd graph={[webPage(url, origin, { name: "Selestial pricing", description: PRICING_DESCRIPTION }), software(origin, view), faqPage(url, PRICING.faqs)]} />
       <div className={cn(marketingPageGutter, "relative isolate pt-12 pb-20 sm:pt-20 sm:pb-28")}>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-auto h-[420px] max-w-5xl rounded-full bg-[radial-gradient(closest-side,rgba(104,56,239,0.14),transparent)] blur-2xl" />

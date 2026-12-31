@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { boundCompletion, boundEmbedding, boundMessages, boundQuoted, boundUnits } from "./bounds";
+import { boundClip, boundCompletion, boundEmbedding, boundMessages, boundPicture, boundQuoted, boundUnits, boundWatch } from "./bounds";
 import { admit, deniedWords, discretionaryAllowance, effectiveLimit, exposureOf, forecastExhaustion, HARD_LIMIT_MICROS, liableMonths, monthOf, OPERATING_LIMIT_MICROS, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason } from "./policy";
-import { completionCost, messagesCost, turnedAway } from "./settle";
-import { expiringTariffs, isFresh, openRouterMaxPrice, setUnitTariffForTests, staleAt, TARIFF_VALID_DAYS, TOKEN_TARIFFS, tokenMicros } from "./tariffs";
+import { clipCost, completionCost, messagesCost, pictureCost, turnedAway, watchCost } from "./settle";
+import { expiringTariffs, isFresh, openRouterMaxPrice, OTHER_TARIFFS, staleAt, TARIFF_VALID_DAYS, TOKEN_TARIFFS, tokenMicros, UNIT_TARIFFS } from "./tariffs";
 
 const NOW = Date.UTC(2026, 11, 30, 12);
 const DAY = 86_400_000;
@@ -157,9 +157,35 @@ describe("the most a request can cost", () => {
     expect(code({ mcp_servers: [] })).toBe("unknown_option");
     expect(code({ messages: [{ role: "user", content: [{ type: "container_upload", file_id: "x" }] }] })).toBe("unknown_option");
     expect(code({ tools: [{ type: "code_execution_20260521", name: "code_execution" }] })).toBe("unbounded_tool");
-    setUnitTariffForTests("anthropic:web_search_20260209:request", null);
-    expect(code({ tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }] })).toBe("unbounded_tool");
+    const search = { type: "web_search_20260209", name: "web_search" };
+    expect(code({ tools: [{ ...search, max_uses: 5 }] })).toBe("ok");
+    expect(code({ tools: [search] })).toBe("unbounded_tool");
+    expect(code({ tools: [{ ...search, max_uses: 50 }] })).toBe("unbounded_tool");
+    expect(code({ tools: [{ ...search, max_uses: 5 }], fallbacks: "default" })).not.toBe("ok");
     expect(boundMessages("anthropic", null, NOW)).toMatchObject({ ok: false, code: "unreadable_request" });
+  });
+  it("limits a picture, a clip and a video that is watched by their published most", () => {
+    const micros = (bound: ReturnType<typeof boundPicture>) => (bound.ok ? bound.micros : bound.code);
+    const picture = { prompt: "", size: "1024x1024", n: 1, sources: 0 };
+    // Quality max is 7,024 tokens at $30 a million, whatever was asked for, and 1,000 for the request around it.
+    expect(micros(boundPicture("gpt-image-2.6-sunburst", picture, NOW))).toBe(210_720 + 1_000);
+    expect(micros(boundPicture("gpt-image-2.6-sunburst", { ...picture, n: 2, sources: 1 }, NOW))).toBe(2 * 210_720 + 1_000 + 240_000);
+    for (const bad of [{ size: "auto" }, { n: 0 }, { n: 11 }, { sources: NaN }]) expect(micros(boundPicture("gpt-image-2.6-flare", { ...picture, ...bad }, NOW))).toBe("unbounded_input");
+    expect(micros(boundPicture("gpt-image-9", picture, NOW))).toBe("missing_rate");
+    const clip = { prompt: "", seconds: 4, resolution: "720p", sources: 0 };
+    expect(micros(boundClip("gemini-omni-1.2-flash", clip, NOW))).toBe(4 * 5_792 * 12 + 65_536 * 9 + 300);
+    for (const bad of [{ seconds: 16 }, { seconds: 0 }, { resolution: "4k" }]) expect(micros(boundClip("gemini-omni-1.2-flash", { ...clip, ...bad }, NOW))).toBe("unbounded_input");
+    expect(micros(boundWatch("gemini-3.8-flash", NOW))).toBe(1_572_864 + 983_040);
+    for (const bound of [boundPicture("gpt-image-2.6-flare", picture, staleAt("2026-12-31")), boundClip("gemini-omni-1.2-flash", clip, staleAt("2026-12-31")), boundWatch("gemini-3.8-flash", staleAt("2026-12-31"))]) expect(micros(bound)).toBe("stale_rate");
+  });
+  it("counts what they used, and says it doesn't know when they don't say", () => {
+    // What OpenAI reported for a real picture and a real edit on December 31, 2026.
+    expect(pictureCost("gpt-image-2.6-sunburst", { usage: { input_tokens: 17, input_tokens_details: { text_tokens: 17, image_tokens: 0 }, output_tokens: 1_756 } })).toMatchObject({ micros: 52_765 });
+    expect(pictureCost("gpt-image-2.6-sunburst", { usage: { input_tokens: 1_045, input_tokens_details: { text_tokens: 21, image_tokens: 1_024 }, output_tokens: 824 } })).toMatchObject({ micros: 33_017 });
+    expect(pictureCost("gpt-image-2.6-sunburst", { data: [] })).toBeNull();
+    expect(clipCost("gemini-omni-1.2-flash", { total_input_tokens: 1_000, total_output_tokens: 10_000, total_thought_tokens: 500 })).toMatchObject({ micros: 1_500 + 126_000 });
+    expect(watchCost("gemini-3.8-flash", { total_input_tokens: 1_000, total_output_tokens: 1_000, total_thought_tokens: 1_000 })).toMatchObject({ micros: 1_500 + 15_000 });
+    for (const bad of [null, {}, { total_input_tokens: "1" }]) expect([clipCost("gemini-omni-1.2-flash", bad), watchCost("gemini-3.8-flash", bad)]).toEqual([null, null]);
   });
   it("refuses a price that is too old to use", () => {
     const later = staleAt("2026-12-30");
@@ -168,7 +194,7 @@ describe("the most a request can cost", () => {
     expect(boundMessages("anthropic", { model: "claude-sonnet-5-5", max_tokens: 10, messages: [] }, later - 1)).toMatchObject({ ok: true });
     expect(isFresh("not a day", NOW)).toBe(false);
     expect(expiringTariffs(NOW)).toEqual([]);
-    expect(expiringTariffs(later).length).toBe(TOKEN_TARIFFS.length + 3);
+    expect(expiringTariffs(later).length).toBe(TOKEN_TARIFFS.length + UNIT_TARIFFS.length + OTHER_TARIFFS.length);
   });
   it("limits OpenRouter requests, and refuses files to a model whose count of them isn't published", () => {
     const chat = (body: object) => boundCompletion({ model: "openai/gpt-6.1-sol", max_completion_tokens: 1_000, messages: [{ role: "user", content: "Hi" }], ...body }, NOW);

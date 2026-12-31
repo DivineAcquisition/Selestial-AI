@@ -22,13 +22,17 @@ import { byMember, recordEvent } from "./lib/events";
 import { AGENTS, agentValidator, literals, type Agent } from "./lib/statuses";
 import { isOwner } from "./lib/roles";
 import { mayUse } from "./agents/chat/start";
-import { stepWords } from "./agents/runtime/stepWords";
+import { stepFacts, stepWords } from "./agents/runtime/stepWords";
+import { authorizesFor } from "./agents/runtime/tool";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
 const { managerQuery, managerMutation, ownerQuery, ownerMutation } = areaBuilders("admin");
 
 const DAY = 24 * 60 * 60 * 1000;
 const dollars = (micros: number) => Math.round(micros / 10_000) / 100;
+
+/** A step in the activity log: its words, and the few readable facts that back them up. */
+const logWords = (step: Parameters<typeof stepWords>[0]) => ({ ...stepWords(step), ...stepFacts(step) });
 
 // ── Settings and the kill switch ─────────────────────────────────────────────────────────────────
 
@@ -229,7 +233,7 @@ export const run = managerQuery({
         costDollars: step.costMicros !== undefined ? dollars(step.costMicros) : null,
         at: step.at,
         // The step in plain words; without its input when the run is hidden from this person.
-        words: step.kind === "tool" ? stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: hidden ? null : (step.input ?? null), output: hidden ? null : (step.output ?? null) }) : null,
+        words: step.kind === "tool" ? logWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: hidden ? null : (step.input ?? null), output: hidden ? null : (step.output ?? null) }) : null,
       })),
     };
   },
@@ -289,17 +293,19 @@ export const editProposal = ownerMutation({
     }
     const company = (await ctx.db.get(ctx.companyId))!;
     let summary = approval.summary;
+    let whole: string | undefined;
     let seen: Partial<Doc<"agentRunSteps">> = {};
     if (tool.review) {
       const review = await tool.review(toolCtx(ctx, company, run, `edit:${approval._id}`), input);
       if (review.refuse) throw userError(review.refuse);
       summary = review.summary;
+      whole = review.whole;
       // The Owner has just read it as it is now, so the approval is bound to that and not to how it stood when it was asked.
       seen = { bindsTo: review.bindsTo?.slice(0, 200), amountCents: review.amountCents };
       if (review.frozen) input = review.frozen;
     }
     await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input), ...seen });
-    await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: `Exactly this, once, as edited by the Owner: ${summary}`.slice(0, 2000) });
+    await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: authorizesFor({ summary, whole }, "Exactly this, once, as edited by the Owner: ") });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.proposal_edited", actor: byMember(ctx), subject: { table: "agentRuns", id: run._id }, data: { fields: Object.keys(args.changes).join(",") } });
     return { summary };
   },

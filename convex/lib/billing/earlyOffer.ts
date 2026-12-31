@@ -1,32 +1,33 @@
 /**
  * The early-user offer (the Owner's approval of November 22, 2026; docs/billing/README.md, "Early-user offer").
  *
- *   $199 a month for the first 12 months, for the first 25 companies whose FIRST plan payment succeeds.
- *   Then $349, moved automatically at the end of the 12th billing period. A company that ever held a place
+ *   $249 a month for the first 12 months, for the first 25 companies whose FIRST plan payment succeeds ($199 before
+ *   December 30, 2026: a company that bought it then keeps $199, on its own Autumn plan "operate_early").
+ *   Then $299, moved automatically at the end of the 12th billing period. A company that ever held a place
  *   never gets the price again, and its place is never handed to anyone else: 15 means 15 ever granted.
  *
  * How a place is used, exactly:
  *
  *   1. Preview. An Owner with no plan, or on Recruiter alone (since December 1, 2026), whose company never paid for
- *      Operate or Expand and never held a place, opens the purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early"
- *      plan ($199). Otherwise it is previewed as "operate" ($349). Nothing is reserved yet.
+ *      Operate or Expand and never held a place, opens the purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early_249"
+ *      plan ($249). Otherwise it is previewed as "operate" ($299). Nothing is reserved yet.
  *   2. Confirm. When the Owner confirms, the confirming mutation reserves a place. Convex runs mutations
  *      serializably, so this is the one point where two companies racing for the last place are decided:
- *      the second finds 15 used, its purchase is NOT sent at $199, and it is previewed again at $349 with
+ *      the second finds 15 used, its purchase is NOT sent at $249, and it is previewed again at $299 with
  *      words saying the last place was just taken. Nobody is charged a price they were not shown.
- *   3. Pay. Only a reserved purchase is attached as "operate_early". The place is CLAIMED when Autumn's record
- *      (read by storeAccount after the purchase, a webhook or a refresh) shows "operate_early" active. Autumn
+ *   3. Pay. Only a reserved purchase is attached as "operate_early_249". The place is CLAIMED when Autumn's record
+ *      (read by storeAccount after the purchase, a webhook or a refresh) shows an early-user plan active. Autumn
  *      activates a plan on payment by default, so active means the first payment succeeded.
  *   4. Abandon. A reservation whose purchase failed is released at once. One that went to a payment page and
  *      was never paid is released once that page can no longer be paid (RESERVE_MS), or by staff.
  *
- * Used places = claimed + ended + reserved-and-not-expired. A payment that Autumn reports for "operate_early"
+ * Used places = claimed + ended + reserved-and-not-expired. A payment that Autumn reports for an early-user plan
  * is always honored (the company pays what it was charged), even if staff released its reservation early.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "./autumn";
-import { AUTUMN, CREDIT_PURCHASE_PLANS, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS } from "./catalog";
+import { AUTUMN, CREDIT_PURCHASE_PLANS, EARLY_BONUS_AGENTS, EARLY_OFFER, earlyCentsOf, earlyPlanOf, isEarlyAutumnPlan, PLANS } from "./catalog";
 import type { Projection } from "./projection";
 import { FOUNDING_OFFER, enrollmentState, type Campaign } from "../founding/offer";
 
@@ -113,8 +114,8 @@ async function enrollmentClosed(ctx: QueryCtx | MutationCtx, used: number, now: 
 
 /**
  * The offer is sold only once it is switched on: EARLY_OFFER=on on the Convex deployment. Off by default,
- * because the "operate_early" plan must exist in Autumn first (cd billing && npx atmn push); attaching a plan
- * Autumn does not know would fail the purchase. While off, every company is offered Operate at $349, nothing
+ * because the "operate_early_249" plan must exist in Autumn first (cd billing && npx atmn push); attaching a plan
+ * Autumn does not know would fail the purchase. While off, every company is offered Operate at $299, nothing
  * shows the offer, and places already held keep working (claims, the month-12 move and reminders still run).
  */
 export function earlyOfferOn(env: Record<string, string | undefined> = process.env): boolean {
@@ -122,7 +123,7 @@ export function earlyOfferOn(env: Record<string, string | undefined> = process.e
 }
 
 /**
- * Whether this company would be offered $199 now. A company that reserved a place itself and has not paid
+ * Whether this company would be offered the early-user price now. A company that reserved a place itself and has not paid
  * yet keeps its own reservation (it is not counted against it).
  */
 export async function eligibility(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: AutumnEnv, account: Doc<"billingAccounts"> | null, now: number): Promise<Eligibility> {
@@ -169,7 +170,7 @@ export async function releasePlace(ctx: MutationCtx, row: Doc<"earlyOffers">, re
 
 /**
  * Called whenever Selestial's copy of Autumn's record is refreshed (storeAccount). Claims a place when the
- * $199 plan shows active, notices the month-12 move once Autumn shows it scheduled, and ends the offer when
+ * early-user plan shows active, notices the month-12 move once Autumn shows it scheduled, and ends the offer when
  * the company moved to the full price or cancelled. Returns what changed, for the event log.
  */
 /**
@@ -194,7 +195,7 @@ export async function grantEarlyBonus(ctx: MutationCtx, companyId: Id<"companies
  */
 function firstPaymentSeen(invoices: Doc<"billingAccounts">["invoices"], trialEndedAt: number, now: number): boolean {
   if (now >= trialEndedAt + RESERVE_MS) return true;
-  return invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0 && ((invoice.planIds ?? []).length === 0 || invoice.planIds!.includes(AUTUMN.earlyPlan)) && invoice.createdAt >= trialEndedAt - PERIOD_SLACK_MS);
+  return invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0 && ((invoice.planIds ?? []).length === 0 || invoice.planIds!.some(isEarlyAutumnPlan)) && invoice.createdAt >= trialEndedAt - PERIOD_SLACK_MS);
 }
 
 export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; projection: Projection; invoices: Doc<"billingAccounts">["invoices"]; now: number }): Promise<"claimed" | "switch_confirmed" | "ended" | null> {
@@ -202,7 +203,7 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
   const row = await offerFor(ctx, input.companyId, input.env);
   // A place claimed before the bonus existed gets it on the next sync.
   if (row?.claimedAt !== undefined) await grantEarlyBonus(ctx, input.companyId, row.claimedAt);
-  const onEarly = projection.plan !== null && projection.autumnPlanId === AUTUMN.earlyPlan;
+  const onEarly = projection.plan !== null && isEarlyAutumnPlan(projection.autumnPlanId);
   if (onEarly) {
     if (!row || row.state === "reserved" || row.state === "released") {
       // Bought with a free trial (the holiday offer): nothing is paid yet. The place stays held through the trial and
@@ -258,7 +259,7 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
   return null;
 }
 
-/** What the Owner is told about the offer, in one place, so the screen never shows $199 when it won't be honored. */
+/** What the Owner is told about the offer, in one place, so the screen never shows the price when it won't be honored. */
 export type OwnerOffer =
   | { kind: "none" }
   | { kind: "available"; placesLeft: number; places: number; monthlyCents: number; fullCents: number; months: number }
@@ -267,16 +268,21 @@ export type OwnerOffer =
   | { kind: "active"; endsAt: number; monthlyCents: number; fullCents: number; switchScheduled: boolean; ending: boolean };
 
 export async function ownerOffer(ctx: QueryCtx, companyId: Id<"companies">, env: AutumnEnv, account: Doc<"billingAccounts"> | null, now: number): Promise<OwnerOffer> {
-  const base = { monthlyCents: EARLY_OFFER.monthlyCents, fullCents: PLANS[EARLY_OFFER.plan].monthlyCents };
+  const fullCents = PLANS[EARLY_OFFER.plan].monthlyCents;
+  // A company already on the early-user price is told what it pays, which may be an earlier price than the one on sale.
+  const paying = { monthlyCents: earlyCentsOf(account?.autumnPlanId), fullCents };
   const row = await offerFor(ctx, companyId, env);
-  if (row?.state === "claimed" && row.offerEndsAt && account?.autumnPlanId === AUTUMN.earlyPlan) {
-    return { kind: "active", endsAt: row.offerEndsAt, ...base, switchScheduled: row.switchConfirmedAt !== undefined, ending: account.subscription.endsAt !== null };
+  if (row?.state === "claimed" && row.offerEndsAt && isEarlyAutumnPlan(account?.autumnPlanId)) {
+    return { kind: "active", endsAt: row.offerEndsAt, ...paying, switchScheduled: row.switchConfirmedAt !== undefined, ending: account!.subscription.endsAt !== null };
   }
   // In the free trial the early-user price was bought with: it starts when the trial ends.
-  if (row?.state === "reserved" && row.trialEndsAt !== undefined && row.reservedUntil > now && account?.autumnPlanId === AUTUMN.earlyPlan) return { kind: "trial", startsAt: row.trialEndsAt, ...base, months: EARLY_OFFER.months };
+  if (row?.state === "reserved" && row.trialEndsAt !== undefined && row.reservedUntil > now && isEarlyAutumnPlan(account?.autumnPlanId)) return { kind: "trial", startsAt: row.trialEndsAt, ...paying, months: EARLY_OFFER.months };
   if (account?.plan && account.plan !== "recruiter") return { kind: "none" };
-  if (row?.state === "reserved" && row.reservedUntil > now) return { kind: "reserved", until: row.reservedUntil, ...base, months: EARLY_OFFER.months };
+  if (row?.state === "reserved" && row.reservedUntil > now) {
+    const purchase = row.intentId ? await ctx.db.get(row.intentId) : null;
+    return { kind: "reserved", until: row.reservedUntil, monthlyCents: earlyCentsOf(earlyPlanOf(purchase)), fullCents, months: EARLY_OFFER.months };
+  }
   const verdict = await eligibility(ctx, companyId, env, account, now);
   if (!verdict.eligible) return { kind: "none" };
-  return { kind: "available", placesLeft: verdict.placesLeft, places: EARLY_OFFER.places, ...base, months: EARLY_OFFER.months };
+  return { kind: "available", placesLeft: verdict.placesLeft, places: EARLY_OFFER.places, monthlyCents: EARLY_OFFER.monthlyCents, fullCents, months: EARLY_OFFER.months };
 }

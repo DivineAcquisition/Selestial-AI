@@ -21,6 +21,7 @@ import { budgetReason, checkedRef, continuationsOf, keyOf, linksOf, nameOf, requ
 import { subscriptionsOf } from "./agents/collab/views";
 import { maySee, mayTakePart, type Reader } from "./agents/collab/who";
 import { companyQuery } from "./lib/builders";
+import { plainLine, plainReply, wordsOfName } from "./lib/chat/plain";
 import { isManager, isOwner } from "./lib/roles";
 import { agentValidator, type Agent } from "./lib/statuses";
 
@@ -87,7 +88,7 @@ async function rowOf(ctx: Ctx, reader: Reader, conversation: Conversation): Prom
     holder: await holderView(ctx, reader, conversation.holder),
     dueAt: conversation.dueAt ?? null,
     lastAt: conversation.lastAt,
-    preview: conversation.preview ?? null,
+    preview: plainLine(conversation.preview ?? null),
     restrictions: conversation.restrictions.map((limit) => RESTRICTION_WORDS[limit].short),
     record,
     mine,
@@ -209,13 +210,13 @@ async function messageView(ctx: Ctx, reader: Reader, row: Doc<"agentConversation
     kind: row.kind,
     from: await speakerView(ctx, reader, row.from),
     to: row.to ? await speakerView(ctx, reader, row.to) : null,
-    text: row.text,
+    text: row.from.kind === "person" ? row.text : plainReply(row.text),
     at: row.at,
     evidence: await openEvidence(ctx, reader, row.evidence ?? []),
-    findings: (row.findings ?? []).map((one) => ({ metric: one.metric, value: one.value, outOf: one.outOf ?? null, support: one.support })),
-    unknowns: row.unknowns ?? [],
-    recommendation: row.recommendation ?? null,
-    actions: row.actions ?? [],
+    findings: (row.findings ?? []).map((one) => ({ metric: plainLine(one.metric), value: one.value, outOf: one.outOf ?? null, support: one.support })),
+    unknowns: (row.unknowns ?? []).map((line) => plainLine(line)),
+    recommendation: plainLine(row.recommendation ?? null),
+    actions: (row.actions ?? []).map((line) => plainLine(line)),
     check: row.check
       ? {
           checkedAt: row.check.checkedAt,
@@ -235,7 +236,7 @@ async function waitingFor(ctx: Ctx, reader: Reader, conversation: Conversation, 
   for (const request of requests) {
     if (request.state !== "needs_information" || request.holder.kind !== "person" || !request.missing) continue;
     const mine = request.holder.memberId === undefined ? isManager(reader.role) : request.holder.memberId === reader.member._id || isOwner(reader.role);
-    out.push({ requestId: request._id, revision: request.revision, question: request.missing.question, reason: request.missing.reason, field: request.missing.field, askedBy: request.from ? nameOf(request.from) : "Selestial AI", needs: nameOf(request.to), dueAt: request.dueAt, mayAnswer: mine && mayTakePart(reader, conversation) });
+    out.push({ requestId: request._id, revision: request.revision, question: plainLine(request.missing.question), reason: plainLine(request.missing.reason), field: wordsOfName(request.missing.field), askedBy: request.from ? nameOf(request.from) : "Selestial AI", needs: nameOf(request.to), dueAt: request.dueAt, mayAnswer: mine && mayTakePart(reader, conversation) });
   }
   return out;
 }
@@ -288,7 +289,7 @@ export const get = companyQuery({
       ...(await rowOf(ctx, ctx, conversation)),
       createdAt: conversation.createdAt,
       closedAt: conversation.closedAt ?? null,
-      outcome: conversation.outcome ?? null,
+      outcome: plainLine(conversation.outcome ?? null),
       paused: conversation.pausedAt !== undefined,
       off,
       records,
@@ -341,7 +342,7 @@ export const card = companyQuery({
       const answer = row.answerId ? await ctx.db.get(row.answerId) : null;
       parts.push({ id: row._id, agent: row.to, name: nameOf(row.to), from: row.from ? nameOf(row.from) : "Selestial AI", state: row.state, question: row.question, answer: answer && !answer.redactedAt ? answer.text : null, outdated: answer?.outdated !== undefined, checked: (answer?.evidence ?? []).some((one) => one.kind === "verified"), why: row.closedWhy ?? null });
     }
-    return { ...(await rowOf(ctx, ctx, conversation)), parts, outcome: conversation.outcome ?? null, waiting: await waitingFor(ctx, ctx, conversation, requests), approvals: (await approvalsOf(ctx, ctx, conversation, requests)).length };
+    return { ...(await rowOf(ctx, ctx, conversation)), parts, outcome: plainLine(conversation.outcome ?? null), waiting: await waitingFor(ctx, ctx, conversation, requests), approvals: (await approvalsOf(ctx, ctx, conversation, requests)).length };
   },
 });
 

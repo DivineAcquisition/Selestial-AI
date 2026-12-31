@@ -19,10 +19,12 @@ export const LAYER_LABEL: Record<LayerId, string> = {
   availability: "Time off",
   business: "Business events",
   deadlines: "Due dates",
-  external: "Connected calendar",
+  external: "Google calendars",
 };
-/** The operational view. Due dates and connected-calendar busy time are one filter away. */
-export const DEFAULT_LAYERS: readonly LayerId[] = ["jobs", "hiring", "sales", "quality", "availability", "business"];
+/** The operational view, with the connected Google calendars. Due dates are one filter away. */
+export const DEFAULT_LAYERS: readonly LayerId[] = ["jobs", "hiring", "sales", "quality", "availability", "business", "external"];
+/** What it was until December 30, 2026. A browser that remembered exactly this never chose to hide Google. */
+const EARLIER_DEFAULT: readonly LayerId[] = ["jobs", "hiring", "sales", "quality", "availability", "business"];
 
 /** Agenda reads two weeks from the chosen day. */
 export const AGENDA_DAYS = 14;
@@ -85,6 +87,11 @@ export function writeState(state: CalendarState, current: URLSearchParams): URLS
 
 export type Preferences = { view: View | null; layers: LayerId[] | null };
 
+/** What is kept. `google` says it was chosen since Google calendars became part of the usual view. */
+export function serializePreferences(view: View, layers: readonly LayerId[]): string {
+  return JSON.stringify({ view, layers, google: true });
+}
+
 /** One entry for each person in each company, in the browser only. */
 export function preferencesKey(userId: string, companyId: string): string {
   return `selestial.calendar:${userId}:${companyId}`;
@@ -92,10 +99,12 @@ export function preferencesKey(userId: string, companyId: string): string {
 
 export function parsePreferences(raw: string | null | undefined): Preferences {
   try {
-    const value = raw ? (JSON.parse(raw) as { view?: unknown; layers?: unknown }) : {};
+    const value = raw ? (JSON.parse(raw) as { view?: unknown; layers?: unknown; google?: unknown }) : {};
+    const layers = Array.isArray(value.layers) ? LAYER_IDS.filter((layer) => (value.layers as unknown[]).includes(layer)) : null;
+    const untouched = layers && value.google !== true && layers.length === EARLIER_DEFAULT.length && EARLIER_DEFAULT.every((layer) => layers.includes(layer));
     return {
       view: (VIEWS as readonly unknown[]).includes(value.view) ? (value.view as View) : null,
-      layers: Array.isArray(value.layers) ? LAYER_IDS.filter((layer) => (value.layers as unknown[]).includes(layer)) : null,
+      layers: untouched ? [...DEFAULT_LAYERS] : layers,
     };
   } catch {
     return { view: null, layers: null };

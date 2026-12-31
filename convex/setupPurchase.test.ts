@@ -49,7 +49,7 @@ describe("a plan bought from setup", () => {
     expect(await recommended("recruiter", ["sales", "dispatch"])).toBe("essentials");
     const review = (await owner.as.query(api.setup.planReview, { companyId: owner.companyId }))!;
     expect(review).toMatchObject({ state: "recommended", upgrading: false, holdCents: 100, card: { last4: "4242" } });
-    expect(review.options.map((row) => [row.plan, row.recommended, row.dueTodayCents])).toEqual([["essentials", true, 149_00], ["operate", false, 349_00]]);
+    expect(review.options.map((row) => [row.plan, row.recommended, row.dueTodayCents])).toEqual([["essentials", true, 149_00], ["operate", false, 299_00]]);
   });
 
   it("vertical slice: Sales and Retention, one $1.00 hold released, one charge, one build with the browser closed, and a next step for both", async () => {
@@ -69,7 +69,7 @@ describe("a plan bought from setup", () => {
     expect(attaches()).toHaveLength(1);
     expect(attaches()[0].body).toMatchObject({ plan_id: "operate" });
     // Revenue is the plan's own invoice. The hold is never one.
-    expect(billing.customerFor(`company_${owner.companyId}`).invoices.map((row) => row.total)).toEqual([349]);
+    expect(billing.customerFor(`company_${owner.companyId}`).invoices.map((row) => row.total)).toEqual([299]);
 
     const setup = await setupRow(t, owner.companyId);
     expect(setup.attempt).toMatchObject({ intentId, state: "built", plan: "operate", selection: ["sales", "retention"] });

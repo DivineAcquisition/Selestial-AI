@@ -398,7 +398,7 @@ describe("Messaging consent and the sending policy", () => {
       representative: { name: "Ann Owner", title: "Owner", email: "Ann@Alpha.example" },
       supportEmail: "help@alpha.example",
     });
-    expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportPhone: "512 555" }))).toBe("The support phone must be in international form, for example +15125550100.");
+    expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportPhone: "512 555" }))).toBe("The support phone needs its area code and full number, for example (512) 555-0100.");
     expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportEmail: "nope" }))).toBe("The support email is not a valid email address.");
     const identity = (await s.as.query(api.compliance.profile, { companyId: s.companyId })).readiness.operations.find((row) => row.key === "identity");
     expect(identity).toMatchObject({ state: "ready", label: "Business details complete" });

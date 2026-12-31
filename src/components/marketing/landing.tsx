@@ -41,6 +41,7 @@ import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalo
 import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, ONE_TEXT, PLATFORM, PRICING, SETUP, TEAM, WEEKLY, WHO } from "@/lib/marketing/content";
 import { homeChapter, homeGutter, homeHeroTitle, homeLead, homeShell, homeTitle } from "@/lib/marketing/ui";
 import { SEEN, WHY } from "@/lib/marketing/screens";
+import { saleOf } from "@/lib/pricing/sale";
 import type { PricingView } from "@/lib/pricing/view";
 import { cn } from "@/lib/utils";
 
@@ -158,6 +159,7 @@ function BonusNote({ pricing }: { pricing: PricingView }) {
 }
 
 export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNode; /** The plans as the backend opens them, and the offers in force (src/lib/pricing/load.ts). */ pricing: PricingView }) {
+  const sale = saleOf(pricing);
   return (
     <div className="home-page">
       <HashReveal />
@@ -279,7 +281,7 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         }
       >
         <LegacyAnchor id="how-agents-work" />
-        <TeamRows />
+        <TeamRows sale={sale} />
         <Disclosure id={COORDINATION.id} summary={TEAM.coordination} hint={COORDINATION.lead} className="mt-12">
           <CoordinationMap />
         </Disclosure>

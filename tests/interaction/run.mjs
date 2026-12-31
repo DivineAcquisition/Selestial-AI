@@ -582,7 +582,7 @@ await check("hosted upgrade: the review shows the amounts and the $1.00 check ap
   const dialog = page.getByRole("dialog", { name: "Review upgrade to Operate" });
   await dialog.waitFor();
   const text = await dialog.innerText();
-  for (const words of ["$133.33", "Then each month, from Jan 3, 2027", "$349.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
+  for (const words of ["$100.00", "Then each month, from Jan 3, 2027", "$299.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
   same(await dialog.getByRole("button", { name: /Pay|Confirm/ }).count(), 0, "buttons that read as a charge");
   same(await cardCalls(page), 0, "card forms opened");
   same(await dialog.locator("iframe").count(), 0, "embedded frames");
@@ -602,7 +602,7 @@ await check("hosted upgrade: a double click asks billing once, with the total th
   await page.goto(`${base}?screen=hosted-review`);
   await page.evaluate(() => (window.__holdNext = "billing:confirmIntent"));
   await page.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
-  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [10000], "what Continue sends");
 });
 
 await check("free trial with no card: one Stripe page is promised, and coming back says the trial is starting, never a payment", async (page) => {
@@ -1818,26 +1818,37 @@ await check("recruiter hiring answers: Save is off until they change, an edit sa
   same(await page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 0, "Saved. after another edit");
 });
 
-await check("pricing setup: an answer says it is unsaved, Save sends it once, and saved stays said after the new revision arrives", async (page) => {
+await check("your costs: nothing is saved until the questions are finished, then an answer saves itself once and saved stays said after the new revision arrives", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {
       "services:saveProfile": (answers, args) => {
         const profile = answers["services:profile"];
-        answers["services:profile"] = { ...profile, exists: true, revision: profile.revision + 1, context: args.context, costs: args.costs, strategy: args.strategy, positioning: args.positioning, researchDuringSetup: args.researchDuringSetup };
+        answers["services:profile"] = { ...profile, exists: true, revision: profile.revision + 1, setupCompletedAt: 1, context: args.context, costs: args.costs, strategy: args.strategy, positioning: args.positioning, researchDuringSetup: args.researchDuringSetup };
+        return { revision: profile.revision + 1, research: null };
       },
     };
   });
   await page.goto(`${base}?screen=pricing`);
+  await page.getByLabel("What do you pay a cleaner?").fill("20");
+  for (const press of ["Next", ...Array(5).fill("I’m not sure")]) await page.getByRole("button", { name: press, exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "That’s all of them." }).waitFor();
+  same((await calls(page)).length, 0, "calls before Finish");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await settles(async () => (await calls(page)).length, 1, "calls after Finish");
+  await page.getByRole("heading", { level: 1, name: "What a job costs you." }).waitFor();
+  await page.getByRole("button", { name: /^About your business/ }).click();
   const sells = page.getByRole("textbox", { name: "What you sell today" });
   await sells.fill("Standard clean from $150");
-  await page.getByText("You have unsaved changes.").waitFor();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await settles(async () => (await calls(page)).length, 1, "calls after saving");
-  same((await calls(page))[0].name, "services:saveProfile", "the function called");
-  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. once the new revision is in");
+  await settles(async () => (await calls(page)).length, 2, "calls after an answer");
+  const sent = await calls(page);
+  same(sent.map((call) => call.name), ["services:saveProfile", "services:saveProfile"], "the functions called");
+  same(sent.map((call) => call.args.expectedRevision), [0, 1], "the revision each save started from");
+  same(sent[1].args.context.currentServices, "Standard clean from $150", "what was sent");
+  await page.getByText("Saved", { exact: true }).first().waitFor({ state: "attached" });
   same(await sells.inputValue(), "Standard clean from $150", "the answer after saving");
   await sells.fill("Standard clean from $160");
-  await page.getByText("You have unsaved changes.").waitFor();
+  await settles(async () => (await calls(page)).at(-1).args.expectedRevision, 2, "the next save's revision");
+  same((await calls(page)).length, 3, "calls after another answer");
 });
 
 // --- Beyond the Playbooks: settings and editors with their own Save -------------------------------------

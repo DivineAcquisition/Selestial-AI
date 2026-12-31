@@ -1,7 +1,7 @@
 /**
  * The early-user price, as the Owner sees it (convex/lib/billing/earlyOffer.ts decides it; this only words it).
  *
- * Every line here is driven by what the server says will be honored: $199 is shown only when a place is open
+ * Every line here is driven by what the server says will be honored: the early-user price is shown only when a place is open
  * for this company (or it already holds one), never from a guess on this page. The remaining count is shown
  * because it is the server's own count and tells the Owner plainly that the offer is limited; it is never
  * shown as urgency, and it disappears when no place is left.
@@ -11,6 +11,7 @@ import { Sparkles } from "@/components/icons";
 import { money } from "@/lib/app/format";
 
 import type { OwnerOffer } from "../../../../convex/lib/billing/earlyOffer";
+import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../../convex/lib/billing/publicCatalog";
 
 const day = (at: number) =>
   new Date(at).toLocaleDateString("en-US", {
@@ -84,8 +85,8 @@ export function EarlyOfferConfirmNote({
   offer: OwnerOffer | undefined;
 }) {
   if (!early) return null;
-  const monthly = offer && offer.kind !== "none" ? offer.monthlyCents : 199_00;
-  const full = offer && offer.kind !== "none" ? offer.fullCents : 349_00;
+  const monthly = offer && offer.kind !== "none" ? offer.monthlyCents : EARLY_OFFER.monthlyCents;
+  const full = offer && offer.kind !== "none" ? offer.fullCents : PUBLIC_MONTHLY_CENTS.operate;
   return (
     <p className="text-sm text-strong">
       Early-user price: {whole(monthly)} a month for your first 12 months, then{" "}

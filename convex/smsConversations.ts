@@ -36,7 +36,7 @@ function ownerWords(owner: Doc<"smsConversations">["owner"], names: Map<string, 
     case "member":
       return names.get(owner.memberId) ?? "A team member";
     case "external":
-      return "Someone in the Quo app";
+      return "Someone outside Selestial";
     case "review":
       return "Review queue";
   }

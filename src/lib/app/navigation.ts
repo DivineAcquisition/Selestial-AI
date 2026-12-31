@@ -92,7 +92,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "buildings" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "chat" | "services" | "customers" | "buildings" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -162,7 +162,6 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
     accessNote: "Each chat is private to the person who started it. What chat may change is checked in Convex against that person's role and each agent's authority.",
     alsoAt: [`${APP_ROOT}/chats`, `${APP_ROOT}/agents/chat`],
   },
-  { id: "search", label: "Search", section: "persistent", purpose: "Find business records, jobs, conversations and tasks.", path: `${APP_ROOT}/search`, availability: PLANNED, minimumRole: "office" },
 ];
 
 /**
@@ -199,7 +198,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     path: `${APP_ROOT}/buildings`,
     availability: LIVE,
     minimumRole: "office",
-    accessNote: "Everyone reads the week. Owners and Managers offer shifts and change crews (docs/commercial/03-buildings.md). A plan without building crews says so on the page.",
+    accessNote: "Everyone reads the week and each shift's steps. Owners and Managers say yes, ask someone and change crews (docs/commercial/04-pages.md). A plan without building crews says so on the page.",
   },
   {
     id: "cleaners",
@@ -430,7 +429,7 @@ export const SERVICES_PAGES: readonly { path: string; label: string; purpose: st
   { path: `${APP_ROOT}/services/review`, label: "Review services", purpose: "Several drafts reviewed together, each published or submitted on its own for the version shown." },
   { path: `${APP_ROOT}/services/setup`, label: "Pricing setup", purpose: "What the company told setup: areas, team, costs, margin and strategy." },
   { path: `${APP_ROOT}/services/imports/[id]`, label: "Import review", purpose: "Rows read from a spreadsheet or pasted text, each reviewed before it becomes a draft." },
-  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: its workspace (editor, customer preview, Selestial, Review & publish), its live version and its history." },
+  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: how it runs, a page for each part of it (price, included, extras, team, booking, own prices, costs, history), and the change that waits for a yes." },
 ];
 
 /** Pages inside Finance, reached from it. They have no sidebar entry of their own. */
@@ -445,6 +444,7 @@ export const BOOKING_PAGES: readonly { path: string; label: string; purpose: str
 
 /** Pages inside Recruiter's Application forms. Application forms lists them. */
 export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/recruiter/staffing`, label: "Staffing requests", purpose: "What Dispatch asked Recruiter for when nobody could cover a visit: who is already in the hiring pipeline, what each still needs before they could work, and availability outreach for a person to approve. Nothing is sent, hired or made assignable from here." },
   { path: `${APP_ROOT}/agents/recruiter/setup`, label: "Set up with Recruiter", purpose: "Talk to Recruiter beside a live preview of the real hiring role, application, messages and controls: answer short questions, edit directly, see what changed, and publish deliberately. Also where the setup is maintained afterward." },
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];

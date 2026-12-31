@@ -36,7 +36,7 @@ export const researchTables = {
     agent: agentValidator,
     /** The agent run that asked, when one did. */
     runId: v.optional(v.id("agentRuns")),
-    provider: v.literal("grok"),
+    provider: v.union(v.literal("grok"), v.literal("claude")),
     question: v.string(),
     location: v.string(),
     options: v.object({ domains: v.array(v.string()), excludeDomains: v.array(v.string()), includeX: v.boolean(), fromDate: v.optional(v.string()), toDate: v.optional(v.string()) }),

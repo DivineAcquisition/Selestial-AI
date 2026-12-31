@@ -13,6 +13,8 @@
 import { v } from "convex/values";
 
 import { paidAi } from "./lib/aiBudget/paid";
+import { settleTask } from "./lib/aiBudget/ledger";
+import { clipCost, pictureCost } from "./lib/aiBudget/settle";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -127,8 +129,12 @@ export const complete = internalMutation({
     await settle(ctx, job, used);
     // Charged per image or video delivered; the rest of the hold goes back.
     if (job.executionId) await finishExecution(ctx, job.executionId, { completedUnits: used.images + used.videos });
-    if (job.set) await closeCost(ctx, job, { outcome: "ok", units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : job.kind === "speech_generate" ? { characters: job.prompt.length } : { images: args.outputs.length }, raw: args.raw });
-    else await recordUsage(ctx, { companyId: job.companyId, memberId: job.requestedBy, feature: job.kind, capability: job.capability as Capability, model: usageFor(job), jobId: job._id, units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : { images: args.outputs.length }, raw: args.raw ? JSON.parse(args.raw) : undefined, outcome: "ok" });
+    // What the provider says it used, at the price on record. A picture was counted when it arrived; a clip is counted now.
+    const usage: unknown = args.raw ? JSON.parse(args.raw) : null;
+    const cost = job.kind === "video_generate" ? clipCost(job.model, usage) : job.provider === "openai" ? pictureCost(job.model, { usage }) : null;
+    if (job.kind === "video_generate") await settleTask(ctx, `media:${job._id}`, cost, "usage_reported", Date.now());
+    if (job.set) await closeCost(ctx, job, { ...(cost ? { micros: cost.micros } : {}), outcome: "ok", units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : job.kind === "speech_generate" ? { characters: job.prompt.length } : { images: args.outputs.length }, raw: args.raw });
+    else await recordUsage(ctx, { companyId: job.companyId, memberId: job.requestedBy, feature: job.kind, capability: job.capability as Capability, model: usageFor(job), jobId: job._id, units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : { images: args.outputs.length }, raw: args.raw ? JSON.parse(args.raw) : undefined, outcome: "ok", ...(cost ? { estimatedMicros: cost.micros } : {}) });
     await recordEvent(ctx, { companyId: job.companyId, type: "media_job.completed", actor: { kind: "system" }, subject: { table: "mediaJobs", id: job._id }, data: { outputs: assets.length } });
     await stepEnded(ctx, job._id);
     return null;

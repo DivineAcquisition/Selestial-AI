@@ -178,6 +178,27 @@ describe("what customers, contractors and the office are told", () => {
     expect(j.problems).toEqual([]);
   });
 
+  it("Settings warns about a second business name beside the switch, before it is on, on a desk and a phone", async () => {
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: "Cedar Lane Holdings" });
+    await s.t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").first())!;
+      const brand = { displayName: "Cedar Lane Holdings", companyName: "Cedar Lane Holdings LLC", phone: "+15125550100", street: "1 Main St", city: "Austin", state: "TX", postalCode: "78701", email: "owner@example.com", website: "https://example.com", vertical: "PROFESSIONAL" };
+      await ctx.db.insert("textingRequests", { companyId: s.companyId, status: "active", phoneNumber: "+15125550100", brand, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt: 1 } as never);
+      const row = (await ctx.db.query("noticeSettings").first())!;
+      if (row) await ctx.db.patch(row._id, { state: "off" });
+    });
+    for (const [size, options] of [["1440", DESK], ["390", PHONE]] as const) {
+      const page = await open(`${SETTINGS}?for=customers`, options);
+      const note = page.getByRole("note", { name: "Your texts are registered under another name" });
+      await note.waitFor();
+      const [above, on] = [await note.boundingBox(), await page.getByRole("radio", { name: /^On/ }).boundingBox()];
+      expect(above!.y + above!.height, "read before the switch is reached").toBeLessThan(on!.y);
+      expect(await note.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/app/help", "/app/settings/messaging#messaging", "/app/agents/sales/booking-forms?panel=rules"]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "fits the screen").toBe(true);
+      await shot(page, `settings-two-names-${size}`, false);
+    }
+  });
+
   it("Settings says what blocks a notice, and who already does it, before it is turned on", async () => {
     const w = studio(s as never);
     await w.enable();

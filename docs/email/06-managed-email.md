@@ -136,7 +136,7 @@ At send time, for a business email of a company that has business email turned o
   - The three options (Selestial email, your domain, Gmail), each with its real state.
   - The sending identity.
   - Branding and signature, with a sample preview (desktop or phone, applicant or customer, labelled
-    "Sample").
+    "Sample"). The logo, colors and layout have their own page, Email branding (`08-branding.md`).
   - Where replies go.
   - Sending preferences: the sender per team, the fallback, the daily limit, links to quiet hours and agent
     permissions.
@@ -215,7 +215,6 @@ No email was sent during this work. The provider-backed end-to-end check is in s
 ## 11. Not built in this phase (known gaps)
 
 - A per-agent sending-hours schedule beyond the company's quiet hours (those apply to email today).
-- Logo upload specific to email (the letter uses the company's existing brand logo and colour).
 - New templates for every business moment listed in the brief. Today's emails use the existing agent-written
   bodies inside the company letter frame (`companyLetter`).
 - Activity cards on each record's own timeline for received email. Events (`email.reply_received`, …) are

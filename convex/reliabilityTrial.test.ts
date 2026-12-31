@@ -431,9 +431,9 @@ describe("one plan start at a time", () => {
     await s.confirm(chosen);
     expect(await s.stage(left)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/You chose another plan.*Nothing was charged/) });
     await s.addCard();
-    expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate_early"]);
+    expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate_early_249"]);
     expect(holds()).toBe(1);
-    expect(s.customer).toMatchObject({ plan: "operate_early", trialEndsAt: expect.any(Number) });
+    expect(s.customer).toMatchObject({ plan: "operate_early_249", trialEndsAt: expect.any(Number) });
     expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!.plan)).toBe("operate");
     // What the first one had reserved is given back, so it isn't one of the 15 free places used up.
     expect((await s.t.run((ctx) => ctx.db.query("recruiterFreePlaces").collect())).map((row) => row.state)).toEqual(first === "free" ? ["released"] : []);
@@ -458,7 +458,7 @@ describe("one plan start at a time", () => {
     await s.confirm(operate);
     await s.confirm(launch);
     delete process.env.PLAN_CARD_CHECK;
-    expect(s.customer).toMatchObject({ plan: "operate_early", scheduled: null });
+    expect(s.customer).toMatchObject({ plan: "operate_early_249", scheduled: null });
     expect(attaches()).toHaveLength(1);
     expect(await s.stage(launch)).toMatchObject({ stage: "failed", problem: expect.stringMatching(/already has a larger plan.*nothing was charged/) });
   });

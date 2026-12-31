@@ -1,8 +1,8 @@
 # Demo video watch tracking
 
-Booked-call leads get a link like `https://www.selestial.io/demo?cid={{contact.id}}` in GoHighLevel nurture
+Booked-call leads and Meta lead-form leads get a link like `https://www.selestial.io/demo?cid={{contact.id}}` in GoHighLevel nurture
 email and SMS. The page plays the Selestial demo. Unique seconds watched and the highest percent of the
-224-second video are written to that contact, and tags `demo-video-25`, `demo-video-50`, `demo-video-75`
+298-second video are written to that contact, and tags `demo-video-25`, `demo-video-50`, `demo-video-75`
 and `demo-video-100` are added as those marks are reached.
 
 `/demo/confirmed` and `/demo/confirmation` are unchanged. `/demo` is noindex and is not in the sitemap.
@@ -29,7 +29,9 @@ Writes use the same Convex credentials as funnel tracking (`docs/marketing/ghl-f
 The backend writes only when all of these are true:
 
 - the contact exists in that location
-- the contact already has one of `demo-booked`, `demo-rescheduled`, `demo-cancelled`, `demo-attended`, `demo-no-show`
+- the contact already has one of `demo-booked`, `demo-rescheduled`, `demo-cancelled`, `demo-attended`, `demo-no-show`, or `fb-lead-form`
+
+A contact with none of those tags is skipped. An unknown id is skipped. The video still plays either way.
 
 It never creates a contact, never changes an opportunity, never removes a tag, and never writes a lower
 progress value. Custom fields are looked up by name at runtime:
@@ -45,9 +47,9 @@ Create the two fields and the four tags in the location before relying on workfl
 
 The 1080p and 720p files and the poster are on the public Vercel Blob store used for tutorials:
 
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/demo-1080.mp4
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/demo-720.mp4
-- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v1/poster.jpg
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/demo-1080.mp4
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/demo-720.mp4
+- https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/poster.jpg
 
 The page plays 720p on a narrow screen or a slow connection, otherwise 1080p, and falls back to 720p if
 the first file fails.
@@ -56,5 +58,6 @@ the first file fails.
 
 1. Confirm production Convex still has `GHL_TRACKING_TOKEN` and `GHL_TRACKING_LOCATION_ID`.
 2. Open `https://www.selestial.io/demo` with no query: the video plays, and the contact in GHL is unchanged.
-3. Open the link for a controlled booked contact, watch past 25%, then check that contact's fields and tags.
-4. Confirm `/demo` is absent from `https://www.selestial.io/sitemap.xml` and sends `noindex`.
+3. Open the link for a controlled booked contact, and separately for a contact tagged `fb-lead-form`, watch past 25%, then check that contact's fields and tags.
+4. Open the link for a contact that has neither a booking tag nor `fb-lead-form`: the video plays, and that contact is unchanged.
+5. Confirm `/demo` is absent from `https://www.selestial.io/sitemap.xml` and sends `noindex`.

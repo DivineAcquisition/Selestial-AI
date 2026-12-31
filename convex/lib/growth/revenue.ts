@@ -4,9 +4,9 @@
  * MRR is not cash. It is the recurring monthly price of each subscription that is active now, from Selestial's
  * billing record (billingAccounts.autumnPlanId), at the plan's recurring price:
  *
- *   - Operate's early-user price is $199 (its own Autumn plan); Operate $349; Expand $699; Recruiter $49.
+ *   - Operate's early-user price is $249, or $199 for a company that bought it before December 30, 2026 (each its own Autumn plan); Operate $299; Expand $699; Recruiter $69.
  *   - Enterprise: the company's own contract price (enterpriseContracts), not a list price.
- *   - Recruiter's booked-demo introductory price ($39 for the first month) counts at Recruiter's recurring $49:
+ *   - Recruiter's booked-demo introductory price ($39 for the first month) counts at Recruiter's recurring $69:
  *     the intro month is a one-off reduction, not the run rate.
  *   - Every plan on sale is billed monthly. There is no annual plan; if one is added, its price must be divided by 12
  *     here and the change recorded in this file.
@@ -19,7 +19,7 @@
  * was already paying is a baseline, never "new". Movements exist only from the ledger's first entry onward; the
  * report says from when.
  */
-import { EARLY_OFFER, ENTERPRISE_PREFIX, isComplimentaryAutumnPlan, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
+import { earlyCentsOf, ENTERPRISE_PREFIX, isComplimentaryAutumnPlan, isEarlyAutumnPlan, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
 
 export function recurringMonthlyCents(autumnPlanId: string | null | undefined): number | null {
   if (!autumnPlanId) return null;
@@ -27,7 +27,7 @@ export function recurringMonthlyCents(autumnPlanId: string | null | undefined): 
   if (isComplimentaryAutumnPlan(autumnPlanId)) return 0;
   // Negotiated per company: its contract says what it pays (growthRevenue.ts reads it), never the list price of Expand.
   if (autumnPlanId.startsWith(ENTERPRISE_PREFIX)) return null;
-  if (autumnPlanId === "operate_early") return EARLY_OFFER.monthlyCents;
+  if (isEarlyAutumnPlan(autumnPlanId)) return earlyCentsOf(autumnPlanId);
   const plan = planIdFromAutumn(autumnPlanId);
   if (!plan) return null;
   if (autumnPlanId === "recruiter_intro" || plan === RECRUITER_INTRO.plan) return PLANS.recruiter.monthlyCents;

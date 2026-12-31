@@ -128,9 +128,11 @@ export const SPECIALIST_NAMES: Record<string, string> = {
   "team-coordinator": "Team Coordinator",
 };
 
-export function toolWords(tool: string, status: StepStatus): string {
-  const words = TOOL_WORDS[tool] ?? { working: "Working", done: tool.replace(/_/g, " ") };
-  return status === "running" ? words.working : words.done;
+/** What a step is called. `title` is the server's own words for it, so an action without words here never shows its inner name. */
+export function toolWords(tool: string, status: StepStatus, title?: string | null): string {
+  const words = TOOL_WORDS[tool];
+  if (words) return status === "running" ? words.working : words.done;
+  return title || (status === "running" ? "Working" : "Work in Selestial");
 }
 
 export const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -147,9 +149,9 @@ export function chatFailureWords(error: unknown): { title: string; body: string;
   const message = error instanceof Error ? error.message : String(error);
   if (NOT_DEPLOYED.test(message)) {
     return {
-      title: "Chat is not switched on for this workspace yet",
-      body: "The chat screens are here, but the server side of Company Chat has not been deployed to this workspace's backend yet. Nothing is wrong with your account, and the rest of Selestial works as usual.",
-      short: "Its server side is not deployed yet. The rest of Selestial works as usual.",
+      title: "Chat isn't ready in this workspace yet",
+      body: "Nothing is wrong with your account, and the rest of Selestial works as usual. Try again in a few minutes.",
+      short: "It isn't ready here yet. The rest of Selestial works as usual.",
     };
   }
   return { title: "Chat could not load", body: "Something went wrong while loading chat. The rest of Selestial still works. Try again in a moment.", short: "Something went wrong. Try again in a moment." };

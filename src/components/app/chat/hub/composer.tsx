@@ -230,8 +230,10 @@ export function ChatComposer({
   const uploading = draft.uploads.some((upload) => !upload.storageId && !upload.error);
   const failed = draft.uploads.some((upload) => upload.error);
   const filled = Boolean(draft.text.trim() || draft.uploads.some((upload) => upload.storageId));
-  // An agent still at work takes more words, never files; Selestial AI answers one message at a time.
-  const joins = working && engine === "agent" && draft.uploads.length === 0;
+  // Nobody has to wait for an answer to end to say more. An agent reads it at its next step (words only, never files);
+  // Selestial AI answers it as soon as the answer before is done.
+  const holdsFiles = working && engine === "agent";
+  const joins = working && !(holdsFiles && draft.uploads.length > 0);
   const why = blocked ?? (!online ? "You're offline. Your message is kept here until you're back." : null);
   // Who can be written to is known before anything goes.
   const sendable = filled && !draft.sending && !uploading && !failed && !why && (!working || joins) && (engine === "agent" || Boolean(draft.text.trim()));
@@ -252,7 +254,7 @@ export function ChatComposer({
     // Only the answer about who is available sends it, once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [people]);
-  const fileHint = working ? `Attach files once ${name} has answered` : "Attach files";
+  const fileHint = holdsFiles ? `Attach files once ${name} has answered` : "Attach files";
   return (
     <div data-chat-composer ref={box}>
       <form
@@ -264,7 +266,7 @@ export function ChatComposer({
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          if (!blocked && !working && !draft.sending && event.dataTransfer.files.length) void attach(event.dataTransfer.files);
+          if (!blocked && !holdsFiles && !draft.sending && event.dataTransfer.files.length) void attach(event.dataTransfer.files);
         }}
       >
         {about.length || picked.length || draft.uploads.length || (page && draft.includePage) ? (
@@ -320,7 +322,7 @@ export function ChatComposer({
           onChange={(event) => drafts.update(slot, { text: event.target.value })}
           onPaste={(event) => {
             const pictures = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith("image/"));
-            if (pictures.length && !blocked && !working) {
+            if (pictures.length && !blocked && !holdsFiles) {
               event.preventDefault();
               void attach(pictures);
             }
@@ -331,13 +333,13 @@ export function ChatComposer({
             event.preventDefault();
             submit();
           }}
-          placeholder={placeholder ?? (joins || (working && engine === "agent") ? `Add to what ${name} is doing…` : `Message ${name}…`)}
+          placeholder={placeholder ?? (holdsFiles ? `Add to what ${name} is doing…` : `Message ${name}…`)}
           className="block max-h-[220px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-base leading-relaxed text-strong outline-none placeholder:text-placeholder"
         />
         <div className="flex flex-wrap items-center gap-1 px-2 pb-2 sm:gap-1.5">
           <RecipientControl who={who} people={people} onPick={onPick} thread={thread} />
           <input ref={file} type="file" accept={FILES[engine].accept} multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { if (event.target.files?.length) void attach(event.target.files); event.target.value = ""; }} />
-          <button type="button" onClick={() => file.current?.click()} disabled={Boolean(blocked) || working || draft.sending || !online} aria-label={fileHint} title={fileHint} className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40 pointer-coarse:size-11">
+          <button type="button" onClick={() => file.current?.click()} disabled={Boolean(blocked) || holdsFiles || draft.sending || !online} aria-label={fileHint} title={fileHint} className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-40 pointer-coarse:size-11">
             <Paperclip className="size-[18px]" aria-hidden />
           </button>
           <span className="relative">
@@ -368,9 +370,11 @@ export function ChatComposer({
             disabled={stops ? stopping : !sendable}
             aria-label={stops ? (stopping ? "Stopping" : `Stop ${name}`) : `Send to ${name}`}
             title={stops ? `Stop ${name}` : `Send to ${name}`}
-            className="ui-btn-primary ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:size-11"
+            className="chat-send ui-btn-primary ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-45 pointer-coarse:size-11"
           >
-            {draft.sending ? <Spinner className="size-4" /> : stops ? <Square className="size-3.5 fill-current" aria-hidden /> : <ArrowUp className="size-[18px]" aria-hidden />}
+            <span key={draft.sending ? "sending" : stops ? "stop" : "send"} className="chat-pop inline-flex">
+              {draft.sending ? <Spinner className="size-4" /> : stops ? <Square className="size-3.5 fill-current" aria-hidden /> : <ArrowUp className="size-[18px]" aria-hidden />}
+            </span>
           </button>
         </div>
       </form>

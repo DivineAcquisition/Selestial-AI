@@ -19,10 +19,10 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: Recruiter is its own plan ($49/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
+ * BILLING: Recruiter is its own plan ($69/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
  * the page leads with (the owner's brief of December 8, 2026). The introductory month stays configured and is
  * still mentioned, never as the headline price: companies new to Recruiter pay $39 for their first month, then
- * $49 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
+ * $69 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
  * AI work beyond the plan's credit allowance from credit top-ups, so the hero says both are billed separately.
  * Recruiter has a Recruiter-only entry,
  * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
@@ -35,7 +35,7 @@ import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 /** Must match convex/lib/billing/catalog.ts: PLANS.recruiter.monthlyCents and RECRUITER_INTRO.firstMonthCents (tested). */
-export const RECRUITER_PRICE = "$49";
+export const RECRUITER_PRICE = "$69";
 export const RECRUITER_INTRO_PRICE = "$39";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
@@ -302,7 +302,7 @@ export const FAQ = {
     },
     {
       q: "What does Recruiter cost, and what’s included?",
-      a: "Recruiter is $49 a month until you cancel. Companies new to Recruiter pay $39 for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
+      a: `Recruiter is ${RECRUITER_PRICE} a month until you cancel. Companies new to Recruiter pay ${RECRUITER_INTRO_PRICE} for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.`,
     },
     {
       q: "Can I upgrade later?",
@@ -316,7 +316,7 @@ export const FAQ = {
 };
 
 /** The cost answer while Recruiter Free is the offer. The paid answer stays on FAQ.items for when the switch is off. */
-export const FREE_COST_ANSWER = "You can start Recruiter free: 150 Selestial Credits a month, with no charge today. A card is required to verify your account: we place a temporary $1 hold and release it right away. Paid Recruiter is available when you need more credits. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.";
+export const FREE_COST_ANSWER = `You can start Recruiter free: 150 Selestial Credits a month, with no charge today. A card is required to verify your account: we place a temporary $1 hold and release it right away. When you need more credits, paid Recruiter is ${RECRUITER_PRICE} a month. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.`;
 
 export function faqItems(free: boolean) {
   if (!free) return FAQ.items;
@@ -377,9 +377,9 @@ export const PERMISSIONS = {
   note: "An example of the setting, not your account. Messages always follow your sending hours, and anything above your setting waits for you.",
   levels: [
     { id: "off", label: "Off", body: "Recruiter doesn’t do this. It stays a task for your team." },
-    { id: "propose", label: "Propose", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
-    { id: "execute_and_report", label: "Act & report", body: "Recruiter does it within your sending hours and tells you each time." },
-    { id: "execute", label: "Act", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
+    { id: "propose", label: "Ask me first", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
+    { id: "execute_and_report", label: "Act and notify me", body: "Recruiter does it within your sending hours and tells you each time." },
+    { id: "execute", label: "Act automatically", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
   ],
   actions: [
     { id: "send_invitation", label: "Email an applicant the application link", ceiling: "execute" },

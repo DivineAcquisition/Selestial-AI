@@ -258,7 +258,7 @@ export const SALES_TOOLS: AgentTool[] = [
         return { ok: true, summary: `Kept the quote a person saved at ${formatCents(quoteTotal(current))}.`, result: { quoteId: current._id, totalCents: quoteTotal(current), savedByPerson: true } };
       }
       const priced = await priceOpportunity(ctx, ctx.company, opportunity);
-      if (priced.kind !== "priced") return { ok: false, why: priced.kind === "incomplete" ? `Still missing: ${priced.missing.join(", ")}.` : priced.kind === "walkthrough" ? `Needs a walkthrough: ${priced.reasons.join(" ")}` : "No published service prices this request." };
+      if (priced.kind !== "priced") return { ok: false, why: priced.kind === "incomplete" ? `Still missing: ${priced.missing.join(", ")}. Ask for them, and save what a person here tells you with use_app_action update_lead.` : priced.kind === "walkthrough" ? `Needs a walkthrough: ${priced.reasons.join(" ")}` : "No published service prices this request." };
       const saved = await saveAgentQuote(ctx, ctx.company, opportunity, priced, SALES);
       await bindSalesThread(ctx, opportunity._id);
       const why = reviewReason(ctx.company, await load(ctx, opportunity._id), saved.quote);

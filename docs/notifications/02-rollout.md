@@ -52,12 +52,14 @@ messaging balance. A day-before reminder with a private link is two text segment
 | Question | Where | Standard |
 |---|---|---|
 | A published workflow already messages clients about visits | Shown on the row and before saving | The workflow keeps its visits; the notice covers the rest |
-| Public booking name differs from the registered texting name | How customers see you | Notices use the public name. Agents' own texts keep the registered one |
+| Public booking name differs from the name the carriers have on file, or from the sender name agents use | Beside the On switch, until it is on; then under How customers see you | Notices use the public name (confirmed by the owner, December 30, 2026). Agents' own texts keep the sender name. It says how to correct either, and stops nothing. Saving another sender name doesn't change what the carriers have, so the warning stays until that is corrected |
 | Who is told when nobody acts | Office › "A customer still has to be told" | Every Owner and Manager |
 | Whether Dispatch tells clients about delays by itself | Dispatch's permissions | Ask me first |
 
-Texts to customers carry no "Reply STOP" line: the wording they agreed to says it, and STOP always works. A company whose texting
-registration promises the line in every text adds it to its own words.
+The first text a company sends a customer by itself ends with "Reply STOP to opt out." (the owner's decision, December 30, 2026):
+once for each number, whichever notice, reminder or receipt that is, and not after a text that says it in its own words. A
+person's own message and an answer in a conversation are left as written. If the first one never went, the next one says it. A
+company whose texting registration promises the line in every text adds it to its own words.
 
 **Sending needs** a texting number whose registration covers customer care and scheduling texts, and a verified email
 sender. A row that can't send says which is missing.

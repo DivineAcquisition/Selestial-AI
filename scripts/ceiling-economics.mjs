@@ -26,7 +26,7 @@ const pct = (value) => (value === null ? "no revenue" : `${(value * 100).toFixed
 const table = (head, rows) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 const COUNTS = [5, 10, 25];
 const SCALE = [...COUNTS, 50, 100];
-const PRICES = [["recruiter", "Recruiter", [49, 59, 69]], ["launch", "Launch", [149, 179, 199]], ["operate", "Operate", [199, 299, 349, 399, 449]], ["expand", "Expand", [699]]];
+const PRICES = [["recruiter", "Recruiter", [49, 59, 69]], ["launch", "Launch", [149, 179, 199]], ["operate", "Operate", [199, 249, 299, 349, 399, 449]], ["expand", "Expand", [699]]];
 
 function margins() {
   const out = [];
@@ -41,13 +41,13 @@ function margins() {
   for (const [offerId, name, prices] of PRICES.slice(2, 3)) for (const priceUsd of prices) stress.push([name, usd(priceUsd), ...[35, 42.5, 45, 50].map((aiUsd) => pct(d.cohort([{ offerId, count: 25, priceUsd, aiUsd }]).margin))]);
   out.push("### Operate at fixed AI costs, 25 companies", table(["Offer", "Price", "AI $35", "AI $42.50", "AI $45", "AI $50"], stress));
   const worse = [["As planned", {}], ["Fees at 4.6% + $0.30", { fees: { percent: 0.046, fixed: 0.3 } }], ["5% of revenue refunded", { refundShare: 0.05 }], ["Twice the support", { supportTimes: 2 }], ["All three", { fees: { percent: 0.046, fixed: 0.3 }, refundShare: 0.05, supportTimes: 2 }]];
-  const cases = [["Recruiter $49", { offerId: "recruiter", priceUsd: 49 }], ["Recruiter $69", { offerId: "recruiter", priceUsd: 69 }], ["Launch $149", { offerId: "launch", priceUsd: 149 }], ["Operate $199", { offerId: "operate", priceUsd: 199 }], ["Operate $349", { offerId: "operate", priceUsd: 349 }]];
+  const cases = [["Recruiter $49", { offerId: "recruiter", priceUsd: 49 }], ["Recruiter $69", { offerId: "recruiter", priceUsd: 69 }], ["Launch $149", { offerId: "launch", priceUsd: 149 }], ["Operate $199", { offerId: "operate", priceUsd: 199 }], ["Operate $299", { offerId: "operate", priceUsd: 299 }]];
   out.push("### When costs go wrong, 25 companies", table(["What changes", ...cases.map(([name]) => name)], worse.map(([name, options]) => [name, ...cases.map(([, line]) => pct(d.cohort([{ ...line, count: 25 }], options).margin))])));
   const mixes = [[5, [3, 1, 1, 0]], [10, [4, 2, 3, 1]], [25, [10, 5, 7, 3]], [50, [20, 10, 17, 3]], [100, [40, 20, 37, 3]]];
-  out.push("### Mixed companies, weighted by what they pay", table(["Companies", "Recruiter $49", "Launch $149", "Operate $349", "Operate $199", "Revenue", "AI", "Everything else", "Margin", "Contribution before shared bills"], mixes.map(([count, [r, l, o, e]]) => { const row = d.cohort([{ offerId: "recruiter", count: r }, { offerId: "launch", count: l }, { offerId: "operate", count: o }, { offerId: "operate_early", count: e }]); return [count, r, l, o, e, usd(row.revenue), usd(row.ai), usd(row.nonAi), pct(row.margin), usd(row.contribution)]; })));
+  out.push("### Mixed companies, weighted by what they pay", table(["Companies", "Recruiter $69", "Launch $149", "Operate $299", "Operate $199", "Revenue", "AI", "Everything else", "Margin", "Contribution before shared bills"], mixes.map(([count, [r, l, o, e]]) => { const row = d.cohort([{ offerId: "recruiter", count: r }, { offerId: "launch", count: l }, { offerId: "operate", count: o }, { offerId: "operate_early_199", count: e }]); return [count, r, l, o, e, usd(row.revenue), usd(row.ai), usd(row.nonAi), pct(row.margin), usd(row.contribution)]; })));
   const demand = [];
   for (const basis of ["today", "optimized"]) for (const [offerId, name] of PRICES) for (const load of d.LOADS) { const row = d.underLimit(d.demandOf(offerId, load.id, d.basisOf(basis)), d.OPERATING_USD); demand.push([basis === "today" ? "Today" : "Levers on", name, load.label, usd(row.demandUsd), usd(row.blockedUsd), usd(row.spentUsd), usd(row.deferredUsd), pct(row.completedShare), pct(row.firstCompletedShare)]); }
-  out.push("### What companies want, and what $45 delivers", "“Refused” is work whose highest price couldn't be proven (images, video, web research). It isn't a saving. “Waited for by someone” is chat, replies and incoming messages.", table(["Routing", "Offer", "Month", "Wanted", "Refused", "Spent", "Put off", "Work done", "Of what someone waits for"], demand));
+  out.push("### What companies want, and what $45 delivers", "“Refused” is work whose highest price couldn't be proven : none since December 31, 2026. It isn't a saving. “Waited for by someone” is chat, replies and incoming messages.", table(["Routing", "Offer", "Month", "Wanted", "Refused", "Spent", "Put off", "Work done", "Of what someone waits for"], demand));
   // One lever at a time, then together: they overlap, so they don't add up.
   const base = month({ offerId: "operate", basis: d.basisOf("today") }).aiCents / 100;
   const { route, card } = d.basisOf("optimized");
@@ -65,7 +65,7 @@ function offers() {
   const judged = p.PROPOSED_OFFERS.map((row) => p.judge(row));
   const role = { keep: "Keep", recommended: "Recommended", alternative: "Alternative", price_test: "Price test" };
   out.push("### Each offer", `Judged at ${p.JUDGED_AT} companies with every lever on.`, table(["Offer", "Price", "Role", "AI limit", "Ordinary AI", "Margin", "After the starting price", "At its limit", "Ordinary month done", "Heavy month done", "All credits done", "Verdict"], judged.map((row) => [row.name, usd(row.path.startUsd), role[row.role], usd(row.limitUsd), usd(row.ordinaryAiUsd), pct(row.margin), row.laterMargin === null ? "same" : pct(row.laterMargin), pct(row.marginAtLimit), pct(row.ordinaryDone), pct(row.heavyDone), pct(row.fullCreditsDone), `**${row.verdict}**`])));
-  const operate = p.PROPOSED_OFFERS.filter((row) => ["help", "299x12", "199x3", "operate_early_kept"].includes(row.id));
+  const operate = p.PROPOSED_OFFERS.filter((row) => ["help", "199x3", "operate_early_kept", "operate_early_199_kept"].includes(row.id));
   const life = [];
   for (const row of operate) for (const churn of f.CHURNS) {
     const calm = f.forecast({ path: row.path, aiUsd: 39, offerId: "operate", churn });

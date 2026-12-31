@@ -23,12 +23,12 @@ import { workflowsOn } from "./lib/dispatch/coverRule";
 import { byMember, recordEvent } from "./lib/events";
 import { companyBrand, companyEmail, reasonFor } from "./lib/messaging/companyMail";
 import { emailProvider } from "./lib/messaging/email";
-import { publicIdentity } from "./lib/messaging/identity";
+import { publicIdentity, sameName, usableName } from "./lib/messaging/identity";
 import { dueIn } from "./lib/messaging/planning";
 import { emailGapsOf, senderGaps } from "./lib/messaging/policy";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { readProfile } from "./lib/compliance/profile";
-import { textingProvider } from "./lib/quo/route";
+import { newConversationGaps, textingProvider } from "./lib/quo/route";
 import { MANAGED, NOTICE_AUDIENCES, RULE_KEYS, RULES, ruleKeyValidator, VARIABLES, type NoticeChannel, type RuleKey, type Words } from "./lib/notices/catalog";
 import { payoutsConnected } from "./lib/notices/crew";
 import { EARLY_FROM_MS, EARLY_TO_MS, remindClient, reviewOverdue } from "./lib/notices/dayOf";
@@ -38,6 +38,7 @@ import { noticeStateValidator, ruleChoiceValidator, wordsValidator, type RuleCho
 import { noticeSettingsOf, noticesReleased, ruleOf, stateOf, wordsOf } from "./lib/notices/settings";
 import { checkedWords, compose, estimateSms, LINK, problemsIn, SAMPLE_VARS, type Vars } from "./lib/notices/words";
 import { ruleWords } from "./lib/notices/describe";
+import { numberRequest } from "./lib/texting/offboarding";
 
 const MINUTE = 60_000;
 const NO_PAYOUTS = "No payout provider is connected for this company, so Selestial can't know that a payment didn't arrive.";
@@ -68,7 +69,7 @@ async function clientWorkflows(ctx: Member): Promise<{ id: Id<"customWorkflows">
 /** What still stops each channel, in words, before anything is turned on. Empty: it can send. */
 async function channelGaps(ctx: Member): Promise<Record<NoticeChannel, string | null>> {
   const { messaging } = await readProfile(ctx, ctx.companyId);
-  const sms = (await textingProvider(ctx, ctx.companyId, null)) ? senderGaps(messaging, "sms").map((gap) => gap.words) : ["Texting isn't connected."];
+  const sms = (await textingProvider(ctx, ctx.companyId, null)) ? (await newConversationGaps(ctx, ctx.companyId, senderGaps(messaging, "sms"))).map((gap) => gap.words) : ["Texting isn't connected."];
   const email = emailProvider() ? (await emailGapsOf(ctx, ctx.companyId, messaging)).map((gap) => gap.words) : ["Email isn't connected."];
   return { sms: sms[0] ?? null, email: email[0] ?? null };
 }
@@ -82,6 +83,9 @@ export const overview = managerQuery({
     const gaps = await channelGaps(ctx);
     const workflows = await clientWorkflows(ctx);
     const identity = await publicIdentity(ctx, ctx.company);
+    // What the carriers have on file. Saving another sender name in Settings doesn't change it, so it is read from what was filed.
+    const filed = usableName((await numberRequest(ctx, ctx.companyId))?.brand.displayName);
+    const registeredName = filed && identity.name && !sameName(filed, identity.name) ? filed : null;
     const members = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((row) => row.status === "active");
     const templates = await ctx.db.query("noticeTemplates").withIndex("by_company_rule", (q) => q.eq("companyId", ctx.companyId)).take(500);
     const connected = await payoutsConnected(ctx, ctx.companyId);
@@ -129,7 +133,7 @@ export const overview = managerQuery({
       paused: settings?.paused ? { at: settings.paused.at, by: (await ctx.db.get(settings.paused.by))?.name ?? "Someone", reason: settings.paused.reason ?? null } : null,
       revision: settings?.revision ?? 0,
       canTurnOn: ctx.role === "owner",
-      identity: { name: identity.name, source: identity.source, textingName: identity.textingName, from: identity.name ? ((sender) => (sender.ok ? sender.from.replace(/<[^>]*>/, "").replace(/"/g, "").trim() : null))(companySender(identity.name)) : null },
+      identity: { name: identity.name, source: identity.source, textingName: identity.textingName, registeredName, from: identity.name ? ((sender) => (sender.ok ? sender.from.replace(/<[^>]*>/, "").replace(/"/g, "").trim() : null))(companySender(identity.name)) : null },
       channels: gaps,
       audiences: NOTICE_AUDIENCES,
       rules,

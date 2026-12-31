@@ -11,6 +11,7 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { mockAgentLLM, resetMockAgentLLM } from "../agents/runtime/providers/mock";
 import { LEVEL_LIMITS } from "./router";
+import { PERSON_LIMITS } from "../agents/runtime/runs";
 
 async function setup() {
   const t = start();
@@ -49,7 +50,7 @@ describe("asking an agent to think deeper", () => {
     expect(run.route).toMatchObject({ level: 4, tier: "advanced" });
     expect(run.route!.why).toContain("The Owner asked for deeper analysis.");
     // Chat keeps its own step limit; the level changes the model, not the chat's limits.
-    expect(run.limits.maxSteps).toBe(24);
+    expect(run.limits.maxSteps).toBe(PERSON_LIMITS.maxSteps);
     expect(run.status).toBe("done");
     expect(mockAgentLLM.seen).toHaveLength(1);
   });

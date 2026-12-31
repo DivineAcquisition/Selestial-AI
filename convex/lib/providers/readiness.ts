@@ -14,6 +14,7 @@
  * Each item names who acts (Selestial, the Owner or the vendor), the exact missing requirement, the actions it affects
  * (catalog keys, the same ones Agent Controls, Chat and objectives read), and where to repair it.
  */
+import { otherInboxWords } from "../prospector/mailbox";
 import { companyRefusal, connectionState } from "../mcp/access";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -59,7 +60,7 @@ type Ctx = QueryCtx;
 type Env = Record<string, string | undefined>;
 
 async function grokItem(ctx: Ctx, company: Doc<"companies">, env: Env, presenter: boolean): Promise<ReadinessItem> {
-  const base = { key: "grok_research" as const, label: "Public research (Grok)", affects: ["prospector.research_accounts", "marketing.gather_research"] };
+  const base = { key: "grok_research" as const, label: "Public research", affects: ["prospector.research_accounts", "marketing.gather_research"] };
   const config = grokConfig(env, presenter);
   const card = activeRateCard();
   const priced = card ? priceOf(card, "research_brief", 1) !== null : false;
@@ -99,9 +100,10 @@ function hunterItem(noted: Doc<"prospectorProviders"> | null): ReadinessItem {
 
 async function gmailItem(ctx: Ctx, company: Doc<"companies">): Promise<ReadinessItem> {
   const base = { key: "gmail_outreach" as const, label: "Outreach inbox (Gmail)", affects: ["prospector.send_outreach", "prospector.send_follow_up", "prospector.reply_and_qualify"] };
-  const repair = { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" };
+  const repair = { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=gmail" };
   if (!googleApp()) return { ...base, state: "unavailable", words: "Connecting Google inboxes isn't set up on Selestial yet.", responsible: "selestial", missing: "Selestial's Google OAuth app (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).", repair: null, lastCheckedAt: null };
-  const inboxes = (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20)).filter((row) => (row.purposes ?? []).includes("outreach"));
+  const all = await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20);
+  const inboxes = all.filter((row) => (row.purposes ?? []).includes("outreach"));
   const working = inboxes.find((row) => row.status === "connected" && row.canSend);
   const at = (row: Doc<"mailboxConnections">) => (row as { updatedAt?: number }).updatedAt ?? row._creationTime;
   if (working) return { ...base, state: "successful", words: `${working.address} can send outreach.`, responsible: null, missing: null, repair: null, lastCheckedAt: at(working) };
@@ -109,6 +111,8 @@ async function gmailItem(ctx: Ctx, company: Doc<"companies">): Promise<Readiness
   if (broken) return { ...base, state: "revoked", words: `${broken.address} needs reconnecting before Prospector can send from it.`, responsible: "owner", missing: "Reconnecting the outreach inbox.", repair, lastCheckedAt: at(broken) };
   const readOnly = inboxes.find((row) => row.status === "connected" && !row.canSend);
   if (readOnly) return { ...base, state: "unauthorized", words: `${readOnly.address} is connected without permission to send.`, responsible: "owner", missing: "Reconnecting with permission to send email.", repair, lastCheckedAt: at(readOnly) };
+  const other = all.find((row) => row.provider === "gmail" && row.status === "connected" && row.canSend);
+  if (other) return { ...base, state: "configured", words: `${otherInboxWords(other)} Approving a campaign that sends from it does that too.`, responsible: "owner", missing: "Outreach turned on for the connected Gmail, or a campaign approved.", repair: { ...repair, label: "Turn on Outreach" }, lastCheckedAt: at(other) };
   return { ...base, state: "configured", words: "No inbox is connected for Outreach. Prospector researches and prepares, but doesn't send.", responsible: "owner", missing: "Connecting an inbox for Outreach.", repair, lastCheckedAt: null };
 }
 

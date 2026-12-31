@@ -362,6 +362,20 @@ export async function settle(ctx: MutationCtx, input: SettleInput, now: number):
   return "settled";
 }
 
+/**
+ * Counts the cost of a piece of work that finished long after it was sent, such as a clip: its one send is found by the work's
+ * own name. Without a cost nothing changes, and everything set aside stays so.
+ */
+export async function settleTask(ctx: MutationCtx, task: string, cost: { micros: number; used?: SettleInput["used"] } | null, evidence: string, now: number): Promise<void> {
+  if (!cost) return;
+  const rows = await ctx.db
+    .query("aiSpendAttempts")
+    .withIndex("by_task", (q) => q.eq("task", task))
+    .take(20);
+  const open = rows.filter((row) => row.state === "unresolved" || row.state === "dispatched");
+  if (open.length === 1) await settle(ctx, { attemptId: open[0]!._id, micros: cost.micros, evidence, ...(cost.used ? { used: cost.used } : {}) }, now);
+}
+
 /** Nobody knows what it cost. Everything it may still cost stays set aside; `atMost` lowers that when part of it is known. */
 export async function leave(ctx: MutationCtx, attemptId: Id<"aiSpendAttempts">, input: { why: string; atMostMicros?: number; requestId?: string }, now: number): Promise<void> {
   const row = await ctx.db.get(attemptId);

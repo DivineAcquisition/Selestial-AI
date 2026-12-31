@@ -57,10 +57,10 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const t = start();
     const a = await fresh(t, "owner-early");
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: 7, launchTrialDays: 7, operateOffer: { offer: "early", trialDays: 7, firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, regularMonthlyCents: 349_00, promo: null, teamSetup: false } });
+    expect(usage).toMatchObject({ operateTrialDays: 7, launchTrialDays: 7, operateOffer: { offer: "early", trialDays: 7, firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, regularMonthlyCents: 299_00, promo: null, teamSetup: false } });
     expect(intent).toMatchObject({ offer: "early", trialDays: 7, promo: null, preview: { dueNowCents: 0 } });
     expect(intent.terms).toMatchObject({ firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, trialDays: 7 });
-    expect(sent).toMatchObject({ plan_id: "operate_early", free_trial: { duration_length: 7, duration_type: "day", card_required: true, on_end: "bill" } });
+    expect(sent).toMatchObject({ plan_id: "operate_early_249", free_trial: { duration_length: 7, duration_type: "day", card_required: true, on_end: "bill" } });
     // Nothing is paid yet, so the place is held through the trial, not claimed.
     expect(await t.query(internal.earlyOffer.offerOf, { companyId: a.companyId, env: "sandbox" })).toMatchObject({ state: "reserved" });
   });
@@ -139,7 +139,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     });
     const a = await fresh(t, "owner-full");
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: 7, operateOffer: { offer: null, trialDays: 7, firstMonthlyCents: 349_00, discountMonths: null } });
+    expect(usage).toMatchObject({ operateTrialDays: 7, operateOffer: { offer: null, trialDays: 7, firstMonthlyCents: 299_00, discountMonths: null } });
     expect(usage.operateOffer?.eligibility).toMatchObject({ early: false, earlyReason: "full" });
     expect(intent).toMatchObject({ offer: null, trialDays: 7 });
     expect(sent).toMatchObject({ plan_id: "operate" });
@@ -153,7 +153,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
     expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: "early", trialDays: null } });
     expect(intent).toMatchObject({ offer: "early", trialDays: null });
-    expect(sent).toMatchObject({ plan_id: "operate_early" });
+    expect(sent).toMatchObject({ plan_id: "operate_early_249" });
     expect(sent).not.toHaveProperty("free_trial");
   });
 
@@ -161,7 +161,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const t = start();
     const a = await fresh(t, "owner-paid-essentials", { invoices: [{ id: "in_ess", plan_ids: ["essentials"], status: "paid", total: 129, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 349_00 } });
+    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 299_00 } });
     expect(intent).toMatchObject({ offer: null, trialDays: null });
     expect(sent).toMatchObject({ plan_id: "operate" });
     expect(sent).not.toHaveProperty("free_trial");
@@ -169,9 +169,9 @@ describe("the Operate offer: shown, previewed, sent", () => {
 
   it("a company that paid for Operate before gets neither the early price nor a trial", async () => {
     const t = start();
-    const a = await fresh(t, "owner-paid-before", { invoices: [{ id: "in_old", plan_ids: ["operate"], status: "paid", total: 349, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
+    const a = await fresh(t, "owner-paid-before", { invoices: [{ id: "in_old", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 349_00 } });
+    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 299_00 } });
     expect(intent).toMatchObject({ offer: null, trialDays: null });
     expect(sent).toMatchObject({ plan_id: "operate" });
     expect(sent).not.toHaveProperty("free_trial");
@@ -183,7 +183,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     expect(await a.as.query(api.billing.planAndUsage, { companyId: a.companyId })).toMatchObject({ plan: "recruiter", operateTrialDays: null, launchTrialDays: null });
   });
 
-  it("two companies racing for the last early place: one gets it, the other is shown the full price first and is never charged $199", async () => {
+  it("two companies racing for the last early place: one gets it, the other is shown the full price first and is never charged $249", async () => {
     const t = start();
     await t.run(async (ctx) => {
       for (let i = 0; i < EARLY_OFFER.places - 1; i += 1) {
@@ -200,11 +200,11 @@ describe("the Operate offer: shown, previewed, sent", () => {
     await b.as.mutation(api.billing.confirmIntent, { companyId: b.companyId, intentId: ib });
     await settle(t);
     expect(attaches()).toHaveLength(1);
-    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early" });
+    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early_249" });
     const second = (await b.as.query(api.billing.intent, { companyId: b.companyId, intentId: ib }))!;
     expect(second).toMatchObject({ stage: "awaiting_confirmation", offer: null });
     expect(second.problem).toMatch(/Nothing was charged/);
     // The full price is shown before it is confirmed, never sent unconfirmed; the trial stays.
-    expect(second).toMatchObject({ trialDays: 7, preview: { dueNowCents: 0, nextCycleCents: 349_00 } });
+    expect(second).toMatchObject({ trialDays: 7, preview: { dueNowCents: 0, nextCycleCents: 299_00 } });
   });
 });

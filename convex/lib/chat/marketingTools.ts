@@ -41,9 +41,9 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): T | unde
 async function agentMay(ctx: ToolCtx, action: string): Promise<Outcome | null> {
   const authority = await authorityFor(ctx, ctx.company._id, action);
   if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Marketing", authority.by)} ${authority.by === "run" ? "Ask Marketing in its own chat, or edit" : "You can still edit"} campaigns yourself.`);
-  if (authority.kind === "paused") return refused("Marketing is paused, so it cannot do this now. You can still edit campaigns yourself.");
+  if (authority.kind === "paused") return refused("Marketing is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.");
   if (authority.kind === "unavailable") return refused(authority.why);
-  if (authority.kind !== "level" || authority.level === "off") return refused("Marketing is not allowed to do this (the permission is off in Agent permissions).");
+  if (authority.kind !== "level" || authority.level === "off") return refused(`Marketing is not allowed to do this: the permission is off (${action}). The Owner can change it with set_agent_permission.`);
   return null;
 }
 
@@ -98,9 +98,9 @@ async function campaignStepOf(ctx: ToolCtx, args: Record<string, unknown>): Prom
 async function previewStep(ctx: ToolCtx, input: StepInput, summary: string): Promise<Outcome> {
   const permission = permissionFor(input.kind, input.scheduledFor, Date.now());
   const authority = await authorityFor(ctx, ctx.company._id, permission);
-  if (authority.kind === "paused" && input.kind !== "pause") return refused("Marketing is paused, so it cannot do this now.");
+  if (authority.kind === "paused" && input.kind !== "pause") return refused("Marketing is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.");
   if (authority.kind === "unavailable") return refused(authority.why);
-  if (authority.kind === "level" && authority.level === "off") return refused(`This is Off for Marketing in Agent Controls (${permission}).`);
+  if (authority.kind === "level" && authority.level === "off") return refused(`This is Off for Marketing (${permission}). The Owner can change it with set_agent_permission.`);
   const checked = await checkStep(ctx, input, Date.now());
   if (!checked.ok) return refused(checked.why);
   const waits = authority.kind !== "level" || rank(authority.level) <= rank("propose");

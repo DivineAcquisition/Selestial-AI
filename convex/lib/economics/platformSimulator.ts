@@ -220,7 +220,7 @@ export function creditsForTarget(offerId: string, targetBps: number, b: Basis): 
 
 // ---------------------------------------------------------------- report
 
-const PAID = ["recruiter", "recruiter_intro", "launch", "operate", "operate_early", "expand"] as const;
+const PAID = ["recruiter", "recruiter_intro", "launch", "operate", "operate_early", "operate_early_199", "expand"] as const;
 const n = (value: number) => Math.round(value).toLocaleString("en-US");
 const table = (head: string[], rows: (string | number)[][]) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 const TARGET_LIST = [7_000, 7_500, 8_000, 8_500] as const;

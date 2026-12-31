@@ -565,44 +565,82 @@ async function ownEvents(ctx: Ctx, from: number, to: number, limits: Limit[], me
   return { items, cleanerTime };
 }
 
-// ── External busy time ──────────────────────────────────────────────────────────────────────────────
+// ── Connected Google calendars ──────────────────────────────────────────────────────────────────────
 
-async function external(ctx: Ctx, from: number, to: number) {
+/** What an item from a connected calendar never has: a client, a crew, an agent, or anything to change here. */
+const OUTSIDE = { layer: "external" as const, arrivalEndsAt: null, resources: [], customerId: null, propertyId: null, agent: null, problems: [], version: 0 };
+
+/**
+ * The events on the Google calendars the Owner chose to show, and "Busy" for the ones chosen only for their busy times.
+ * To look at: they change in Google. Owners and Managers see them (LAYER_ROLES), and Company Chat's tools never ask for
+ * them, so what someone wrote in their own calendar isn't given to a model.
+ */
+async function external(ctx: Ctx, from: number, to: number, limits: Limit[]) {
   const connection = await activeConnection(ctx, ctx.companyId, "calendar");
   const state = !connection ? "not_connected" : connection.status === "expired" ? "reconnect" : "connected";
-  const busy = state === "connected" ? await calendarBusy(ctx, ctx.companyId, from, to) : [];
+  const chosen = connection && state === "connected" ? (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "calendar_show")).take(20)).filter((row) => row.connectionId === connection._id) : [];
+  const calendars: { label: string; problem: string | null }[] = [];
+  const reads: Doc<"googleEvents">[] = [];
+  // Someone invited on two calendars has the same event on both: it is one thing, named for both, and private if either is.
+  const found = new Map<string, { event: Doc<"googleEvents">["events"][number]; on: string[]; hidden: boolean }>();
+  for (const calendar of chosen) {
+    const read = await ctx.db.query("googleEvents").withIndex("by_company_calendar", (q) => q.eq("companyId", ctx.companyId).eq("calendarId", calendar.externalId)).first();
+    calendars.push({ label: calendar.label, problem: calendar.access === "lost" ? (calendar.accessNote ?? "Google no longer shares this calendar.") : (read?.problem ?? null) });
+    if (!read || calendar.access === "lost") continue;
+    reads.push(read);
+    if (read.more) limits.push({ source: `Google events on ${calendar.label}`, shown: read.events.length });
+    for (const event of read.events) {
+      if (event.startsAt >= to || Math.max(event.endsAt, event.startsAt + 1) <= from) continue;
+      const seen = found.get(event.id) ?? { event, on: [], hidden: false };
+      found.set(event.id, { ...seen, on: [...seen.on, calendar.label], hidden: seen.hidden || event.private === true });
+    }
+  }
+  const shown: Item[] = [...found.values()].map(({ event, on, hidden }) => ({
+    ...OUTSIDE,
+    key: `googleEvents:${event.id}`,
+    source: { table: "googleEvents", id: event.id },
+    kind: "external_event",
+    timing: "appointment",
+    title: hidden ? "Busy" : event.title,
+    detail: [...(event.place && !hidden ? [event.place] : []), ...on].join(" · "),
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    allDay: event.allDay ?? null,
+    timezone: ctx.company.timezone,
+    status: "google",
+    statusLabel: hidden ? "In Google Calendar · private" : "In Google Calendar",
+    href: hidden ? null : (event.link ?? null),
+  }));
+  const busy = state === "connected" ? await calendarBusy(ctx, ctx.companyId, from, to, new Set(chosen.map((row) => row.externalId))) : [];
   const rows = state === "connected" ? await ctx.db.query("googleBusy").withIndex("by_company_calendar", (q) => q.eq("companyId", ctx.companyId)).take(20) : [];
-  const items: Item[] = busy.map((block) => ({
+  const blocks: Item[] = busy.map((block) => ({
+    ...OUTSIDE,
     key: `googleBusy:${block.start}:${block.end}`,
     source: { table: "googleBusy", id: "" },
-    kind: "external_busy" as const,
-    layer: "external" as const,
-    timing: "availability" as const,
-    // Free/busy is all Selestial is allowed to read from these calendars, so "Busy" is all it can say.
+    kind: "external_busy",
+    timing: "availability",
+    // Only free and busy is read from a calendar that isn't shown, so "Busy" is all it can say.
     title: "Busy",
     detail: "Connected calendar",
     startsAt: block.start,
     endsAt: block.end,
     allDay: null,
-    arrivalEndsAt: null,
     timezone: ctx.company.timezone,
     status: "busy",
     statusLabel: "Busy on a connected calendar",
-    resources: [],
-    customerId: null,
-    propertyId: null,
-    agent: null,
-    problems: [],
     href: null,
-    version: 0,
   }));
   return {
-    items,
+    items: [...shown, ...blocks],
     status: {
       state,
       email: connection?.email ?? null,
       problem: connection?.problem ?? rows.find((row) => row.problem)?.problem ?? null,
       fetchedAt: rows.length ? Math.min(...rows.map((row) => row.fetchedAt)) : null,
+      /** The calendars shown, by name, and why one can't be read. */
+      calendars,
+      /** The dates their events were read for. Outside them Calendar can't say what Google has. */
+      covers: reads.length ? { from: Math.max(...reads.map((row) => row.from)), to: Math.min(...reads.map((row) => row.to)) } : null,
     },
   };
 }
@@ -704,7 +742,7 @@ export async function readCalendar(ctx: Ctx, args: { from: number; to: number; l
     if (wanted.has("sales")) items.push(...(await walkthroughs(ctx, args.from, args.to, limits, member)));
     if (wanted.has("deadlines")) items.push(...(await deadlines(ctx, args.from, args.to, limits, manager)));
     if (manager) items.push(...own.items);
-    const outside = allowed.includes("external") ? await external(ctx, args.from, wanted.has("external") ? args.to : args.from) : null;
+    const outside = allowed.includes("external") ? await external(ctx, args.from, wanted.has("external") ? args.to : args.from, limits) : null;
     if (outside && wanted.has("external")) items.push(...outside.items);
 
     // A layer nobody may see is never in the answer, however it was asked for.

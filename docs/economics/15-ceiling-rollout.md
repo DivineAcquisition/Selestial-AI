@@ -1,17 +1,19 @@
 # 15 · Turning the AI limit on, and taking it back
 
-Nothing below has been done. Each step needs the Owner's yes.
+The Owner approved going live on December 31, 2026. Limits below $45 and anything in 13 still need their own yes.
 
 ## Before deploying
 
-1. **Decide the Off paths** (11). Deploying as it is switches off pictures, clips, video reading, price research and Grok
-   research. Either read each price and find a limit the provider enforces, or tell the companies that use them.
+1. **The Off paths** (11). Done: only watching posts on X is off.
 2. **Prove the efficiency changes on real models.** They are what makes Operate fit: chat's cheaper first model, routine agent runs
    on the cheaper model, caching, and the check before daily looks. `AGENT_LEVEL2_ECONOMICAL` failed one case of its evaluation
    and stays off until it passes. An evaluation spends real money, up to $10 a month by its own limit.
 3. **Set hard monthly limits in every provider's console**, and check that each key exists only in Convex.
-4. **Read the contracts** of Enterprise, Expand and Founding Partner companies against the limit (13).
-5. **Read again the prices that came from older readings**: OpenRouter and its fee, OpenAI embeddings, ElevenLabs.
+4. **The contracts** (13). Done: there are none, and nobody is on Expand.
+5. **The prices that came from older readings**. Done December 31, 2026, each from its own page.
+6. **Add credit to the Google account.** On December 31, 2026 Google answered "prepayment credits are depleted" to the key production
+   uses, so clips and video reading fail whatever this limit says. A failed one costs nothing.
+7. **What companies had used.** In December the dearest had used $6.38, and no cost was unknown, so nobody starts over the limit or on hold.
 
 ## Turning it on
 

@@ -104,8 +104,10 @@ describe("agent chat", () => {
       { kind: "records", title: "Applicants", items: [{ title: "Maya", badge: "new" }, { title: "Sam" }] },
       { kind: "chart", title: "Scores", points: [{ label: "Maya", value: 82 }] },
     ]);
-    // The display is for the screen: the log keeps the result without it.
-    expect(tool.output).not.toContain("chart");
+    // The display is for the screen: the log keeps the result without it, and a chat is never sent what a tool was given or returned.
+    expect((await s.t.run((ctx) => ctx.db.query("agentRunSteps").collect())).find((row) => row.tool === "t_look")?.output).not.toContain("chart");
+    expect(tool).not.toHaveProperty("output");
+    expect(tool).not.toHaveProperty("input");
     // The model was told who it is talking with and what page they are on.
     expect(mockAgentLLM.seen[0].messages[0]).toMatchObject({ role: "user" });
     const first = (mockAgentLLM.seen[0].messages[0] as { text: string }).text;

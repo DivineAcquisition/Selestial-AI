@@ -272,8 +272,8 @@ async function sweepCompanyPrices(ctx: MutationCtx, company: Doc<"companies">, a
       agent: "retention",
       title: `${ends ? "Own price ends" : "Review the own price"} for ${name} (${service.name})`.slice(0, 200),
       nextAction: ends
-        ? `It ends after ${date}; from then on visits pay the service's price. To keep a price of its own, propose one in Services › ${service.name} › Property prices. Selestial will not extend it for you.`
-        : `Its review date is ${date} (now ${formatCents(row.baseCents)} base). Keep it, propose a new price, or end it, in Services › ${service.name} › Property prices. Selestial will not change it for you.`,
+        ? `It ends after ${date}; from then on visits pay the service's price. To keep a price of its own, propose one in Services › ${service.name} › Own prices. Selestial will not extend it for you.`
+        : `Its review date is ${date} (now ${formatCents(row.baseCents)} base). Keep it, propose a new price, or end it, in Services › ${service.name} › Own prices. Selestial will not change it for you.`,
       dueAt: Math.max(Date.now() + 24 * 60 * 60 * 1000, new Date(`${row.until.date}T12:00:00Z`).getTime()),
       completionCondition: "A person has decided, and any new price was proposed and approved in Changes.",
       about: { table: "properties", id: property._id },

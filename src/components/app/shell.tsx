@@ -74,7 +74,7 @@ export function AppShell({
 
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
-        <div ref={chrome} className="sticky top-0 z-header">
+        <div ref={chrome} data-app-chrome className="sticky top-0 z-header">
           <header className="flex h-(--app-header-height) items-center gap-2 glass-bar border-b px-app-gutter">
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />

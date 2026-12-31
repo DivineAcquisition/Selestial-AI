@@ -193,12 +193,15 @@ export const verifyResource = internalAction({
         } else await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: file.capabilities?.canDownload === false ? "Its owner doesn’t allow downloads, so Selestial can’t read it." : "Ready.", detail: file.mimeType });
         // A knowledge source is read as soon as it is confirmed, not only when the Owner presses Refresh.
         if (resource.kind === "drive_source") await ctx.runMutation(internal.googleDrive.readAfterCheck, { resourceId: args.resourceId });
-      } else if (resource.kind === "calendar_sync" || resource.kind === "calendar_busy") {
+      } else if (resource.kind === "calendar_sync" || resource.kind === "calendar_busy" || resource.kind === "calendar_show") {
         const calendars = await listCalendars(access.token);
         const found = calendars.find((c) => c.id === resource.externalId);
         if (!found) throw new GoogleError("not_found", "This calendar isn’t in your Google account.");
         if (resource.kind === "calendar_sync" && !["owner", "writer"].includes(found.accessRole ?? "")) throw new GoogleError("forbidden", "Your Google account can’t add events to this calendar.");
         await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: "Ready.", detail: found.timeZone });
+        // Seen on Calendar as soon as it is confirmed, not at the next timed read.
+        if (resource.kind === "calendar_show") await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshEvents, { companyId: resource.companyId });
+        if (resource.kind === "calendar_busy") await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshBusy, { companyId: resource.companyId });
       } else if (resource.kind === "business_location") {
         const account = resource.detail ?? "";
         const locations = await businessLocations(access.token, account);

@@ -7,6 +7,10 @@ import { marksReached, tagsForMarks, type DemoVideoMark } from "./intervals";
 export const TRACKING_LOCATION_ID = "lD4QK8YDVqL9cLDI2xKI";
 
 export const BOOKING_TAGS = ["demo-booked", "demo-rescheduled", "demo-cancelled", "demo-attended", "demo-no-show"] as const;
+/** Meta lead-form leads. Tracked the same way as a booked-call contact. */
+export const FB_LEAD_FORM_TAG = "fb-lead-form";
+/** A contact is written only when it already has one of these tags. */
+export const TRACKING_TAGS = [...BOOKING_TAGS, FB_LEAD_FORM_TAG] as const;
 
 export const DEMO_VIDEO_FIELDS = [
   { key: "seconds", name: "Demo Video Seconds Watched" },
@@ -25,9 +29,10 @@ export function matchDemoVideoFields(existing: readonly { id: string; name?: str
   return { ids, missing: DEMO_VIDEO_FIELDS.filter((field) => !ids[field.key]).map((field) => field.name) };
 }
 
-export function hasBookingTag(tags: readonly string[] | undefined): boolean {
+/** True when the contact already has a demo booking tag or the Meta lead-form tag. */
+export function hasTrackingTag(tags: readonly string[] | undefined): boolean {
   const have = new Set((tags ?? []).map((tag) => tag.trim().toLowerCase()));
-  return BOOKING_TAGS.some((tag) => have.has(tag));
+  return TRACKING_TAGS.some((tag) => have.has(tag));
 }
 
 export function tagsToAdd(percent: number, already: readonly string[] | undefined): string[] {

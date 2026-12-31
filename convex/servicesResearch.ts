@@ -23,7 +23,7 @@ import { BASIS_LABELS, comparableRange, extractJson, rangeStatement, screen } fr
 import { insertOwnerSource, refreshSourcesSummary, startBrief, type OwnerSource } from "./lib/services/researchStart";
 import { categoryValidator } from "./lib/services/spec";
 import { draftOf, ownedService, publishedSpec } from "./lib/services/store";
-import { ResearchError, searchAndWrite } from "./lib/services/webResearch";
+import { ResearchError, searchAndWrite, searchModel } from "./lib/services/webResearch";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 
@@ -253,7 +253,7 @@ export const run = internalAction({
     }
     const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "services", what: "services.research" }));
     try {
-      const result = await searchAndWrite({ question: work.question, geography: work.geography, service: work.service }, meter);
+      const result = await searchAndWrite({ question: work.question, geography: work.geography, service: work.service, model: searchModel(await ctx.runQuery(internal.aiBudget.left, { payer: { executionId: work.executionId } })) }, meter);
       await recordMeter(ctx, meter, { agent: "services", task: "services.research", executionId: work.executionId });
       await ctx.runMutation(internal.servicesResearch.complete, { briefId: args.briefId, text: result.text.slice(0, 200_000), pages: result.pages.slice(0, 100).map((p) => ({ url: p.url.slice(0, 1000), title: p.title?.slice(0, 300) ?? null, pageAge: p.pageAge?.slice(0, 60) ?? null })) });
     } catch (error) {

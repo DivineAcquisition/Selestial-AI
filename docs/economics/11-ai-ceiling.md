@@ -1,8 +1,8 @@
 # 11 · The monthly AI limit
 
 **No company can be authorized for more than $50.00 of AI provider cost in a calendar month (UTC). In practice the limit is
-$45.00.** Nothing a company buys, changes or restarts raises it, and no staff page can. Built December 30, 2026 in an isolated
-worktree. **It is not deployed.**
+$45.00.** Nothing a company buys, changes or restarts raises it, and no staff page can. Built December 30, 2026.
+The Owner approved it for production, with calendar months, on December 31, 2026.
 
 Code: `convex/lib/aiBudget/` (tariffs, bounds, policy, ledger, settle, paid, backfill), `convex/aiBudget.ts` (functions, crons, staff).
 
@@ -35,7 +35,7 @@ the older records. If one of those calls has no known cost, that company's AI wa
 
 ### UTC month or billing cycle
 
-UTC calendar month is built and recommended: one boundary for everyone, and it matches providers' invoices. The difference is
+The Owner chose UTC calendar months on December 31, 2026: one boundary for everyone, and it matches providers' invoices. The difference is
 real. A company that renews on the 15th could spend $45 from the 15th to the 31st and $45 from the 1st to the 14th: $90 inside
 one billing cycle, never more than $45 in a calendar month. `rolling: true` on a limit adds a second gate, no more than
 the limit in any 30 days. It is built, tested and off.
@@ -60,15 +60,23 @@ research $10, provider checks $1, evaluations and pilots $10. Together $56 a mon
 | Premium pictures and clips | Higgsfield | the provider's own quote | Bounded. Off in production already |
 | Support assistant, support email | Claude | tokens | Bounded, charged to the company |
 | Growth, prospect briefs, demo research, provider checks, evaluations | Claude, OpenAI, OpenRouter | tokens | Bounded, Selestial's own limits |
-| **Pictures: make, edit, quick** | OpenAI | output tokens, with no published most for one picture | **Off** |
-| **Clips and animations** | Google Gemini video | price not read from here | **Off** |
-| **Watching a video** | Google Gemini | price not read, no output limit | **Off** |
-| **Services price research, demo research** | Claude with web search | searches, with no limit on what they read | **Off** |
-| **Public research and weekly watches** | Grok with search | turns don't limit searches | **Off** |
+| Pictures: make, edit, quick | OpenAI | output tokens at the highest quality there is; source pictures | Bounded: $0.21 set aside for a square one, $0.05 real |
+| Clips and animations | Google Gemini video, 720p | the seconds asked for, and every word it could write | Bounded: $1.01 set aside for 6 seconds, about $0.42 expected. Counted when the clip is finished |
+| Watching a video | Google Gemini | the model's whole context and twice its longest answer | Bounded: $2.56 set aside, cents expected |
+| Services price research, demo research | Claude with web search | ten rounds of the whole context, and each search | Bounded: about $25 set aside for a few minutes on Sonnet, $6 on Haiku |
+| Public research and weekly watches | Claude with web search, in Grok's place | the same | Bounded |
+| **Watching posts on X** | Grok | every post it reads, with no limit it keeps to | **Off** |
 
-An **Off** path is refused before anything is sent, uses no credits, and tells the person it isn't available. **Deploying this
-as it is would switch those features off for customers who use them today.** Each comes back with one reviewed change to
-`tariffs.ts`: a price read from the provider's own page, and a limit the provider itself enforces on one request.
+An **Off** path is refused before anything is sent, uses no credits, and tells the person it isn't available. It comes back with
+one reviewed change to `tariffs.ts`: a price read from the provider's own page, and a limit the provider itself enforces.
+
+**Why Grok's search is off.** On December 31, 2026 it was asked for at most four turns, one search at a time. It made seven searches.
+So nothing it accepts limits what one request costs. Its questions go to Claude's web search instead, which stops at the number of
+searches it is given. Claude's search reads the web, not X. Grok 4.7 in Company Chat isn't affected.
+
+**A search needs room.** Setting aside its worst case takes $26 of the month on the usual model, so with less than $36 left a company's
+searches run on the smaller model, and with less than about $7 they don't start. If a search's answer is lost, what was set aside stays so
+until staff enter the real cost (Platform economics).
 
 ### What stops a new path from going around it
 
@@ -115,8 +123,11 @@ and the ledger never held less than the stand-in provider billed. Figures are in
 - That real providers bill what their pages say. A provider that bills for tokens it didn't report, bills a call it answered with
   429, or changes a price without notice can still cost more than was authorized. The daily comparison, the invoice check and
   the 120-day limit on every price are how that is found, afterwards.
-- Prices for OpenRouter's 5.5% fee, OpenAI embeddings and ElevenLabs come from the repository's earlier readings. Their
-  sites couldn't be reached from the build environment.
+- Every price was read from the provider's own page on December 30 and 31, 2026. What was also seen on a real request: a picture and a
+  picture edit (OpenAI billed exactly what the page says). Clips, video reading and Claude's search weren't, for the reasons in
+  [14-evidence.md](14-evidence.md).
+- Google doubled Gemini 3.8 Flash on January 1, 2027. The later price is used from the start.
+- OpenRouter's 5.5% fee has an $0.80 minimum, so it is only 5.5% when credit is bought $15 or more at a time.
 - Anything that uses a provider key outside this backend. **Set a hard monthly limit in each provider's own console** as the
   last wall: Anthropic, OpenRouter, OpenAI, ElevenLabs, xAI, Google and Higgsfield. Keep each key only in Convex.
 - Who a business is. The same person's workspaces share one limit. Someone who signs up with another login, or comes back after

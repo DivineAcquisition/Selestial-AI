@@ -38,15 +38,16 @@ time) · `hardDeadlineAt` · `requiredCrew` and `acceptedCrew` (separate) · `op
 ## Dispatch Board
 
 The owner's pick of December 30, 2026. Four columns by whose move it is, worked out from the row by `standingOf` (`src/lib/app/dispatch-day.ts`), never
-stored: **Your move** (a proposal to decide, a finished visit to look over, a cleaner who said yes to two visits at once, a visit a person here holds),
-**Nobody asked**, **Asking** (an offer nobody answered is never a yes) and **Covered**. Finished and cancelled visits open from a line underneath. The
+stored: **Your move** (a proposal to decide, a finished visit to look over, a cleaner who said yes to two visits at once, a visit a person here holds,
+a cleaner Dispatch has told a person isn't there), **Nobody asked** (a visit under way with a place empty is here too, never covered), **Asking** (an offer nobody answered is never a yes) and **Covered**. Finished and cancelled visits open from a line underneath. The
 first card in Your move wears the one outline. A clash is read from every visit loaded, so narrowing the board never hides one, and past the first
 100 visits the page says how many are counted. Nothing is dragged.
 
 ## Schedule
 
 Also picked on December 30. It opens on the next 7 days and says which day is short: the one whose work left to fill is furthest past the hours the team
-has free (`planOf`, `shortestDay`), or else the one with the most to fill. A cell is what a cleaner accepted and what an unanswered offer holds, out of
+has free (`planOf`, `shortestDay`), or else the one with the most to fill. Time an unanswered offer holds still counts as free there: it is held for that
+same work, so asking a cleaner never makes a day look shorter. A cell is what a cleaner accepted and what an unanswered offer holds, out of
 the hours they gave less time off; someone who gave no hours reads "No hours", never "free". Pressing a cell opens that person's day, a day's name
 opens it as lanes, and "open" goes to that day on the Dispatch Board. Red is only for what can't happen: two accepted visits at once, or one on their
 time off.
