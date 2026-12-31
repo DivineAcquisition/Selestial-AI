@@ -74,6 +74,7 @@ import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { ssoTables } from "./lib/sso/schema";
+import { auditTables } from "./lib/audit/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { collabTables } from "./agents/collab/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
@@ -1799,6 +1800,7 @@ export default defineSchema({
   ...jobberTables,
   ...quickbooksTables,
   ...ssoTables,
+  ...auditTables,
   ...configureTables,
   // ── Launch: what the Owner approved after setup, published piece by piece (convex/lib/launch/schema.ts) ─
   ...launchTables,

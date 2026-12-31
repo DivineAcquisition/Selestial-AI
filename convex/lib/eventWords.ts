@@ -315,6 +315,8 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
       // Which agents and what became of it; never what was asked or said.
       const to = typeof data.to === "string" && data.to in AGENT_PROFILES ? AGENT_PROFILES[data.to as Agent].name : "another agent";
       text = { needs_person: `needs one answer from a person for a question to ${to}`, blocked: `couldn't get an answer from ${to}`, resolved: "finished work it did with other agents", cancelled: "cancelled work agents were doing together", enabled: "turned on agents working together", disabled: "turned off agents working together", stopped: "switched off agents working together", resumed: "switched agents working together back on" }[what] ?? null;
+    } else if (event.type === "audit.downloaded") {
+      text = "downloaded the audit log";
     } else if (event.type.startsWith("security.")) {
       text = SIGN_IN_WORDS[event.type] ?? null;
     } else if (event.type.startsWith("mcp.")) {

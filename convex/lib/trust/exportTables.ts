@@ -288,6 +288,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "jobberActions", index: "by_company_key" },
   { table: "quickbooksConnections", index: "by_company" },
   { table: "quickbooksRecords", index: "by_company_realm_local" },
+  { table: "auditEntries", index: "by_company_at" },
   { table: "ssoConnections", index: "by_company", omit: ["remoteId", "keeperUserId", "testUrl"], why: "The sign-in service's internal ids and a one-time test address." },
   { table: "setupWork", index: "by_company_agent" },
   { table: "googleResources", index: "by_company_kind" },

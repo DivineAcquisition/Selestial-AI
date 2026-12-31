@@ -75,6 +75,7 @@ import type * as approvalRules from "../approvalRules.js";
 import type * as approvals from "../approvals.js";
 import type * as assessments from "../assessments.js";
 import type * as assignments from "../assignments.js";
+import type * as auditLog from "../auditLog.js";
 import type * as availability from "../availability.js";
 import type * as billing from "../billing.js";
 import type * as billingCardCheck from "../billingCardCheck.js";
@@ -1706,6 +1707,7 @@ declare const fullApi: ApiFromModules<{
   approvals: typeof approvals;
   assessments: typeof assessments;
   assignments: typeof assignments;
+  auditLog: typeof auditLog;
   availability: typeof availability;
   billing: typeof billing;
   billingCardCheck: typeof billingCardCheck;

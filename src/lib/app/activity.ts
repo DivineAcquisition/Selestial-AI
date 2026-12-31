@@ -60,6 +60,7 @@ const TITLES: Record<string, [string, ActivityArea]> = {
   "member.reconnected": ["Team member reconnected after a sign-in change", "team"],
   "member.role_changed": ["Team member's role changed", "team"],
   "member.removed": ["Team member removed", "team"],
+  "audit.downloaded": ["Audit log downloaded", "privacy"],
   "security.two_step_required": ["Two-step verification required", "team"],
   "security.two_step_optional": ["Two-step verification made optional", "team"],
   "security.sso_offered": ["Single sign-on offered", "team"],
