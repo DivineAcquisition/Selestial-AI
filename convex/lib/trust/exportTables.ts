@@ -287,6 +287,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "jobberFindings", index: "by_company_key" },
   { table: "jobberActions", index: "by_company_key" },
   { table: "quickbooksConnections", index: "by_company" },
+  { table: "quickbooksRecords", index: "by_company_realm_local" },
   { table: "setupWork", index: "by_company_agent" },
   { table: "googleResources", index: "by_company_kind" },
   { table: "googleJobs", index: "by_company_status", omit: ["payload"], why: "Internal work instructions; what each job did is in its result and in the event log." },

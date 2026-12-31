@@ -1512,6 +1512,7 @@ import type * as qualityHighLevel from "../qualityHighLevel.js";
 import type * as qualityLinks from "../qualityLinks.js";
 import type * as qualityWork from "../qualityWork.js";
 import type * as quickbooks from "../quickbooks.js";
+import type * as quickbooksSync from "../quickbooksSync.js";
 import type * as quo from "../quo.js";
 import type * as quoSend from "../quoSend.js";
 import type * as quoWebhook from "../quoWebhook.js";
@@ -3141,6 +3142,7 @@ declare const fullApi: ApiFromModules<{
   qualityLinks: typeof qualityLinks;
   qualityWork: typeof qualityWork;
   quickbooks: typeof quickbooks;
+  quickbooksSync: typeof quickbooksSync;
   quo: typeof quo;
   quoSend: typeof quoSend;
   quoWebhook: typeof quoWebhook;

@@ -501,6 +501,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleDriveTexts", "Text read from Drive files."),
   del("googleSettings", "Google settings."),
   del("quickbooksConnections", "QuickBooks connections, disconnected and revoked at Intuit first."),
+  del("quickbooksRecords", "Which record in QuickBooks is which record here. What was written in QuickBooks is the company's and stays there."),
   del("quickbooksCredentials", "Sealed QuickBooks tokens (deleted on disconnect; any left are deleted here)."),
   del("quickbooksStates", "Ten-minute QuickBooks sign-in records."),
   del("connectorConnections", "Jobber and Housecall Pro connections, disconnected first."),

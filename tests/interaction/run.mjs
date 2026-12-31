@@ -82,7 +82,15 @@ const runningTest = {
   id: "test-1", revision: 1, label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer", status: "running", startedAt: Date.UTC(2026, 11, 1, 15), startedBy: "Owner A", endedAt: null, endWords: null, guardWords: null, promotedAt: null, days: 60,
   results: { a: side(30, 4, 20, 4, 2, 5, 24), b: side(28, 3, 21, 2, 2, 9, 23), comparison: { newer: 1, older: 1, differencePoints: 18.3, low: -6.1, high: 42.7, clear: false, words: "Came back: no clear difference between the change and what is live yet (9 of 23 against 5 of 24)." }, guard: null, thin: null },
 };
+// ?answers=quickbooks-setup and quickbooks-on: copying to QuickBooks before it is on and once it is, shaped as quickbooks.status
+// and quickbooksSync.status return them. Made-up names only.
+const qbConnection = { "quickbooks:status": { available: true, environment: "production", canManage: true, connection: { status: "connected", companyName: "Elm Books", environment: "production", realmId: "9130", problem: null, connectedAt: Date.UTC(2026, 11, 1, 15), lastCheckedAt: Date.UTC(2026, 11, 31, 15), lastError: null } } };
+const qbAccounts = [["1", "Services", "income"], ["5", "Services:Deep cleaning", "income"], ["2", "Undeposited Funds", "deposit"], ["6", "Checking 4410", "deposit"], ["3", "Sales Tax Payable", "tax"]].map(([id, name, kind]) => ({ id, name, kind }));
+const qbView = { offered: true, canManage: true, accounts: qbAccounts, sync: null, waiting: 0, problems: [], problemCount: 0 };
+const qbOn = { on: true, from: "2026-12-01", income: { id: "1", name: "Services" }, deposit: { id: "2", name: "Undeposited Funds" }, tax: null, lastRunAt: Date.UTC(2026, 11, 31, 15), running: false };
 const variants = {
+  "quickbooks-setup": { ...qbConnection, "quickbooksSync:status": qbView },
+  "quickbooks-on": { ...qbConnection, "quickbooksSync:status": { ...qbView, sync: qbOn, waiting: 3, problemCount: 2, problems: [{ id: "a", kind: "invoice", label: "INV-1042 · Dana Whitfield", words: "It has sales tax. Choose the account sales tax goes to, then try again.", canRetry: true, at: 0 }, { id: "b", kind: "refund", label: "Refund on INV-1007", words: "$20.00 was refunded on Dec 12, 2026 and the customer still owes it. Record that in QuickBooks by hand.", canRetry: false, at: 0 }] } },
   "no-plan": { "marketing:setup": marketing },
   results: { "workflowsResults:results": resultsSample },
   "tests-ready": { "workflowsTests:state": { ...testsBase, candidate: { draftVersion: 3, liveRevision: 1, field: "followUpDays", label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer" } } },
@@ -2081,6 +2089,32 @@ await check("recovery: a connection that needs fixing says what is paused, and i
   await page.keyboard.press("Enter");
   same(await page.evaluate(() => window.__reconnect), 1, "Enter on the action runs it once");
 });
+
+await check("QuickBooks: nothing can be turned on until the accounts are chosen, and turning it on sends exactly those", async (page) => {
+  await open(page, "quickbooks&answers=quickbooks-setup");
+  const on = page.getByRole("button", { name: "Turn on copying" });
+  same(await on.isDisabled(), true, "no accounts chosen yet");
+  for (const [label, name] of [["Sales go to", "Services"], ["Money received goes to", "Undeposited Funds"]]) {
+    await page.getByLabel(label).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  }
+  await page.getByLabel("Copy invoices issued from").fill("2026-12-01");
+  if (shots) await page.screenshot({ path: path.join(shots, "quickbooks-setup.png"), fullPage: true });
+  await on.click();
+  const sent = await page.evaluate(() => window.__calls.find((call) => call.name === "quickbooksSync:turnOn").args);
+  same([sent.incomeId, sent.depositId, sent.taxId, sent.from], ["1", "2", null, "2026-12-01"], "what turning on sends");
+});
+
+for (const [name, viewport] of [["a desk", { width: 1280, height: 900 }], ["a phone", { width: 390, height: 844 }]])
+  await check(`QuickBooks: what wasn't copied says why and what to do, on ${name}`, async (page) => {
+    await open(page, "quickbooks&answers=quickbooks-on");
+    const list = page.getByRole("region", { name: "Not copied" });
+    await list.getByText("Choose the account sales tax goes to").waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, `quickbooks-on-${viewport.width}.png`), fullPage: true });
+    await list.getByRole("button", { name: "Try them again" }).click();
+    same(await page.evaluate(() => window.__calls.some((call) => call.name === "quickbooksSync:tryAgain")), true, "asks again");
+    same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the width");
+  }, { viewport });
 
 await check("recovery: an error far below the button that caused it is brought into view, and one in view moves nothing", async (page) => {
   await open(page, "recovery");

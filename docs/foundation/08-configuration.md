@@ -306,6 +306,7 @@ the code has a safe default.
 | `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET` | Square OAuth app (each company connects its own account) | ID: Public · Secret: Secret | Prod |
 | `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_OAUTH_REDIRECT_URI`, `SQUARE_WEBHOOK_URL` | Square webhook verification and exact registered addresses | Key: Secret · others Config | Prod |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI` | QuickBooks OAuth app (docs/integrations/quickbooks.md) | Secret for the secret, Config otherwise | Prod `production` keys; test `sandbox` |
+| `QUICKBOOKS_SYNC` | `on` offers copying invoices, payments and refunds on live QuickBooks companies (docs/integrations/quickbooks.md) | Config | Unset until the sandbox check has passed |
 
 ### Convex: Google, CRM and scheduling
 
