@@ -12,7 +12,7 @@ import { GoogleButton, GoogleChoice, OrDivider } from "@/components/auth/google"
 import { AuthAction, AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { birthDateProblem, todayIso } from "@/lib/auth/birth";
-import { meets, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
+import { meets, nameProblem, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
 import { asksPhone, onlyPhoneLeft } from "@/lib/auth/phone";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
 import { keepFirstRequest } from "@/lib/app/first-request";
@@ -43,6 +43,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
   const [part, setPart] = useState<Part>("email");
   const [withGoogle, setWithGoogle] = useState(false);
   const [name, setName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
   const [email, setEmail] = useState("");
   const [birth, setBirth] = useState("");
   const [birthTouched, setBirthTouched] = useState(false);
@@ -62,6 +63,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
   const invited = inviteTokenIn(next) !== null;
   const partner = !invited && forPartners(next);
   const birthProblem = birthDateProblem(birth);
+  const nameMissing = nameProblem(name);
   const emailGiven = /^\S+@\S+\.\S+$/.test(email.trim());
 
   function show(to: Part) {
@@ -76,7 +78,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
   }
 
   async function create() {
-    if (busy || !signUp || !agreed || birthProblem !== null) return;
+    if (busy || !signUp || !agreed || birthProblem !== null || nameMissing !== null) return;
     setBusy(true);
     setProblem(null);
     const { firstName, lastName } = splitName(name);
@@ -240,7 +242,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
         className="grid gap-4"
         noValidate
       >
-        {withGoogle ? null : <TextField label="Full name" name="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required autoFocus maxLength={120} />}
+        {withGoogle ? null : <TextField label="Full name" name="name" value={name} onChange={(event) => setName(event.target.value)} onBlur={() => setNameTouched(name.trim() !== "")} autoComplete="name" required autoFocus maxLength={120} error={nameTouched ? nameMissing : null} />}
         <TextField
           label="Date of birth"
           type="date"
@@ -262,7 +264,7 @@ export function SignupScreen({ policy, google = false, phone = false }: { policy
         {withGoogle ? (
           <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={!ready} onStart={() => setProblem(null)} onProblem={setProblem} />
         ) : (
-          <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || !ready} hint={name.trim() === "" ? "Enter your name to continue." : birthProblem ? "Enter a date of birth to continue." : !agreed ? "Agree to the terms to continue." : undefined}>
+          <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || nameMissing !== null || !ready} hint={name.trim() === "" ? "Enter your name to continue." : nameMissing ? "Add your last name to continue." : birthProblem ? "Enter a date of birth to continue." : !agreed ? "Agree to the terms to continue." : undefined}>
             Create account
           </SubmitButton>
         )}

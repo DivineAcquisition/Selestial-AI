@@ -25,13 +25,19 @@ async function api(method, path, body) {
   return json;
 }
 
-export async function assertDevelopment() {
-  const instance = await api("GET", "/instance");
-  if (instance.environment_type !== "development") throw new Error(`The sign-in instance is ${instance.environment_type}, not development. Refusing.`);
+let checked;
+export function assertDevelopment() {
+  checked ??= api("GET", "/instance").then((instance) => {
+    if (instance.environment_type !== "development") throw new Error(`The sign-in instance is ${instance.environment_type}, not development. Refusing.`);
+  });
+  return checked;
 }
 
 const made = [];
 const run = Date.now().toString(36);
+let serial = 0;
+/** A number no text is ever sent to (555-0100 to 555-0199), in an area code of this run's own so two runs don't meet. */
+const testNumber = () => `+1${201 + (Number.parseInt(run, 36) % 700)}55501${String(serial++ % 100).padStart(2, "0")}`;
 
 /**
  * Signs in at the instance's own sign-in address with the password, as the app's sign-in page does, and gives the session's id.
@@ -65,7 +71,14 @@ async function signIn(issuer, email, password) {
 export async function testPerson(label, { signsIn = false } = {}) {
   const email = `journey-${run}-${label}+clerk_test@example.com`;
   const password = `Journey-${crypto.randomUUID()}`;
-  const user = await api("POST", "/users", { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true });
+  // Asked here, not left to each run to remember: a key for the live instance must never make a person.
+  await assertDevelopment();
+  const person = { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true };
+  // An instance that requires a phone number (as the live one does) refuses a person without one; one that doesn't refuses the number.
+  const user = await api("POST", "/users", person).catch((error) => {
+    if (!/missing/.test(String(error.message))) throw error;
+    return api("POST", "/users", { ...person, phone_number: [testNumber()] });
+  });
   made.push(user.id);
   const plain = await api("POST", "/sessions", { user_id: user.id });
   let session = plain;
