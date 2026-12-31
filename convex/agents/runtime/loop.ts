@@ -8,6 +8,7 @@
  * (runs.ts noteDecision).
  */
 import { paidAi } from "../../lib/aiBudget/paid";
+import { fitJson } from "../../lib/chat/fit";
 import { cleanText, docxText, WORD_TYPE } from "../../lib/recruiter/documentFiles";
 import { inflateRaw } from "../../lib/recruiter/inflate";
 import { v } from "convex/values";
@@ -59,17 +60,42 @@ const BUSY_WAITS_MS = [2_000, 6_000];
 /** Past this much of the action's ten minutes, a turn isn't tried again here. */
 const BUSY_UNTIL_MS = 3 * 60_000;
 
-/** Keeps the stored conversation inside a document's size by shortening the oldest tool results first. */
+/** What an old result is shortened to once the conversation is too long to keep whole. */
+const OLD_RESULT_CHARS = 1_000;
+
+/**
+ * Keeps the stored conversation inside a document's size. The oldest tool results are shortened first, only as many as it
+ * takes, so what the run is working from now stays whole. If that isn't enough, the oldest exchanges are left out, each with
+ * its results: a result whose call is gone is refused by the provider, and the run would end there.
+ */
 export function fitTranscript(messages: LLMMessage[]): string {
-  let json = JSON.stringify(messages);
-  if (json.length <= TRANSCRIPT_CHARS) return json;
-  const trimmed = messages.map((message) => (message.role === "tool" ? { ...message, results: message.results.map((result) => ({ ...result, content: result.content.slice(0, 500) })) } : message));
-  json = JSON.stringify(trimmed);
-  while (json.length > TRANSCRIPT_CHARS && trimmed.length > 2) {
-    trimmed.splice(1, 1);
-    json = JSON.stringify(trimmed);
+  let size = JSON.stringify(messages).length;
+  if (size <= TRANSCRIPT_CHARS) return JSON.stringify(messages);
+  const kept = [...messages];
+  for (let i = 0; i < kept.length && size > TRANSCRIPT_CHARS; i += 1) {
+    const message = kept[i];
+    if (message.role !== "tool") continue;
+    const shorter = { ...message, results: message.results.map((result) => (result.content.length > OLD_RESULT_CHARS ? { ...result, content: shortResult(result.content) } : result)) };
+    size -= JSON.stringify(message).length - JSON.stringify(shorter).length;
+    kept[i] = shorter;
   }
-  return json;
+  // The first message is the goal. After it, an exchange is what the model said and everything up to the next thing it said.
+  while (size > TRANSCRIPT_CHARS && kept.length > 2) {
+    let end = 2;
+    while (end < kept.length && kept[end].role !== "assistant") end += 1;
+    if (end >= kept.length) break;
+    kept.splice(1, end - 1);
+    size = JSON.stringify(kept).length;
+  }
+  return JSON.stringify(kept);
+}
+
+function shortResult(content: string): string {
+  try {
+    return fitJson(JSON.parse(content), OLD_RESULT_CHARS);
+  } catch {
+    return `${content.slice(0, OLD_RESULT_CHARS)} [shortened]`;
+  }
 }
 
 /**

@@ -10,6 +10,8 @@ import { company, dispatchPlace, drainScheduled, HOUR, JOB_START, NOW, start } f
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import { mockChat, type MockTurn } from "./lib/chat/model";
+import { fitTranscript } from "./agents/runtime/loop";
+import type { LLMMessage } from "./agents/runtime/provider";
 import { fitJson } from "./lib/chat/fit";
 
 const VISITS = 90;
@@ -107,5 +109,34 @@ describe("a long draft", () => {
     expect(read).not.toContain("notWhole");
     vi.useRealTimers();
     delete process.env.CHAT_MODEL;
+  });
+});
+
+describe("a long run's kept conversation", () => {
+  const exchange = (i: number, chars: number): LLMMessage[] => [
+    { role: "assistant", text: `Step ${i}`, toolCalls: [{ id: `c${i}`, name: "read", input: {} }] },
+    { role: "tool", results: [{ id: `c${i}`, content: JSON.stringify({ rows: Array.from({ length: Math.ceil(chars / 60) }, (_, n) => ({ n, note: "Ring twice and use the side gate, please." })) }), isError: false }] },
+  ];
+  const paired = (messages: LLMMessage[]) => messages.every((message, i) => {
+    const before = messages[i - 1];
+    return message.role !== "tool" || (before?.role === "assistant" && message.results.every((result) => before.toolCalls.some((call) => call.id === result.id)));
+  });
+
+  it("shortens the oldest results first, and leaves what it works from now whole", () => {
+    const messages: LLMMessage[] = [{ role: "user", text: "Goal" }, ...Array.from({ length: 8 }, (_, i) => exchange(i, 100_000)).flat()];
+    const kept = JSON.parse(fitTranscript(messages)) as LLMMessage[];
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(600_000);
+    expect(kept).toHaveLength(messages.length);
+    expect(kept.at(-1)).toEqual(messages.at(-1));
+    expect(JSON.stringify(kept[2])).toContain("notWhole");
+  });
+
+  it("leaves out whole exchanges, never a call without its result", () => {
+    const messages: LLMMessage[] = [{ role: "user", text: "Goal" }, ...Array.from({ length: 900 }, (_, i) => exchange(i, 900)).flat()];
+    const kept = JSON.parse(fitTranscript(messages)) as LLMMessage[];
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(600_000);
+    expect(kept[0]).toEqual(messages[0]);
+    expect(kept.length).toBeLessThan(messages.length);
+    expect(paired(kept)).toBe(true);
   });
 });
