@@ -30,26 +30,40 @@ export async function api(method, path, body) {
 }
 
 /** Stops at once unless the instance is a development one. */
-export async function assertDevelopment() {
-  const instance = await api("GET", "/instance");
-  if (instance.environment_type !== "development") throw new Error("The sign-in instance is not a development instance.");
+let checked;
+export function assertDevelopment() {
+  checked ??= api("GET", "/instance").then((instance) => {
+    if (instance.environment_type !== "development") throw new Error("The sign-in instance is not a development instance.");
+  });
+  return checked;
 }
 
 let serial = 0;
+/** A number no text is ever sent to (555-0100 to 555-0199), in an area code of this run's own so two runs don't meet. */
+export function testNumber(run, count) {
+  return `+1${201 + (Number.parseInt(run, 36) % 700)}55501${String(count % 100).padStart(2, "0")}`;
+}
 /** Makes a test person directly in the sign-in service, for flows that start with an existing account. */
 export async function makePerson(run, label, password, name) {
+  // Asked here, not left to each run to remember: a key for the live instance must never make a person.
+  await assertDevelopment();
   serial += 1;
   const email = `sel-${label}-${run}+clerk_test@example.com`;
   const [first_name, ...rest] = name.split(" ");
   // Test people stand for someone who signed up, so they carry the agreement the sign-up form records.
   const base = { email_address: [email], password, first_name, last_name: rest.join(" "), skip_password_checks: false, legal_accepted_at: new Date().toISOString() };
+  // Some instances also require a phone number (as the live one does), or a username too. An instance refuses an answer it
+  // does not ask for, so each is added only when the last try came back as missing something. Test numbers receive no text.
+  const phone = { phone_number: [testNumber(run, serial)] };
+  const tries = [base, { ...base, ...phone }, { ...base, ...phone, username: `sel_${label}_${run}`.slice(0, 40) }];
   let user;
-  try {
-    user = await api("POST", "/users", base);
-  } catch (error) {
-    // Some instances also require a username and a phone number. Test numbers in the 555-01xx range receive no text.
-    if (!/form_param_missing|form_data_missing|missing/.test(String(error.message))) throw error;
-    user = await api("POST", "/users", { ...base, username: `sel_${label}_${run}`.slice(0, 40), phone_number: [`+1555555${String(100 + ((Number.parseInt(run.slice(-4), 36) + serial) % 100)).padStart(4, "0")}`] });
+  for (const [index, body] of tries.entries()) {
+    try {
+      user = await api("POST", "/users", body);
+      break;
+    } catch (error) {
+      if (index === tries.length - 1 || !/missing/.test(String(error.message))) throw error;
+    }
   }
   return { id: user.id, email, password, name };
 }
