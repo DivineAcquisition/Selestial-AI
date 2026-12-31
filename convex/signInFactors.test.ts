@@ -81,6 +81,9 @@ describe("factor evidence recorded for a session", () => {
     expect(await refusal(t.withIdentity(staffSignIn("sess_2")).query(api.staff.list, {}))).toMatch(/doesn't say/);
     const evidence = await t.run((ctx) => withFactorEvidence(ctx, { ...person("user_other", { fva: undefined }), sid: "sess_1" } as never));
     expect((evidence as unknown as { fva?: unknown }).fva).toBeUndefined();
+    // A forwarded [-1, -1] is not evidence: the recorded confirmation still opens the session.
+    const blank = { ...identity, fva: [-1, -1] };
+    expect(await t.withIdentity(blank).query(api.staff.me, {})).toMatchObject({ twoStep: { age: 3 } });
   });
 
   it("keeps the clock running, so a sensitive write needs a fresh confirmation", async () => {

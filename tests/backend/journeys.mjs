@@ -167,7 +167,13 @@ async function main() {
     // The runtime does not pass `fva` on. Inviting a Manager needs a sign-in from the last ten minutes.
     const ownerFactors = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
     expect(ownerFactors.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(ownerFactors)}`);
-    const managerLink = await invite(manager, "manager");
+    const claims = claimsOf(await owner.token());
+    let managerLink;
+    try {
+      managerLink = await invite(manager, "manager");
+    } catch (caught) {
+      throw new Error(`${caught instanceof Error ? caught.message : caught} (owner fva ${JSON.stringify(claims.fva)})`);
+    }
     const officeLink = await invite(office, "office");
     const wrong = await as(office).mutation("invitations:accept", { token: managerLink });
     expect(wrong.status === "wrong_account", `another person's link answered ${wrong.status}`);
