@@ -38,7 +38,7 @@ export type AgentId = CatalogAgentId;
 export type PlanAgentId = CatalogAgentId;
 
 /** The primary call to action, everywhere it appears. The note says where it leads before the click. */
-export const PRIMARY_CTA = { label: "Start free trial", note: `${FREE_TRIAL.days} days free on Launch or Operate. Card required.`, short: "Start free trial" } as const;
+export const PRIMARY_CTA = { label: "Start free trial", note: `Card required. ${FREE_TRIAL.days} days free on Launch or Operate.`, short: "Start free trial" } as const;
 /** The second way in, beside or under the primary one. */
 export const SECONDARY_CTA = { label: "Book a call", lead: "Prefer to talk first?" } as const;
 

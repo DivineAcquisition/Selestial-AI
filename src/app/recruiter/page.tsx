@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
 import { RecruiterOfferPage } from "@/components/recruiter-offer/page";
 import { trackingTools } from "@/lib/consent/tools";
@@ -35,8 +34,7 @@ export default async function Recruiter() {
   const tools = trackingTools();
   return (
     <>
-      <RecruiterOfferPage places={places} />
-      <ConsentControls tools={tools} />
+      <RecruiterOfferPage places={places} tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="recruiter" />
       </Suspense>

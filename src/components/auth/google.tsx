@@ -243,7 +243,7 @@ export function ContinueScreen() {
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy || entering} />
         {problem ? <Notice tone="error">{problem.message}</Notice> : null}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || (needsName && shownName.trim() === "")}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || (needsName && shownName.trim() === "")} hint={needsName && shownName.trim() === "" ? "Enter your name to continue." : !agreed ? "Agree to the terms to continue." : undefined}>
           {stops === 3 ? "Continue" : "Create account"}
         </SubmitButton>
       </form>

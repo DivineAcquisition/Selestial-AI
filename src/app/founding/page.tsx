@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
 import { FoundingPage } from "@/components/founding/page";
 import { FoundingStatusProvider } from "@/components/founding/status-context";
@@ -44,8 +43,7 @@ export default async function Founding() {
   const map = hostMap(process.env);
   return (
     <FoundingStatusProvider initial={view} hosts={{ public: map.public, app: map.app }}>
-      <FoundingPage holiday={view.holiday} turnstile={turnstileWidget("founding_claim")} />
-      <ConsentControls tools={tools} />
+      <FoundingPage holiday={view.holiday} turnstile={turnstileWidget("founding_claim")} tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />
       </Suspense>
