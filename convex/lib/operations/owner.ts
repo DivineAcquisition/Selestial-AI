@@ -109,6 +109,18 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         places: ["home", "integrations"],
         tone: "action",
       };
+    case "company_account_stopped": {
+      const at = { highlevel: { label: "Reconnect HighLevel", href: "/app/settings/integrations/highlevel" }, quo: { label: "Open Quo settings", href: "/app/settings/integrations/quo" }, square: { label: "Reconnect Square", href: "/app/finance/setup" } }[incident.provider as "highlevel" | "quo" | "square"];
+      if (!at) return null;
+      return {
+        title: incident.provider === "quo" ? incident.title.replace("the company's", "your").replace("The company's", "Your") : incident.title,
+        affected: incident.impact.replace("this company's", "your").replace("this company", "you"),
+        done: selestialDid(incident, ""),
+        action: { kind: "link", ...at },
+        places: ["home", "integrations"],
+        tone: "action",
+      };
+    }
     case "connector_reconnect":
       return {
         title: `${incident.provider === "housecall_pro" ? "Housecall Pro" : "Jobber"} needs reconnecting`,

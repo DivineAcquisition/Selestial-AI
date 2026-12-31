@@ -635,6 +635,52 @@ const connectors: Detector = {
 };
 
 /** QuickBooks Online: Intuit ended the authorization (convex/quickbooks.ts), so only the Owner reconnecting helps. */
+/** What the Owner does about each Quo problem only they can fix. The rest clear by themselves or have their own notice. */
+const QUO_STOPPED: Partial<Record<string, { title: string; nextAction: string }>> = {
+  key_rejected: { title: "Quo no longer accepts the company's key", nextAction: "The owner pastes a new Quo key." },
+  no_credits: { title: "The company's Quo account is out of credits", nextAction: "The owner adds credits in Quo." },
+  subscription_expired: { title: "The company's Quo subscription ended", nextAction: "The owner renews it in Quo." },
+};
+
+/**
+ * The company's own HighLevel, Quo or Square account stopped accepting Selestial. The provider breaker doesn't cover
+ * these on purpose (one company's account says nothing about anyone else's), so this is where staff see it: that
+ * company's agents can't text, or its customers can't pay, until the Owner acts.
+ */
+const companyAccounts: Detector = {
+  check: "company_accounts",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const highlevel = await ctx.db.query("highlevelConnections").withIndex("by_status", (q) => q.eq("status", "reconnect_required")).take(200);
+    const square = await ctx.db.query("squareConnections").withIndex("by_status_expires", (q) => q.eq("status", "needs_reconnect")).take(200);
+    const quo: Doc<"quoConnections">[] = [];
+    // A refused key reads "disconnected", as one the Owner disconnected does. Newest first: those are the ones that just stopped.
+    for (const status of ["disconnected", "degraded"] as const) quo.push(...(await ctx.db.query("quoConnections").withIndex("by_status", (q) => q.eq("status", status)).order("desc").take(1000)));
+    return [
+      ...highlevel.map((row) => ref("highlevelConnections", row._id)),
+      ...quo.filter((row) => row.disconnectedAt === undefined && row.problem && QUO_STOPPED[row.problem.kind]).map((row) => ref("quoConnections", row._id)),
+      ...square.map((row) => ref("squareConnections", row._id)),
+    ];
+  },
+  async evaluate(ctx, source) {
+    const base = { kind: "company_account_stopped" as const, area: "connections" as const, severity: "medium" as const, state: "waiting_owner" as const, source, attempts: 0 };
+    if (source.table === "highlevelConnections") {
+      const row = await load(ctx, "highlevelConnections", source);
+      if (!row || row.status !== "reconnect_required") return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "highlevel", title: "HighLevel needs reconnecting", impact: "Agents can't read or send messages through this company's HighLevel account. What was already read is saved.", nextAction: "The owner reconnects HighLevel.", diagnostics: row.problem?.slice(0, 200), since: row.lastSuccessAt ?? row.connectedAt };
+    }
+    if (source.table === "quoConnections") {
+      const row = await load(ctx, "quoConnections", source);
+      const stopped = row?.problem && row.disconnectedAt === undefined ? QUO_STOPPED[row.problem.kind] : undefined;
+      if (!row?.problem || !stopped) return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "quo", title: stopped.title, impact: "Agents can't text from this company's Quo numbers. Conversations already here are saved.", nextAction: stopped.nextAction, diagnostics: row.problem.words.slice(0, 200), since: row.problem.at };
+    }
+    const row = await load(ctx, "squareConnections", source);
+    if (!row || row.status !== "needs_reconnect") return null;
+    return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "square", severity: "high", title: "Square needs reconnecting", impact: "Customers can't pay this company by card through Square. Payments already recorded are safe.", nextAction: "The owner reconnects Square.", diagnostics: row.problem?.slice(0, 200), since: row.updatedAt };
+  },
+};
+
 const quickbooks: Detector = {
   check: "quickbooks",
   everyMinutes: 15,
@@ -1760,6 +1806,7 @@ export const DETECTORS: readonly Detector[] = [
   google,
   connectors,
   quickbooks,
+  companyAccounts,
   texting,
   aiBilling,
   messagingBilling,

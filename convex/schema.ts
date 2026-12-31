@@ -794,7 +794,8 @@ export default defineSchema({
     .index("by_publicId", ["publicId"])
     .index("by_company", ["companyId", "createdAt"])
     .index("by_company_member", ["companyId", "memberId"])
-    .index("by_email_status", ["email", "status", "expiresAt"]),
+    .index("by_email_status", ["email", "status", "expiresAt"])
+    .index("by_delivery", ["delivery.state", "delivery.at"]),
 
   // ── Customers and properties ───────────────────────────────────────────────────────────────────
   customers: defineTable({

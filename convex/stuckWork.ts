@@ -33,7 +33,7 @@ const DAY = 24 * HOUR;
 const QUIET = 20 * MINUTE;
 const AT_ONCE = 50;
 
-const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts"] as const;
+const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts", "teammates", "files", "websites", "domains"] as const;
 const passValidator = literals(PASSES);
 type Pass = (typeof PASSES)[number];
 
@@ -128,6 +128,13 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
   },
   demos: async (ctx, now) => ids((await ctx.db.query("demoResearch").withIndex("by_at", (q) => q.gt("at", now - 7 * DAY).lt("at", now - QUIET)).take(200)).filter((row) => row.state === "queued" || row.state === "running")),
   starts: startsFailed,
+  teammates: async (ctx, now) => ids(await ctx.db.query("invitations").withIndex("by_delivery", (q) => q.eq("delivery.state", "queued").lt("delivery.at", now - QUIET)).take(AT_ONCE)),
+  files: async (ctx, now) => ids(await ctx.db.query("migrationFiles").withIndex("by_status_created", (q) => q.eq("status", "reading").lt("createdAt", now - QUIET)).take(AT_ONCE)),
+  websites: async (ctx, now) => {
+    const at = (status: "queued" | "reading") => ctx.db.query("websiteReads").withIndex("by_status_started", (q) => q.eq("status", status).lt("startedAt", now - QUIET)).take(AT_ONCE);
+    return ids([...(await at("queued")), ...(await at("reading"))]);
+  },
+  domains: async (ctx, now) => ids((await ctx.db.query("emailDomains").withIndex("by_status", (q) => q.eq("status", "creating")).take(200)).filter((row) => row.updatedAt < now - ADDING_DOMAIN).slice(0, AT_ONCE)),
   readings: async (ctx, now) => ids(await ctx.db.query("replyReadings").withIndex("by_status_received", (q) => q.eq("status", "reading").lt("receivedAt", now - QUIET)).take(AT_ONCE)),
 };
 
@@ -140,7 +147,7 @@ async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card"
   return rows.map((row) => row._id);
 }
 
-const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart };
+const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart, teammates: teammateInvitation, files: importFile, websites: websiteRead, domains: sendingDomain };
 
 // ── An ended Enterprise contract Autumn may still be billing (convex/enterprise.ts) ─────────────
 
@@ -365,6 +372,42 @@ async function invitation(ctx: MutationCtx, id: string, now: number, restored: n
   const send = { grantId: row._id, sendNumber: row.delivery.sendNumber };
   if (ago(now, row.delivery.at, restored) <= 12 * HOUR) await ctx.scheduler.runAfter(0, internal.foundingPartners.deliver, send);
   else await ctx.runMutation(internal.foundingPartners.settleDelivery, { ...send, outcome: { kind: "failed", retryable: false, problem: "It never finished, so it isn't known whether the email went. Check the email service before sending again." } });
+}
+
+/** The email inviting someone to the company's team (convex/invitations.ts). The same send again, under the same key; the Owner is told when it is too late for that. */
+async function teammateInvitation(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"invitations">);
+  if (!row || row.delivery.state !== "queued" || (row.delivery.at ?? 0) >= now - QUIET) return;
+  const send = { invitationId: row._id, publicId: row.publicId };
+  if (row.status === "pending" && row.expiresAt > now && ago(now, row.delivery.at ?? 0, restored) <= 12 * HOUR) return void (await ctx.scheduler.runAfter(0, internal.invitations.deliver, send));
+  await ctx.runMutation(internal.invitations.settle, { ...send, attempt: 1, outcome: { kind: "failed", retryable: false, problem: "It never finished, so it isn't known whether the email went. Send it again." } });
+}
+
+/** A file brought into an import (convex/migration.ts). Reading it again adds no row twice. While it says "reading" it can't even be removed, so after an hour it ends. */
+async function importFile(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const file = await ctx.db.get(id as Id<"migrationFiles">);
+  if (!file || file.status !== "reading" || file.createdAt >= now - QUIET) return;
+  if (file.storageId && ago(now, file.createdAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.migration.readFile, { fileId: file._id }));
+  await ctx.runMutation(internal.migration.fileFailed, { fileId: file._id, why: "Selestial couldn't finish reading this file. Remove it and upload it again. If it is large, split it into smaller files first." });
+}
+
+/** The company's website, read during setup (convex/setupWebsite.ts). Asking for the same site again only answered that it was already being read. */
+async function websiteRead(ctx: MutationCtx, id: string, now: number) {
+  const read = await ctx.db.get(id as Id<"websiteReads">);
+  if (!read || (read.status !== "queued" && read.status !== "reading") || read.startedAt >= now - QUIET) return;
+  await ctx.runMutation(internal.setupWebsite.finish, { readId: read._id, ok: false, problem: "Selestial didn't finish reading this website. Try again, or enter your details yourself.", findings: [], services: [], reader: "rules" });
+}
+
+/** Its own tries take 81 minutes. */
+const ADDING_DOMAIN = 2 * HOUR;
+
+/** An approved sending domain the email service never heard about (convex/emailDomains.ts). Asked once more; whatever it answers ends it. */
+async function sendingDomain(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"emailDomains">);
+  if (!row || row.status !== "creating" || row.updatedAt >= now - ADDING_DOMAIN) return;
+  if (ago(now, row.decidedAt ?? row.updatedAt, restored) > DAY) return void (await ctx.runMutation(internal.emailDomains.providerFailed, { domainId: row._id, problem: "Adding this domain never finished. Remove it and ask again, or contact Selestial support." }));
+  await ctx.db.patch(row._id, { updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.emailDomains.createAtProvider, { domainId: row._id, attempt: LAST_TRY });
 }
 
 async function photo(ctx: MutationCtx, id: string, now: number, restored: number) {

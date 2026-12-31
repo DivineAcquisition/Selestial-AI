@@ -48,6 +48,7 @@ export const CHECKS = [
   "google",
   "connectors",
   "quickbooks",
+  "company_accounts",
   "texting",
   "ai_billing",
   "messaging_billing",
@@ -93,6 +94,8 @@ export const KINDS = [
   "google_job_uncertain",
   "connector_reconnect",
   "quickbooks_reconnect",
+  // The company's own account that agents text through, or customers pay through, stopped accepting Selestial (HighLevel, Quo, Square).
+  "company_account_stopped",
   // Billing
   "ai_settlement_unverified",
   "ai_settlement_overdue",
@@ -182,6 +185,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   google_job_uncertain: "Google write outcome unknown",
   connector_reconnect: "Connected system needs reconnecting",
   quickbooks_reconnect: "QuickBooks needs reconnecting",
+  company_account_stopped: "Company's own texting or payment account stopped",
   ai_settlement_unverified: "AI credit charge unsettled",
   ai_settlement_overdue: "AI credit settlement overdue",
   ai_work_unbilled: "Finished AI work not charged",

@@ -404,6 +404,8 @@ export const fileFailed = internalMutation({
     if (!file || file.status !== "reading") return null;
     // A file that isn't a usable CSV isn't kept.
     if (file.storageId) await ctx.storage.delete(file.storageId);
+    // One stopped part way leaves no rows to be checked or imported.
+    for (const row of await ctx.db.query("migrationRows").withIndex("by_file", (q) => q.eq("fileId", file._id)).take(LIMITS.rowsPerFile + 1)) await ctx.db.delete(row._id);
     await ctx.db.patch(file._id, { status: "failed", problem: args.why, storageId: undefined });
     return null;
   },

@@ -447,7 +447,7 @@ async function setup(ctx: Ctx, companyId: Id<"companies">): Promise<HealthRow> {
 function keyOf(incident: Doc<"incidents">): HealthKey | null {
   if (incident.kind.startsWith("mailbox_")) return "email";
   if (incident.kind.startsWith("texting_")) return "texting";
-  if (incident.kind.startsWith("google_") || incident.kind === "quickbooks_reconnect" || incident.kind === "connector_reconnect") return "apps";
+  if (incident.kind.startsWith("google_") || incident.kind === "quickbooks_reconnect" || incident.kind === "connector_reconnect" || incident.kind === "company_account_stopped") return "apps";
   if (incident.area === "agents") return "agents";
   if (incident.area === "billing") return "billing";
   return null;
@@ -532,10 +532,11 @@ export function snapshotFor(snapshot: Snapshot | undefined, role: "owner" | "man
 }
 
 /** The Help & Support area an incident is about, so a request opened from its card carries the right status. */
-export function incidentArea(incident: Pick<Doc<"incidents">, "kind" | "area">): Area {
+export function incidentArea(incident: Pick<Doc<"incidents">, "kind" | "area" | "provider">): Area {
   if (incident.kind.startsWith("mailbox_")) return "email_connection";
   if (incident.kind.startsWith("texting_")) return "phone_texting";
   if (incident.kind === "quickbooks_reconnect") return "finance";
+  if (incident.kind === "company_account_stopped") return incident.provider === "square" ? "finance" : "phone_texting";
   if (incident.kind.startsWith("google_")) return "calendar";
   if (incident.kind === "connector_reconnect") return "imports";
   if (incident.area === "billing") return "billing_plan";

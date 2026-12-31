@@ -178,6 +178,43 @@ describe("connecting Google", () => {
     expect(await as.mutation(api.google.disconnect, { companyId, feature: "business_profile" })).toMatchObject({ revokedAtGoogle: true });
   });
 
+  it("asks Google again to end access while Google is down, and never once the account is connected here again", async () => {
+    vi.useFakeTimers();
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    const settled = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+    const failures = () => t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "google.revoke_failed").length);
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    let down = 2;
+    let google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => (down-- > 0 ? { status: 503, body: { error: "unavailable" } } : { body: {} }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(3);
+    expect(await failures()).toBe(0);
+
+    // Down for good: about a day of tries, then the record says the access may still be open.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(5);
+    expect(await failures()).toBe(1);
+
+    // Connected again before the next try: ending the old grant would end the new one.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("googleConnections").collect()) await ctx.db.patch(row._id, { status: "connected" });
+    });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    expect(await failures()).toBe(1);
+    vi.useRealTimers();
+  });
+
   it("refuses a resource for a feature that was not granted, and checks access with Google before calling it verified", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
