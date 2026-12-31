@@ -16,7 +16,7 @@ import { accountFor, billingState } from "../billing/access";
 import { isComplimentaryAutumnPlan, isFreeAutumnPlan } from "../billing/catalog";
 import type { Used } from "./settle";
 import type { AttemptState, IncidentKind } from "./schema";
-import { admit, dayOf, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
+import { admit, dayOf, effectiveLimit, exposureOf, forecastExhaustion, LEAST_USEFUL_MICROS, liableMonths, monthBounds, monthOf, discretionaryAllowance, planLimit, PLATFORM_LIMITS_MICROS, resumesOn, rollingSettled, stageOf, type DenyReason, type PlatformWork, type RoomState, type WorkClass } from "./policy";
 
 type Period = Doc<"aiBudgetPeriods">;
 type Attempt = Doc<"aiSpendAttempts">;
@@ -67,9 +67,12 @@ const limitRow = (ctx: QueryCtx | MutationCtx, scope: string) =>
 export async function limitFor(ctx: QueryCtx | MutationCtx, owner: Owner): Promise<{ micros: number; rolling: boolean }> {
   if (owner.owner.startsWith("platform:")) return { micros: effectiveLimit([PLATFORM_LIMITS_MICROS[owner.owner.slice(9) as PlatformWork] ?? 0]), rolling: false };
   const own = await limitRow(ctx, owner.owner);
-  const plan = owner.plan ? await limitRow(ctx, `plan:${owner.plan}`) : null;
+  // Workspaces that share one room have the room of the widest plan among them.
+  const shares = planLimit(owner.plan) !== null && owner.companyId ? await ctx.db.query("companies").withIndex("by_budget_root", (q) => q.eq("budgetRootId", owner.companyId)).take(50) : [];
+  const held = shares.find((company) => company.plan && planLimit(company.plan) === null)?.plan ?? owner.plan;
+  const plan = held ? await limitRow(ctx, `plan:${held}`) : null;
   const offer = owner.companyId ? await offerLimit(ctx, owner.companyId) : null;
-  return { micros: effectiveLimit([own?.limitMicros, plan?.limitMicros, offer?.limitMicros]), rolling: own?.rolling === true || plan?.rolling === true || offer?.rolling === true };
+  return { micros: effectiveLimit([planLimit(held), own?.limitMicros, plan?.limitMicros, offer?.limitMicros]), rolling: own?.rolling === true || plan?.rolling === true || offer?.rolling === true };
 }
 
 export const OFFER_SCOPES = ["offer:trial", "offer:free", "offer:partner"] as const;

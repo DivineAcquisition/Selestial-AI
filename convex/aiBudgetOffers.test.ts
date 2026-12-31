@@ -64,6 +64,30 @@ describe("a smaller limit while nothing is paid", () => {
     await hold();
     expect(await limit()).toBe(45_000_000);
   });
+  test("Recruiter has $10 however it is paid for, everyone else $45, and staff can only lower it", async () => {
+    const on = (plan: string | undefined, id = companyId) => t.run((ctx) => ctx.db.patch(id, { plan } as never));
+    for (const plan of ["essentials", "operate", "expand", undefined]) {
+      await on(plan);
+      expect(await limit(), String(plan)).toBe(45_000_000);
+    }
+    await on("recruiter");
+    for (const autumnPlanId of ["recruiter", "recruiter_intro", "recruiter_free"]) {
+      await hold({ plan: "recruiter", autumnPlanId });
+      expect(await limit(), autumnPlanId).toBe(10_000_000);
+    }
+    await spend(9_000_000);
+    expect(await ask(1_000_001)).toMatchObject({ ok: false });
+    expect(await refusal(admin().mutation(api.aiBudget.setLimit, { scope: "plan:recruiter", limitMicros: 20_000_000, note: "More please" }))).toContain("lowered here, not raised");
+    await admin().mutation(api.aiBudget.setLimit, { scope: "plan:recruiter", limitMicros: 8_000_000, note: "Lower" });
+    expect(await limit()).toBe(8_000_000);
+
+    // A second workspace on Operate shares the same room, which is then Operate's.
+    const second = await company(t, "user_second", "Second Cleaning");
+    await t.run((ctx) => ctx.db.patch(second.companyId, { plan: "operate", budgetRootId: companyId }));
+    expect(await limit()).toBe(45_000_000);
+    await on("recruiter", second.companyId);
+    expect(await limit()).toBe(8_000_000);
+  });
   test("a limit can't pass the ceiling, needs a reason, and keeps what it was before", async () => {
     expect(await refusal(admin().mutation(api.aiBudget.setLimit, { scope: "offer:trial", limitMicros: 45_000_001, note: "More please" }))).toContain("can't be raised");
     expect(await refusal(admin().mutation(api.aiBudget.setLimit, { scope: "offer:trial", limitMicros: 1, note: "" }))).toContain("Say why");
@@ -113,8 +137,9 @@ describe("notices", () => {
     expect(await shown()).toHaveLength(1);
   });
   test("a company that costs more than its plan can carry is brought up", async () => {
-    await t.run((ctx) => ctx.db.patch(companyId, { plan: "recruiter" }));
+    // Spent on Operate, then moved down: Recruiter itself has no room for this much.
     await spend(20_000_000);
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "recruiter" }));
     const [period] = await t.run((ctx) => ctx.db.query("aiBudgetPeriods").collect());
     await t.mutation(internal.aiBudget.compare, { periodId: period!._id, at: { company: 1, cursor: null, micros: 0 } });
     expect(await incidents()).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "margin", severity: "warning" })]));

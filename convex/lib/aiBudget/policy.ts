@@ -13,6 +13,13 @@ export const HARD_LIMIT_MICROS = 50_000_000;
 /** Where work stops in ordinary use. The $5 between the two covers provider prices or counts that turn out slightly wrong. */
 export const OPERATING_LIMIT_MICROS = 45_000_000;
 
+/**
+ * A plan with a lower limit of its own (the Owner's decision of December 31, 2026: Recruiter $10, however it is paid for;
+ * every other company $45). Staff can lower either for a plan, an offer or a company, and never raise it.
+ */
+export const PLAN_LIMITS_MICROS: Readonly<Record<string, number>> = { recruiter: 10_000_000 };
+export const planLimit = (plan: string | null | undefined): number | null => (plan && Object.hasOwn(PLAN_LIMITS_MICROS, plan) ? PLAN_LIMITS_MICROS[plan]! : null);
+
 const DAY = 86_400_000;
 
 /** Selestial's own shared work, which belongs to no company. Each has a budget of its own; none can pay for a company's work. */

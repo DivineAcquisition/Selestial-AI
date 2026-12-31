@@ -13,7 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { compareMonth, countBefore, workspacesOf } from "./lib/aiBudget/backfill";
 import { claim as claimOnce, hasRoom, leave as leaveOpen, limitFor, OFFER_SCOPES, ownerOf, periodOf, raise, release as letGo, reserve as setAside, settle as count, sweepLeases, type Reserved } from "./lib/aiBudget/ledger";
-import { effectiveLimit, exposureOf, forecastExhaustion, HARD_LIMIT_MICROS, monthBounds, monthOf, OPERATING_LIMIT_MICROS, PLATFORM_LIMITS_MICROS, type PlatformWork } from "./lib/aiBudget/policy";
+import { effectiveLimit, exposureOf, forecastExhaustion, HARD_LIMIT_MICROS, monthBounds, monthOf, OPERATING_LIMIT_MICROS, PLAN_LIMITS_MICROS, planLimit, PLATFORM_LIMITS_MICROS, type PlatformWork } from "./lib/aiBudget/policy";
 import { expiringTariffs, isFresh, OTHER_TARIFFS, TOKEN_TARIFFS, UNIT_TARIFFS } from "./lib/aiBudget/tariffs";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { DELIVERY, deliveryMargin, supportUsd, USAGE_USD } from "./lib/economics/delivery";
@@ -376,6 +376,8 @@ export const setLimit = staffMutation({
   handler: async (ctx, args) => {
     if (!/^(plan:[a-z_]{2,30}|company:[a-z0-9]{10,64})$/i.test(args.scope) && !(OFFER_SCOPES as readonly string[]).includes(args.scope)) throw userError("Choose a company, a plan or an offer.");
     if (!Number.isSafeInteger(args.limitMicros) || args.limitMicros < 0 || args.limitMicros > effectiveLimit([])) throw userError(`A limit is from $0 to $${OPERATING_LIMIT_MICROS / 1_000_000}. The ceiling itself can't be raised.`);
+    const most = args.scope.startsWith("plan:") ? planLimit(args.scope.slice(5)) : null;
+    if (most !== null && args.limitMicros > most) throw userError(`This plan's limit is $${most / 1_000_000}. It can be lowered here, not raised.`);
     const row = await ctx.db
       .query("aiBudgetLimits")
       .withIndex("by_scope", (q) => q.eq("scope", args.scope))
@@ -498,6 +500,7 @@ export const overview = staffQuery({
       now,
       hardLimitMicros: HARD_LIMIT_MICROS,
       operatingLimitMicros: OPERATING_LIMIT_MICROS,
+      planLimits: Object.entries(PLAN_LIMITS_MICROS).map(([plan, limitMicros]) => ({ scope: `plan:${plan}`, limitMicros })),
       owners: owners.sort((a, b) => b.settledMicros - a.settledMicros),
       stops: await Promise.all(stops.map(async (row) => ({ stopId: row._id, scope: row.scope, reason: row.reason, bySystem: row.startedBy === "system", at: row.at, company: row.scope.startsWith("company:") ? await nameOf(ctx.db.normalizeId("companies", row.scope.slice(8)) ?? undefined) : null }))),
       incidents: await Promise.all(incidents.map(async (row) => ({ incidentId: row._id, kind: row.kind, severity: row.severity, title: row.title, detail: row.detail, next: row.next, amountMicros: row.amountMicros ?? null, count: row.count, lastAt: row.lastAt, month: row.month, companyId: row.companyId ?? null, company: await nameOf(row.companyId) }))),

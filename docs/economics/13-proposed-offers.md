@@ -15,12 +15,13 @@ checkout or grant reads the proposal (`convex/lib/economics/proposals.ts`); a te
 | Recruiter $69 | **Ready.** No change | 77.1% |
 | Expand $699 | **Hold.** Keep it off sale | An ordinary month needs two and a half times the limit. A higher price can't fix that |
 | Credit packs | **Revise.** Keep the prices, change what a credit buys | Spent on file reading or document drafting alone, every pack loses money at today's rates |
-| Trials, Recruiter Free, Founding Partner | **Revise.** Give each its own small limit | Today only the $45 limit holds them |
+| Trials, Recruiter Free, Founding Partner | Decided: Recruiter Free has Recruiter's $10, the others $45 | The Owner's choice of December 31, 2026. What each can cost is under "Months that bring in nothing" |
 
 "Ready" means the numbers work on paper. It doesn't mean measured.
 
 A limit is set for a whole plan, or for all trials together, not for each price of a plan. So the limits to approve are: Operate $45,
-Launch $39, Recruiter $15.50, trials $12, Recruiter Free $2 and new Founding Partners $25. **None of these is set: everyone has $45.** Anyone who needs their own is given it by name.
+Launch $39, Recruiter $15.50, trials $12, Recruiter Free $2 and new Founding Partners $25. **Decided December 31, 2026: Recruiter $10, free or paid, and $45 for every
+other company, trials and Founding Partners included.** The other figures here aren't set. Anyone who needs their own is given it by name.
 
 ## Things approving this would not do
 
