@@ -25,6 +25,7 @@ import { ownMailbox } from "../sales/outbox";
 import { careLinkState, careLinkUrl } from "./links";
 import { requestLinkState, requestUrl } from "../quality/outbox";
 import { startingState } from "../messaging/planning";
+import { oneStop } from "../text";
 
 type Ctx = QueryCtx | MutationCtx;
 export type CarePurpose = "feedback_request" | "care_update" | "return_offer";
@@ -161,7 +162,7 @@ export async function queueCareMessage(ctx: MutationCtx, planned: PlannedCareMes
     draftedBy: planned.actor.kind === "agent" ? "agent" : "person",
     ...(planned.actor.kind === "member" ? { authorId: planned.actor.memberId } : {}),
     to: status === "not_sent" ? undefined : (to ?? undefined),
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,

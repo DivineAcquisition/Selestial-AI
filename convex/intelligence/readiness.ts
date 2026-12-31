@@ -106,6 +106,10 @@ const PERMISSIONS_PAGE = "/app/settings/agents";
 const PLAN_PAGE = "/app/settings/billing";
 
 /** The rules. Pure. */
+const A_NAME = /^(AI|Selestial|Google|Gmail|Meta|Facebook|Instagram|Quo|HighLevel|Stripe|Square|Jobber|QuickBooks|Telnyx|Sales|Dispatch|Care|Quality|Retention|Recruiter|Marketing|Prospector)\b/;
+/** A sentence said inside another: only its first letter changes, and not when it starts with a name. */
+const inside = (words: string) => (A_NAME.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1)).replace(/\.$/, "");
+
 export function summarize(facts: Facts): Readiness {
   const checks: Check[] = [];
   const push = (key: CheckKey, label: string, state: CheckState, words: string, action: Check["action"] = null) => checks.push({ key, label, state, words, action });
@@ -208,7 +212,7 @@ export function summarize(facts: Facts): Readiness {
       case "needs_setup":
         return blockers[0] ?? `${facts.name} needs one more step.`;
       case "limited":
-        return by("permissions").state === "limited" && by("runtime").state !== "limited" && blockers.length === 1 ? `${facts.name} is ready; it asks you before anything reaches people.` : `${facts.name} is working, with limits: ${blockers[0]?.replace(/\.$/, "").toLowerCase() ?? "some checks can't be confirmed"}.`;
+        return by("permissions").state === "limited" && by("runtime").state !== "limited" && blockers.length === 1 ? `${facts.name} is ready; it asks you before anything reaches people.` : `${facts.name} is working, with limits: ${blockers[0] ? inside(blockers[0]) : "some checks can't be confirmed"}.`;
       case "ready":
         return `${facts.name} is ready to work.`;
     }

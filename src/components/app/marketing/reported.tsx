@@ -149,8 +149,8 @@ function EnterDay({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
       }}
     >
       <p className="text-sm font-medium text-strong">Enter a day by hand</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Field label="Day" className="col-span-2 sm:col-span-1">
+      <div className="grid grid-cols-2 gap-2 @2xl/main:grid-cols-4">
+        <Field label="Day" className="col-span-2 @2xl/main:col-span-4">
           <TextInput type="date" value={day} onChange={(event) => setDay(event.target.value)} required />
         </Field>
         <Field label="Spend">

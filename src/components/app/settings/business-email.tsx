@@ -287,7 +287,7 @@ function Replies({ view, owner }: { view: Overview; owner: boolean }) {
           <TextInput type="email" value={address} onChange={(event) => setAddress(event.target.value)} disabled={!owner} placeholder="office@yourcompany.com" />
         </Field>
       ) : null}
-      {!view.receivingReady && mode === "selestial" ? <p className="text-xs text-warning-foreground">Receiving isn&apos;t set up on this deployment yet, so replies can&apos;t come back into Selestial.</p> : null}
+      {!view.receivingReady && mode === "selestial" ? <p className="text-xs text-warning-foreground">Receiving isn&apos;t set up yet, so replies can&apos;t come back into Selestial.</p> : null}
       {owner && (mode !== view.replies || (mode === "business" && address !== (view.replyTo ?? ""))) ? (
         <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
             await update({ companyId, replies: mode, ...(mode === "business" ? { businessReplyTo: address } : {}) });

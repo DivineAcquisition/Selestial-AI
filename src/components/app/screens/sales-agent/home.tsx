@@ -143,6 +143,8 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
   const { counts, measures } = overview;
   const week = overview.recentBookings.filter((booking) => now - booking.wonAt <= WEEK_MS);
   const booked = overview.bookedThisWeek ?? week.length;
+  // Everything open on the pipeline: what Sales works, and what a person entered.
+  const open = counts.open + (counts.byHand ?? 0);
   const done = overview.recentActions.filter((action) => action.status !== "prepared" && action.status !== "awaiting_approval" && now - action.updatedAt <= WEEK_MS);
   const gaps = (readiness ?? []).filter((row) => !row.ok);
   const door = (id: Part) => ({ onPress: () => setPart((current) => (current === id ? null : id)), expanded: part === id, current: part === id });
@@ -155,12 +157,12 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
             <p className="max-w-xl text-lg leading-snug font-medium text-pretty">
               {overview.paused
                 ? "Sales is paused. Inquiries are still filed, and they are yours to answer until you resume it."
-                : counts.open === 0
+                : open === 0
                   ? "Nobody has asked yet. Publish a booking form or add an inquiry, and Sales takes it from there."
-                  : `${plural(counts.open, "job")} on the go. ${counts.quotesWithCustomer > 0 ? `${plural(counts.quotesWithCustomer, "quote")} waiting on a yes.` : "Sales is working on them."}`}
+                  : `${plural(open, "job")} on the go. ${counts.quotesWithCustomer > 0 ? `${plural(counts.quotesWithCustomer, "quote")} waiting on a yes.` : counts.open > 0 ? "Sales is working on them." : "Your team is working on them."}`}
             </p>
             <div className="flex flex-wrap gap-2">
-              {counts.open === 0 ? <Link href={`${SALES_PATH}/booking-forms`} className={onViolet}>Set up a booking form</Link> : <Link href={`${SALES_PATH}/pipeline`} className={onViolet}>Open the pipeline</Link>}
+              {open === 0 ? <Link href={`${SALES_PATH}/booking-forms`} className={onViolet}>Set up a booking form</Link> : <Link href={`${SALES_PATH}/pipeline`} className={onViolet}>Open the pipeline</Link>}
               <Link href={`${SALES_PATH}/internal-booking`} className={onVioletQuiet}>Book a job</Link>
             </div>
           </VioletPanel>
@@ -179,7 +181,7 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
       {children}
 
       <Doors label="More from Sales" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
-        <Door icon={Kanban} title="Pipeline" href={`${SALES_PATH}/pipeline`} detail={counts.open === 0 ? "Nothing on the go" : [`${plural(counts.open, "job")} on the go`, counts.quotesWithCustomer ? `${plural(counts.quotesWithCustomer, "quote")} out` : null, counts.bookingPending ? `${counts.bookingPending} to book` : null].filter(Boolean).join(", ")} />
+        <Door icon={Kanban} title="Pipeline" href={`${SALES_PATH}/pipeline`} detail={open === 0 ? "Nothing on the go" : [`${plural(open, "job")} on the go`, counts.quotesWithCustomer ? `${plural(counts.quotesWithCustomer, "quote")} out` : null, counts.bookingPending ? `${counts.bookingPending} to book` : null].filter(Boolean).join(", ")} />
         <Door icon={Clock} title="Follow-ups" href={`${SALES_PATH}/follow-ups`} detail={counts.followUpsDue === 0 ? "None due in the next day" : `${plural(counts.followUpsDue, "reminder")} due in the next day`} />
         <Door icon={MessagesSquare} title="Conversations" href={`${SALES_PATH}/calls-messages`} detail={counts.awaitingDetails ? `${plural(counts.awaitingDetails, "customer")} answering a question` : "Every text and email"} />
         <Door icon={BarChart3} title={`Last ${measures.days} days`} detail={measures.inquiries === 0 ? "No inquiry yet" : `${measures.inquiries} asked, ${measures.bookings} booked`} {...door("month")} />

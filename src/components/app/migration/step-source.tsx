@@ -84,7 +84,7 @@ export function SourceStep() {
                 {card.verifiedFrom ? (
                   <Badge variant="success">
                     <ShieldCheck className="size-3" aria-hidden />
-                    Steps checked {reviewedOn(card.verifiedFrom.checkedOn)}
+                    Steps checked
                   </Badge>
                 ) : card.reviewed ? (
                   <Badge variant="secondary">General steps</Badge>

@@ -174,7 +174,7 @@ export const link = managerMutation({
     if (row.expiresAt <= now) throw userError("This link has expired. Change how long it stays open first.");
     const publicId = args.fresh ? newLinkId() : row.publicId;
     const token = await linkToken("facility", publicId);
-    if (!token) throw userError("Private links aren't set up on this deployment.");
+    if (!token) throw userError("Private links aren't set up yet.");
     if (args.fresh) await ctx.db.patch(row._id, { publicId, updatedAt: now, revision: row.revision + 1, history: [...row.history, { at: now, by: ctx.member._id, text: "New link made; the old one stopped working" }].slice(-50) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "portal.link_taken", actor: byMember(ctx), subject: { table: "portalGrants", id: row._id }, data: { fresh: args.fresh } });
     return linkUrl("facility", token);

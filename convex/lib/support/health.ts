@@ -343,7 +343,7 @@ async function billing(ctx: Ctx, company: Doc<"companies">, detail: Detail, now:
     return row("billing", { tone: "problem", summary: "The account is locked for an unpaid invoice.", finding: "account_locked", details: detail === "manager" ? ["The Owner can see the invoice and pay it."] : ["Paying the invoice unlocks the account. Selestial checks with Stripe again when you press Check again."], checkedAt: company.billingLockedAt, fix, canCheck: detail !== "manager", noCheck: detail === "manager" ? ownerOnly : null });
   }
   const state = billingState();
-  if (!state.connected) return row("billing", { tone: "neutral", summary: "Billing isn't connected on this deployment.", noCheck: "Billing isn't connected here." });
+  if (!state.connected) return row("billing", { tone: "neutral", summary: "Billing isn't connected right now.", noCheck: "Billing isn't connected here." });
   const account = await accountFor(ctx, company._id, state.env);
   const plan = verifiedPlan(company);
   if (!account) return row("billing", { tone: "neutral", summary: plan ? "Your plan is active. Billing details haven't been read yet." : "No plan has been chosen yet.", fix, canCheck: detail !== "manager", noCheck: detail === "manager" ? ownerOnly : null });

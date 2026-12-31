@@ -45,8 +45,13 @@ function Records({ data, ...props }: Props & { data?: Work }) {
   const [selected, setSelected] = useState<string | null>(null);
   const { timezone } = useCompany();
   const now = useNow();
+  // What the agent asked the Owner, the same list as Approvals. With no record of its own waiting, these are what does.
+  const { companyId } = useCompany();
+  const asked = useStableQuery(api.overview.decisions, !props.preview && data && !data.decisions.length && now ? { companyId, asOf: now } : "skip");
   if (!data) return props.preview ? <Skeleton className="h-48" /> : <Briefing {...props} />;
-  const { label, summary, prompt, next, handoff, address, decisions, recent, warning } = data;
+  const { label, summary, prompt, next, handoff, address, recent, warning } = data;
+  const approvals: Row[] = (asked ?? []).filter((row) => row.agent === props.agent).map((row) => ({ title: row.title, at: row.deadline, href: linkTo("approvals")!, action: "Decide" }));
+  const decisions = data.decisions.length ? data.decisions : approvals;
   const records = data.records ?? decisions;
   if (props.preview)
     return (
@@ -98,7 +103,7 @@ function Records({ data, ...props }: Props & { data?: Work }) {
       </section>
     );
   const count = decisions.length;
-  const noun = { sales: "opportunity", dispatch: "visit", retention: "case", "customer-care": "request", quality: "review", marketing: "campaign" }[props.agent] ?? "item";
+  const noun = approvals.length ? "decision" : { sales: "opportunity", dispatch: "visit", retention: "case", "customer-care": "request", quality: "review", marketing: "campaign" }[props.agent] ?? "item";
   const title = count ? (count === 1 ? "One " + noun + " needs" : quantity(count, noun, noun === "opportunity" ? "opportunities" : undefined) + " need") + " your attention." : label;
   return (
     <Briefing

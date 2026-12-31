@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 
 import { useStill } from "@/components/still";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { useBooking } from "./context";
 
@@ -80,7 +81,7 @@ export function BookingHeader({ company, progress, header }: { company: CompanyF
             {header.showPhone && tel ? (
               <a href={tel} aria-label={`${header.helpLabel || "Call"} ${company.phone}`} className="inline-flex items-center gap-1.5 rounded-[9px] border border-[color:var(--bk-hairline)] bg-white px-3 py-1.5 text-[13.5px] font-medium hover:bg-[var(--bk-muted)]">
                 <Phone className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
-                <span className="hidden @2xl:inline">{company.phone}</span>
+                <span className="hidden @2xl:inline">{phoneWords(company.phone)}</span>
                 <span className="@2xl:hidden">Call</span>
               </a>
             ) : null}

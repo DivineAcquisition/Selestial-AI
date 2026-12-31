@@ -108,6 +108,9 @@ describe("how much of a cleaner's day is taken", () => {
     expect(loadWords(load({})).say).toBe("Free");
     expect(dayWords(load({})).say).toBe("Free 8 to 4");
     expect(loadWords(load({ commitments: [booked("08:00", "16:00")] })).say).toBe("Full");
+    expect(dayWords(load({ commitments: [booked("08:00", "16:00")] })).say).toBe("Full");
+    // Late in the day with little booked: there is no time left, which isn't a full day.
+    expect(dayWords(load({ commitments: [booked("09:00", "11:00")] }, at("15:30"))).say).toBe("No time left");
     expect(loadWords(load({ windows: [{ weekday: 2, startMinute: 0, endMinute: 60 }] })).say).toBe("Off");
     expect(loadWords(load({ timeOff: [{ startsAt: at("00:00"), endsAt: at("00:00", "2026-12-16") }] })).say).toBe("Time off");
     expect(loadWords(load({ windows: [] })).say).toBe("No hours");

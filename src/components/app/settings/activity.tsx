@@ -10,13 +10,14 @@ import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { activityTitle, AREA_LABEL } from "@/lib/app/activity";
+import { AGENTS } from "@/lib/app/navigation";
 
 import { api } from "../../../../convex/_generated/api";
 
 const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
 
-/** Agents are shown with their face; their recorded name is the agent id in lower case. */
-const AGENT_IDS = new Set(["sales", "recruiter", "dispatch", "retention"]);
+/** Agents are shown with their face, found by the name they are recorded under. */
+const FACES = new Map(AGENTS.map((agent) => [agent.label.toLowerCase(), agent.id]));
 
 function ActivityLogInner() {
   const { companyId, role, timezone } = useCompany();
@@ -40,10 +41,10 @@ function ActivityLogInner() {
               const shown = activityTitle(row.type);
               // A sentence from the server adds names and specifics. It's shown only when the server had real words for it.
               const described = (row as typeof row & { described?: boolean }).described ?? shown.known;
-              const agent = row.actorKind === "agent" ? row.actor.toLowerCase() : null;
+              const agent = row.actorKind === "agent" ? FACES.get(row.actor.toLowerCase()) : undefined;
               return (
                 <li key={row.id} className="flex gap-3 px-4 py-3 sm:px-5">
-                  <div className="pt-0.5">{agent && AGENT_IDS.has(agent) ? <AgentAvatar agent={agent as "sales"} size="sm" /> : <span aria-hidden className="mt-1.5 block size-2 rounded-full bg-brand-500/60" />}</div>
+                  <div className="pt-0.5">{agent ? <AgentAvatar agent={agent} size="sm" /> : <span aria-hidden className="mt-1.5 block size-2 rounded-full bg-brand-500/60" />}</div>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                       <span className="font-medium text-strong">{shown.title}</span>

@@ -46,6 +46,7 @@ import { Checkbox } from "@/components/ui/selection";
 import type { PickedAddress } from "@/lib/app/address";
 import { firstRows, overnight, windowsOf } from "@/lib/app/week-hours";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -244,7 +245,7 @@ export function GuidedOnboarding({ view, token, onOpenPortal }: { view: GuidedVi
               <h1 id="welcome" className="text-2xl font-semibold tracking-tight">
                 Welcome, {view.firstName}
               </h1>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{view.company.welcome ?? `A few short steps to get you ready to work with ${view.company.name}. Each one saves as you go.`}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{view.company.welcome ?? `A few short steps to get you ready to work with ${view.company.name.replace(/\.$/, "")}. Each one saves as you go.`}</p>
             </div>
           </div>
           <div>
@@ -304,7 +305,7 @@ export function GuidedOnboarding({ view, token, onOpenPortal }: { view: GuidedVi
           <div className="mt-2 flex flex-col gap-1.5 text-muted-foreground">
             {support.phone ? (
               <a href={`tel:${support.phone}`} className="inline-flex items-center gap-2 font-medium text-foreground underline-offset-4 hover:underline">
-                <Phone aria-hidden className="size-4" /> {support.phone}
+                <Phone aria-hidden className="size-4" /> {phoneWords(support.phone)}
               </a>
             ) : null}
             {support.email ? (
@@ -439,7 +440,7 @@ function AgreementStep({ step, view, token }: { step: Step; view: GuidedView; to
     return (
       <>
         {facts}
-        <Aside icon={Clock}>{a.hosted ? "This agreement can no longer be signed here. Ask the office for a new one." : "This agreement is signed through the signing service's email. Look for it in your inbox."}</Aside>
+        <Aside icon={Clock}>{token === null ? "Their agreement shows here, to read and sign." : a.hosted ? "This agreement can no longer be signed here. Ask the office for a new one." : "This agreement is signed through the signing service's email. Look for it in your inbox."}</Aside>
       </>
     );
   }

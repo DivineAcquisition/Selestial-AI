@@ -25,6 +25,7 @@ import { publishedByKey, publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { isOwner } from "../roles";
 import { stableHash } from "./fields";
+import { greetingName } from "../greeting";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
@@ -247,7 +248,7 @@ export const SALES_TOOLS: ChatTool[] = [
       const draft = await draftFor(ctx, args.draftId);
       if (!draft) return refused("No such draft.");
       const customer = draft.customerId ? await ctx.db.get(draft.customerId) : null;
-      const first = customer?.name.split(" ")[0] ?? "there";
+      const first = greetingName(customer?.name);
       if (draft.mode === "proposal") {
         const content = await buildContent(ctx, ctx.company, draft.segment === "office" ? "office" : draft.segment === "str" ? "str" : "commercial", customer, draft.body as DraftBody);
         const text = [`Hi ${first},`, "", `Thank you for walking us through ${content.sites.length === 1 ? "your site" : `your ${content.sites.length} sites`}. Our proposal is ready: it sets out the scope, how often we'll clean, the rates and the terms.`, content.totals.fixedMonthlyEstimateCents !== null ? `For the scheduled visits it comes to about ${formatCents(content.totals.fixedMonthlyEstimateCents)} a month on average, invoiced for the visits actually done.` : "", "You can accept it, ask for changes or decline from the link. Happy to talk it through.", "", ctx.company.name].filter(Boolean).join("\n");

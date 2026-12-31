@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { problemWords } from "@/components/cleaner/shell";
 import { Checkbox } from "@/components/ui/selection";
 import { usd } from "@/lib/app/finance";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -54,7 +55,7 @@ export function ProtectPage({ token }: { token: string }) {
       </Panel>
       <Panel>{view.hold && !view.offer ? <Existing token={token} view={view} hold={view.hold} /> : view.offer ? <Offer token={token} view={view} offer={view.offer} ended={view.hold} /> : <p className="text-sm text-muted-foreground">{view.noOffer ?? "There's nothing to do here right now."}</p>}</Panel>
       <p className="px-2 text-center text-xs text-muted-foreground">
-        Questions? {view.company.phone ? `Call ${view.company.phone}. ` : ""}{view.company.email ? `Email ${view.company.email}.` : view.company.phone ? "" : `Contact ${view.company.name}.`} Your card is typed into {view.provider}&apos;s form. {view.company.name} never sees the number.
+        Questions? {view.company.phone ? `Call ${phoneWords(view.company.phone)}. ` : ""}{view.company.email ? `Email ${view.company.email}.` : view.company.phone ? "" : `Contact ${view.company.name}.`} Your card is typed into {view.provider}&apos;s form. {view.company.name} never sees the number.
       </p>
     </Shell>
   );

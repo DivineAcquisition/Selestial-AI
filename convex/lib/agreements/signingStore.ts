@@ -13,6 +13,7 @@ import { can, mayRead } from "./access";
 import { HOSTED, signingStatus, type ProviderEvent } from "./signing";
 import { isEmailAddress } from "./validators";
 import { closeRenewalTasks, readiness, type Ctx, typeOf, versionRow } from "./store";
+import { greetingName } from "../greeting";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_EXPIRY_DAYS = 14;
@@ -117,7 +118,7 @@ async function deliverHostedLinks(ctx: MutationCtx, request: Doc<"agreementSigna
       channel: "email",
       to: signer.email,
       subject: `Please review and sign: ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
+      body: `Hi ${greetingName(signer.name)},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: linkId }],
       dedupeKey: `sign:${request._id}:${signer.email}`,
       actor: { kind: "system" },
@@ -166,7 +167,7 @@ async function remindHosted(ctx: MutationCtx, request: Doc<"agreementSignatureRe
       channel: "email",
       to: signer.email,
       subject: `Reminder: please review and sign ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
+      body: `Hi ${greetingName(signer.name)},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: link._id }],
       dedupeKey: `sign-reminder:${request._id}:${signer.email}:${round}`,
       actor: { kind: "system" },

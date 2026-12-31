@@ -67,6 +67,7 @@ export function look() {
     const text = line.trim();
     if (/\bundefined\b|\bNaN\b|Invalid Date|\[object |\bnull\b/.test(text)) found.push(`unfinished value: "${text.slice(0, 120)}"`);
     if (/(^|[^\w/.-])20\d\d-\d\d-\d\d([^\w-]|$)|\d\dT\d\d:\d\d/.test(text)) found.push(`raw date: "${text.slice(0, 120)}"`);
+    if (/\+1\d{10}\b/.test(text)) found.push(`raw phone number: "${text.slice(0, 120)}"`);
     if (/(^|\s)[a-z]+_[a-z_]+(\s|$|[.,:])/.test(text)) found.push(`a name from the code: "${text.slice(0, 120)}"`);
   }
   const nameless = [...document.querySelectorAll("button,a[href],input:not([type=hidden]),select,textarea")].filter((item) => {

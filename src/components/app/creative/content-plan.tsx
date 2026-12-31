@@ -198,7 +198,7 @@ export function ContentPlanView({ assets, month, onMonth, look: opensOn }: { ass
       </div>
       <FormError message={all.error} />
       {canEdit && (!plan.drafterReady || agentBlock || !plannable) ? (
-        <p className="text-sm text-muted-foreground">{!plannable ? "Marketing drafts plans for this month and the next two. You can still add and edit posts here." : !plan.drafterReady ? "Marketing's writer isn't connected on this deployment. Add posts yourself; every rule still applies." : agentBlock}</p>
+        <p className="text-sm text-muted-foreground">{!plannable ? "Marketing drafts plans for this month and the next two. You can still add and edit posts here." : !plan.drafterReady ? "Marketing's writer isn't connected right now. Add posts yourself; every rule still applies." : agentBlock}</p>
       ) : null}
       {!plan.access.ok ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">{plan.access.reason}</p> : null}
       {plan.run && (live || plan.run.state === "failed" || plan.run.state === "blocked") ? (

@@ -51,7 +51,7 @@ export function DecisionReview() {
   return (
     <div className="grid gap-5">
       <Notice>
-        Used only to review this company&apos;s own decisions. Model training on company records is off: {report.dataUse.fitting.why} Privacy notice {report.dataUse.privacy.versionId}.
+        This page only reviews your company&apos;s own decisions. Model training on company records is off.
       </Notice>
       <Measures report={report} />
       <Decisions />
@@ -103,7 +103,7 @@ function Measures({ report }: { report: Report }) {
             {report.agents.map((area) => (
               <tr key={area.key} className="border-t border-border/60">
                 <td className="py-1.5 pr-3 font-medium text-strong">{area.label}</td>
-                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not instrumented"}</td>
+                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not measured yet"}</td>
                 <td className="py-1.5 pr-3">{area.verifiedRate === null ? <span className="text-muted-foreground">{area.withheld}</span> : `${Math.round(area.verifiedRate * 100)}% (${area.verified} of ${area.decided})`}</td>
                 <td className="py-1.5">{area.decided}</td>
               </tr>

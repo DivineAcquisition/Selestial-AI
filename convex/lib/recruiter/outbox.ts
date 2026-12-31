@@ -20,7 +20,7 @@ import { recordEvent, type Actor } from "../events";
 import { emailProvider } from "../messaging/email";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
-import { isEmail } from "../text";
+import { isEmail, oneStop } from "../text";
 import { AWAITING_FORM, USABLE_CONTACT } from "./schema";
 import { remindersFor } from "./reminderRule";
 import { recruiterSettings, type RecruiterSettings } from "./settings";
@@ -211,7 +211,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     applicantLinkId: planned.link?._id,
     ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : to,
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey,
     status,
     attempts: 0,

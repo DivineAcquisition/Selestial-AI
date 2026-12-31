@@ -38,7 +38,7 @@ export function QuoSetupScreen() {
   return (
     <div className="grid gap-5">
       <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
-        ← Integrations
+        ← Connected apps
       </Link>
       <PageHeader title="Quo" lead="Already text your customers and cleaners from Quo (formerly OpenPhone)? Connect it, and Selestial's agents can text through your own numbers. Replies and delivery updates come back to Selestial, and every conversation stays in Quo too." />
       {view === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Body view={view} />}

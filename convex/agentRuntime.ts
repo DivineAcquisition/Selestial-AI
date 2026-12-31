@@ -24,6 +24,7 @@ import { isOwner } from "./lib/roles";
 import { mayUse } from "./agents/chat/start";
 import { stepFacts, stepWords } from "./agents/runtime/stepWords";
 import { authorizesFor } from "./agents/runtime/tool";
+import { askedOf } from "./agents/chat/asked";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
 const { managerQuery, managerMutation, ownerQuery, ownerMutation } = areaBuilders("admin");
@@ -153,7 +154,7 @@ const runSummary = (run: Doc<"agentRuns">) => ({
   runId: run._id,
   agent: run.agent,
   trigger: run.trigger,
-  goal: run.goal,
+  goal: askedOf(run.goal),
   status: run.status,
   turns: run.turns,
   steps: run.steps,

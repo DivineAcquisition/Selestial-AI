@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
 import { clock, until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../../../convex/_generated/api";
 import { deliveryOf } from "../shared";
@@ -129,7 +130,7 @@ export function CrewMember({ job, member, now, timezone, hold = null, review = n
           <span>
             Phone:{" "}
             <a href={`tel:${member.phone}`} className="font-medium text-brand-300 underline-offset-4 hover:underline">
-              {member.phone}
+              {phoneWords(member.phone)}
             </a>
           </span>
         ) : manager && !member.hasPhone ? (

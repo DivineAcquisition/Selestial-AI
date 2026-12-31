@@ -384,7 +384,7 @@ function DraftButton({ detail, campaignId }: { detail: CampaignDetail; campaignI
       <Button variant="outline" size="lg" className="max-sm:flex-1" disabled={live || Boolean(agentBlock) || !detail.drafterReady || detail.current?.state === "in_review"} onClick={() => setOpen(true)}>
         <Sparkles className="size-4" aria-hidden /> {live ? "Marketing is drafting…" : "Draft with Marketing"}
       </Button>
-      <p className="basis-full text-sm text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected on this deployment. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
+      <p className="basis-full text-sm text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected right now. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
       {message ? (
         <p role="status" className="basis-full text-sm text-strong">
           {message}

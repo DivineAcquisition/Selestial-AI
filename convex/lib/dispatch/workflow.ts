@@ -565,7 +565,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
         summary,
         reason: `${lead}${fitWords(candidate, Math.max(0, eligibleOthers))}${short}${overHours ? ` This would give them ${overHours}.` : ""}`,
         authorizes:
-          `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope)}. Their pay is ${money(payCents)} (${pay.basis}). ` +
+          `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope).replace(/\.+$/, "")}. Their pay is ${money(payCents)} (${pay.basis}). ` +
           `They get ${windowMinutes} minutes to answer, or until the visit starts if that is sooner. The visit is confirmed only if they accept.`,
         ifWaiting: `The visit stays without a cleaner. This proposal expires ${whenWords(decideBy, company.timezone)}, and the visit then waits for you.`,
         proposal: { kind: "offer_assignment", jobId: job._id, cleanerId: cleaner._id, payCents, respondWithinMinutes: windowMinutes },

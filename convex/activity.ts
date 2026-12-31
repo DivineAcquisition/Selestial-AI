@@ -23,6 +23,7 @@ import { AGENT_PROFILES } from "./lib/departments";
 import { managerQuery } from "./lib/builders";
 import { isOwner } from "./lib/roles";
 import { agentValidator, type Agent } from "./lib/statuses";
+import { askedOf } from "./agents/chat/asked";
 
 /** A worker that hasn't reported in this long is not shown as running. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -123,7 +124,7 @@ export async function runItem(ctx: QueryCtx | MutationCtx, run: Doc<"agentRuns">
         : `${AGENT_PROFILES[fromAgent].name} handed work to ${name}`
       : run.objective
         ? `${name} worked on an objective`
-        : `${name}: ${run.goal.split(/(?<=[.!?])\s/)[0].slice(0, 140)}`;
+        : `${name}: ${askedOf(run.goal).split(/(?<=[.!?])\s/)[0].slice(0, 140)}`;
   const waiting = groups.find((g) => g.label === "Waiting for you")?.count ?? 0;
   return {
     id: `run:${run._id}`,

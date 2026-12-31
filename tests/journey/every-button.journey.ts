@@ -22,7 +22,7 @@ function controls(frame: boolean): Control[] {
   const out: Control[] = [];
   [...root.querySelectorAll<HTMLElement>("button,[role=button],[role=tab],[role=switch],[role=checkbox],[role=radio],[role=combobox],summary")].forEach((item, at) => {
     const box = item.getBoundingClientRect();
-    if (!box.width || !box.height || (item as HTMLButtonElement).disabled || item.getAttribute("aria-disabled") === "true" || item.closest("[inert],[aria-hidden=true]")) return;
+    if (box.width < 4 || box.height < 4 || (item as HTMLButtonElement).disabled || item.getAttribute("aria-disabled") === "true" || item.closest("[inert],[aria-hidden=true]")) return;
     const row = item.closest("li,tr,article,[role=row],[role=listitem]");
     const shape = `${item.tagName}|${item.className}|${row ? row.parentElement?.className : item.textContent?.trim()}|${item.getAttribute("role")}|${row ? "" : item.getAttribute("aria-label")}`;
     const n = (alike.get(shape) ?? 0) + 1;

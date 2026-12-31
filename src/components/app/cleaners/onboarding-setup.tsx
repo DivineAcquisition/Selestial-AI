@@ -429,7 +429,7 @@ function StepContent({ step, data, content, editable, company, setContent }: { s
       return (
         <Section title="Welcome and support" description="Shown at the top of every new worker's setup.">
           <Field label="Welcome message (optional)">
-            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company}.`} />
+            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company.replace(/\.$/, "")}.`} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Support phone">

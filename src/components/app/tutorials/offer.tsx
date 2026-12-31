@@ -72,7 +72,7 @@ function Fallback({ placement, pending, noExport, compact = false }: { placement
   return (
     <div className={cn("grid gap-1.5 text-sm", compact ? "" : "rounded-xl border border-border bg-muted/30 px-3.5 py-3")}>
       <p className="text-strong">
-        {noExport ?? (words ? `A Selestial walkthrough for ${words} isn't ready yet.` : "A walkthrough for this isn't ready yet.")}
+        {noExport ?? (words ? `A Selestial walkthrough for ${words} isn't ready yet.` : "Want a hand with this?")}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {!noExport && source ? (

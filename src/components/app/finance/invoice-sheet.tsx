@@ -287,7 +287,7 @@ function PayLink({ detail }: { detail: Detail }) {
   if (!detail.payLink) {
     return (
       <Notice tone="warning" title="No pay link yet">
-        {detail.payLinksConfigured ? "This invoice has no link." : "Pay links aren't switched on for this deployment yet. You can still record payments you receive."}
+        {detail.payLinksConfigured ? "This invoice has no link." : "Pay links aren't switched on yet. You can still record payments you receive."}
       </Notice>
     );
   }

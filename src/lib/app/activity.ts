@@ -1,9 +1,11 @@
 /**
  * How a recorded event is shown in Settings › Activity: a short title in plain words, and the area it
  * belongs to. This is a presentation mapping, kept apart from the event names the server records, so
- * an internal name never reaches the page. An event not listed here falls back to its area's general
- * title, and an unknown area to a neutral one: nothing is invented and nothing internal is shown.
+ * an internal name never reaches the page. An event not listed here is named from what was done to what
+ * (convex/lib/eventNames.ts), then by its area's general title: nothing is invented and nothing internal is shown.
  */
+
+import { nameOf } from "../../../convex/lib/eventNames";
 
 export type ActivityArea = "business" | "team" | "agents" | "dispatch" | "jobs" | "hiring" | "customers" | "messages" | "apps" | "billing" | "privacy" | "agreements" | "sales" | "other";
 
@@ -213,10 +215,29 @@ const AREAS: Record<string, [string, ActivityArea]> = {
 
 export type ActivityTitle = { title: string; area: ActivityArea; known: boolean };
 
+/** Where the kinds without a general title of their own belong. */
+const ALSO: Partial<Record<ActivityArea, string>> = {
+  billing: "invoice payment refund credit customer_credit expense expense_rule tip statement finance_settings collection payment_authorization payment_hold stripe square quickbooks team_pay team_payment earning finding",
+  customers: "service_contract service_setup standing_agreement clients care_request care_step care_link portal quality_request retention retention_case retention_action retention_signal retention_feedback facility supply site_inspection",
+  sales: "sales sales_quote sales_action sales_draft opportunity proposal booking booking_experience booking_rules assessment bid follow_up prospector marketing creative launch media_asset media_job",
+  jobs: "calendar_event plan recurring_plan work_order time quality quality_review quality_case quality_correction quality_standard quality_improvement quality_comm",
+  team: "crew subcontractor personnel requirement branch",
+  hiring: "application_form applicants applicant_brief applicant_file hiring_path phone_screen screening_rules recruiter_onboarding recruiter_roles",
+  agents: "activation agent_runtime agent_collaboration agent_access approval_rule controls objectives workflow custom_workflow knowledge learning chat_artifact configuration conversation care mcp",
+  apps: "quo highlevel jobber connector sandbox_meta api_key webhook webhook_endpoint developer_access quality_connection",
+  messages: "messaging notice notices notifications",
+  business: "service settings setup migration support security founding referral launch_creative",
+};
+const ALSO_IN = new Map(Object.entries(ALSO).flatMap(([area, kinds]) => kinds.split(" ").map((kind) => [kind, area as ActivityArea] as const)));
+
 export function activityTitle(type: string): ActivityTitle {
   const exact = TITLES[type];
   if (exact) return { title: exact[0], area: exact[1], known: true };
-  const area = AREAS[type.split(".")[0]];
+  const kind = type.split(".")[0];
+  const area = AREAS[kind];
+  // What was done, to what: "Issued an invoice". Only a kind of record with neither says no more than that something changed.
+  const named = nameOf(type);
+  if (named && !(area && named.startsWith("updated "))) return { title: named.charAt(0).toUpperCase() + named.slice(1), area: area?.[1] ?? ALSO_IN.get(kind) ?? "other", known: false };
   if (area) return { title: area[0], area: area[1], known: false };
   return { title: "Change recorded", area: "other", known: false };
 }

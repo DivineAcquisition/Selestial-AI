@@ -75,7 +75,7 @@ function GoogleCard({ data }: { data: Connections }) {
         <h3 id="google-ads" className="flex items-center gap-2 text-sm font-semibold text-strong">
           <IntegrationMark id="google-ads" size="sm" /> Google Ads
         </h3>
-        <span className="text-xs font-medium text-muted-foreground">{!g.available ? "Not available on this deployment" : g.connected ? (g.accounts.some((a) => a.verified) ? "Connected, read only" : "Connected, no ad account confirmed") : "Not connected"}</span>
+        <span className="text-xs font-medium text-muted-foreground">{!g.available ? "Not available yet" : g.connected ? (g.accounts.some((a) => a.verified) ? "Connected, read only" : "Connected, no ad account confirmed") : "Not connected"}</span>
       </div>
       {g.connected && g.accounts.length ? (
         <ul className="grid gap-1 text-sm">
