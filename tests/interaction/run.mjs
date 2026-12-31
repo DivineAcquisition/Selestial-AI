@@ -1,7 +1,7 @@
 /**
  * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality,
  * Care, Marketing and Recruiter Playbooks, pricing setup, service coverage, payments setup, Quality's
- * standards editor, the shared recovery components (save status, reconnecting, partly done work, a connection to fix, steps taken), the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * standards editor, the shared recovery components (save status, reconnecting, partly done work, a connection to fix, steps taken), an error shown far from its button, the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
  * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
@@ -2080,6 +2080,22 @@ await check("recovery: a connection that needs fixing says what is paused, and i
   await button.focus();
   await page.keyboard.press("Enter");
   same(await page.evaluate(() => window.__reconnect), 1, "Enter on the action runs it once");
+});
+
+await check("recovery: an error far below the button that caused it is brought into view, and one in view moves nothing", async (page) => {
+  await open(page, "recovery");
+  const press = page.getByRole("button", { name: "Choose a number" });
+  const error = page.getByText("Quo didn't accept that number");
+  await press.click();
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="alert"]')].some((node) => { const box = node.getBoundingClientRect(); return /Quo didn't accept/.test(node.textContent) && box.top >= 0 && box.bottom <= innerHeight; }), null, { timeout: 5000 });
+  // Cleared and shown again while in view: the page stays where it is.
+  const at = await page.evaluate(() => scrollY);
+  await press.evaluate((node) => node.click());
+  await error.waitFor({ state: "detached" });
+  await press.evaluate((node) => node.click());
+  await error.waitFor();
+  await page.waitForTimeout(300);
+  same(Math.abs((await page.evaluate(() => scrollY)) - at) < 60, true, "an error already in view moves nothing");
 });
 
 await check("recovery: steps taken are read aloud by what happened, never as a percentage", async (page) => {
