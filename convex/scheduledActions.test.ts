@@ -27,6 +27,8 @@ const KNOWN: Record<string, string> = {
   "agents.runtime.loop": "run",
   agreementFiles: "inspect",
   agreementSigning: "dispatch fetchSigned remindAtProvider withdrawAtProvider",
+  // Opens months ahead of time. A company it never reached has its month opened by its first paid call (lib/aiBudget/paid.ts).
+  aiBudget: "prepare",
   applicantReading: "read",
   billing: "checkPurchase runIntent settle syncCompany",
   billingCardCheck: "authenticationEnded retryRelease run",
