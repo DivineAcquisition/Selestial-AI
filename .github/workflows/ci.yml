@@ -347,7 +347,7 @@ jobs:
   # the real website. Stripe, Square, Autumn, texts and email are stand-ins; nothing is deployed and no key is offered.
   browser-journeys:
     name: Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # as in "Interactions in a browser": this Playwright version has no Chromium for 26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false

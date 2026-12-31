@@ -18,6 +18,12 @@ describe("Installing the browser in CI", () => {
     expect(new Set(steps).size).toBe(1);
   });
 
+  it("happens on an Ubuntu this Playwright version supports, not whichever one GitHub calls the latest", () => {
+    const jobs = workflow.split(/\n(?= {2}[\w-]+:\n)/).filter((job) => job.includes("- name: Install the browser"));
+    expect(jobs).toHaveLength(2);
+    for (const job of jobs) expect(job).toMatch(/^ {4}runs-on: ubuntu-24\.04/m);
+  });
+
   it("drops the Microsoft package source before apt runs", () => {
     for (const step of steps) {
       const lines = step.split("\n").map((line) => line.trim()).filter(Boolean);
