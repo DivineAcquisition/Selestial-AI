@@ -254,7 +254,7 @@ export const HIDDEN_WHOLE = [
 ] as const;
 
 export const HIDDEN = [
-  "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiExecutions", "aiUsage",
+  "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiBudgetDenials", "aiBudgetIncidents", "aiBudgetPeriods", "aiExecutions", "aiSpendAttempts", "aiUsage",
   "allowanceReservations", "apiIdempotency", "apiRecords", "apiRequests", "applicantAttachments", "applicantBriefChanges", "applicantBriefs",
   "applicantDocumentLinks", "applicantDocumentReadings", "applicationSearch", "applicationSearchState", "hiringRoutes", "matchBackfills", "matchEvaluations", "matchEvidence", "phoneScreens", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
   "applications", "billingCardChecks", "billingCardSetups", "billingDisputes", "billingIntents", "billingInvoices", "billingProfiles",

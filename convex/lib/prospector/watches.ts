@@ -74,7 +74,7 @@ export async function watchOf(ctx: Ctx, companyId: Id<"companies">, kind: WatchK
 export type CanLook = { ok: true; credits: number; settings: Doc<"prospectorSettings">; places: Place[] } | { ok: false; reason: string };
 
 /** Whether a watch can look now, or what stops it, in words. */
-export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number): Promise<CanLook> {
+export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number, kind?: WatchKind): Promise<CanLook> {
   const settings = await settingsOf(ctx, company._id);
   const state = agentState(company, settings);
   if (!state.ok) return { ok: false, reason: state.reason };
@@ -82,7 +82,10 @@ export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number):
   const level = await authorityFor(ctx, company._id, "prospector.research_accounts", now);
   if (level.kind !== "level" || level.level === "off") return { ok: false, reason: "Researching businesses is off for Prospector in Agent Controls." };
   const price = pricing(RESEARCH_TASK, 1);
-  if (!grokConfig(process.env, presenterEnvironment().state !== "off").ok || !price.ok) return { ok: false, reason: "Watching isn't available on Selestial yet." };
+  const research = grokConfig(process.env, presenterEnvironment().state !== "off");
+  if (!research.ok || !price.ok) return { ok: false, reason: "Watching isn't available on Selestial yet." };
+  // Reading X is billed for each post with no limit on how many, so only the web is watched for now (lib/research/grok.ts).
+  if (kind === "x_requests" && research.via !== "grok") return { ok: false, reason: "Watching X isn't available right now. The other watches still run." };
   const places = await placesFor(ctx, company);
   if (!places.length) return { ok: false, reason: "Add your business address in Settings › Business, so Prospector knows where to look." };
   return { ok: true, credits: price.credits, settings: settings!, places };
@@ -90,7 +93,7 @@ export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number):
 
 /** One look for one watch, and when the next is due. Whatever stops it is kept on the watch, in words. */
 export async function look(ctx: MutationCtx, company: Doc<"companies">, watch: Doc<"prospectorWatches">, now: number): Promise<void> {
-  const can = await canLook(ctx, company, now);
+  const can = await canLook(ctx, company, now, watch.kind);
   if (!can.ok) return void (await ctx.db.patch(watch._id, { nextAt: now + RETRY, why: can.reason, updatedAt: now }));
   const { settings } = can;
   const ask = questionFor(watch.kind, now, settings.targets.map((target) => targetLabel(target, settings.customSegments)));

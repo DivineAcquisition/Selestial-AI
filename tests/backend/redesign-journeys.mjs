@@ -57,7 +57,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   await assertDevelopment();
-  const owner = await testPerson("rd-owner");
+  const owner = await testPerson("rd-owner", { signsIn: true });
   const office = await testPerson("rd-office");
   const manager = await testPerson("rd-manager");
   console.log(`Redesign journeys against ${URL_}\n`);
@@ -70,9 +70,7 @@ async function main() {
     companyId = await O.mutation("companies:create", { acceptTerms: (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId, name: "Redesign Cleaning", timezone: "America/Chicago", setupKey: `rd-${Date.now()}` });
     const state = await O.query("setup:state", { companyId });
     expect(state.required === true && state.setup.step === "outcome", `setup did not start on the outcome: ${JSON.stringify({ required: state.required, step: state.setup?.step })}`);
-    // Every outcome there is, not a count: outcomes have been added since (convex/setup.test.ts names them).
-    const { recruiterOnly, access, outcomes } = state.scope;
-    expect(recruiterOnly === false && access.length > 0 && access.every((row) => row.state === "included" && outcomes.includes(row.id)), `scope was ${JSON.stringify(state.scope)}`);
+    expect(state.scope.recruiterOnly === false && state.scope.outcomes.join() === "sales,pricing,booking,recruiter,dispatch,retention,marketing,prospector,care,quality", `scope was ${JSON.stringify(state.scope)}`);
     expect((await O.query("billing:planScope", { companyId })).recruiterOnly === false, "Home would hide operations from a company without a Recruiter-only plan");
     return state.scope;
   });
@@ -173,8 +171,8 @@ async function main() {
     const { invitationId } = await O.mutation("invitations:create", { companyId, email: office.email, name: "Office", role: "office" });
     const { token } = await O.mutation("invitations:link", { companyId, invitationId });
     expect((await as(office).mutation("invitations:accept", { token })).status === "joined", "office did not join");
-    // Inviting a Manager needs a confirmed sign-in from the last ten minutes, as the app does before it asks.
-    expect((await O.action("signInFactors:confirm", { token: await owner.token() })).recorded === true, "the Owner's sign-in was not confirmed");
+    // Inviting a Manager needs a recent sign-in, which the session confirms as the app does (journeys.mjs checks the refusal).
+    expect((await O.action("signInFactors:confirm", { token: await owner.token() })).recorded === true, "the Owner's sign-in was not recorded");
     const { invitationId: mId } = await O.mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" });
     const { token: mToken } = await O.mutation("invitations:link", { companyId, invitationId: mId });
     expect((await as(manager).mutation("invitations:accept", { token: mToken })).status === "joined", "manager did not join");

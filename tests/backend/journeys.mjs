@@ -106,7 +106,7 @@ function setEnv(name, value) {
 async function main() {
   assertThrowaway();
   await assertDevelopment();
-  const owner = await testPerson("owner");
+  const owner = await testPerson("owner", { signsIn: true });
   const ownerClaims = claimsOf(await owner.token());
 
   if (process.argv.includes("--configure")) {
@@ -135,7 +135,6 @@ async function main() {
     const template = claimsOf(await owner.templateToken());
     expect(ownerClaims.aud === "convex" && ownerClaims.email && ownerClaims.email_verified === true, "session token lacks aud, email or email_verified");
     expect(Array.isArray(ownerClaims.fva), "session token lacks fva");
-    expect(Number(ownerClaims.fva[0]) >= 0 && Number(ownerClaims.fva[0]) <= 10, `first factor age is ${JSON.stringify(ownerClaims.fva)}, not a sign-in from the last ten minutes`);
     expect(!("fva" in template), "the template unexpectedly carries fva; the client could go back to it");
     return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort() };
   });
@@ -164,10 +163,18 @@ async function main() {
     return token;
   };
 
+  await check("inviting a Manager needs the Owner's sign-in confirmed: refused before, allowed after", async () => {
+    // This runtime drops `fva` from the identity, so nothing is known of the sign-in until the session confirms it, as the app does.
+    const before = await refused(as(owner).mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" }));
+    expect(/confirm it's you/i.test(before), `before confirming, inviting a Manager answered: ${before}`);
+    const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    expect(confirmed.recorded === true, `the Owner's sign-in was not recorded: ${JSON.stringify(confirmed)}`);
+    const { fva } = claimsOf(await owner.token());
+    expect(fva?.[0] >= 0 && fva[0] <= 10, `the Owner just signed in, but the token says ${JSON.stringify(fva)}`);
+    return { before, fva };
+  });
+
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {
-    // The runtime does not pass `fva` on. Inviting a Manager needs a sign-in from the last ten minutes.
-    const ownerFactors = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
-    expect(ownerFactors.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(ownerFactors)}`);
     const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
     const wrong = await as(office).mutation("invitations:accept", { token: managerLink });
@@ -227,10 +234,13 @@ async function main() {
   });
 
   await check("an Owner without two-step can't require it for the team (real token, fva second factor -1)", async () => {
-    expect(ownerClaims.fva?.[1] === -1, `expected a test person with no second factor, fva was ${JSON.stringify(ownerClaims.fva)}`);
-    const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    // The Owner's other session: signing in may have asked for an emailed code, which counts as a second step.
+    const plain = { token: owner.plainToken };
+    const plainClaims = claimsOf(await plain.token());
+    expect(plainClaims.fva?.[1] === -1, `expected a test person with no second factor, fva was ${JSON.stringify(plainClaims.fva)}`);
+    const confirmed = await as(plain).action("signInFactors:confirm", { token: await plain.token() });
     expect(confirmed.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(confirmed)}`);
-    expect(/your own account first/.test(await refused(as(owner).mutation("teamSecurity:setRequireTwoStep", { companyId, required: true }))), "the rule was turned on without two-step");
+    expect(/your own account first/.test(await refused(as(plain).mutation("teamSecurity:setRequireTwoStep", { companyId, required: true }))), "the rule was turned on without two-step");
   });
 
   await check("staff: factor times reach the backend only from a verified token of the same session; the console stays closed without two-step, and to everyone else it doesn't exist", async () => {

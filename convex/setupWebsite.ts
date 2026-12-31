@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -271,7 +272,7 @@ export const run = internalAction({
     }
     const { pages, left } = site;
     const rules = extract(pages, site.host);
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: job.companyId }, agent: "setup", what: "setup.website_read" }));
     const model = await readWithModel(forModel(pages), meter);
     await recordMeter(ctx, meter, { companyId: job.companyId, agent: "setup", task: "setup.website_read", feature: "setup_read" });
     const merged = merge(rules, model);

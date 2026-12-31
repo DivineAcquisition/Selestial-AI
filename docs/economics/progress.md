@@ -1,5 +1,24 @@
 # Progress
 
+## December 30, 2026: the monthly AI limit
+
+Local only: nothing is pushed, deployed, sold or switched on. Written up in 11 to 15.
+
+| Part | State |
+| --- | --- |
+| One ledger every paid AI call must ask, $45 working and $50 hard limit | Built, tested in the sandbox |
+| Pictures, clips, video reading, web research, Grok research | **Off** until each has a price read from its provider and a limit the provider enforces |
+| Behaviour near and at the limit, Owner's words, packs held back | Built, tested, in the browser too |
+| Smaller limits for trials, free and partner offers | Built, tested, **none set** |
+| Delivery margin, prices, packs, 36-month forecast | Built. Every figure is projected |
+| Proposed offers and Autumn sandbox plans | Written as data, dry run only. **Not on sale, not made in Autumn** |
+| Words about the limit before purchase | Written, **not shown** |
+| Staff: companies, customers, limits, invoices, alerts | Built, tested, on desktop and phone |
+| Cost for each finished outcome (a booking, a hire) | **Not built.** Staff see cost for each kind of work and each call |
+| Quality before and after on real models | **Not measured.** It needs approved spending |
+
+## December 16, 2026: platform economics
+
 Branch `claude/epic-mendel-s205f4`, from main at 4f6ee3a. The pricing session's `feature/subscription-architecture` branch was not touched.
 
 ## Done

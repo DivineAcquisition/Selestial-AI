@@ -6,6 +6,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import type { PaidAi } from "../aiBudget/paid";
 import type { ModelEntry } from "../ai/registry";
 import { AI_RULES, AI_SCHEMA, cleanAnswer, type AiAnswer } from "./aiGuard";
 import { claudeClient, claudeKey } from "../ai/claude";
@@ -30,10 +31,10 @@ export function promptOf(input: { knowledge: KnowledgeItem[]; turns: Turn[]; ton
 
 export type ModelResult = { answer: AiAnswer; inputTokens: number; outputTokens: number; model: string };
 
-export async function callModel(model: ModelEntry, prompt: string): Promise<ModelResult> {
+export async function callModel(spend: PaidAi, model: ModelEntry, prompt: string): Promise<ModelResult> {
   const apiKey = claudeKey();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY isn't set");
-  const client = claudeClient({ apiKey, timeout: model.timeoutMs, maxRetries: 1 });
+  const client = claudeClient({ apiKey, timeout: model.timeoutMs, maxRetries: 1, spend });
   const response = await client.beta.messages.create({
     model: model.model,
     max_tokens: 1500,

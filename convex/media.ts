@@ -12,6 +12,9 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
+import { settleTask } from "./lib/aiBudget/ledger";
+import { clipCost, pictureCost } from "./lib/aiBudget/settle";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -57,7 +60,7 @@ export const claim = internalMutation({
       return null;
     }
     if (job.state !== "queued") return null;
-    await ctx.db.patch(job._id, { state: "running", attempts: job.attempts + 1, heartbeatAt: Date.now() });
+    await ctx.db.patch(job._id, { state: "running", underCeiling: job.attempts === 0 || job.underCeiling, attempts: job.attempts + 1, heartbeatAt: Date.now() });
     const company = await ctx.db.get(job.companyId);
     const sources = [];
     for (const sourceId of job.sources) {
@@ -126,8 +129,12 @@ export const complete = internalMutation({
     await settle(ctx, job, used);
     // Charged per image or video delivered; the rest of the hold goes back.
     if (job.executionId) await finishExecution(ctx, job.executionId, { completedUnits: used.images + used.videos });
-    if (job.set) await closeCost(ctx, job, { outcome: "ok", units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : job.kind === "speech_generate" ? { characters: job.prompt.length } : { images: args.outputs.length }, raw: args.raw });
-    else await recordUsage(ctx, { companyId: job.companyId, memberId: job.requestedBy, feature: job.kind, capability: job.capability as Capability, model: usageFor(job), jobId: job._id, units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : { images: args.outputs.length }, raw: args.raw ? JSON.parse(args.raw) : undefined, outcome: "ok" });
+    // What the provider says it used, at the price on record. A picture was counted when it arrived; a clip is counted now.
+    const usage: unknown = args.raw ? JSON.parse(args.raw) : null;
+    const cost = job.kind === "video_generate" ? clipCost(job.model, usage) : job.provider === "openai" ? pictureCost(job.model, { usage }) : null;
+    if (job.kind === "video_generate") await settleTask(ctx, `media:${job._id}`, cost, "usage_reported", Date.now());
+    if (job.set) await closeCost(ctx, job, { ...(cost ? { micros: cost.micros } : {}), outcome: "ok", units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : job.kind === "speech_generate" ? { characters: job.prompt.length } : { images: args.outputs.length }, raw: args.raw });
+    else await recordUsage(ctx, { companyId: job.companyId, memberId: job.requestedBy, feature: job.kind, capability: job.capability as Capability, model: usageFor(job), jobId: job._id, units: job.kind === "video_generate" ? { videoSeconds: params.durationSeconds } : { images: args.outputs.length }, raw: args.raw ? JSON.parse(args.raw) : undefined, outcome: "ok", ...(cost ? { estimatedMicros: cost.micros } : {}) });
     await recordEvent(ctx, { companyId: job.companyId, type: "media_job.completed", actor: { kind: "system" }, subject: { table: "mediaJobs", id: job._id }, data: { outputs: assets.length } });
     await stepEnded(ctx, job._id);
     return null;
@@ -196,28 +203,30 @@ export const run = internalAction({
       return null;
     }
     const params = JSON.parse(job.params) as GenerationParams;
+    // One job, one send: a job that may already have reached the provider is never paid for again.
+    const spend = paidAi(ctx, { payer: { companyId: job.companyId }, agent: "studio", what: `studio.${job.kind}`, task: `media:${job._id}`, once: true, leaseMs: 40 * 60_000 });
     const model = { ...REGISTRY[job.capability as Capability].primary, model: job.model };
     try {
       if (job.kind === "speech_generate") {
-        const voice = await speak(model, { text: job.prompt });
+        const voice = await speak(spend, model, { text: job.prompt });
         await ctx.runMutation(internal.media.complete, { jobId: job._id, outputs: [await storeBytes(ctx, voice.bytes, "audio/mpeg")], timing: { durationMs: voice.durationMs, captions: voice.captions } });
         return null;
       }
       if (job.kind === "video_generate") {
         const image = blobs[0] ?? null;
-        const interaction = await startVideo(model, { prompt: job.prompt, aspectRatio: params.aspectRatio ?? "16:9", durationSeconds: params.durationSeconds ?? 6, image: image ? { bytes: new Uint8Array(await image.arrayBuffer()), mimeType: sources[0].contentType } : undefined });
+        const interaction = await startVideo(spend, model, { prompt: job.prompt, aspectRatio: params.aspectRatio ?? "16:9", durationSeconds: params.durationSeconds ?? 6, image: image ? { bytes: new Uint8Array(await image.arrayBuffer()), mimeType: sources[0].contentType } : undefined });
         await finishVideo(ctx, job._id, interaction);
         return null;
       }
       const result =
         job.kind === "image_edit"
-          ? await editImage(model, {
+          ? await editImage(spend, model, {
               prompt: job.prompt,
               size: (params.size ?? "1024x1024") as ImageSize,
               images: await Promise.all(sources.map(async (source, index) => ({ bytes: new Uint8Array(await blobs[index].arrayBuffer()), mimeType: source.contentType, name: `source-${index + 1}.${source.contentType.split("/")[1] ?? "png"}` }))),
               safetyIdentifier: job.companyId,
             })
-          : await generateImage(model, { prompt: job.prompt, size: (params.size ?? "1024x1024") as ImageSize, quality: params.quality, n: params.n, safetyIdentifier: job.companyId });
+          : await generateImage(spend, model, { prompt: job.prompt, size: (params.size ?? "1024x1024") as ImageSize, quality: params.quality, n: params.n, safetyIdentifier: job.companyId });
       const outputs = [];
       for (const image of result.images) outputs.push(await storeBytes(ctx, image.bytes, image.mimeType));
       await ctx.runMutation(internal.media.complete, { jobId: job._id, outputs, revisedPrompt: result.revisedPrompt ?? undefined, raw: result.usage ? JSON.stringify(result.usage) : undefined });

@@ -60,7 +60,7 @@ type Ctx = QueryCtx;
 type Env = Record<string, string | undefined>;
 
 async function grokItem(ctx: Ctx, company: Doc<"companies">, env: Env, presenter: boolean): Promise<ReadinessItem> {
-  const base = { key: "grok_research" as const, label: "Public research (Grok)", affects: ["prospector.research_accounts", "marketing.gather_research"] };
+  const base = { key: "grok_research" as const, label: "Public research", affects: ["prospector.research_accounts", "marketing.gather_research"] };
   const config = grokConfig(env, presenter);
   const card = activeRateCard();
   const priced = card ? priceOf(card, "research_brief", 1) !== null : false;

@@ -12,6 +12,7 @@ import { gatewayFetch, gatewaySettings, type GatewayRoute } from "./gateway";
 import { PILOT_SAMPLES, runGatewayPilot } from "./gatewayPilot";
 import { usageMeter } from "./meter";
 import { claudeReader } from "../retention/diagnose";
+import { allowed } from "../../../tests/paid";
 
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const TOKEN = "test-gateway-token-not-real-0000";
@@ -105,8 +106,8 @@ describe("the gateway's fetch", () => {
   it("sends the same request through the gateway as straight to Anthropic, and the meter counts both", async () => {
     const direct: Seen[] = [];
     const through: Seen[] = [];
-    const directMeter = usageMeter(provider(direct, { category: "quality_miss" }));
-    const gatewayMeter = usageMeter(provider(through, { category: "quality_miss" }));
+    const directMeter = usageMeter(allowed(), provider(direct, { category: "quality_miss" }));
+    const gatewayMeter = usageMeter(allowed(), provider(through, { category: "quality_miss" }));
     const env = { ANTHROPIC_API_KEY: "sk-ant-test-not-real" };
     const words = PILOT_SAMPLES[0].words;
     const a = await claudeReader("sk-ant-test-not-real", directMeter, { env }).read(words);
@@ -132,7 +133,7 @@ describe("the gateway's fetch", () => {
       }
       return provider(seen)(input, init);
     };
-    const client = claudeClient({ apiKey: "sk-ant-test-not-real", maxRetries: 0, fetch: gatewayFetch(ROUTE, base) }, { ANTHROPIC_API_KEY: "sk-ant-test-not-real", OPENROUTER_API_KEY: "or-key" });
+    const client = claudeClient({ spend: allowed(), apiKey: "sk-ant-test-not-real", maxRetries: 0, fetch: gatewayFetch(ROUTE, base) }, { ANTHROPIC_API_KEY: "sk-ant-test-not-real", OPENROUTER_API_KEY: "or-key" });
     await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }] });
     expect(seen[0].url).toMatch(/^https:\/\/gateway\.ai\.cloudflare\.com\//);
     expect(seen[1].url).toBe("https://openrouter.ai/api/v1/messages");
@@ -148,9 +149,9 @@ describe("the pilot's comparison", () => {
       calls += 1;
       return new Response("{}");
     };
-    expect(await runGatewayPilot({ env: { ...PILOT, CONVEX_CLOUD_URL: "https://stoic-gazelle-731.convex.cloud" }, fetchImpl: counting })).toMatchObject({ ran: false });
-    expect(await runGatewayPilot({ env: { ...PILOT, CF_AI_GATEWAY_ENABLED: "" }, fetchImpl: counting })).toMatchObject({ ran: false });
-    expect(await runGatewayPilot({ env: { ...PILOT, ANTHROPIC_API_KEY: "" }, fetchImpl: counting })).toMatchObject({ ran: false });
+    expect(await runGatewayPilot({ spend: allowed(), env: { ...PILOT, CONVEX_CLOUD_URL: "https://stoic-gazelle-731.convex.cloud" }, fetchImpl: counting })).toMatchObject({ ran: false });
+    expect(await runGatewayPilot({ spend: allowed(), env: { ...PILOT, CF_AI_GATEWAY_ENABLED: "" }, fetchImpl: counting })).toMatchObject({ ran: false });
+    expect(await runGatewayPilot({ spend: allowed(), env: { ...PILOT, ANTHROPIC_API_KEY: "" }, fetchImpl: counting })).toMatchObject({ ran: false });
     expect(calls).toBe(0);
   });
 
@@ -158,7 +159,7 @@ describe("the pilot's comparison", () => {
     const seen: Seen[] = [];
     const fake = provider(seen, { category: "billing", cacheStatus: "MISS" });
     let clock = 0;
-    const result = await runGatewayPilot({ env: { ...PILOT, OPENROUTER_API_KEY: "or-key" }, fetchImpl: fake, now: () => (clock += 100) });
+    const result = await runGatewayPilot({ spend: allowed(), env: { ...PILOT, OPENROUTER_API_KEY: "or-key" }, fetchImpl: fake, now: () => (clock += 100) });
     if (!result.ran) throw new Error(result.why);
     expect(result.samples).toHaveLength(PILOT_SAMPLES.length);
     expect(result.agreed).toBe(PILOT_SAMPLES.length);

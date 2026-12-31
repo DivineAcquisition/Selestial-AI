@@ -78,6 +78,8 @@ export type Month = {
   unchargedAiCents: number;
   aiComplete: boolean;
   unknownTasks: Task[];
+  /** What each kind of work did and cost, in dollars at full precision. */
+  tasks: { task: Task; units: number; usd: number; credits: number }[];
   creditsNeeded: number;
   creditsUsed: number;
   allowance: number;
@@ -134,6 +136,7 @@ export function month(input: MonthInput): Month {
   let aiUsd = 0;
   let unchargedUsd = 0;
   const unknownTasks: Task[] = [];
+  const tasks: Month["tasks"] = [];
   for (const task of Object.keys(done) as Task[]) {
     const units = done[task] ?? 0;
     if (!units) continue;
@@ -144,6 +147,7 @@ export function month(input: MonthInput): Month {
     }
     const usd = units * (cost.model + cost.escalation + cost.overhead + cost.external);
     aiUsd += usd;
+    tasks.push({ task, units, usd, credits: (card.rates[task] ?? 0) * units });
     if (!card.rates[task]) unchargedUsd += usd;
   }
 
@@ -170,6 +174,7 @@ export function month(input: MonthInput): Month {
     unchargedAiCents: usdToCents(unchargedUsd),
     aiComplete: complete,
     unknownTasks,
+    tasks,
     creditsNeeded: Math.round(needed),
     creditsUsed: Math.round(creditsOf(done)),
     allowance,

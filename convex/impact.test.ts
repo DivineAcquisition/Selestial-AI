@@ -17,6 +17,7 @@ import { checkOverrides, estimate, resolve } from "./lib/impact/estimate";
 import { addMonths, billingCycles, customRange, last30 } from "./lib/impact/periods";
 import { REGISTRY_VERSION, taskForMessage } from "./lib/impact/registry";
 import { reconcile } from "./lib/impact/spending";
+import { allowed } from "../tests/paid";
 
 const DAY = 86_400_000;
 const msg = (fields: Partial<Doc<"messages">>) => ({ _id: "m1", purpose: "offer", status: "delivered", deliveredAt: 1000, ...fields }) as unknown as Doc<"messages">;
@@ -222,12 +223,12 @@ describe("model-cost metering", () => {
   it("keeps only the usage numbers, model and request id, and hands the reader the response untouched", async () => {
     expect(usageOf({ model: "claude-x", usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 2 }, content: [{ text: "secret words" }] })).toEqual({ model: "claude-x", inputTokens: 10, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 0 });
     const body = JSON.stringify({ model: "claude-x", usage: { input_tokens: 7, output_tokens: 3 }, content: [{ type: "text", text: "the customer's message" }] });
-    const meter = usageMeter(async () => new Response(body, { status: 200, headers: { "content-type": "application/json", "request-id": "req_1" } }));
+    const meter = usageMeter(allowed(), async () => new Response(body, { status: 200, headers: { "content-type": "application/json", "request-id": "req_1" } }));
     const response = await meter.fetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "the prompt" });
     expect(await response.text()).toBe(body);
     expect(meter.calls).toEqual([{ provider: "anthropic", model: "claude-x", inputTokens: 7, outputTokens: 3, cacheReadTokens: 0, cacheWriteTokens: 0, ok: true, status: 200, requestId: "req_1" }]);
     expect(JSON.stringify(meter.calls)).not.toMatch(/prompt|customer/);
-    const failing = usageMeter(async () => new Response("{}", { status: 529, headers: { "content-type": "application/json" } }));
+    const failing = usageMeter(allowed(), async () => new Response("{}", { status: 529, headers: { "content-type": "application/json" } }));
     await failing.fetch("https://api.anthropic.com/v1/messages", {});
     expect(failing.calls[0]).toMatchObject({ ok: false, status: 529, inputTokens: 0 });
   });

@@ -13,6 +13,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { noteAccount } from "./lib/ai/account";
@@ -46,7 +47,7 @@ export const probeAi = internalAction({
   handler: async (ctx) => {
     if (!process.env.OPENAI_API_KEY?.trim() || isNonProduction()) return null;
     try {
-      await embed(REGISTRY.embed.primary, ["ok"]);
+      await embed(paidAi(ctx, { payer: { platform: "provider_check" }, agent: "platform", what: "platform.provider_check", work: "discretionary" }), REGISTRY.embed.primary, ["ok"]);
       await ctx.runMutation(internal.providerHealth.recordAi, { outcome: "ok" });
     } catch (error) {
       if (!(error instanceof AiError)) throw error;

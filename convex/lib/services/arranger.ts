@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { claudeClient, claudeKey } from "../ai/claude";
 import type { UsageMeter } from "../ai/meter";
 import { resolve } from "../ai/registry";
+import { budgetDenial, noSpend } from "../aiBudget/paid";
 import { ARRANGED_METHODS, type RawArrangement } from "./arrange";
 import { CATEGORIES, SCHEDULES } from "./spec";
 
@@ -84,7 +85,7 @@ async function claudeArrange(tagged: string, meter?: UsageMeter): Promise<Arrang
   const resolved = resolve("chat");
   const apiKey = claudeKey();
   if (!resolved.ready || !apiKey) return { ok: false, why: "Organizing a price list isn't available right now." };
-  const client = claudeClient({ apiKey, timeout: 240_000, maxRetries: 1, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 240_000, maxRetries: 1, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
@@ -97,6 +98,8 @@ async function claudeArrange(tagged: string, meter?: UsageMeter): Promise<Arrang
       messages: [{ role: "user", content: `<price_list>\n${tagged.replace(/<\/?price_list>/gi, "")}\n</price_list>\nOrganize this price list.` }],
     });
   } catch (error) {
+    const denied = budgetDenial(error);
+    if (denied) return { ok: false, why: denied.words };
     if (error instanceof Anthropic.RateLimitError) return { ok: false, why: "Selestial is busy right now. Try again in a minute." };
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return { ok: false, why: "Organizing a price list isn't available right now." };
     return { ok: false, why: "Selestial couldn't finish organizing this list. Try again." };

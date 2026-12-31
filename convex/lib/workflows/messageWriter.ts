@@ -15,6 +15,7 @@
  *
  * NOT VERIFIED against the live API in this build.
  */
+import { budgetDenial, noSpend } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 import { claudeClient, claudeKey } from "../ai/claude";
 import type { UsageMeter } from "../ai/meter";
@@ -99,7 +100,7 @@ ${input.template ? `\nThe template:\n<template>\n${strip(input.template)}\n</tem
 }
 
 function claudeWriter(apiKey: string, meter?: UsageMeter): MessageWriter {
-  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   return {
     name: "claude",
     async write(input) {
@@ -117,8 +118,8 @@ function claudeWriter(apiKey: string, meter?: UsageMeter): MessageWriter {
         const answer = JSON.parse(response.content.map((block) => (block.type === "text" ? block.text : "")).join("")) as { text?: string; why?: string };
         const text = String(answer.text ?? "").trim();
         return text ? { text, why: null, byModel: true } : { text: null, why: String(answer.why ?? "").slice(0, 300) || "The writing assistant had nothing to write from.", byModel: true };
-      } catch {
-        return { text: null, why: "The writing assistant could not be reached.", byModel: false };
+      } catch (error) {
+        return { text: null, why: budgetDenial(error)?.words ?? "The writing assistant could not be reached.", byModel: false };
       }
     },
   };

@@ -10,6 +10,7 @@
  * NOT VERIFIED against the live API in this build: no key was available.
  */
 
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 import type { CareModel, ReadInput } from "./model";
 import { checkedReading, readByRule, type Reading } from "./read";
@@ -50,8 +51,8 @@ const SCHEMA = {
 
 type Answer = { requests: { kind: string; words: string; question: string }[]; acknowledgment: boolean };
 
-export function claudeCareModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): CareModel {
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+export function claudeCareModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number; spend?: PaidAi } = {}): CareModel {
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend ?? noSpend });
   return {
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {
