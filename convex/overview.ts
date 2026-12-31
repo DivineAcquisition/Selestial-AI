@@ -14,7 +14,7 @@ import { deskItem, type DeskItem } from "./lib/deskPreview";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
-import { hydrateVisits, isUnstaffed as visitUnstaffed, jobsIn, unfilledBetween, VISIT_PAGE, VISIT_SCAN, type Visit, type VisitState } from "./lib/overview/visits";
+import { DAY_VISITS, hydrateVisits, isUnstaffed as visitUnstaffed, jobsIn, unfilledBetween, VISIT_PAGE, type Visit, type VisitState } from "./lib/overview/visits";
 import { describeEvents, type Described } from "./lib/eventWords";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { dispatchSettings } from "./lib/dispatch/settings";
@@ -56,15 +56,15 @@ export const isUnstaffed = visitUnstaffed;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** Visits in `[from, to)`, hydrated. Day-scale callers use this; a week uses `schedulePage`. */
+/** The first visits in `[from, to)`, soonest first, hydrated. A screen that must show every one uses `schedulePage`. */
 export async function visitsBetween(ctx: Ctx, from: number, to: number): Promise<Visit[]> {
-  const { jobs } = await jobsIn(ctx, from, to, VISIT_SCAN);
-  return hydrateVisits(ctx, jobs, from, to);
+  const { jobs } = await jobsIn(ctx, from, to, DAY_VISITS);
+  return hydrateVisits(ctx, jobs);
 }
 
 async function visitsInRange(ctx: Ctx, from: number, to: number, cap: number): Promise<{ visits: Visit[]; truncated: boolean }> {
   const { jobs, truncated } = await jobsIn(ctx, from, to, cap);
-  return { visits: await hydrateVisits(ctx, jobs, from, to), truncated };
+  return { visits: await hydrateVisits(ctx, jobs), truncated };
 }
 
 /** The objective a decision serves, named for the card: only one in this company. */
@@ -118,9 +118,9 @@ export const today = companyQuery({
     const tz = ctx.company.timezone;
     const dayStart = startOfLocalDay(args.asOf, tz);
     const tomorrowStart = addLocalDays(dayStart, 1, tz);
-    const todayRead = await visitsInRange(ctx, dayStart, tomorrowStart, VISIT_SCAN);
+    const todayRead = await visitsInRange(ctx, dayStart, tomorrowStart, DAY_VISITS);
     const visits = todayRead.visits;
-    const tomorrow = (await visitsInRange(ctx, tomorrowStart, addLocalDays(dayStart, 2, tz), VISIT_SCAN)).visits;
+    const tomorrow = (await visitsInRange(ctx, tomorrowStart, addLocalDays(dayStart, 2, tz), DAY_VISITS)).visits;
     const { approvals, tasks } = await openDecisions(ctx);
 
     const count = (state: VisitState) => visits.filter((visit) => visit.state === state).length;
@@ -130,6 +130,9 @@ export const today = companyQuery({
     const decisions = approvals.length + tasks.length;
 
     const briefing: Statement[] = [];
+    if (todayRead.truncated) {
+      briefing.push({ text: `Today has more than ${DAY_VISITS} visits. The counts here are for the first ${DAY_VISITS}.`, certainty: "attention", link: { kind: "view", view: "schedule_today" } });
+    }
     if (live.length === 0) {
       briefing.push({ text: "No visits are scheduled today.", certainty: "confirmed", link: { kind: "view", view: "schedule_today" } });
     } else if (accepted === live.length) {
@@ -203,7 +206,7 @@ export const today = companyQuery({
         // Payments are not built. The screen says so instead of showing an amount.
         payments: { state: "not_set_up" as const },
       },
-      /** True when today has more visits than one read hydrates. Home then says the briefing is the first page. */
+      /** True when today has more visits than one read names. The briefing then says so first. */
       truncated: todayRead.truncated,
     };
   },
@@ -218,7 +221,7 @@ export const schedule = companyQuery({
     const days = args.view === "week" ? 7 : 1;
     const dayStarts = Array.from({ length: days }, (_, index) => addLocalDays(from, index, tz));
     const to = addLocalDays(from, days, tz);
-    const read = await visitsInRange(ctx, from, to, args.view === "week" ? VISIT_PAGE : VISIT_SCAN);
+    const read = await visitsInRange(ctx, from, to, args.view === "week" ? VISIT_PAGE : DAY_VISITS);
     return { timezone: tz, from, to, dayStarts, visits: read.visits, truncated: read.truncated };
   },
 });
@@ -236,7 +239,7 @@ export const schedulePage = companyQuery({
       .query("jobs")
       .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
       .paginate({ ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), VISIT_PAGE) });
-    return { ...page, page: await hydrateVisits(ctx, page.page, from, to), timezone: tz, from, to };
+    return { ...page, page: await hydrateVisits(ctx, page.page), timezone: tz, from, to };
   },
 });
 

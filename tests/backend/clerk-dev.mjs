@@ -6,9 +6,10 @@
  * proxy injects the development key for api.clerk.com, set CLERK_E2E_PROXY=1 instead; the script then sends
  * a placeholder the proxy replaces, and still refuses unless Clerk itself says the instance is development.
  *
- * Sessions are opened by signing in with the person's password on the Frontend API. A session created
- * with the Backend API (`POST /sessions`) is for tests that do not need a fresh factor: Clerk then
- * reports `fva` as [99999, -1], and inviting a Manager is refused.
+ * Sessions are opened the way a person signs in: an emailed code, on the Frontend API. A session made with the
+ * Backend API (`POST /sessions`) reports `fva` as [99999, -1], so anything that needs a sign-in from the last ten
+ * minutes (inviting a Manager) is refused. A password is not used, because Clerk then asks a new device for a
+ * second step. "+clerk_test" addresses are sent no email and accept one fixed code.
  */
 const API = "https://api.clerk.com/v1";
 
@@ -90,33 +91,34 @@ async function fapi(path, { method = "POST", body, jar, dbJwt } = {}) {
   return { json, dbJwt: refreshed || dbJwt };
 }
 
-/** Opens a session the way a person does, so Clerk records a fresh first-factor time. */
-async function signIn(email, password) {
+/** The code every "+clerk_test" address accepts on a development instance. */
+const CODE = "424242";
+
+/** Opens a session the way a person does, so Clerk records a fresh first factor and no second one. */
+async function signIn(email, emailAddressId) {
   const jar = cookieJar();
   const opened = await fapi("/v1/dev_browser", { jar });
-  const dbJwt = opened.json?.token ?? opened.dbJwt;
+  let dbJwt = opened.json?.token ?? opened.dbJwt;
   if (!dbJwt) throw new Error("Clerk did not issue a development browser token.");
-  const signed = await fapi("/v1/client/sign_ins", {
-    jar,
-    dbJwt,
-    body: new URLSearchParams({ strategy: "password", identifier: email, password }).toString(),
-  });
-  const payload = signed.json;
-  const sessionId = payload?.response?.created_session_id ?? payload?.client?.last_active_session_id ?? payload?.client?.sessions?.[0]?.id;
-  const status = payload?.response?.status ?? payload?.status;
-  if (!sessionId || (status && status !== "complete")) {
-    throw new Error(`Clerk sign-in did not open a session (status ${status ?? "unknown"}).`);
-  }
-  return sessionId;
+  const step = async (path, fields) => {
+    const answer = await fapi(path, { jar, dbJwt, body: new URLSearchParams(fields).toString() });
+    dbJwt = answer.dbJwt;
+    return answer.json?.response;
+  };
+  const started = await step("/v1/client/sign_ins", { identifier: email });
+  if (!started?.id) throw new Error("Clerk did not start a sign-in.");
+  await step(`/v1/client/sign_ins/${started.id}/prepare_first_factor`, { strategy: "email_code", email_address_id: emailAddressId });
+  const done = await step(`/v1/client/sign_ins/${started.id}/attempt_first_factor`, { strategy: "email_code", code: CODE });
+  if (done?.status !== "complete" || !done.created_session_id) throw new Error(`Clerk sign-in did not open a session (status ${done?.status ?? "unknown"}).`);
+  return done.created_session_id;
 }
 
 /** A test person with a confirmed email, and a session for them. Tokens last a minute, so ask per call. */
 export async function testPerson(label) {
   const email = `journey-${run}-${label}+clerk_test@example.com`;
-  const password = `Journey-${crypto.randomUUID()}`;
-  const user = await api("POST", "/users", { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true });
+  const user = await api("POST", "/users", { email_address: [email], password: `Journey-${crypto.randomUUID()}`, first_name: "Journey", last_name: label, skip_legal_checks: true });
   made.push(user.id);
-  const sessionId = await signIn(email, password);
+  const sessionId = await signIn(email, user.email_addresses[0].id);
   return {
     label,
     email,

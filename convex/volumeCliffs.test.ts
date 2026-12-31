@@ -8,6 +8,7 @@ import { expect, it } from "vitest";
 
 import { company, refusal, start, startWithLimits } from "../tests/harness";
 import { api } from "./_generated/api";
+import { liveAssignmentsOf } from "./lib/overview/visits";
 
 const DAY = 86_400_000;
 
@@ -66,4 +67,41 @@ it("returns more than 2,000 customers and more than 200 ready cleaners", async (
   expect((await as.query(api.customers.list, { companyId })).length).toBe(2100);
   expect((await as.query(api.customers.picker, { companyId })).truncated).toBe(false);
   expect((await as.query(api.cleaners.list, { companyId })).length).toBe(250);
+});
+
+it("never shows a staffed visit as uncovered because more assignments are live than one read holds", async () => {
+  const t = start();
+  const { companyId } = await company(t, "owner-crew", "Crew Co");
+  const from = Date.UTC(2027, 0, 4, 14);
+  await t.run(async (ctx) => {
+    const customerId = await ctx.db.insert("customers", { companyId, name: "Pat", kind: "home", status: "active", createdAt: from });
+    const propertyId = await ctx.db.insert("properties", { companyId, customerId, address: { line1: "1 Test Street", city: "Testville", region: "TX", postalCode: "78701" }, kind: "home", status: "active", createdAt: from });
+    const cleanerId = await ctx.db.insert("cleaners", { companyId, name: "Dana", engagement: "contractor", status: "ready", skills: [], serviceAreas: [], createdAt: from });
+    for (let i = 0; i < 40; i++) {
+      const startsAt = from + i * 6 * 3_600_000;
+      const jobId = await ctx.db.insert("jobs", { companyId, customerId, propertyId, serviceType: "standard", scope: "Visit", requiredSkills: [], startsAt, endsAt: startsAt + 3_600_000, status: "scheduled", createdAt: from });
+      await ctx.db.insert("assignments", { companyId, jobId, cleanerId, status: "accepted", scope: "Visit", payCents: 100, offeredAt: from, respondBy: from, ...(i === 3 ? {} : { jobStartsAt: startsAt }) });
+    }
+    const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", companyId)).take(100);
+    // Room for 10 of the 40: the other visits are asked for one by one.
+    const live = await liveAssignmentsOf({ ...ctx, companyId } as never, jobs, 10);
+    expect(jobs.filter((job) => live.get(job._id)?.length !== 1)).toEqual([]);
+  });
+});
+
+it("reads every cleaner's hours in a team with more than 3,000 of them", async () => {
+  const t = startWithLimits();
+  const { as, companyId } = await company(t, "owner-hours", "Hours Co");
+  const now = Date.now();
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 460; i++) {
+      const cleanerId = await ctx.db.insert("cleaners", { companyId, name: `Cleaner ${i}`, engagement: "contractor", status: "ready", skills: [], serviceAreas: [], createdAt: now });
+      for (let weekday = 0; weekday < 7; weekday++) await ctx.db.insert("availabilityWindows", { companyId, cleanerId, weekday, startMinute: 540, endMinute: 1020 });
+    }
+  });
+  const week = await as.query(api.workforce.week, { companyId, from: now, asOf: now });
+  expect(week.rows).toHaveLength(460);
+  const { rows } = await as.query(api.workforce.directory, { companyId, asOf: now });
+  const empty = rows[0].week;
+  expect(rows.filter((row) => JSON.stringify(row.week) !== JSON.stringify(empty))).toEqual([]);
 });

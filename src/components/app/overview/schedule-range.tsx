@@ -28,28 +28,31 @@ export function ScheduleRange({
   onOpen: (ref: RecordRef) => void;
   emptyHint?: React.ReactNode;
 }) {
-  const day = useQuery(api.overview.schedule, view === "week" ? "skip" : { companyId, asOf, view });
-  const week = usePaginatedQuery(api.overview.schedulePage, view === "week" ? { companyId, asOf, view } : "skip", { initialNumItems: 100 });
+  // The reads take the day, not the minute: a new argument every minute would put a paged week back to its first page.
+  const today = localDayStart(asOf, timezone);
+  const day = useQuery(api.overview.schedule, view === "week" ? "skip" : { companyId, asOf: today, view });
+  const week = usePaginatedQuery(api.overview.schedulePage, view === "week" ? { companyId, asOf: today, view } : "skip", { initialNumItems: 100 });
   if (view !== "week") {
     if (!day) return <Skeleton className="h-10" />;
     return (
       <>
         <ScheduleTable visits={day.visits} dayStarts={day.dayStarts} now={asOf} timezone={timezone} onOpen={onOpen} emptyHint={emptyHint} />
-        {day.truncated ? <p className="px-5 py-3 text-xs text-muted-foreground">Showing the first {day.visits.length} visits. Open Schedule to see the rest.</p> : null}
+        {day.truncated ? <p className="px-5 py-3 text-xs text-muted-foreground">Showing the first {day.visits.length} visits of the day. Choose Week to load every visit.</p> : null}
       </>
     );
   }
   if (week.status === "LoadingFirstPage") return <Skeleton className="h-10" />;
-  const weekStart = localDayStart(asOf, timezone);
-  const dayStarts = Array.from({ length: 7 }, (_, index) => addLocalDays(weekStart, index, timezone));
+  const dayStarts = Array.from({ length: 7 }, (_, index) => addLocalDays(today, index, timezone));
+  const more = week.status !== "Exhausted";
   return (
     <>
-      <ScheduleTable visits={week.results} dayStarts={dayStarts} now={asOf} timezone={timezone} onOpen={onOpen} emptyHint={emptyHint} />
-      {week.status === "CanLoadMore" || week.status === "LoadingMore" ? (
-        <div className="px-5 py-3">
+      <ScheduleTable visits={week.results} dayStarts={dayStarts} now={asOf} timezone={timezone} onOpen={onOpen} emptyHint={emptyHint} more={more} />
+      {more ? (
+        <div className="flex flex-wrap items-center gap-3 px-5 py-3">
           <Button variant="outline" size="sm" disabled={week.status === "LoadingMore"} onClick={() => week.loadMore(100)}>
             {week.status === "LoadingMore" ? "Loading more visits…" : "Load more visits"}
           </Button>
+          <p className="text-xs text-muted-foreground">Showing the first {week.results.length} visits of the week.</p>
         </div>
       ) : null}
     </>

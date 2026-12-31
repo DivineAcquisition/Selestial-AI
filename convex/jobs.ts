@@ -32,6 +32,7 @@ import { enqueueRun } from "./lib/retention/runs";
 import { copyVisitPhotos } from "./googleDrive";
 import { onVisitEnded } from "./lib/quality/requests";
 import { onReturned } from "./lib/quality/workflow";
+import { liveAssignmentsOf } from "./lib/overview/visits";
 import { businessSettingsOf, checkArea, checkHours } from "./lib/settings/business";
 import { visitFinished } from "./lib/finance/savedCard";
 import { bookedAnotherWay } from "./lib/sales/agentOpportunity";
@@ -73,24 +74,7 @@ function checkedArrival(minutes: number): number {
 export const LIST_CAP = 200;
 
 async function withCoverage(ctx: QueryCtx & MemberAccess, jobs: Doc<"jobs">[]) {
-  const byJob = new Map<string, Doc<"assignments">[]>();
-  if (jobs.length > 0) {
-    const from = Math.min(...jobs.map((job) => job.startsAt));
-    const to = Math.max(...jobs.map((job) => job.startsAt)) + 1;
-    const wanted = new Set(jobs.map((job) => job._id as string));
-    for (const status of ACTIVE_ASSIGNMENT) {
-      const near = await ctx.db
-        .query("assignments")
-        .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", from - 86_400_000).lt("jobStartsAt", to + 86_400_000))
-        .take(2000);
-      for (const row of near) {
-        if (!wanted.has(row.jobId)) continue;
-        const list = byJob.get(row.jobId) ?? [];
-        list.push(row);
-        byJob.set(row.jobId, list);
-      }
-    }
-  }
+  const byJob = await liveAssignmentsOf(ctx, jobs);
   return jobs.map((job) => ({ ...job, coverage: coverageOf(byJob.get(job._id) ?? [], job), requiredCrew: requiredCrew(job) }));
 }
 

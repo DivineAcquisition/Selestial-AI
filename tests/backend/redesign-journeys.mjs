@@ -51,7 +51,7 @@ function as(who) {
     client.setAuth(await who.token());
     return client[kind](name, args ?? {});
   };
-  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args) };
+  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args), action: (name, args) => call("action", name, args) };
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -171,6 +171,8 @@ async function main() {
     const { invitationId } = await O.mutation("invitations:create", { companyId, email: office.email, name: "Office", role: "office" });
     const { token } = await O.mutation("invitations:link", { companyId, invitationId });
     expect((await as(office).mutation("invitations:accept", { token })).status === "joined", "office did not join");
+    // Inviting a Manager needs a confirmed sign-in from the last ten minutes, as the app does before it asks.
+    expect((await O.action("signInFactors:confirm", { token: await owner.token() })).recorded === true, "the Owner's sign-in was not confirmed");
     const { invitationId: mId } = await O.mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" });
     const { token: mToken } = await O.mutation("invitations:link", { companyId, invitationId: mId });
     expect((await as(manager).mutation("invitations:accept", { token: mToken })).status === "joined", "manager did not join");

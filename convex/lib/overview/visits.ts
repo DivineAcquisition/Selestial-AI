@@ -16,6 +16,11 @@ const DAY = 24 * 60 * 60 * 1000;
 export const VISIT_PAGE = 150;
 /** The most visits a count or a staffing check reads in one call. */
 export const VISIT_SCAN = 2000;
+/**
+ * The most visits of one day, or of one short range, named in one call. Each costs a customer and a property read, and
+ * Home names two days at once, inside Convex's 4,096 reads a call.
+ */
+export const DAY_VISITS = 600;
 
 export type VisitState = "completed" | "in_progress" | "accepted" | "partly_staffed" | "awaiting_acceptance" | "needs_coverage" | "cancelled";
 
@@ -36,23 +41,53 @@ export type Visit = {
 
 export const isUnstaffed = (state: VisitState) => state === "needs_coverage" || state === "awaiting_acceptance" || state === "partly_staffed";
 
-async function liveAssignments(ctx: Ctx, from: number, to: number): Promise<Map<string, Doc<"assignments">[]>> {
-  const byJob = new Map<string, Doc<"assignments">[]>();
+/** The most live assignments read per status for one range. Past it, the visits left over are read one by one. */
+export const LIVE_SCAN = 4000;
+const UNDATED_SCAN = 500;
+
+/**
+ * The offered and accepted assignments of these visits, by visit. One range read per status covers them at any
+ * ordinary size. A visit whose crew could lie past the end of that read is asked for on its own, so a visit
+ * with a cleaner is never shown as having none because the company is busy.
+ */
+export async function liveAssignmentsOf(ctx: Ctx, jobs: Doc<"jobs">[], scan = LIVE_SCAN): Promise<Map<string, Doc<"assignments">[]>> {
+  const byJob = new Map<string, Doc<"assignments">[]>(jobs.map((job) => [job._id, []]));
+  if (jobs.length === 0) return byJob;
+  const from = jobs.reduce((min, job) => Math.min(min, job.startsAt), Infinity);
+  const to = jobs.reduce((max, job) => Math.max(max, job.startsAt), -Infinity) + 1;
+  const found: Doc<"assignments">[] = [];
+  /** Every assignment of a visit starting before this was read. An assignment's kept start follows its visit to within a day. */
+  let completeBefore = Infinity;
   for (const status of ACTIVE_ASSIGNMENT) {
     const near = await ctx.db
       .query("assignments")
       .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", from - DAY).lt("jobStartsAt", to + DAY))
-      .take(VISIT_SCAN);
-    const unknown = await ctx.db
+      .take(scan + 1);
+    if (near.length > scan) completeBefore = Math.min(completeBefore, near[near.length - 1].jobStartsAt! - DAY);
+    // Rows from before the start was kept on the assignment.
+    const undated = await ctx.db
       .query("assignments")
       .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).eq("jobStartsAt", undefined))
-      .take(500);
-    for (const row of [...near, ...unknown]) {
-      const list = byJob.get(row.jobId) ?? [];
-      list.push(row);
-      byJob.set(row.jobId, list);
-    }
+      .take(UNDATED_SCAN + 1);
+    if (undated.length > UNDATED_SCAN) completeBefore = -Infinity;
+    found.push(...near, ...undated);
   }
+  const alone = new Set(jobs.filter((job) => job.startsAt >= completeBefore).map((job) => job._id as string));
+  for (const row of found) if (!alone.has(row.jobId)) byJob.get(row.jobId)?.push(row);
+  await Promise.all(
+    jobs
+      .filter((job) => alone.has(job._id))
+      .map(async (job) => {
+        const rows = await ctx.db
+          .query("assignments")
+          .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
+          .take(100);
+        byJob.set(
+          job._id,
+          rows.filter((row) => ACTIVE_ASSIGNMENT.includes(row.status)),
+        );
+      }),
+  );
   return byJob;
 }
 
@@ -90,8 +125,8 @@ async function placesOf(ctx: Ctx, ids: Id<"properties">[]): Promise<Map<string, 
 }
 
 /** Hydrate a page of jobs that already belong to this company. */
-export async function hydrateVisits(ctx: Ctx, jobs: Doc<"jobs">[], from: number, to: number): Promise<Visit[]> {
-  const assignments = await liveAssignments(ctx, from, to);
+export async function hydrateVisits(ctx: Ctx, jobs: Doc<"jobs">[]): Promise<Visit[]> {
+  const assignments = await liveAssignmentsOf(ctx, jobs);
   const names = await namesOf(ctx, jobs.flatMap((job) => [job.customerId, ...(assignments.get(job._id) ?? []).map((row) => row.cleanerId)]));
   const places = await placesOf(
     ctx,
@@ -130,7 +165,7 @@ export async function jobsIn(ctx: Ctx, from: number, to: number, cap: number): P
 /** How many visits in the range are short of an accepted cleaner, without naming anyone. */
 export async function unfilledBetween(ctx: Ctx, from: number, to: number): Promise<{ unfilled: number; unfilledWithinDay: number; awaiting: number; truncated: boolean; asOf: number }> {
   const { jobs, truncated } = await jobsIn(ctx, from, to, VISIT_SCAN);
-  const assignments = await liveAssignments(ctx, from, to);
+  const assignments = await liveAssignmentsOf(ctx, jobs);
   let unfilled = 0;
   let awaiting = 0;
   let unfilledWithinDay = 0;

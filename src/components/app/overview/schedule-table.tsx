@@ -110,8 +110,11 @@ function Rows({ visits, now, timezone, onOpen }: { visits: Visit[]; now: number;
   );
 }
 
-/** The service schedule for one day or a week. Opening a row shows the visit in the detail panel. */
-export function ScheduleTable({ visits, dayStarts, now, timezone, onOpen, emptyHint }: { visits: Visit[]; dayStarts: number[]; now: number; timezone: string; onOpen: (ref: RecordRef) => void; emptyHint?: React.ReactNode }) {
+/**
+ * The service schedule for one day or a week. Opening a row shows the visit in the detail panel. `more` says later visits
+ * are not loaded yet, so the last day shown is never called covered on part of its visits.
+ */
+export function ScheduleTable({ visits, dayStarts, now, timezone, onOpen, emptyHint, more = false }: { visits: Visit[]; dayStarts: number[]; now: number; timezone: string; onOpen: (ref: RecordRef) => void; emptyHint?: React.ReactNode; more?: boolean }) {
   if (visits.length === 0) {
     return (
       <div className="px-5 py-10 text-center">
@@ -121,18 +124,22 @@ export function ScheduleTable({ visits, dayStarts, now, timezone, onOpen, emptyH
     );
   }
   if (dayStarts.length <= 1) return <Rows visits={visits} now={now} timezone={timezone} onOpen={onOpen} />;
+  const last = visits[visits.length - 1].startsAt;
   return (
     <div>
       {dayStarts.map((start, index) => {
         const end = dayStarts[index + 1] ?? Number.POSITIVE_INFINITY;
         const day = visits.filter((visit) => visit.startsAt >= start && visit.startsAt < end);
         if (day.length === 0) return null;
+        const partial = more && last >= start && last < end;
         const open = day.filter((visit) => visit.state === "needs_coverage" || visit.state === "awaiting_acceptance" || visit.state === "partly_staffed").length;
         return (
           <section key={start}>
             <h3 className="flex items-center justify-between border-y border-border bg-muted px-4 py-1.5 text-xs font-semibold text-muted-foreground first:border-t-0 sm:px-5">
               {longDay(start, timezone)}
-              <span className={cn("font-medium", open > 0 ? "text-warning-foreground" : "text-success-foreground")}>{open > 0 ? `${open} short of an accepted cleaner` : "Covered"}</span>
+              <span className={cn("font-medium", partial && open === 0 ? undefined : open > 0 ? "text-warning-foreground" : "text-success-foreground")}>
+                {partial ? `${day.length} loaded so far${open > 0 ? `, ${open} short of an accepted cleaner` : ""}` : open > 0 ? `${open} short of an accepted cleaner` : "Covered"}
+              </span>
             </h3>
             <Rows visits={day} now={now} timezone={timezone} onOpen={onOpen} />
           </section>

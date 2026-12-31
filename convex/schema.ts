@@ -435,7 +435,7 @@ export default defineSchema({
     secondFactorAt: v.union(v.number(), v.null()),
     tokenIssuedAt: v.number(),
     recordedAt: v.number(),
-  }).index("by_session", ["sessionId"]).index("by_token", ["tokenIdentifier"]),
+  }).index("by_session", ["sessionId"]),
 
   // ── Selestial staff (convex/lib/trust/staffSchema.ts) ─────────────────────────────────────────────
   ...staffTables,

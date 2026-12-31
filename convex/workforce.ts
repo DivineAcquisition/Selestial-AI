@@ -78,7 +78,7 @@ export const directory = companyQuery({
       await ctx.db
         .query("crewMemberships")
         .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId))
-        .take(4000)
+        .take(5000)
     ).filter((row) => row.to === undefined);
     const crews = new Map<string, Doc<"crews">>();
     for (const row of memberships) if (!crews.has(row.crewId)) {

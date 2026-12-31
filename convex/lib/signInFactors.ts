@@ -53,21 +53,13 @@ function ageFrom(at: number | null, now: number): number {
  * carry it. Unchanged when there is no confirmation for this session and sign-in.
  */
 export async function withFactorEvidence(ctx: QueryCtx | MutationCtx, identity: UserIdentity): Promise<UserIdentity> {
-  const carried = fvaOf(identity);
-  // A runtime that forwards `fva` as [-1, -1] is saying nothing useful. The recorded confirmation still counts.
-  if (carried && carried.some((age) => age >= 0)) return identity;
+  if (fvaOf(identity)) return identity;
   const sessionId = sessionIdOf(identity);
-  // Some runtimes pass the session id on actions and drop it on queries and mutations. The confirmation
-  // is still this person's, keyed by the token identifier the verified sign-in carries.
-  const rows = sessionId
-    ? await ctx.db
-        .query("signInFactors")
-        .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-        .take(5)
-    : await ctx.db
-        .query("signInFactors")
-        .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
-        .take(5);
+  if (!sessionId) return identity;
+  const rows = await ctx.db
+    .query("signInFactors")
+    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+    .take(5);
   const row = rows.find((candidate) => candidate.tokenIdentifier === identity.tokenIdentifier);
   if (!row) return identity;
   const now = Date.now();

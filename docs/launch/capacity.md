@@ -42,7 +42,8 @@ Every measured call stayed inside the harness limits. No call failed.
 
 1. **Home, Schedule and the sidebar hydrated every visit one assignment read at a time, and a week
    stopped at 300 visits.** `visitsBetween` (`convex/overview.ts`) now reads the range's live
-   assignments in two company-wide calls and names customers, properties and cleaners once
+   assignments in a few company-wide calls (a visit past the end of that read is asked for on its own, so a
+   staffed visit never shows as uncovered) and names customers, properties and cleaners once
    (`convex/lib/overview/visits.ts`). A week returns the first 150 visits and `truncated: true`;
    `overview.schedulePage` loads the rest. The Schedule page asks for further pages. Home says when
    the week is cut and points at Schedule.
@@ -54,8 +55,9 @@ Every measured call stayed inside the harness limits. No call failed.
    active customers (the large size). `customers:picker` says when that cap is hit. `cleaners:list`
    returns up to 1,000 of one status, so a 400-cleaner company is not cut at 200.
 4. **The cleaners directory** still returns every cleaner under 1,000. Photos, crew membership and
-   skill claims are read once for the company rather than once per person. Requirement and window
-   reads stay inside the 4,096-document budget.
+   skill claims are read once for the company rather than once per person. (Convex's limits are 32,000
+   documents and 4,096 reads a call. Requirements and weekly hours are read for every cleaner, because Dispatch
+   and pay release decide who is ready from them.)
 
 ## Earlier runs (December 6 and 29, 2026)
 
@@ -74,11 +76,9 @@ cold at the large size, and the silent 200-row caps on `customers:list` and `job
    busy two-day or two-week window can omit visits past 200. The board answer already carries
    `truncated` and a total.
 4. **Clients directory returned no rows** because synthetic customers have no client-view rows.
-5. **Home: today at 460 ms** in the harness at the large size is the slowest Home read after this
-   change. A day with far more than ~220 visits can still approach the scan cap of 2,000.
-6. **Chat openers** still call `visitsBetween` for seven days, which now hydrates up to 2,000 visits.
-   At the large size that is about 1,550 visits and stayed inside the harness limits here; a denser
-   week could press the read budget.
+5. **A day past 600 visits.** Home and the day view name the first 600 visits of a day and say so; the week
+   view pages through all of them.
+6. **Chat openers** and Performance's 48-hour check look at the first 600 visits ahead.
 
 ## How to run it again
 
