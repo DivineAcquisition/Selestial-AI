@@ -24,6 +24,8 @@ import { requestApproval } from "../../lib/approvalQueue";
 import { authorityFor } from "../../lib/authority";
 import { grantFor } from "../../lib/controls/grants";
 import { check, InputError } from "../../lib/chat/fields";
+import { fitJson, roomFor } from "../../lib/chat/fit";
+import { innerCall } from "./stepWords";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
 import { aboveCeiling, collabStop } from "../collab/guard";
@@ -103,8 +105,8 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
   });
 }
 
-function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[]): CallAnswer {
-  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
+function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[], room?: number): CallAnswer {
+  return { content: fitJson(body, room), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
 }
 
 
@@ -345,7 +347,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   if (tool.risk === "read") {
     const done = await tool.execute(tctx, input);
     await logStep(ctx, run, { ...base, decision: "read", input, output: outputOf(done), ...(done.ok ? { display: done.display } : {}) });
-    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images) : answer({ status: "not_found", why: done.why }, true);
+    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images, roomFor(innerCall(tool.name, input).name)) : answer({ status: "not_found", why: done.why }, true);
   }
 
   // 4b. A run started under a contract (a handoff) takes only the actions the contract lists. Internal writes that

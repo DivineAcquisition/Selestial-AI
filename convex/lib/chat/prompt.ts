@@ -8,6 +8,7 @@ import type { Doc } from "../../_generated/dataModel";
 import { AGENT_PROFILES } from "../departments";
 import type { Role } from "../roles";
 import { AGENTS } from "../statuses";
+import { fitJson } from "./fit";
 import { clock, dayName } from "../time";
 
 export function systemPrompt(input: { company: Doc<"companies">; member: Doc<"members">; role: Role; knowledge: string[]; now: number; business?: string; person?: string; focus?: string | null }): string {
@@ -132,7 +133,7 @@ ${input.focus}
 export function userTurn(input: { text: string; page?: string; records: { label: string; data: unknown }[]; attachments: { name: string; text: string | null; note?: string }[] }): string {
   const parts = [input.text];
   if (input.page) parts.push(`<page>The person is looking at ${input.page} in Selestial.</page>`);
-  for (const record of input.records) parts.push(`<record name="${record.label.replace(/"/g, "'")}">\n${JSON.stringify(record.data).slice(0, 6000)}\n</record>`);
+  for (const record of input.records) parts.push(`<record name="${record.label.replace(/"/g, "'")}">\n${fitJson(record.data, 6000)}\n</record>`);
   for (const file of input.attachments) {
     parts.push(file.text === null ? `<attachment name="${file.name.replace(/"/g, "'")}">(Could not be read: ${file.note ?? "unsupported"})</attachment>` : `<attachment name="${file.name.replace(/"/g, "'")}">\n${file.text.replace(/<\/?attachment[^>]*>/gi, "")}\n</attachment>`);
   }

@@ -63,6 +63,8 @@ import { RECRUITER_SETUP_TOOLS } from "./recruiterSetupTools";
 import { PLAN_TOOLS } from "./planTools";
 import { OPERATIONS_TOOLS } from "./operationsTools";
 import { APPLICANT_BRIEF_TOOLS } from "./applicantBriefTools";
+import { atLeast } from "./describe";
+import { localDateKey } from "../finance/settings";
 import { AGENT_TEAM_TOOLS } from "./agentTeamTools";
 import { CONTROL_TOOLS } from "./controlTools";
 import { MONEY_TOOLS } from "./moneyTools";
@@ -197,6 +199,22 @@ async function accepted(ctx: ToolCtx, job: Doc<"jobs">) {
   return { assignments, accepted: assignments.filter((row) => row.status === "accepted").length, required: job.requiredCrew ?? 1, offered: assignments.filter((row) => row.status === "offered").length };
 }
 
+/** The most visits one read of the schedule takes. */
+const LIST_JOBS = 500;
+
+/** Each day's visits, counted in code: a model never has to count a list, and a list may be shown in part. */
+function dayTotals(rows: { day: string; status: string; uncovered: boolean }[]) {
+  const days = new Map<string, { day: string; visits: number; cancelled: number; uncovered: number }>();
+  for (const row of rows) {
+    const day = days.get(row.day) ?? { day: row.day, visits: 0, cancelled: 0, uncovered: 0 };
+    day.visits += 1;
+    if (row.status === "cancelled") day.cancelled += 1;
+    if (row.uncovered) day.uncovered += 1;
+    days.set(row.day, day);
+  }
+  return [...days.values()];
+}
+
 // ── Field shapes reused by several tools ─────────────────────────────────────────────────────────
 
 const ID = (description: string): Field => ({ type: "string", description, max: 64 });
@@ -305,8 +323,8 @@ const TOOLS: ChatTool[] = [
           specialists: AGENTS.map((agent) => ({ agent, built: AGENT_PROFILES[agent].built, paused: ctx.company.pausedAgents.includes(agent) })),
           notBuilt: AGENTS.filter((agent) => !AGENT_PROFILES[agent].built),
           people: members.filter((row) => row.status === "active").map((row) => ({ name: row.name, role: row.role })),
-          activeCustomers: customers.length,
-          readyCleaners: cleaners.length,
+          activeCustomers: atLeast(customers.length, 1000),
+          readyCleaners: atLeast(cleaners.length, 1000),
           openHiringNeeds: needs.map((row) => ({ needId: row._id, title: row.title, openings: row.openings, payApproved: Boolean(row.compensation) })),
           services: (await publishedCatalog(ctx, ctx.company._id)).map(({ service, version }) => ({ id: service._id, name: service.name, price: priceSummary(version.spec), version: version.version, crew: version.spec.team.crewSize })),
           priceNote: "Live services are in Services. Use quote_service for a price and read_service for scope; only the Owner publishes a change.",
@@ -354,7 +372,7 @@ const TOOLS: ChatTool[] = [
       const canDecide = isManager(ctx.role);
       return {
         status: "done",
-        summary: `${approvals.length} approval${approvals.length === 1 ? "" : "s"} waiting, ${decisions.length} task${decisions.length === 1 ? "" : "s"} with a person, ${overdue.length} overdue, ${uncovered.length} uncovered visit${uncovered.length === 1 ? "" : "s"} in ${days} days`,
+        summary: `${atLeast(approvals.length, 100)} approval${approvals.length === 1 ? "" : "s"} waiting, ${atLeast(decisions.length, 100)} task${decisions.length === 1 ? "" : "s"} with a person, ${atLeast(overdue.length, 100)} overdue, ${jobs.length === 300 ? "at least " : ""}${uncovered.length} uncovered visit${uncovered.length === 1 ? "" : "s"} in ${days} days`,
         link: { href: "/app/approvals", label: "Open Approvals" },
         data: {
           approvals: canDecide ? approvals.slice(0, 15).map((row) => ({ approvalId: row._id, agent: row.agent, summary: row.summary, decideBy: when(row.decideBy, ctx.company.timezone) })) : { count: approvals.length, note: "Owners and Managers decide approvals." },
@@ -369,10 +387,10 @@ const TOOLS: ChatTool[] = [
   {
     name: "list_jobs",
     label: "Reading the schedule",
-    description: "Visits between two dates on the company's clock (up to 14 days), with customer, service, price if set, and accepted versus required cleaners.",
+    description: "Visits between two dates on the company's clock (up to 14 days), with customer, service, price if set, and accepted versus required cleaners, and how many there are each day.",
     kind: "read",
     minimumRole: "office",
-    input: { type: "object", properties: { from: { type: "string", max: 10, description: "First day, YYYY-MM-DD." }, to: { type: "string", max: 10, description: "Last day included, YYYY-MM-DD." } } },
+    input: { type: "object", properties: { from: { type: "string", max: 10, description: "First day, YYYY-MM-DD." }, to: { type: "string", max: 10, description: "Last day included, YYYY-MM-DD." }, uncoveredOnly: { type: "boolean", optional: true, description: "List only the visits without enough accepted cleaners. The totals still count every visit." } } },
     run: async (ctx, args) => {
       const tz = ctx.company.timezone;
       const from = localDay(args.from as string, tz);
@@ -383,13 +401,13 @@ const TOOLS: ChatTool[] = [
       const jobs = await ctx.db
         .query("jobs")
         .withIndex("by_company_start", (q) => q.eq("companyId", ctx.company._id).gte("startsAt", from).lt("startsAt", to))
-        .take(300);
+        .take(LIST_JOBS);
       const rows = [];
       for (const job of jobs) {
         const crew = await accepted(ctx, job);
-        rows.push({ jobId: job._id, when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), accepted: crew.accepted, required: crew.required, offersOut: crew.offered, uncovered: job.status === "scheduled" && crew.accepted < crew.required });
+        rows.push({ jobId: job._id, day: localDateKey(job.startsAt, tz), when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), accepted: crew.accepted, required: crew.required, offersOut: crew.offered, uncovered: job.status === "scheduled" && crew.accepted < crew.required });
       }
-      return { status: "done", summary: `${rows.length} visit${rows.length === 1 ? "" : "s"} from ${args.from} to ${args.to}; ${rows.filter((row) => row.uncovered).length} without enough accepted cleaners`, link: { href: "/app/schedule", label: "Open the schedule" }, data: { visits: rows, truncated: jobs.length === 300 } };
+      return { status: "done", summary: `${atLeast(rows.length, LIST_JOBS)} visit${rows.length === 1 ? "" : "s"} from ${args.from} to ${args.to}; ${rows.filter((row) => row.uncovered).length} without enough accepted cleaners`, link: { href: "/app/schedule", label: "Open the schedule" }, data: { days: dayTotals(rows), visits: args.uncoveredOnly === true ? rows.filter((row) => row.uncovered) : rows, ...(jobs.length === LIST_JOBS ? { more: `Only the first ${LIST_JOBS} visits were read. Ask for fewer days.` } : {}) } };
     },
   },
   {
@@ -832,7 +850,7 @@ const TOOLS: ChatTool[] = [
       if (!artifact) return refused("No such draft.");
       const version = await versionOf(ctx, artifact, (args.version as number | undefined) ?? artifact.currentVersion);
       if (!version) return refused("No such version.");
-      return { status: "done", summary: `Read "${artifact.title}" version ${version.version}`, data: { artifactId: artifact._id, title: artifact.title, kind: artifact.kind, version: version.version, latestVersion: artifact.currentVersion, state: STATE_WORDS[artifact.state], content: version.content.slice(0, 60_000) } };
+      return { status: "done", summary: `Read "${artifact.title}" version ${version.version}`, data: { artifactId: artifact._id, title: artifact.title, kind: artifact.kind, version: version.version, latestVersion: artifact.currentVersion, state: STATE_WORDS[artifact.state], content: version.content } };
     },
   },
   {

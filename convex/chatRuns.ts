@@ -26,6 +26,7 @@ import { recordUsage } from "./lib/ai/usage";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { chatModel, ModelError, type ModelMessage, type ToolSpec } from "./lib/chat/model";
+import { fitJson } from "./lib/chat/fit";
 import { systemPrompt, userTurn } from "./lib/chat/prompt";
 import { businessContext, conversationFocus, personContext } from "./lib/chat/business";
 import { runStatusValidator, type RunStatus } from "./lib/chat/schema";
@@ -107,6 +108,16 @@ function stepLine(step: Doc<"chatActionSteps">): string {
 /** The most that earlier steps' results may take up when the work goes on. */
 const CARRIED_CHARS = 24_000;
 
+/** A kept result in less room, still whole records. One kept before results were made to fit may end part way. */
+function shorter(result: string, room: number): string {
+  if (result.length <= room) return result;
+  try {
+    return fitJson(JSON.parse(result), room);
+  } catch {
+    return `${result.slice(0, room)} [cut off here]`;
+  }
+}
+
 /** What a run that goes on is told: what was decided and done so far, and what each step returned, newest first within the room. */
 async function goingOn(ctx: QueryCtx, from: Doc<"chatRuns">): Promise<string> {
   const lines: string[] = [];
@@ -122,7 +133,7 @@ async function goingOn(ctx: QueryCtx, from: Doc<"chatRuns">): Promise<string> {
       .take(60);
     for (const step of steps) {
       if (at === from) lines.unshift(`- ${stepLine(step).slice(1, -1)}`);
-      const result = step.result?.slice(0, 6000);
+      const result = step.result === undefined ? undefined : shorter(step.result, 6000);
       if (!result || result.length > room) continue;
       room -= result.length;
       results.unshift(`${step.tool}: ${result}`);

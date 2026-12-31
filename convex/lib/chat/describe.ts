@@ -165,3 +165,6 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
     }
   }
 }
+
+/** A count that stopped at the most that is read: "100 or more", never "100" as if it were all. */
+export const atLeast = (count: number, most: number): string | number => (count >= most ? `${most} or more` : count);
