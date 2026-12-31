@@ -125,6 +125,12 @@ describe("the CI workflow", () => {
     expect(workflow).not.toMatch(/VERCEL_ENV:\s*production/);
   });
 
+  it("signs journey people in, because a Backend API session reports a first factor that is never fresh", () => {
+    const source = readFileSync("tests/backend/clerk-dev.mjs", "utf8");
+    expect(source).toContain('"/sign_in_tokens"');
+    expect(source).not.toMatch(/api\("POST", "\/sessions"/);
+  });
+
   it("starts the throwaway backend from Convex's current public image", () => {
     // ghcr.io/get-convex/convex-backend now answers denied; the image lives at ghcr.io/convex/convex-backend.
     expect(journeys).toContain("ghcr.io/convex/convex-backend:latest");
