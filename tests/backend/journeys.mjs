@@ -156,10 +156,6 @@ async function main() {
 
   const manager = await testPerson("manager");
   const office = await testPerson("office");
-  // The runtime does not pass `fva` on. Inviting a Manager needs a sign-in from the last ten minutes,
-  // so the Owner's session records its factors first, as the app does.
-  const ownerFactors = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
-  if (ownerFactors.recorded !== true) throw new Error(`the Owner's factors were not recorded: ${JSON.stringify(ownerFactors)}`);
   const invite = async (who, role) => {
     const { invitationId } = await as(owner).mutation("invitations:create", { companyId, email: who.email, name: who.label, role });
     const { token } = await as(owner).mutation("invitations:link", { companyId, invitationId });
@@ -168,6 +164,9 @@ async function main() {
   };
 
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {
+    // The runtime does not pass `fva` on. Inviting a Manager needs a sign-in from the last ten minutes.
+    const ownerFactors = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    expect(ownerFactors.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(ownerFactors)}`);
     const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
     const wrong = await as(office).mutation("invitations:accept", { token: managerLink });
