@@ -349,7 +349,7 @@ shown, never a guessed one.
 | Cleaners | Everyone | Pay rates are shown to the Owner only. |
 | Refer & earn | Everyone | Each person sees only their own partner account. |
 | Settings | Everyone | Only the Owner changes company details, people, authority and billing. |
-| Finance | Owner only | The owner's decision. |
+| Finance | The Owner, and anyone they give Revenue to by name | The owner's decisions of November 15 and December 31, 2026. |
 | Integrations | Everyone sees; Owner connects | Only the Owner connects or disconnects (the owner's decision, November 16). |
 
 ## 7. What remains
@@ -400,7 +400,7 @@ Decided by the owner on November 15, 2026:
 |---|---|
 | Unbuilt agents in the sidebar | List all eight; mark the unbuilt ones "Not built yet", with no links. |
 | The decision queue's path | `/app/approvals`, titled Approvals, with a redirect from `/app/decisions`. |
-| Who sees Finance | The Owner only. |
+| Who sees Finance | The Owner, and from December 31, 2026 anyone they give Revenue to by name, such as a Bookkeeper. |
 | The AI Team page | Retired. Agent permissions and pause moved into Settings. |
 | The backend's departments | Regroup the four existing agents now. Add the four new agents when each is designed. |
 

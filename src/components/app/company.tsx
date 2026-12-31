@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import { type Area, memberMayChange, memberMayUse } from "../../../convex/lib/areas";
+import { type FinanceCapability, holds } from "../../../convex/lib/finance/authority";
 import { ROLE_POWERS, type WorkflowPower } from "../../../convex/lib/workflows/powers";
 
 export type Role = "owner" | "manager" | "office";
@@ -33,6 +34,8 @@ export const mayDo = (company: Pick<Company, "role" | "workflowPowers">, power: 
 
 /** Whether the Owner gave this person this area. A courtesy for the screen, so it isn't asked for what Convex refuses. */
 export const mayUse = (company: Pick<Company, "role" | "areas" | "limited">, area: Area) => memberMayUse({ areas: company.areas, scope: company.limited }, company.role, area);
+/** What they may do with the company's money (convex/lib/finance/authority.ts). */
+export const mayMoney = (company: Pick<Company, "role" | "areas" | "limited">, capability: FinanceCapability) => holds({ role: company.role, member: { areas: company.areas, scope: company.limited } }, capability);
 /** Whether they may change day-to-day work, or only look at it. */
 export const mayChangeWork = (company: Pick<Company, "role" | "areas">) => memberMayChange({ areas: company.areas }, company.role, undefined);
 

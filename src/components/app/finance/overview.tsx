@@ -25,7 +25,7 @@ type Overview = FunctionReturnType<typeof api.finance.overview>;
 type Finding = Overview["findings"][number];
 
 export function OverviewTab({ nav }: { nav: FinanceNav & { set: (c: Record<string, string | null>, push?: boolean) => void } }) {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
   const data = useQuery(api.finance.overview, { companyId, period: nav.period });
   if (!data) return <OverviewSkeleton />;
   return (
@@ -54,7 +54,7 @@ export function OverviewTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
           </div>
         </div>
         <div className="order-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 @4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:order-2">
-          <ReadyForYou onReview={() => nav.set({ queue: "1" }, true)} onOpenInvoice={nav.openInvoice} />
+          {role === "owner" ? <ReadyForYou onReview={() => nav.set({ queue: "1" }, true)} onOpenInvoice={nav.openInvoice} /> : null}
           <Attention findings={data.findings} checkedAt={data.checkedAt} nav={nav} hasInvoices={data.hasInvoices} />
         </div>
       </div>
@@ -77,6 +77,7 @@ function OverviewSkeleton() {
 
 /** The four figures, each with what it counts. Overdue and outstanding open the matching invoice list. */
 function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOverdue: () => void; onOutstanding: () => void }) {
+  const { role } = useCompany();
   const m = data.metrics;
   const cells = [
     {
@@ -146,7 +147,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
         })}
       </div>
       <p className="border-t border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-        Job profit isn&apos;t worked out in Revenue yet, so nothing here is net profit. Expenses and team pay are shown on their own below.
+        Job profit isn&apos;t worked out in Revenue yet, so nothing here is net profit. {role === "owner" ? "Expenses and team pay are" : "Expenses are"} shown on their own below.
       </p>
     </section>
   );
@@ -193,12 +194,13 @@ function TeamPayRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string
 
 /** Expenses at a glance: recorded spending in the period, what waits for review, and what is owed back to the Owner. */
 function ExpensesRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string) => void }) {
+  const { role } = useCompany();
   const x = data.expenses;
   if (!x.any) return null;
   const parts = [
     { key: "spent", label: `Spent · ${data.period.label}`, cents: x.spentCents, sub: `${x.spentCount} recorded expense${x.spentCount === 1 ? "" : "s"}`, filter: "recorded" },
     { key: "review", label: "To review", cents: null, sub: `${x.reviewCount} receipt${x.reviewCount === 1 ? "" : "s"} or row${x.reviewCount === 1 ? "" : "s"} waiting`, count: x.reviewCount, filter: undefined },
-    { key: "owed", label: "Owed back to you", cents: x.owedBackCents, sub: "What you paid personally", filter: "owed_back" },
+    { key: "owed", label: role === "owner" ? "Owed back to you" : "Owed back to the Owner", cents: x.owedBackCents, sub: role === "owner" ? "What you paid personally" : "What they paid personally", filter: "owed_back" },
   ];
   return (
     <section aria-label="Expenses" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
@@ -240,7 +242,7 @@ const TONE_RING: Record<Finding["tone"], string> = {
 type Nav = FinanceNav & { set: (c: Record<string, string | null>, push?: boolean) => void };
 
 function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Finding[]; checkedAt: number; nav: Nav; hasInvoices: boolean }) {
-  const { timezone } = useCompany();
+  const { timezone, role } = useCompany();
   return (
     <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
@@ -258,7 +260,7 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
       </header>
       {findings.length === 0 ? (
         hasInvoices ? (
-          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
+          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail={role === "owner" ? "No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." : "No visits waiting for an invoice, and no expenses to review."} />
         ) : (
           <EmptyState art="pricing" inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
         )

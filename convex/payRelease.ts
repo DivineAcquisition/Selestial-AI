@@ -786,7 +786,7 @@ async function accessProblem(ctx: MutationCtx, batch: Batch): Promise<string | n
   const company = await ctx.db.get(batch.companyId);
   if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt) return "company_locked";
   const owner = await ctx.db.get(batch.approvedBy);
-  if (!owner || owner.companyId !== batch.companyId || owner.status !== "active" || !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return "owner_access";
+  if (!owner || owner.companyId !== batch.companyId || owner.status !== "active" || !holds({ role: roleOf(owner.role), member: owner }, "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return "owner_access";
   return null;
 }
 
