@@ -5,6 +5,10 @@
  * The key is CLERK_SECRET_KEY (a development key: "sk_test_…"). In a Claude cloud session where the agent
  * proxy injects the development key for api.clerk.com, set CLERK_E2E_PROXY=1 instead; the script then sends
  * a placeholder the proxy replaces, and still refuses unless Clerk itself says the instance is development.
+ *
+ * Sessions are opened by signing in with the person's password on the Frontend API. A session created
+ * with the Backend API (`POST /sessions`) is for tests that do not need a fresh factor: Clerk then
+ * reports `fva` as [99999, -1], and inviting a Manager is refused.
  */
 const API = "https://api.clerk.com/v1";
 
@@ -33,20 +37,87 @@ export async function assertDevelopment() {
 const made = [];
 const run = Date.now().toString(36);
 
+let frontend;
+let testingToken;
+
+async function frontendApi() {
+  if (frontend) return frontend;
+  const domains = await api("GET", "/domains");
+  const url = domains?.data?.[0]?.frontend_api_url;
+  if (!url) throw new Error("Clerk did not name a Frontend API URL for this development instance.");
+  frontend = url.replace(/\/$/, "");
+  return frontend;
+}
+
+async function botCheck() {
+  if (testingToken) return testingToken;
+  testingToken = (await api("POST", "/testing_tokens")).token;
+  if (!testingToken) throw new Error("Clerk did not issue a testing token for the development instance.");
+  return testingToken;
+}
+
+function cookieJar() {
+  const jar = new Map();
+  return {
+    take(response) {
+      const lines = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+      for (const line of lines) {
+        const pair = line.split(";")[0];
+        const eq = pair.indexOf("=");
+        if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1));
+      }
+    },
+    header() {
+      return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
+    },
+  };
+}
+
+async function fapi(path, { method = "POST", body, jar } = {}) {
+  const host = await frontendApi();
+  const url = new URL(`${host}${path}`);
+  url.searchParams.set("__clerk_testing_token", await botCheck());
+  const headers = { origin: host, "content-type": "application/x-www-form-urlencoded" };
+  const cookie = jar?.header();
+  if (cookie) headers.cookie = cookie;
+  const response = await fetch(url, { method, headers, body });
+  jar?.take(response);
+  const json = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`Clerk Frontend API ${method} ${path} answered ${response.status} ${(json?.errors ?? []).map((row) => row.code).join(",")}`);
+  return json;
+}
+
+/** Opens a session the way a person does, so Clerk records a fresh first-factor time. */
+async function signIn(email, password) {
+  const jar = cookieJar();
+  await fapi("/v1/dev_browser", { jar });
+  const signed = await fapi("/v1/client/sign_ins", {
+    jar,
+    body: new URLSearchParams({ strategy: "password", identifier: email, password }).toString(),
+  });
+  const sessionId = signed?.response?.created_session_id ?? signed?.client?.last_active_session_id ?? signed?.client?.sessions?.[0]?.id;
+  const status = signed?.response?.status ?? signed?.status;
+  if (!sessionId || (status && status !== "complete")) {
+    throw new Error(`Clerk sign-in did not open a session (status ${status ?? "unknown"}).`);
+  }
+  return sessionId;
+}
+
 /** A test person with a confirmed email, and a session for them. Tokens last a minute, so ask per call. */
 export async function testPerson(label) {
   const email = `journey-${run}-${label}+clerk_test@example.com`;
-  const user = await api("POST", "/users", { email_address: [email], password: `Journey-${crypto.randomUUID()}`, first_name: "Journey", last_name: label, skip_legal_checks: true });
+  const password = `Journey-${crypto.randomUUID()}`;
+  const user = await api("POST", "/users", { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true });
   made.push(user.id);
-  const session = await api("POST", "/sessions", { user_id: user.id });
+  const sessionId = await signIn(email, password);
   return {
     label,
     email,
     userId: user.id,
     /** The session token the app sends (src/lib/auth/record-token.ts). */
-    token: async () => (await api("POST", `/sessions/${session.id}/tokens`)).jwt,
+    token: async () => (await api("POST", `/sessions/${sessionId}/tokens`)).jwt,
     /** The older "convex" template token, to show what it lacks. */
-    templateToken: async () => (await api("POST", `/sessions/${session.id}/tokens/convex`)).jwt,
+    templateToken: async () => (await api("POST", `/sessions/${sessionId}/tokens/convex`)).jwt,
   };
 }
 

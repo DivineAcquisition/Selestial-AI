@@ -135,6 +135,7 @@ async function main() {
     const template = claimsOf(await owner.templateToken());
     expect(ownerClaims.aud === "convex" && ownerClaims.email && ownerClaims.email_verified === true, "session token lacks aud, email or email_verified");
     expect(Array.isArray(ownerClaims.fva), "session token lacks fva");
+    expect(Number(ownerClaims.fva[0]) >= 0 && Number(ownerClaims.fva[0]) <= 10, `first factor age is ${JSON.stringify(ownerClaims.fva)}, not a sign-in from the last ten minutes`);
     expect(!("fva" in template), "the template unexpectedly carries fva; the client could go back to it");
     return { sessionClaims: Object.keys(ownerClaims).sort(), templateClaims: Object.keys(template).sort() };
   });
@@ -167,13 +168,7 @@ async function main() {
     // The runtime does not pass `fva` on. Inviting a Manager needs a sign-in from the last ten minutes.
     const ownerFactors = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
     expect(ownerFactors.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(ownerFactors)}`);
-    const claims = claimsOf(await owner.token());
-    let managerLink;
-    try {
-      managerLink = await invite(manager, "manager");
-    } catch (caught) {
-      throw new Error(`${caught instanceof Error ? caught.message : caught} (owner fva ${JSON.stringify(claims.fva)})`);
-    }
+    const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
     const wrong = await as(office).mutation("invitations:accept", { token: managerLink });
     expect(wrong.status === "wrong_account", `another person's link answered ${wrong.status}`);
