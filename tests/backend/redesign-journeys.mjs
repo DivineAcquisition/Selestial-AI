@@ -51,7 +51,12 @@ function as(who) {
     client.setAuth(await who.token());
     return client[kind](name, args ?? {});
   };
-  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args) };
+  return { query: (name, args) => call("query", name, args), mutation: (name, args) => call("mutation", name, args), action: (name, args) => call("action", name, args) };
+}
+/** The runtime drops `fva` from the identity. Inviting a Manager needs the Owner to confirm the session first. */
+async function confirmSignIn(who) {
+  const answer = await as(who).action("signInFactors:confirm", { token: await who.token() });
+  expect(answer?.recorded === true, `sign-in factors were not recorded: ${JSON.stringify(answer)}`);
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -171,6 +176,7 @@ async function main() {
     const { invitationId } = await O.mutation("invitations:create", { companyId, email: office.email, name: "Office", role: "office" });
     const { token } = await O.mutation("invitations:link", { companyId, invitationId });
     expect((await as(office).mutation("invitations:accept", { token })).status === "joined", "office did not join");
+    await confirmSignIn(owner);
     const { invitationId: mId } = await O.mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" });
     const { token: mToken } = await O.mutation("invitations:link", { companyId, invitationId: mId });
     expect((await as(manager).mutation("invitations:accept", { token: mToken })).status === "joined", "manager did not join");
