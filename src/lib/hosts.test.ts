@@ -294,11 +294,16 @@ describe("the link host", () => {
   });
 });
 
-describe("hosts that are not built", () => {
-  it("show neither the public site nor the workspace", () => {
-    for (const path of ["/", "/app", "/staff", "/sign-in", "/c/offer/abc", "/anything", "/using-selestial"]) {
-      expect(get("status.example.test", path)).toEqual({ kind: "not_found", message: "Not available yet." });
-    }
+describe("the status host", () => {
+  it("shows the status page at its root, and leads everything else asked for here back to it", () => {
+    expect(get("status.example.test", "/")).toEqual({ kind: "rewrite", to: "/status", noindex: true });
+    for (const path of ["/status", "/app", "/staff", "/sign-in", "/c/offer/abc", "/anything", "/using-selestial"]) expect(get("status.example.test", path)).toEqual(goesTo("https://status.example.test/"));
+    expect(decide({ host: "status.example.test", pathname: "/app", method: "POST" }, FULL)).toEqual({ kind: "not_found", message: "Not found." });
+  });
+
+  it("is where every other host's /status goes, and is served in place until it has a name", () => {
+    for (const host of ["www.example.test", "app.example.test"]) expect(get(host, "/status")).toEqual(goesTo("https://status.example.test/"));
+    expect(decide({ host: "localhost:3000", pathname: "/status" }, FULL)).toEqual({ kind: "next", noindex: true });
   });
 
   it("still answer crawlers, and tell them to stay out", () => {

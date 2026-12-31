@@ -9,7 +9,7 @@ import { begin, shot, sound, type Journey } from "./journey";
 const LONG = "The Brightwater & Chesapeake Residential and Commercial Cleaning Cooperative of Greater Baltimore, LLC";
 const WIDTHS = [320, 390, 768, 1280, 1440];
 /** Every screen by its address. A question's heading is the question, so "context" is only looked at. */
-const STEPS: Record<string, string | null> = { outcome: "Who’s on your team?", "essentials&part=website": "What’s your website?", "essentials&part=place": "Is this right?", "essentials&part=kinds": "What do you clean?", context: null, build: "Here’s what they’ll make." };
+const STEPS: Record<string, string | null> = { outcome: "What should your team help with first?", "essentials&part=website": "What’s your website?", "essentials&part=place": "Is this right?", "essentials&part=kinds": "What do you clean?", context: null, build: "Here’s what they’ll make." };
 
 describe("setup on every screen", () => {
   let j: Journey;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { templates } from "../../../scripts/auth-emails.mjs";
 import { codeOf, paramOf, problemOf, retryable } from "./errors";
-import { meets, policyFrom, requirements, splitName } from "./password";
+import { meets, nameProblem, policyFrom, requirements, splitName } from "./password";
 import { AUTH, invitePath, inviteTokenIn, isAuthPath, safeNext, SIGNED_OUT_ONLY, withNext, withParam } from "./routes";
 import { googleEnabled } from "./social";
 
@@ -147,6 +147,13 @@ describe("the password rules", () => {
     expect(splitName("  Maria   de la Cruz ")).toEqual({ firstName: "Maria", lastName: "de la Cruz" });
     expect(splitName("Cher")).toEqual({ firstName: "Cher", lastName: "" });
     expect(splitName("")).toEqual({ firstName: "", lastName: "" });
+  });
+
+  it("ask for a last name before anything is sent: the service makes no account without one", () => {
+    expect(nameProblem("  ")).toBe("Enter your name.");
+    expect(nameProblem("Maria")).toBe("Add your last name too.");
+    expect(nameProblem(" Maria ")).toBe("Add your last name too.");
+    expect(nameProblem("Maria de la Cruz")).toBeNull();
   });
 });
 

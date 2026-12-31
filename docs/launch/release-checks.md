@@ -94,6 +94,13 @@ run. They use the app's own server functions with stand-ins for Stripe, Square, 
 with none of the shell's own keys. On GitHub: Actions › **Browser journeys** › Run workflow. Run it before a release that touches
 sign-up, setup, billing, booking or payments. It is not a required check, so a green Release readiness says nothing about it.
 
+## Sign-in settings: development against live
+
+CI signs up in Clerk's development instance, customers in the live one, and each is set by hand. `node scripts/sign-in-parity.mjs`
+compares what the two ask of a new person, from the settings page each publishes (no key), and fails when they differ. Run it after
+any change in the Clerk dashboard. It joins CI once development matches live: today live needs a confirmed phone number and a first
+and last name, and development does not.
+
 ## Not in CI yet
 
 - The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`).

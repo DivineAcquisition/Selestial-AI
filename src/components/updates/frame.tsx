@@ -9,8 +9,7 @@ import { cn } from "@/lib/utils";
 
 export const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-export function UpdatesFrame({ children }: { children: React.ReactNode }) {
-  const home = updatesLink("/updates");
+export function UpdatesFrame({ children, name = "Updates", home = updatesLink("/updates") }: { children: React.ReactNode; /** The status page uses the same frame, under its own name. */ name?: string; home?: string }) {
   const links = [
     { label: "Guides", href: updatesLink("/using-selestial") },
     { label: "Help & Support", href: updatesLink("/app/help") },
@@ -22,9 +21,9 @@ export function UpdatesFrame({ children }: { children: React.ReactNode }) {
       </a>
       <header className="sticky top-0 z-40 glass-bar border-b">
         <div className="mx-auto flex h-14 max-w-[1080px] items-center gap-3 px-4 sm:px-8">
-          <a href={home} className={cn("flex shrink-0 items-center gap-2 rounded-md", focusRing)} aria-label="Selestial updates">
+          <a href={home} className={cn("flex shrink-0 items-center gap-2 rounded-md", focusRing)} aria-label={`Selestial ${name.toLowerCase()}`}>
             <Logo className="[&_svg:first-child]:h-6" />
-            <span className="rounded-md bg-brand-950 px-1.5 py-0.5 text-xs font-semibold text-brand-300">Updates</span>
+            <span className="rounded-md bg-brand-950 px-1.5 py-0.5 text-xs font-semibold text-brand-300">{name}</span>
           </a>
           <nav aria-label="More from Selestial" className="ml-auto flex items-center gap-1 text-sm font-medium">
             {links.map((link) => (

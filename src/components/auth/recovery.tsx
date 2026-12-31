@@ -75,7 +75,7 @@ export function ForgotScreen() {
       <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
         <TextField label="Email" type="email" name="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} required autoFocus />
         {problem ? <Notice tone="error">{problem.message}</Notice> : null}
-        <SubmitButton busy={busy} busyLabel="Sending" disabled={!signIn || !/^\S+@\S+\.\S+$/.test(email.trim())}>
+        <SubmitButton busy={busy} busyLabel="Sending" disabled={!signIn || !/^\S+@\S+\.\S+$/.test(email.trim())} hint="Enter your email to continue.">
           Send reset code
         </SubmitButton>
       </form>
@@ -224,7 +224,7 @@ export function ResetScreen({ policy }: { policy: PasswordPolicy | null }) {
             hint={rows ? <Requirements rows={rows} extra={policy?.refusesBreached ? "Not one from a known data breach." : undefined} /> : undefined}
           />
           {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
-          <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Saving"} disabled={!meets(policy, password)}>
+          <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Saving"} disabled={!meets(policy, password)} hint="Meet the password rules to continue.">
             Update password
           </SubmitButton>
         </form>
@@ -247,7 +247,7 @@ export function ResetScreen({ policy }: { policy: PasswordPolicy | null }) {
         <CodeField label="Reset code" value={code} onChange={setCode} error={fieldError} autoFocus disabled={busy} hint="The code works only in this browser." />
         {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
         {resent && !problem ? <Notice tone="success">Request accepted. If the account exists, a new code is on its way and earlier codes no longer work.</Notice> : null}
-        <SubmitButton busy={busy} busyLabel="Checking" disabled={code.length !== 6}>
+        <SubmitButton busy={busy} busyLabel="Checking" disabled={code.length !== 6} hint="Enter the six-digit code to continue.">
           Continue
         </SubmitButton>
         <QuietButton plain onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || !request}>

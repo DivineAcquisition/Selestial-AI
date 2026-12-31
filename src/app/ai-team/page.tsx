@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AiTeamPage } from "@/components/campaign/page";
-import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
 import { AI_TEAM_PATH, META } from "@/lib/campaign/ai-team";
 import { trackingTools } from "@/lib/consent/tools";
@@ -30,8 +29,7 @@ export default async function AiTeam() {
   const { holiday } = await loadFoundingView();
   return (
     <>
-      <AiTeamPage holiday={holiday} />
-      <ConsentControls tools={tools} />
+      <AiTeamPage holiday={holiday} tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />
       </Suspense>

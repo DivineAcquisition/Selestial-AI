@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { Logo } from "@/components/brand/logo";
-import { CookiePreferencesLink } from "@/components/consent/banner";
+import { ConsentControls, CookiePreferencesLink } from "@/components/consent/banner";
+import type { TrackingTool } from "@/lib/consent/tools";
 import { AGENTS_SECTION, CLAIM, FAQ, FINAL, FOUNDING_MONTHS, FOUNDING_PRICE, HERO, OFFER, SETUP, SUPPORT_EMAIL, WALKTHROUGH } from "@/lib/founding/content";
 import { HolidayOffer } from "@/components/holiday/offer";
 import { holidayCopy, TRIAL_SIGNUP_PATH, type HolidayCopy } from "@/lib/holiday/content";
@@ -386,7 +387,7 @@ function Final({ copy }: { copy: HolidayCopy | null }) {
  * server) the action is the free trial: the offer card replaces the enrollment card and the claim form, and the
  * price lines, terms and questions say the trial's terms.
  */
-export function FoundingPage({ holiday = null, turnstile = null }: { holiday?: Holiday; turnstile?: TurnstileWidget | null }) {
+export function FoundingPage({ holiday = null, turnstile = null, tools = [] }: { holiday?: Holiday; turnstile?: TurnstileWidget | null; tools?: TrackingTool[] }) {
   const copy = holiday ? holidayCopy(holiday.trialDays, holiday.endsAt) : null;
   return (
     <div data-site-glass className="glass-canvas site-headlines min-h-dvh">
@@ -394,6 +395,7 @@ export function FoundingPage({ holiday = null, turnstile = null }: { holiday?: H
         Skip to content
       </a>
       <FoundingNav />
+      <ConsentControls tools={tools} />
       <main id="content">
         <Hero copy={copy} />
         {holiday ? <HolidayBand holiday={holiday} /> : <FoundingStatusBand />}

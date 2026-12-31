@@ -194,7 +194,8 @@ export const migrationTables = {
     createdAt: v.number(),
   })
     .index("by_migration", ["migrationId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_status_created", ["status", "createdAt"]),
 
   migrationRows: defineTable({
     companyId: v.id("companies"),

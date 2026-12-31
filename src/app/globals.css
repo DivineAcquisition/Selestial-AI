@@ -2970,6 +2970,15 @@ html[data-calm="true"] .work-hero-halo-on {
   box-shadow: none;
 }
 
+/* Sign-in buttons that cannot be pressed yet: a flat fill, so they do not look ready. */
+.auth-main:disabled:not([aria-busy="true"]) {
+  background-image: none;
+  background-color: #e8ebf2;
+  color: #5c6578;
+  border-color: #d5dae5;
+  box-shadow: none;
+}
+
 /* While a button's request runs, a band of light crosses it: the work is under way. */
 .icon-gradient[aria-busy="true"] {
   background-image:
@@ -3037,7 +3046,12 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 .auth-input::placeholder {
-  color: #98a1b3;
+  color: #5c6578;
+}
+
+/* Heroes tuck under the floating header. While the cookie notice is in the page, that pull would cover it. */
+:has([aria-label="Cookie notice"], [aria-label="Cookie choices"]) :is(.evening, #hero, #founding-hero, #recruiter-hero, main#content) {
+  margin-top: 0;
 }
 
 .auth-input:hover {
@@ -3064,9 +3078,12 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 /* The company form (/app, before there is a company) sits in the sign-in frame but follows the workspace's theme. */
-:root.dark:has([data-site-glass]) .auth-screen .icon-gradient:disabled:not([aria-busy="true"]) {
+:root.dark:has([data-site-glass]) .auth-screen .icon-gradient:disabled:not([aria-busy="true"]),
+:root.dark:has([data-site-glass]) .auth-screen .auth-main:disabled:not([aria-busy="true"]) {
   background: #2c2150;
+  background-image: none;
   color: #a99ccb;
+  border-color: #3d3260;
 }
 :root.dark:has([data-site-glass]) .auth-screen .auth-input {
   border-color: var(--field-border);

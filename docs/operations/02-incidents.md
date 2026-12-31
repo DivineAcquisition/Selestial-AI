@@ -105,6 +105,8 @@ and no model, and tells normal waiting apart from failure.
 | mailboxes | 10 min | An expired inbox (owner reconnects); reads failing 3+ times (recovering), 6+ or `error` (needs staff) | A mailbox a person disconnected |
 | google | 10 min | Expired Google connections; failed jobs (7 days); writes uncertain for an hour | A write uncertain for less than an hour (reconciled by key) |
 | connectors | 15 min | Expired Jobber or Housecall Pro connections | — |
+| company_accounts | 10 min | The company's own account stopped accepting Selestial: HighLevel needs reconnecting, Quo refuses the key, is out of credits or its subscription ended (agents can't text), or Square needs reconnecting (customers can't pay: **high**). The owner's card has the way back; it closes once they've fixed it | An account the Owner disconnected; Quo or HighLevel slow for a while, which the connection retries |
+| website | 5 min | Selestial's own website missed two five-minute checks in a row (`convex/siteWatch.ts`). **Critical** | One missed answer; any backend that isn't production |
 | texting | 15 min | Needs the owner (correction, code, number); interrupted by carriers; failed; provisioning stalled 2 h with nothing running; registration unchecked for 12 h; campaign approved an hour ago with no number attached | Waiting for the carriers' review while it is being checked |
 | ai_billing | 10 min | AI charges `unverified` after every retry (per company); settlements due an hour ago (platform: the sweep stopped) | Settlements waiting on their backoff |
 | messaging_billing | 10 min | The same, for messaging charges | Same |
