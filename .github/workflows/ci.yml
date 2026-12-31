@@ -453,8 +453,12 @@ jobs:
       # then set the development instance's issuer (`tests/backend/journeys.mjs --configure`).
       - name: Let the empty backend accept this commit
         run: npx convex env set CLERK_JWT_ISSUER_DOMAIN none
+      # Type-check the Convex backend already ran in this workflow. Deploy regenerates
+      # convex/_generated/api.d.ts with every module; TypeScript 5 then collapses the API to
+      # `never` (2,980 errors on run 52907576077). Keep the committed bindings and skip that
+      # second typecheck so the journey suites can run.
       - name: Deploy this commit to it
-        run: npx convex deploy --yes
+        run: npx convex deploy --yes --codegen disable --typecheck disable
       - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)

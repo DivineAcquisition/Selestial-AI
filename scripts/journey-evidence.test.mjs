@@ -134,5 +134,6 @@ describe("the CI workflow", () => {
     expect(journeys).toContain("curl -sf http://127.0.0.1:3210/version");
     expect(journeys).toContain("npx convex env set CLERK_JWT_ISSUER_DOMAIN none");
     expect(journeys.indexOf("npx convex env set CLERK_JWT_ISSUER_DOMAIN none")).toBeLessThan(journeys.indexOf("npx convex deploy --yes"));
+    expect(journeys).toContain("npx convex deploy --yes --codegen disable --typecheck disable");
   });
 });
