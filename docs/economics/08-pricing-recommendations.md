@@ -11,7 +11,8 @@ early-user price stays $199 for 12 months, then $349. Live in Autumn: Launch and
 2026-12-17.1), Recruiter and Expand on December 18 (2026-12-18.2).
 
 Recruiter went from $49 to **$69** on December 30, 2026 (the Owner's decision), with the same 500 credits. The same day Operate's
-early-user price went from $199 to **$249** for new companies. The table below is the December 18 repricing; today's margins are in 06-plan-margin-simulation.md.
+early-user price went from $199 to **$249** for new companies. On December 31, 2026 the
+Owner put Operate back to **$299**, with the same 5,000 credits. The table below is the December 18 repricing; today's margins are in 06-plan-margin-simulation.md.
 
 | Offer | Before | Now | Baseline margin today → every lever on (SIMULATED) | At full use, every lever on |
 | --- | --- | --- | --- | --- |

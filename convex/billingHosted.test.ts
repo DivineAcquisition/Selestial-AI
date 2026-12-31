@@ -97,7 +97,7 @@ describe("a paid upgrade", () => {
     const s = await setup({ plan: "essentials" });
     const intentId = await plan(s);
     const shown = await view(s, intentId);
-    expect(shown).toMatchObject({ stage: "awaiting_confirmation", preview: { dueNowCents: 10_000, nextCycleCents: 34_900 }, change: { fromName: "Launch", toName: "Operate" } });
+    expect(shown).toMatchObject({ stage: "awaiting_confirmation", preview: { dueNowCents: 7_500, nextCycleCents: 29_900 }, change: { fromName: "Launch", toName: "Operate" } });
     expect(shown.checkout.hosted).toMatchObject({ kind: "upgrade", page: "autumn_checkout", open: false });
     // Reviewing asked Autumn whether it would show a page. It attached nothing.
     expect(attaches()).toHaveLength(0);
@@ -208,7 +208,7 @@ describe("a paid upgrade", () => {
     expect(attaches()).toHaveLength(0);
     const again = await view(s, intentId);
     expect(again.stage).toBe("awaiting_confirmation");
-    expect(again.problem).toMatch(/total changed from 100\.00 USD to 166\.6\d USD.*Nothing was charged/);
+    expect(again.problem).toMatch(/total changed from 75\.00 USD to 12[45]\.\d\d USD.*Nothing was charged/);
     // Agreed to the new total: the card already passed its check for this purchase, so there is no second hold.
     await go(s, intentId);
     expect(attaches()).toHaveLength(1);

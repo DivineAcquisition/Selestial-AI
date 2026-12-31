@@ -582,7 +582,7 @@ await check("hosted upgrade: the review shows the amounts and the $1.00 check ap
   const dialog = page.getByRole("dialog", { name: "Review upgrade to Operate" });
   await dialog.waitFor();
   const text = await dialog.innerText();
-  for (const words of ["$133.33", "Then each month, from Jan 3, 2027", "$349.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
+  for (const words of ["$100.00", "Then each month, from Jan 3, 2027", "$299.00", "you won't have two", "isn't part of the amount due"]) truthy(text.includes(words), `the review says ${words}`);
   same(await dialog.getByRole("button", { name: /Pay|Confirm/ }).count(), 0, "buttons that read as a charge");
   same(await cardCalls(page), 0, "card forms opened");
   same(await dialog.locator("iframe").count(), 0, "embedded frames");

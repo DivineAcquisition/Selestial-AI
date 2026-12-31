@@ -30,12 +30,13 @@ export function planOnSale(plan: PlanId): boolean {
 }
 
 /**
- * Launch $149 and Operate $349 from December 17, 2026 (the Owner's decision; earlier $129 and $299). Recruiter $69 from
- * December 30, 2026 (the Owner's decision; $49 from December 18, $39 before).
+ * Launch $149 from December 17, 2026 (the Owner's decision; $129 before). Operate $299 from December 31, 2026 (the Owner's
+ * decision; $349 from December 17, $299 before). Recruiter $69 from December 30, 2026 (the Owner's decision; $49 from
+ * December 18, $39 before).
  * The prices a prospective customer may be shown, in cents a month. Expand's is not here: it is internal
  * (catalog.ts PLANS) and never public (convex/lib/subscriptions/plans.ts priceVisible).
  */
-export const PUBLIC_MONTHLY_CENTS = { essentials: 149_00, operate: 349_00, recruiter: 69_00 } as const satisfies Partial<Record<PlanId, number>>;
+export const PUBLIC_MONTHLY_CENTS = { essentials: 149_00, operate: 299_00, recruiter: 69_00 } as const satisfies Partial<Record<PlanId, number>>;
 export type PublicPricedPlan = keyof typeof PUBLIC_MONTHLY_CENTS;
 
 /** Each plan's name and its one-line descriptions in the app. Its price is in PUBLIC_MONTHLY_CENTS when public. */
@@ -74,7 +75,7 @@ export const FREE_TRIAL = { days: 7, plans: ["essentials", "operate"] as readonl
  * The holiday offer, retired December 18, 2026 (lib/billing/trial.ts holidayOfferOn). What it was
  * (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
  *   - the card-required Operate trial is 7 days instead of 14, with the same $1.00 card check;
- *   - a company that can have the early-user price gets it after the trial ($249 a month for 12 months, then $349,
+ *   - a company that can have the early-user price gets it after the trial ($249 a month for 12 months, then $299,
  *     while places last), so the trial and that price go together; any other company gets Operate after the trial;
  *   - Selestial's own team sets the company up with the Owner (a team setup, convex/teamSetup.ts).
  * After `endsAt` the trial is 14 days again and the early-user price goes back to its own, without a trial, with no
