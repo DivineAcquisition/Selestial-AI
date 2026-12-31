@@ -56,13 +56,24 @@ async function frontendApi() {
  * Sign the user in with a one-time ticket. The Backend API can mint tokens for the resulting session;
  * those tokens carry the first-factor time this sign-in recorded.
  */
+/** Development Frontend API calls need a dev-browser token before any other request. */
+async function devBrowser(url, origin) {
+  const response = await fetch(`${url}/v1/dev_browser`, { method: "POST", headers: { origin } });
+  const json = await response.json().catch(() => null);
+  const token = response.headers.get("clerk-db-jwt") || json?.id || json?.token || json?.jwt;
+  if (!response.ok || typeof token !== "string" || !token) throw new Error(`Clerk dev browser answered ${response.status}`);
+  return token;
+}
+
 async function signIn(userId) {
   const ticket = (await api("POST", "/sign_in_tokens", { user_id: userId, expires_in_seconds: 60 })).token;
   if (!ticket) throw new Error("Clerk did not issue a sign-in token.");
   const bypass = (await api("POST", "/testing_tokens")).token;
   if (!bypass) throw new Error("Clerk did not issue a testing token.");
   const { url, origin } = await frontendApi();
-  const response = await fetch(`${url}/v1/client/sign_ins?__clerk_testing_token=${encodeURIComponent(bypass)}`, {
+  const browser = await devBrowser(url, origin);
+  const query = new URLSearchParams({ __clerk_testing_token: bypass, __clerk_db_jwt: browser });
+  const response = await fetch(`${url}/v1/client/sign_ins?${query}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", origin },
     body: new URLSearchParams({ strategy: "ticket", ticket }),

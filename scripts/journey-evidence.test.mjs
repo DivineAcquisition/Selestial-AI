@@ -128,6 +128,8 @@ describe("the CI workflow", () => {
   it("signs journey people in, because a Backend API session reports a first factor that is never fresh", () => {
     const source = readFileSync("tests/backend/clerk-dev.mjs", "utf8");
     expect(source).toContain('"/sign_in_tokens"');
+    expect(source).toContain("/v1/dev_browser");
+    expect(source).toContain("__clerk_db_jwt");
     expect(source).not.toMatch(/api\("POST", "\/sessions"/);
   });
 
