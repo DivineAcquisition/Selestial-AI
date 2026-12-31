@@ -21,8 +21,8 @@ Definitions (docs/economics/05-credit-economics.md):
 | Recruiter, first month | Every lever on | $39.00 | $7.53 | $0.00 | $1.43 | $0.21 | 76.5% | Target | 71.4% | 74.8% | 51.5% |
 | Launch | Today (legacy routing) | $149.00 | $36.22 | $0.09 | $4.62 | $0.21 | 72.5% | Acceptable | 69.8% | 72.0% | 47.5% |
 | Launch | Every lever on | $149.00 | $13.50 | $0.09 | $4.62 | $0.21 | 87.7% | Exceptional | 85.0% | 87.3% | 62.7% |
-| Operate | Today (legacy routing) | $349.00 | $107.02 | $0.35 | $10.42 | $0.21 | 66.3% | Optimization required | 62.9% | 66.1% | 41.3% |
-| Operate | Every lever on | $349.00 | $42.50 | $0.35 | $10.42 | $0.21 | 84.8% | Excellent | 81.3% | 84.6% | 59.8% |
+| Operate | Today (legacy routing) | $299.00 | $107.02 | $0.35 | $8.97 | $0.21 | 61.1% | Optimization required | 57.1% | 60.9% | 36.1% |
+| Operate | Every lever on | $299.00 | $42.50 | $0.35 | $8.97 | $0.21 | 82.7% | Excellent | 78.7% | 82.5% | 57.7% |
 | Operate, early-user price | Today (legacy routing) | $249.00 | $107.02 | $0.35 | $7.52 | $0.21 | 53.9% | High risk | 49.1% | 53.6% | 28.9% |
 | Operate, early-user price | Every lever on | $249.00 | $42.50 | $0.35 | $7.52 | $0.21 | 79.8% | Target | 75.0% | 79.6% | 54.8% |
 | Operate, early-user price before December 30, 2026 | Today (legacy routing) | $199.00 | $107.02 | $0.35 | $6.07 | $0.21 | 43.1% | Critical | 37.0% | 42.7% | 18.1% |
@@ -48,20 +48,20 @@ Trials use the first-month-with-imports scenario for the trial's days. A free Re
 
 | Scenario | Recruiter today | Recruiter every lever | Recruiter, first month today | Recruiter, first month every lever | Launch today | Launch every lever | Operate today | Operate every lever | Operate, early-user price today | Operate, early-user price every lever | Operate, early-user price before December 30, 2026 today | Operate, early-user price before December 30, 2026 every lever | Expand today | Expand every lever |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Normal month | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 78.2% | 89.5% | 70.6% | 86.4% | 64.0% | 83.7% | 69.3% | 85.7% |
-| Normal plus 25% more activity | 70.1% | 85.3% | 49.3% | 76.2% | 78.8% | 90.3% | 73.5% | 87.6% | 64.0% | 83.8% | 55.8% | 80.5% | 62.4% | 82.9% |
-| First month with imports | 38.0% | 71.1% | -7.4% | 51.1% | 65.4% | 83.3% | 60.0% | 81.2% | 45.1% | 74.8% | 32.1% | 69.3% | 47.1% | 75.9% |
-| Hiring spike | 38.9% | 70.8% | -6.0% | 50.6% | 72.3% | 87.0% | 67.4% | 84.5% | 55.5% | 79.5% | 45.0% | 75.1% | 55.0% | 79.2% |
-| High job volume | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 78.1% | 89.4% | 70.5% | 86.3% | 63.8% | 83.6% | 63.0% | 82.6% |
-| Heavy chat use | 71.1% | 86.7% | 51.1% | 78.7% | 69.6% | 88.6% | 61.4% | 85.2% | 47.0% | 80.5% | 34.4% | 76.3% | 50.4% | 80.8% |
-| Repeated evidence review | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 78.2% | 89.5% | 70.6% | 86.4% | 64.0% | 83.7% | 65.6% | 83.9% |
-| Creative-heavy month | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 75.7% | 87.0% | 67.1% | 82.9% | 59.6% | 79.4% | 67.5% | 83.9% |
-| Quality readings with photos | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 78.2% | 89.5% | 70.6% | 86.4% | 64.0% | 83.7% | 67.2% | 84.4% |
-| Commercial prospect research | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 76.4% | 87.7% | 68.1% | 83.9% | 60.9% | 80.6% | 66.7% | 83.1% |
-| Agent runtime, normal use | 70.2% | 85.5% | 49.4% | 76.5% | 72.5% | 87.7% | 66.3% | 84.8% | 53.9% | 79.8% | 43.1% | 75.5% | 57.4% | 81.0% |
-| Background agents and repeated automation | 62.4% | 82.4% | 35.7% | 71.1% | 57.5% | 81.8% | 48.4% | 77.7% | 28.9% | 70.0% | 11.7% | 63.1% | 39.6% | 74.0% |
-| Multi-agent objectives | 64.4% | 83.3% | 39.3% | 72.7% | 60.9% | 83.5% | 52.4% | 79.7% | 34.4% | 72.7% | 18.7% | 66.6% | 43.3% | 75.9% |
-| Provider failures and retries | 73.4% | 86.9% | 55.2% | 79.1% | 80.6% | 91.2% | 76.0% | 88.9% | 67.5% | 85.6% | 60.0% | 82.7% | 65.9% | 84.8% |
+| Normal month | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 75.0% | 88.2% | 70.6% | 86.4% | 64.0% | 83.7% | 69.3% | 85.7% |
+| Normal plus 25% more activity | 70.1% | 85.3% | 49.3% | 76.2% | 78.8% | 90.3% | 69.6% | 86.0% | 64.0% | 83.8% | 55.8% | 80.5% | 62.4% | 82.9% |
+| First month with imports | 38.0% | 71.1% | -7.4% | 51.1% | 65.4% | 83.3% | 53.8% | 78.6% | 45.1% | 74.8% | 32.1% | 69.3% | 47.1% | 75.9% |
+| Hiring spike | 38.9% | 70.8% | -6.0% | 50.6% | 72.3% | 87.0% | 62.5% | 82.5% | 55.5% | 79.5% | 45.0% | 75.1% | 55.0% | 79.2% |
+| High job volume | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 75.0% | 88.1% | 70.5% | 86.3% | 63.8% | 83.6% | 63.0% | 82.6% |
+| Heavy chat use | 71.1% | 86.7% | 51.1% | 78.7% | 69.6% | 88.6% | 55.4% | 83.3% | 47.0% | 80.5% | 34.4% | 76.3% | 50.4% | 80.8% |
+| Repeated evidence review | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 75.0% | 88.2% | 70.6% | 86.4% | 64.0% | 83.7% | 65.6% | 83.9% |
+| Creative-heavy month | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 72.1% | 85.3% | 67.1% | 82.9% | 59.6% | 79.4% | 67.5% | 83.9% |
+| Quality readings with photos | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 75.0% | 88.2% | 70.6% | 86.4% | 64.0% | 83.7% | 67.2% | 84.4% |
+| Commercial prospect research | 75.3% | 87.5% | 58.6% | 80.1% | 82.4% | 91.6% | 73.0% | 86.1% | 68.1% | 83.9% | 60.9% | 80.6% | 66.7% | 83.1% |
+| Agent runtime, normal use | 70.2% | 85.5% | 49.4% | 76.5% | 72.5% | 87.7% | 61.1% | 82.7% | 53.9% | 79.8% | 43.1% | 75.5% | 57.4% | 81.0% |
+| Background agents and repeated automation | 62.4% | 82.4% | 35.7% | 71.1% | 57.5% | 81.8% | 40.3% | 74.5% | 28.9% | 70.0% | 11.7% | 63.1% | 39.6% | 74.0% |
+| Multi-agent objectives | 64.4% | 83.3% | 39.3% | 72.7% | 60.9% | 83.5% | 44.9% | 76.8% | 34.4% | 72.7% | 18.7% | 66.6% | 43.3% | 75.9% |
+| Provider failures and retries | 73.4% | 86.9% | 55.2% | 79.1% | 80.6% | 91.2% | 72.4% | 87.5% | 67.5% | 85.6% | 60.0% | 82.7% | 65.9% | 84.8% |
 
 ## 4. Company percentiles (baseline month, gross margin)
 
@@ -107,13 +107,13 @@ Usage across companies on one plan is ASSUMED lognormal (σ = 0.6) around the ba
 
 | Percentile | Credits needed | Absorbed today | Packs today | Blocked today | Blocked, every lever | Packs, every lever + proposed card |
 | --- | --- | --- | --- | --- | --- | --- |
-| P10 | 1,771 | 82.7% | 82.7% | 82.7% | 91.3% | 91.3% |
-| P25 | 2,549 | 76.5% | 76.5% | 76.5% | 88.8% | 88.8% |
-| P50 | 3,820 | 66.3% | 66.3% | 66.3% | 84.8% | 87.4% |
-| P75 | 5,726 | 51.0% | 56.7% | 56.8% | 80.3% | 86.9% |
-| P90 | 8,242 | 30.8% | 54.7% | 56.7% | 80.2% | 85.9% |
-| P95 | 10,249 | 14.7% | 52.5% | 56.7% | 80.2% | 85.8% |
-| P99 | 15,426 | -26.9% | 48.6% | 56.5% | 80.0% | 85.2% |
+| P10 | 1,771 | 80.3% | 80.3% | 80.3% | 90.3% | 90.3% |
+| P25 | 2,549 | 73.0% | 73.0% | 73.0% | 87.5% | 87.5% |
+| P50 | 3,820 | 61.1% | 61.1% | 61.1% | 82.7% | 86.2% |
+| P75 | 5,726 | 43.3% | 50.9% | 50.1% | 77.5% | 86.1% |
+| P90 | 8,242 | 19.7% | 50.5% | 50.0% | 77.4% | 85.2% |
+| P95 | 10,249 | 0.9% | 48.8% | 49.9% | 77.3% | 85.2% |
+| P99 | 15,426 | -47.6% | 45.8% | 49.8% | 77.2% | 84.7% |
 
 **Operate, early-user price** (5,000 credits)
 
@@ -164,9 +164,9 @@ Usage across companies on one plan is ASSUMED lognormal (σ = 0.6) around the ba
 | Launch | Today (legacy routing) | 93.2% | 87.9% | 79.1% | 70.2% | 61.4% |
 | Launch | Every lever on | 95.4% | 93.3% | 89.8% | 86.3% | 82.7% |
 | Launch | Every lever on + proposed card | 96.1% | 95.1% | 93.4% | 91.7% | 90.0% |
-| Operate | Today (legacy routing) | 92.9% | 86.9% | 76.9% | 66.8% | 56.8% |
-| Operate | Every lever on | 95.3% | 92.8% | 88.6% | 84.5% | 80.3% |
-| Operate | Every lever on + proposed card | 96.0% | 94.7% | 92.4% | 90.2% | 87.9% |
+| Operate | Today (legacy routing) | 92.2% | 85.2% | 73.5% | 61.8% | 50.1% |
+| Operate | Every lever on | 95.0% | 92.1% | 87.2% | 82.3% | 77.5% |
+| Operate | Every lever on + proposed card | 95.9% | 94.3% | 91.6% | 89.0% | 86.3% |
 | Operate, early-user price | Today (legacy routing) | 91.3% | 82.8% | 68.8% | 54.7% | 40.6% |
 | Operate, early-user price | Every lever on | 94.6% | 91.0% | 85.2% | 79.4% | 73.5% |
 | Operate, early-user price | Every lever on + proposed card | 95.6% | 93.7% | 90.5% | 87.4% | 84.2% |
@@ -192,7 +192,7 @@ At 100% every included credit is used on the plan's own work mix. Under the prop
 | Recruiter | 70.2% | 85.5% | 89.0% | $25.21 | $30.91 | $39.95 | $56.45 | 1,439 | 1,166 | 893 | 620 |
 | Recruiter, first month | 49.4% | 76.5% | 87.8% | $25.21 | $30.91 | $39.95 | $56.45 | 795 | 641 | 487 | 333 |
 | Launch | 72.5% | 87.7% | 86.9% | $78.93 | $96.79 | $125.09 | $176.78 | 2,864 | 2,329 | 1,793 | 1,258 |
-| Operate | 66.3% | 84.8% | 85.9% | $216.61 | $265.62 | $343.28 | $485.13 | 8,083 | 6,583 | 5,084 | 3,584 |
+| Operate | 61.1% | 82.7% | 85.2% | $216.61 | $265.62 | $343.28 | $485.13 | 6,918 | 5,634 | 4,349 | 3,064 |
 | Operate, early-user price | 53.9% | 79.8% | 84.4% | $216.61 | $265.62 | $343.28 | $485.13 | 5,754 | 4,684 | 3,614 | 2,545 |
 | Operate, early-user price before December 30, 2026 | 43.1% | 75.5% | 83.5% | $216.61 | $265.62 | $343.28 | $485.13 | 4,590 | 3,735 | 2,880 | 2,025 |
 | Expand | 57.4% | 81.0% | 85.5% | $416.31 | $510.50 | $659.77 | $932.40 | 12,615 | 10,282 | 7,948 | 5,614 |
@@ -202,7 +202,7 @@ At 100% every included credit is used on the plan's own work mix. Under the prop
 | Offer | 10% off, today | 15% off, today | 20% off, today | 10% off, every lever | 15% off, every lever | 20% off, every lever |
 | --- | --- | --- | --- | --- | --- | --- |
 | Launch | 69.7% | 68.1% | 66.3% | 86.7% | 86.0% | 85.3% |
-| Operate | 62.9% | 60.9% | 58.6% | 83.4% | 82.6% | 81.7% |
+| Operate | 57.1% | 54.8% | 52.1% | 81.1% | 80.2% | 79.1% |
 | Expand | 53.0% | 50.4% | 47.5% | 79.3% | 78.2% | 77.0% |
 
 ## 8. Credit economics
@@ -213,7 +213,7 @@ Net revenue per credit after card fees, and the most one credit's provider cost 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Recruiter plan | $69.00 | 500 | 13.34¢ | 3.68¢ | 2.99¢ | 2.30¢ | 1.61¢ |
 | Launch plan | $149.00 | 1,500 | 9.62¢ | 2.67¢ | 2.17¢ | 1.67¢ | 1.18¢ |
-| Operate plan | $349.00 | 5,000 | 6.77¢ | 1.88¢ | 1.53¢ | 1.18¢ | 0.83¢ |
+| Operate plan | $299.00 | 5,000 | 5.80¢ | 1.61¢ | 1.31¢ | 1.01¢ | 0.71¢ |
 | Operate, early-user price | $249.00 | 5,000 | 4.82¢ | 1.34¢ | 1.09¢ | 0.84¢ | 0.59¢ |
 | Operate, early-user price before December 30, 2026 | $199.00 | 5,000 | 3.85¢ | 1.07¢ | 0.87¢ | 0.67¢ | 0.47¢ |
 | Expand plan | $699.00 | 7,500 | 9.04¢ | 2.52¢ | 2.05¢ | 1.58¢ | 1.12¢ |
@@ -283,13 +283,13 @@ Every total here is incomplete: Clerk and Autumn could not be read and are not c
 | Trial starts a month | Monthly subsidy (today) | Paid conversions to recover it in one month |
 | --- | --- | --- |
 | 10 | $301.10 | 2 |
-| 50 | $1,505.50 | 7 |
-| 100 | $3,011.00 | 14 |
-| 500 | $15,055.00 | 66 |
-| 1,000 | $30,110.00 | 131 |
-| 5,000 | $150,550.00 | 651 |
+| 50 | $1,505.50 | 9 |
+| 100 | $3,011.00 | 17 |
+| 500 | $15,055.00 | 83 |
+| 1,000 | $30,110.00 | 165 |
+| 5,000 | $150,550.00 | 824 |
 
-One 7-day Operate trial costs about $30.11 (SIMULATED). One paying Operate company's baseline month leaves $231.35 gross profit today.
+One 7-day Operate trial costs about $30.11 (SIMULATED). One paying Operate company's baseline month leaves $182.80 gross profit today.
 
 ## 11. Levers modeled
 

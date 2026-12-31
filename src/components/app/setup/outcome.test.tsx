@@ -94,7 +94,7 @@ const review = (over: Record<string, unknown> = {}) => ({
   needsPlan: true, state: "covers_all", words: "Operate covers everything you chose.", current: null, needed: ["sales", "marketing"], deferred: [], unavailable: [], upgrading: false, billingReady: true, holdCents: 100, card: null,
   options: [
     { plan: "essentials", name: "Launch", monthlyCents: 14900, covers: ["sales"], leavesOut: ["marketing"], recommended: false, includedCredits: 1000, firstMonthlyCents: 14900, discountMonths: null, trialDays: null, dueTodayCents: 14900 },
-    { plan: "operate", name: "Operate", monthlyCents: 34900, covers: ["sales", "marketing"], leavesOut: [], recommended: true, includedCredits: 3000, firstMonthlyCents: 24900, discountMonths: 3, trialDays: null, dueTodayCents: 24900 },
+    { plan: "operate", name: "Operate", monthlyCents: 29900, covers: ["sales", "marketing"], leavesOut: [], recommended: true, includedCredits: 3000, firstMonthlyCents: 24900, discountMonths: 3, trialDays: null, dueTodayCents: 24900 },
   ],
   ...over,
 });
@@ -104,7 +104,7 @@ describe("Setup: the plan for the whole selection", () => {
     const { PlanReview } = await import("./plan-review");
     const page = renderToStaticMarkup(<PlanReview review={review() as never} busy={false} onChoose={() => undefined} />);
     expect(page).toContain("Operate covers everything you chose.");
-    expect(page).toContain("$249 a month for 3 months, then $349");
+    expect(page).toContain("$249 a month for 3 months, then $299");
     expect(page).toContain("$249 due today, plus any sales tax.");
     expect(page).toContain("Renews every month until you cancel.");
     expect(page).toContain("3,000 AI credits a month");

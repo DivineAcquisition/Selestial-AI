@@ -21,7 +21,7 @@ describe("the refund terms", () => {
 
   it("cover a trial's first charge and a renewal, not only what is due today", () => {
     expect(willCharge({ dueNowCents: 4900, nextCycleCents: null })).toBe(true);
-    expect(willCharge({ dueNowCents: 0, nextCycleCents: 34900 })).toBe(true);
+    expect(willCharge({ dueNowCents: 0, nextCycleCents: 29900 })).toBe(true);
     expect(willCharge({ dueNowCents: 0, nextCycleCents: null })).toBe(false);
     expect(willCharge({ dueNowCents: 0, nextCycleCents: 0 })).toBe(false);
   });

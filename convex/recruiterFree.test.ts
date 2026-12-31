@@ -196,7 +196,7 @@ describe("self-serve starts", () => {
       expect(await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId })).toMatchObject({ operateTrialDays: null });
       const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "operate" });
       await settle(t);
-      expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId })).toMatchObject({ trialDays: null, preview: { dueNowCents: 34900 } });
+      expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId })).toMatchObject({ trialDays: null, preview: { dueNowCents: 29900 } });
       await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
       await settle(t);
       expect(calls("/v1/billing.attach").at(-1)!.body).toMatchObject({ plan_id: "operate" });

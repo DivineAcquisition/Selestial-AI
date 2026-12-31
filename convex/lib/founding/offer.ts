@@ -22,7 +22,7 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const FOUNDING_OFFER = {
   id: "founding-access",
-  version: "2026-12-30.1",
+  version: "2026-12-31.1",
   name: "Selestial Founding Access",
   /** Length of the shared enrollment window, from the moment staff activate it. */
   enrollmentDays: 90,

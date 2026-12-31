@@ -105,7 +105,7 @@ export function includesLine(sale: Sale = DEFAULT_SALE): string {
   return sale.map((plan) => `${plan.name} includes ${listNames(agentsIn(plan))}.`).join(" ");
 }
 
-/** "Launch is $149 a month. Operate is $349 a month; the first 25 companies pay $249 a month for their first 12 months." */
+/** "Launch is $149 a month. Operate is $299 a month; the first 25 companies pay $249 a month for their first 12 months." */
 export function pricesLine(sale: Sale = DEFAULT_SALE): string {
   return sale.map((plan) => `${plan.name} is ${plan.price} a month${plan.early ? `; the first ${plan.early.places} companies pay ${plan.early.price} a month for their first ${plan.early.months} months` : ""}.`).join(" ");
 }

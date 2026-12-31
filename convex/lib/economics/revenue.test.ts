@@ -33,12 +33,12 @@ describe("a company's revenue for a month", () => {
     const paid = await revenueOf({ invoices: [invoice(19_900, ["operate"])] });
     expect(paid).toMatchObject({ cents: 19_900, label: "MEASURED" });
     // One invoice over $199 more: the same company at list price would read differently, so the invoice is what decides.
-    expect((await revenueOf({ invoices: [invoice(34_900, ["operate"])] })).cents).toBe(34_900);
+    expect((await revenueOf({ invoices: [invoice(29_900, ["operate"])] })).cents).toBe(29_900);
   });
 
   it("counts a credit pack once, in the month it was sold", async () => {
-    const paid = await revenueOf({ invoices: [invoice(34_900, ["operate"]), invoice(2_500, ["credit_pack_25"], "in_2")] });
-    expect(paid).toMatchObject({ planCents: 34_900, creditPackCents: 2_500, cents: 37_400 });
+    const paid = await revenueOf({ invoices: [invoice(29_900, ["operate"]), invoice(2_500, ["credit_pack_25"], "in_2")] });
+    expect(paid).toMatchObject({ planCents: 29_900, creditPackCents: 2_500, cents: 32_400 });
   });
 
   it("is zero on a trial, and the plan on record stands in, marked estimated, before the first invoice", async () => {
