@@ -33,7 +33,11 @@ businesses, not a page of their own.
 Sent to Grok: the question, the company's town, the kinds of business in the strategy. Never a customer, a contact or the company's
 name.
 
-## What real requests showed (December 27, 2026, Austin, TX)
+**Since December 31, 2026 the three web watches use Claude's web search, and watching X is off.** Grok made more searches than it was
+allowed, so what one look costs can't be limited (`docs/economics/11-ai-ceiling.md`). The questions, the rules for what is kept and the credits
+are the same. An X watch that is on stays on, says why it isn't looking, and charges nothing.
+
+## What real requests showed (December 27, 2026, Austin, TX, with Grok)
 
 | Watch | Took | Cost Selestial | Found |
 | --- | --- | --- | --- |

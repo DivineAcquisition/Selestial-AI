@@ -12,6 +12,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, type PaidAi } from "../aiBudget/paid";
 import { aiError, AiError } from "../ai/errors";
 import { bytesToBase64 } from "../ai/http";
 import { resolve, type ModelEntry } from "../ai/registry";
@@ -169,14 +170,16 @@ export function setKnowledgeModelForTests(next: Stand | null) {
 
 // ── Calls ──────────────────────────────────────────────────────────────────────────────────────
 
-function client(model: ModelEntry, minimumTimeoutMs: number): Anthropic {
+function client(spend: PaidAi, model: ModelEntry, minimumTimeoutMs: number): Anthropic {
   const apiKey = claudeKey();
   if (!apiKey) throw aiError("not_configured", "Selestial can't read documents right now.");
-  return claudeClient({ apiKey, timeout: Math.max(model.timeoutMs, minimumTimeoutMs), maxRetries: 2 });
+  return claudeClient({ apiKey, timeout: Math.max(model.timeoutMs, minimumTimeoutMs), maxRetries: 2, spend });
 }
 
 function mapError(error: unknown, words: string): AiError {
   if (error instanceof AiError) return error;
+  const denied = budgetDenial(error);
+  if (denied) return aiError("budget", denied.words);
   if (error instanceof Anthropic.RateLimitError) return aiError("rate_limited");
   if (error instanceof Anthropic.AuthenticationError) return aiError("not_configured", "Selestial can't read documents right now.");
   if (error instanceof Anthropic.BadRequestError) return aiError("rejected_input", words);
@@ -195,7 +198,7 @@ function parseJson<T>(message: Anthropic.Beta.BetaMessage): T {
   }
 }
 
-export async function readDocument(file: DocumentFile): Promise<ReadOutcome> {
+export async function readDocument(spend: PaidAi, file: DocumentFile): Promise<ReadOutcome> {
   if (stand?.read) return stand.read(file);
   const resolved = resolve("image_understanding");
   if (!resolved.ready) return { ok: false, state: "not_available", note: "Selestial can't read PDFs or images right now. Nothing was charged." };
@@ -205,7 +208,7 @@ export async function readDocument(file: DocumentFile): Promise<ReadOutcome> {
     const block: Anthropic.Beta.BetaContentBlockParam =
       file.mimeType === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } } : { type: "image", source: { type: "base64", media_type: file.mimeType, data } };
     // Streamed: a long document produces a long transcription.
-    const message = await client(model, 300_000)
+    const message = await client(spend, model, 300_000)
       .beta.messages.stream({
         model: model.model,
         max_tokens: 64000,
@@ -261,7 +264,7 @@ export function checkOrganized(raw: Organized, input: OrganizeInput): Organized 
   return { entries, leftOut };
 }
 
-export async function organize(input: OrganizeInput): Promise<OrganizeOutcome> {
+export async function organize(spend: PaidAi, input: OrganizeInput): Promise<OrganizeOutcome> {
   if (stand?.organize) {
     const outcome = await stand.organize(input);
     return outcome.ok ? { ...outcome, organized: checkOrganized(outcome.organized, input) } : outcome;
@@ -272,7 +275,7 @@ export async function organize(input: OrganizeInput): Promise<OrganizeOutcome> {
   const collections = input.collections.map((c) => `- ${c.key} (${c.name}): ${c.description}`).join("\n");
   const existing = input.existingTitles.length ? input.existingTitles.slice(0, 300).map((t) => `- ${t}`).join("\n") : "- (none yet)";
   try {
-    const message = await client(model, 300_000)
+    const message = await client(spend, model, 300_000)
       .beta.messages.stream({
         model: model.model,
         max_tokens: 64000,
@@ -334,7 +337,7 @@ export function checkPreview(raw: Preview, refs: string[]): Preview {
   };
 }
 
-export async function previewAnswer(input: PreviewInput): Promise<PreviewOutcome> {
+export async function previewAnswer(spend: PaidAi, input: PreviewInput): Promise<PreviewOutcome> {
   if (stand?.preview) {
     const outcome = await stand.preview(input);
     return outcome.ok ? { ...outcome, preview: checkPreview(outcome.preview, input.refs) } : outcome;
@@ -343,7 +346,7 @@ export async function previewAnswer(input: PreviewInput): Promise<PreviewOutcome
   if (!resolved.ready) return { ok: false, state: "not_available", note: "Selestial can't answer test questions right now. Nothing was charged." };
   const model = resolved.model;
   try {
-    const message = await client(model, 60_000).beta.messages.create({
+    const message = await client(spend, model, 60_000).beta.messages.create({
       model: model.model,
       max_tokens: 4000,
       betas: BETAS,

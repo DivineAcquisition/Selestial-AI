@@ -19,7 +19,7 @@ export const envValidator = v.union(v.literal("sandbox"), v.literal("production"
 export const planValidator = literals(PLAN_IDS);
 
 /** Why something cannot run, kept apart so each can be explained and fixed in its own way. */
-export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization"] as const;
+export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization", /** The company's AI work for the month is used, or stopped (lib/aiBudget). No credits are held. */ "ai_limit"] as const;
 export type Block = (typeof BLOCKS)[number];
 export const blockValidator = literals(BLOCKS);
 

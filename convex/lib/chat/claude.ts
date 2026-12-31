@@ -14,14 +14,15 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, type PaidAi } from "../aiBudget/paid";
 import type { ModelEntry } from "../ai/registry";
 import { ModelError, type ChatModel, type ModelReply } from "./model";
 import { claudeClient } from "../ai/claude";
 
 const BETAS = ["server-side-fallback-2026-07-01"];
 
-export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { fetch?: typeof fetch; maxRetries?: number } = {}): ChatModel {
-  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { spend: PaidAi; fetch?: typeof fetch; maxRetries?: number }): ChatModel {
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend });
   return {
     name: "claude",
     async respond(request): Promise<ModelReply> {
@@ -49,6 +50,9 @@ export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { fe
         return { stop, text, toolCalls, content: message.content, usage: { inputTokens: message.usage.input_tokens + (message.usage.cache_read_input_tokens ?? 0) + (message.usage.cache_creation_input_tokens ?? 0), outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens ?? 0, cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 }, model: message.model };
       } catch (error) {
         if (error instanceof Anthropic.APIUserAbortError) throw new ModelError("Stopped.", false);
+        // Not allowed by the monthly ceiling: no other provider is asked, because it would be paid from the same room.
+        const denied = budgetDenial(error);
+        if (denied) throw new ModelError(denied.words, false);
         if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ModelError("Company Chat isn’t available right now. Please try again later.", false);
         // Busy or down: another allowed provider may continue. A bad request or a refusal never qualifies.
         if (error instanceof Anthropic.RateLimitError) throw new ModelError("The model is busy right now. Try again in a minute.", true, true);

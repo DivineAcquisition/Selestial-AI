@@ -36,6 +36,15 @@ export function CreditsNotice({ pathname }: { pathname: string }) {
   const buying = useRun();
   // Plan & Usage shows the balance itself.
   if (!credits || pathname.startsWith("/app/settings/billing")) return null;
+  // The month's AI work is used, or Selestial paused it. Credits don't change that, so no one is offered any here.
+  if (credits.state === "ai_limit")
+    return (
+      <div className="px-4 pt-3 sm:px-6">
+        <AuraStrip role="status" aria-label="AI work" className="py-3 pr-12 pl-4 sm:pl-5">
+          <p className="text-sm text-white/90">{credits.message}</p>
+        </AuraStrip>
+      </div>
+    );
   const empty = credits.state === "empty";
   const low = credits.state === "ok" && credits.low;
   if (!empty && !(low && !hidden)) return null;

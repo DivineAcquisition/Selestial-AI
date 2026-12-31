@@ -17,6 +17,7 @@
  * NOT VERIFIED against the live API in this build.
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
@@ -117,7 +118,7 @@ ${ASK[input.kind]}`;
 }
 
 function claudeWriter(apiKey: string, meter?: UsageMeter): InboxWriter {
-  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   return {
     name: "claude",
     async write(input) {

@@ -21,6 +21,9 @@
  * and its source is one of the request's citations. Model recollection never becomes a live-search claim.
  */
 
+import { unitTariff } from "../aiBudget/tariffs";
+import { claudeKey, claudeRoute } from "../ai/claudeRoute";
+
 export const GROK_DOCS_CHECKED = "2026-12-19";
 export const DEFAULT_BASE_URL = "https://api.grok.com/v1";
 export const DEFAULT_MODEL = "grok-4.7";
@@ -36,7 +39,14 @@ export const CACHE_MS = 24 * 60 * 60_000;
 /** Provider prices in micro-dollars, from the docs above. Staff reporting only; the company pays the rate card. */
 export const PRICES = { inputPerM: 2_000_000, cachedPerM: 500_000, outputPerM: 6_000_000, webCall: 5_000, xPost: 5_000, xUser: 10_000 } as const;
 
-export type GrokConfig = { ok: true; key: string; baseUrl: string; model: string } | { ok: false; why: string; code: "missing_key" | "rolled_out_off" | "presenter" };
+/**
+ * The most one whole Grok request can cost. There is no such price: given four turns of one search each it made seven
+ * (December 31, 2026), so nothing it accepts limits its cost. Until there is one, the same question goes to Claude's web search,
+ * which stops where it is told to (lib/services/webResearch.ts).
+ */
+export const researchPrice = (model: string) => `xai:${model}:request`;
+
+export type GrokConfig = { ok: true; via: "grok" | "claude"; key: string; baseUrl: string; model: string } | { ok: false; why: string; code: "missing_key" | "rolled_out_off" | "presenter" | "not_priced" };
 
 /**
  * Whether Grok research may run on this deployment. Rollout is its own switch (GROK_RESEARCH=on), so setting a key alone
@@ -45,9 +55,14 @@ export type GrokConfig = { ok: true; key: string; baseUrl: string; model: string
 export function grokConfig(env: Record<string, string | undefined>, presenter = false): GrokConfig {
   if (presenter) return { ok: false, code: "presenter", why: "Research is simulated in the demo environment." };
   if (env.GROK_RESEARCH?.trim().toLowerCase() !== "on") return { ok: false, code: "rolled_out_off", why: "Public research with Grok isn't switched on for Selestial yet." };
+  const model = env.GROK_MODEL?.trim() || DEFAULT_MODEL;
+  if (!unitTariff(researchPrice(model))) {
+    const claude = claudeRoute(env) === "anthropic" ? claudeKey(env) : null;
+    return claude ? { ok: true, via: "claude", key: claude, baseUrl: "", model: "claude web search" } : { ok: false, code: "not_priced", why: "Public research isn't available right now." };
+  }
   const key = env.XAI_API_KEY?.trim();
   if (!key) return { ok: false, code: "missing_key", why: "Public research isn't connected: Selestial has no Grok developer key set." };
-  return { ok: true, key, baseUrl: (env.GROK_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, ""), model: env.GROK_MODEL?.trim() || DEFAULT_MODEL };
+  return { ok: true, via: "grok", key, baseUrl: (env.GROK_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, ""), model };
 }
 
 /** What a company can have watched for it, week after week (lib/prospector/watches.ts). */

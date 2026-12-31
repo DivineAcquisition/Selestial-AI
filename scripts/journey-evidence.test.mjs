@@ -68,7 +68,7 @@ describe("journey evidence: the reports", () => {
 
   it("fails a partial run: not finished, or fewer checks than the script defines", () => {
     expect(verify("journeys", report("journeys", { complete: false })).reason).toMatch(/did not finish/);
-    expect(verify("journeys", report("journeys", { results: passing(MIN_CHECKS.journeys - 1) })).reason).toMatch(/only 12 of at least 13/);
+    expect(verify("journeys", report("journeys", { results: passing(MIN_CHECKS.journeys - 1) })).reason).toMatch(/only 13 of at least 14/);
     expect(verify("journeys", report("journeys", { results: [] })).reason).toMatch(/only 0/);
   });
 
@@ -123,5 +123,17 @@ describe("the CI workflow", () => {
   it("holds no deploy key and no production setting", () => {
     expect(workflow).not.toMatch(/CONVEX_DEPLOY_KEY:\s*\$\{\{/);
     expect(workflow).not.toMatch(/VERCEL_ENV:\s*production/);
+  });
+
+  it("starts the throwaway backend from the current Convex image, pinned to a commit", () => {
+    expect(journeys).toMatch(/CONVEX_BACKEND_IMAGE: ghcr\.io\/convex\/convex-backend:[0-9a-f]{40}/);
+    expect(journeys).toContain('docker pull "$CONVEX_BACKEND_IMAGE"');
+    expect(journeys).toContain('"$CONVEX_BACKEND_IMAGE"');
+    expect(journeys).not.toContain("ghcr.io/get-convex/convex-backend");
+    expect(journeys).not.toMatch(/convex-backend:latest/);
+    expect(journeys).toContain("curl -sf http://127.0.0.1:3210/version");
+    expect(journeys).toContain("npx convex env set CLERK_JWT_ISSUER_DOMAIN none");
+    expect(journeys.indexOf("npx convex env set CLERK_JWT_ISSUER_DOMAIN none")).toBeLessThan(journeys.indexOf("npx convex deploy --yes"));
+    expect(journeys).toContain("npx convex deploy --yes --codegen disable --typecheck disable");
   });
 });

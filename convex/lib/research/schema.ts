@@ -36,7 +36,7 @@ export const researchTables = {
     agent: agentValidator,
     /** The agent run that asked, when one did. */
     runId: v.optional(v.id("agentRuns")),
-    provider: v.literal("grok"),
+    provider: v.union(v.literal("grok"), v.literal("claude")),
     question: v.string(),
     location: v.string(),
     options: v.object({ domains: v.array(v.string()), excludeDomains: v.array(v.string()), includeX: v.boolean(), fromDate: v.optional(v.string()), toDate: v.optional(v.string()) }),
@@ -57,6 +57,8 @@ export const researchTables = {
     usage: v.optional(v.object({ webCalls: v.number(), xPosts: v.number(), xUsers: v.number(), inputTokens: v.number(), cachedTokens: v.number(), outputTokens: v.number(), reasoningTokens: v.number() })),
     /** What the provider charged Selestial, in micro-dollars. Staff reporting only. */
     providerCostMicros: v.optional(v.number()),
+    /** Taken up by code that asks the monthly AI ceiling before it sends, so the ledger knows its cost and the count of earlier work leaves it out. */
+    underCeiling: v.optional(v.boolean()),
     /** More searches than one research brief's unit assumes: measured, reported to staff, not billed extra. */
     overUnit: v.optional(v.boolean()),
     attempts: v.number(),

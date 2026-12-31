@@ -5,6 +5,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "../../lib/aiBudget/paid";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "../../_generated/server";
@@ -23,7 +24,10 @@ export async function scheduleEmbedding(ctx: MutationCtx, memoryId: Id<"agentMem
 
 export const textOf = internalQuery({
   args: { memoryId: v.id("agentMemories") },
-  handler: async (ctx, args) => (await ctx.db.get(args.memoryId))?.text ?? null,
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.memoryId);
+    return row?.text ? { text: row.text, companyId: row.companyId } : null;
+  },
 });
 
 export const setEmbedding = internalMutation({
@@ -40,9 +44,10 @@ export const embedOne = internalAction({
   handler: async (ctx, args) => {
     const resolved = resolve("embed");
     if (!resolved.ready) return;
-    const text = await ctx.runQuery(internal.agents.memory.embed.textOf, { memoryId: args.memoryId });
-    if (!text) return;
-    const { vectors } = await embed(resolved.model, [text]);
+    const row = await ctx.runQuery(internal.agents.memory.embed.textOf, { memoryId: args.memoryId });
+    if (!row) return;
+    const { text } = row;
+    const { vectors } = await embed(paidAi(ctx, { payer: { companyId: row.companyId }, agent: "memory", what: "memory.index" }), resolved.model, [text]);
     await ctx.runMutation(internal.agents.memory.embed.setEmbedding, { memoryId: args.memoryId, text, embedding: vectors[0] });
   },
 });
@@ -67,7 +72,7 @@ export async function relatedMemory(ctx: ActionCtx, input: { companyId: Id<"comp
   const resolved = resolve("embed");
   if (!resolved.ready) return [];
   try {
-    const { vectors } = await embed(resolved.model, [input.goal.slice(0, 2000)]);
+    const { vectors } = await embed(paidAi(ctx, { payer: { companyId: input.companyId }, agent: "memory", what: "memory.search" }), resolved.model, [input.goal.slice(0, 2000)]);
     const hits = await ctx.vectorSearch("agentMemories", "by_embedding", { vector: vectors[0], limit: 12, filter: (q) => q.eq("companyId", input.companyId) });
     return await ctx.runQuery(internal.agents.memory.embed.linesOf, { ids: hits.filter((hit) => hit._score > 0.3).map((hit) => hit._id), companyId: input.companyId, entityKey: input.entityKey });
   } catch {

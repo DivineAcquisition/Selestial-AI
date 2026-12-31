@@ -30,6 +30,10 @@ export const LEFT_IN_PLACE: Readonly<Record<string, string>> = {
   highlevelLocationChoices: "A HighLevel install hand-off, which needs HighLevel to call in. Never happens on the demo; each choice expires.",
   billingWebhooks: "Written only when Stripe calls in. Billing on the demo is simulated, so Stripe never calls it.",
   lockdownCompanies: "Staff-only incident records. No presenter function writes them.",
+  aiBudgetPeriods: "The ledger of paid AI calls. The demo's answers are prepared ones and it reaches no provider, so nothing is ever set aside.",
+  aiSpendAttempts: "As aiBudgetPeriods: no paid AI call is ever sent from the demo.",
+  aiBudgetDenials: "As aiBudgetPeriods: nothing asks, so nothing is refused.",
+  aiBudgetIncidents: "As aiBudgetPeriods: notices to Selestial staff about paid AI, which the demo never uses.",
   supportNotes: "Written by Selestial staff on a support request. No presenter function writes them.",
 };
 

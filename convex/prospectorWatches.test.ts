@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
+import { setUnitTariffForTests } from "./lib/aiBudget/tariffs";
 import type { Id } from "./_generated/dataModel";
 import { nameKeyOf } from "./lib/prospector/fit";
 import { addressIn, questionFor } from "./lib/prospector/watches";
@@ -125,6 +126,41 @@ describe("Prospector's watches: end to end", () => {
     await t.mutation(internal.prospectorWatches.sweep, {});
     await settle(t);
   };
+
+  it("asks Claude's search instead while Grok keeps to no limit, and leaves X alone", async () => {
+    setUnitTariffForTests("xai:grok-4.7:request", null);
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    const s = await setup();
+    const finding = { business: "Club Studio", domain: "clubstudio.example", fact: "Opened a gym.", geography: "Austin, TX 78748", sourceUrl: "https://news.example/club", basis: "verified", openedOn: "2026-11-20" };
+    const asked: { model: string; tools: { type: string; max_uses: number }[]; system: string }[] = [];
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).startsWith("https://api.anthropic.com/v1/messages")) return others(input, init);
+      asked.push(JSON.parse(String(init?.body)));
+      const body = {
+        id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn", stop_sequence: null,
+        content: [
+          { type: "web_search_tool_result", tool_use_id: "s1", content: [{ type: "web_search_result", url: finding.sourceUrl, title: "Club opens", encrypted_content: "", page_age: null }] },
+          { type: "text", text: "```json\n" + JSON.stringify({ findings: [finding, { ...finding, business: "Rumor Cafe", domain: null, sourceUrl: "https://blog.example/rumor" }] }) + "\n```" },
+        ],
+        usage: { input_tokens: 20_000, output_tokens: 1_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, server_tool_use: { web_search_requests: 3, web_fetch_requests: 0 } },
+      };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    expect(await refusal(s.as.mutation(api.prospectorWatches.turnOn, { companyId: s.companyId, kind: "x_requests" }))).toMatch(/Watching X isn't available right now/);
+    await s.as.mutation(api.prospectorWatches.turnOn, { companyId: s.companyId, kind: "openings" });
+    // Run by hand with real waits: running every timer at once would fire the client's own time limit first.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    await t.action(internal.grokResearch.run, { researchId: (await t.run((ctx) => ctx.db.query("publicResearchRuns").first()))!._id });
+    expect(calls).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.tools).toMatchObject([{ type: "web_search_20260209", max_uses: 5 }]);
+    expect((await s.view()).spotted.map((row) => row.name)).toEqual(["Club Studio"]);
+    const run = await t.run((ctx) => ctx.db.query("publicResearchRuns").first());
+    expect(run).toMatchObject({ state: "done", provider: "claude", providerCostMicros: 80_000 });
+    const month = await t.run((ctx) => ctx.db.query("aiBudgetPeriods").first());
+    expect(month).toMatchObject({ settledMicros: 80_000, openMicros: 0, unresolvedMicros: 0 });
+  });
 
   it("spends nothing until the Owner turns a watch on, and only the Owner can", async () => {
     const s = await setup();

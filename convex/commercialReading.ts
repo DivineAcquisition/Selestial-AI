@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -173,8 +174,8 @@ export const runReading = internalAction({
       }
     }
     if (!work.notes && !photos.length) return stop("None of the photos could be read. Use JPEG or PNG photos up to 5 MB, or add notes.");
-    const meter = usageMeter();
-    const outcome = await walkthroughReader()({ notes: work.notes, photos }, meter.fetch);
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "sales", what: "sales.walkthrough_read" }));
+    const outcome = await walkthroughReader()({ notes: work.notes, photos }, meter);
     await recordMeter(ctx, meter, { agent: "sales", task: "sales.walkthrough_read", executionId: work.executionId, route: outcome.ok ? outcome.route : undefined });
     if (!outcome.ok) return stop(outcome.why);
     const { kept } = checkSuggestions(outcome.suggestions, work.notes, photos.length);
@@ -280,7 +281,7 @@ export const runDictation = internalAction({
     if (!held.ok) return stop(held.message || "Credits couldn't be reserved. Try again.");
     const address = await readableUrl(ctx, work.recording);
     if (!address.ok) return stop(address.words);
-    const heard = await transcribe({ url: address.url, mimeType: "audio/webm" });
+    const heard = await transcribe(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "sales", what: "sales.walkthrough_dictation" }), { url: address.url, mimeType: "audio/webm" }, () => ctx.runAction(internal.recordings.measure, { url: address.url }));
     if (!heard.ok) return stop(heard.note);
     return ctx.runMutation(internal.commercialReading.heard, { ...args, text: heard.transcript.text, seconds: heard.transcript.seconds });
   },

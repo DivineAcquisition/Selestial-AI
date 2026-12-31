@@ -187,6 +187,7 @@ export const BLOCK_WORDS: Record<Block, string> = {
   billing_unavailable: "Billing is unreachable right now",
   budget: "Over the spending limit",
   needs_authorization: "Needs the Owner's go-ahead",
+  ai_limit: "The month's AI work is used",
 };
 
 /**

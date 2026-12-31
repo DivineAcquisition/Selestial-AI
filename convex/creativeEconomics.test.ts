@@ -64,9 +64,9 @@ describe("what a set cost and earned", () => {
     expect(data.observed.formats.reduce((sum, row) => sum + row.delivered, 0)).toBe(12);
     expect(data.observed.chargedCredits).toBe(362);
     expect(data.observed.heldCredits).toBe(0);
-    // Pictures and standard clips have no verified price, so they are counted, not guessed at.
-    expect(data.observed.total.unknown).toBe(11);
-    expect(data.missing.join(" ")).toMatch(/11 pieces this month have no known cost/);
+    // A narrated clip has parts with no known cost, so it is counted, not guessed at. Pictures say what they used.
+    expect(data.observed.total.unknown).toBe(3);
+    expect(data.missing.join(" ")).toMatch(/3 pieces this month have no known cost/);
     const reel = data.observed.formats.find((row) => row.format === "narrated")!;
     expect(reel).toMatchObject({ delivered: 3, failed: 0, successBps: 10_000, costKnown: false });
     const oakRow = data.observed.companies.find((row) => row.companyId === oak.companyId)!;

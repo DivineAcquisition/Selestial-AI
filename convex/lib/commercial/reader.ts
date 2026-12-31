@@ -8,6 +8,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { budgetDenial, noSpend } from "../aiBudget/paid";
+import type { UsageMeter } from "../ai/meter";
 import { claudeClient, claudeKey } from "../ai/claude";
 import { bytesToBase64 } from "../ai/http";
 import type { ModelEntry } from "../ai/registry";
@@ -17,7 +19,7 @@ import { checkSuggestions, COUNTS, type RawSuggestion } from "./walkthrough";
 export type ReaderPhoto = { bytes: Uint8Array; mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; caption: string | null };
 export type ReaderInput = { notes: string; photos: ReaderPhoto[] };
 export type ReaderOutcome = { ok: true; suggestions: RawSuggestion[]; unclear: string[]; route?: string } | { ok: false; state: "not_available" | "failed" | "refused"; why: string; /** The answer was cut off or in the wrong shape: a deeper reading may fix it. */ signal?: Signal };
-export type WalkthroughReader = (input: ReaderInput, fetcher?: typeof fetch) => Promise<ReaderOutcome>;
+export type WalkthroughReader = (input: ReaderInput, meter?: UsageMeter) => Promise<ReaderOutcome>;
 
 let override: WalkthroughReader | null = null;
 /** Tests only. */
@@ -70,10 +72,10 @@ function ask(input: ReaderInput): Anthropic.Beta.BetaContentBlockParam[] {
   return [...photos, { type: "text", text: `<notes>\n${input.notes.replace(/<\/?notes>/gi, "") || "No notes."}\n</notes>\nSuggest answers to the questions.` }];
 }
 
-async function claudeRead(input: ReaderInput, fetcher: typeof fetch | undefined, entry: ModelEntry): Promise<ReaderOutcome> {
+async function claudeRead(input: ReaderInput, meter: UsageMeter | undefined, entry: ModelEntry): Promise<ReaderOutcome> {
   const apiKey = claudeKey();
   if (!apiKey) return { ok: false, state: "not_available", why: "Reading notes and photos isn't available right now." };
-  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: fetcher });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
@@ -86,6 +88,8 @@ async function claudeRead(input: ReaderInput, fetcher: typeof fetch | undefined,
       messages: [{ role: "user", content: ask(input) }],
     });
   } catch (error) {
+    const denied = budgetDenial(error);
+    if (denied) return { ok: false, state: "not_available", why: denied.words };
     if (error instanceof Anthropic.AuthenticationError) return { ok: false, state: "not_available", why: "Reading notes and photos isn't available right now." };
     if (error instanceof Anthropic.BadRequestError) return { ok: false, state: "refused", why: "These notes and photos couldn't be sent for reading. A photo may be damaged." };
     if (error instanceof Anthropic.RateLimitError) return { ok: false, state: "failed", why: "Reading is busy right now. Try again in a minute." };
@@ -104,13 +108,13 @@ async function claudeRead(input: ReaderInput, fetcher: typeof fetch | undefined,
 }
 
 /** One reading, and a deeper one only when the policy allows it and Selestial's own checks give a reason. */
-async function routed(input: ReaderInput, fetcher?: typeof fetch): Promise<ReaderOutcome> {
+async function routed(input: ReaderInput, meter?: UsageMeter): Promise<ReaderOutcome> {
   const route = routeFor("walkthrough_reading");
-  const first = await claudeRead(input, fetcher, route.model ?? tierModel("advanced"));
+  const first = await claudeRead(input, meter, route.model ?? tierModel("advanced"));
   const signals: Signal[] = first.ok ? (checkSuggestions(first.suggestions, input.notes, input.photos.length).dropped > 0 ? ["unverified_quotes"] : []) : first.signal ? [first.signal] : [];
   const signal = escalationSignal(route, signals);
   if (!signal || !route.escalateTo) return first.ok ? { ...first, route: routeLabel(route, [route.tier], null) } : first;
-  const deeper = await claudeRead(input, fetcher, tierModel("advanced"));
+  const deeper = await claudeRead(input, meter, tierModel("advanced"));
   if (deeper.ok) return { ...deeper, route: routeLabel(route, [route.tier, route.escalateTo], signal) };
   return first.ok ? { ...first, route: routeLabel(route, [route.tier], null) } : deeper;
 }

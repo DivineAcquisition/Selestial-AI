@@ -14,7 +14,7 @@
  * functions stay closed there.
  */
 import { deploymentName, environment } from "../environment";
-import { liveAiSwitch, modelHostOf, sandboxModelFetch } from "./sandboxAi";
+import { bills, isAuthorized, liveAiSwitch, modelHostOf, NOT_AUTHORIZED, sandboxModelFetch } from "./sandboxAi";
 import { SANDBOX_NO_NETWORK, sandboxMayReach } from "./sandboxIntegrations";
 
 type Env = Record<string, string | undefined>;
@@ -213,6 +213,9 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
   if (!current || current[FIREWALL]) return;
   const guarded = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (blocksExternal()) return Promise.reject(new Error(DEMO_NO_NETWORK));
+    // On every backend: a request an AI provider bills for leaves only with the monthly ceiling's permission on it, so code
+    // that goes around lib/aiBudget/paid.ts is stopped here instead of being paid for.
+    if (bills(input, init) && !isAuthorized(init)) return Promise.reject(new Error(NOT_AUTHORIZED));
     // The sandbox: every model call passes its live-AI switch and budget first (lib/presenter/sandboxAi.ts).
     if (sandboxEnvironment().state === "sandbox") {
       if (modelHostOf(input)) return sandboxModelFetch(current, input, init);

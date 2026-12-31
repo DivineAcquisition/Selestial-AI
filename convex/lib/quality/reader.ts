@@ -13,6 +13,7 @@
  * verified against the live API from this work (no key was available).
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { REGISTRY, type ModelEntry } from "../ai/registry";
 import { escalationSignal, routeFor, routeLabel, tierModel, type PolicyId, type Signal, type Tier } from "../ai/routing";
 import { roughTokens, TaskBudget } from "../ai/taskBudget";
@@ -98,7 +99,7 @@ export function readerPrompt(input: ReaderInput): string {
 const MAX_OUTPUT = 4000;
 
 function claudeAttempt(apiKey: string, entry: ModelEntry, meter?: UsageMeter): (input: ReaderInput) => Promise<Attempt> {
-  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   return async (input) => {
     try {
       const response = await client.beta.messages.create({

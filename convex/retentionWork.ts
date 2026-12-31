@@ -10,6 +10,7 @@
  * While Retention is paused nothing here reads, prepares or sends. The work waits and is picked up when
  * Retention is resumed.
  */
+import { paidAi } from "./lib/aiBudget/paid";
 import { agentMayAct } from "./lib/billing/access";
 import { v } from "convex/values";
 
@@ -286,7 +287,7 @@ export const diagnose = internalAction({
   handler: async (ctx, args) => {
     const started = await ctx.runMutation(internal.retentionWork.diagnoseBegin, { runId: args.runId });
     if (!started) return null;
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: started.executionId }, agent: "retention", what: "retention.assessment" }));
     const model = retentionModel(meter);
     const held = model ? await reserveExecution(ctx, started.executionId) : null;
     if (!model || !held?.ok) {

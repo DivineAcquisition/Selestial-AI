@@ -5,6 +5,7 @@
  * A customer pays for a finished ad and nothing else. What a piece cost Selestial is recorded on its own, whether or not
  * the ad was ever finished, and a cost that isn't known yet is marked unresolved, never zero.
  */
+import { leave, release, settle as settleSpend } from "../aiBudget/ledger";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -42,6 +43,12 @@ export async function closeCost(ctx: MutationCtx, job: Job, end: { outcome: "ok"
   const usageId = await recordUsage(ctx, { companyId: row.companyId, memberId: row.requestedBy, feature: row.kind, capability: row.capability as Capability, model: { ...REGISTRY[row.capability as Capability].primary, provider: row.provider as never, model: row.model }, jobId: row._id, units: end.units, ...(micros !== null || end.outcome === "error" ? { estimatedMicros: micros } : {}), raw: end.raw ? JSON.parse(end.raw) : undefined, outcome: end.outcome, errorKind: end.errorKind });
   const recorded = (await ctx.db.get(usageId))!.estimatedMicros;
   await ctx.db.patch(usageId, { agent: "studio", ...(execution ? { task: execution.task, executionId: execution._id, env: execution.env } : {}), ...(row.providerRef ? { requestId: row.providerRef } : {}) });
+  if (row.spendId) {
+    // The ledger follows the same ending: billed at the price the provider gave, never billed, or not known yet.
+    if (end.outcome === "ok" && recorded !== null) await settleSpend(ctx, { attemptId: row.spendId, micros: Math.ceil(recorded), evidence: "provider_finished" }, Date.now());
+    else if (end.outcome === "error") await release(ctx, row.spendId, "provider_did_not_bill", Date.now());
+    else await leave(ctx, row.spendId, { why: "provider_outcome_unknown" }, Date.now());
+  }
   await ctx.db.patch(row._id, { usageId, cost: { ...before, state: end.outcome === "ok" ? "estimated" : end.outcome === "uncertain" ? "unresolved" : row.providerRef ? "refunded" : "none", micros: recorded, at: Date.now() } });
 }
 
@@ -50,6 +57,7 @@ export async function resolveCost(ctx: MutationCtx, job: Job, state: "estimated"
   if (!job.cost || (job.cost.state === state && job.cost.micros === micros)) return;
   await ctx.db.patch(job._id, { cost: { ...job.cost, state, micros, at: Date.now(), ...(note ? { note } : {}) } });
   if (job.usageId) await reconcileUsage(ctx, job.usageId, micros);
+  if (job.spendId) await (state === "refunded" ? release(ctx, job.spendId, "provider_did_not_bill", Date.now()) : settleSpend(ctx, { attemptId: job.spendId, micros: Math.ceil(micros), evidence: "provider_finished" }, Date.now()));
 }
 
 /** A piece finished or stopped: its result goes to every ad waiting on it, and whatever was waiting for it starts. */

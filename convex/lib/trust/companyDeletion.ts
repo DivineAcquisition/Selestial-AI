@@ -190,6 +190,10 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("growthMrrChanges", "Selestial's subscription revenue ledger (plan, cents and the kind of change): accounting, like revenueEvents. No personal data."),
   del("economicsMonthly", "Selestial's monthly economics rollup for the company, rebuilt from the billing ledger, which is kept."),
   del("costGovernorMonths", "Selestial's internal running total of its own AI provider cost for the company, rebuilt from aiUsage."),
+  keep("aiBudgetPeriods", "Selestial's own total of what AI providers charged for the company's work each month, and the monthly limit it is held to. Kept to check the providers' invoices. Amounts only.", { uncounted: true }),
+  keep("aiSpendAttempts", "Each request Selestial sent to an AI provider for the company: which model, how much, and when. Never what was asked or answered. Kept to check the providers' invoices.", { uncounted: true }),
+  keep("aiBudgetDenials", "AI requests that weren't sent because they didn't fit the monthly limit: which agent, model and amount. Cleared by age.", { uncounted: true }),
+  keep("aiBudgetIncidents", "Selestial's own notices to its staff about the monthly AI limit. Amounts only.", { uncounted: true }),
   del("costGovernorEvents", "Selestial's internal cost governor thresholds and deferrals for the company: margin control, no personal data."),
   del("impactAssumptions", "The Owner's minutes and hourly rates for the Impact report's estimates."),
   keep("messagingTopUps", "Messaging balance purchases and refunds: Selestial's billing ledger.", { personal: ["invoiceUrl", "problem"] }),
@@ -802,6 +806,7 @@ export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
   excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",
   servicesMigratedAt: "Marks the one-time services migration done, so it never runs on the tombstone.",
   createdAt: "Required. When the company was created. Not personal.",
+  budgetRootId: "Which company's monthly AI limit this one counted towards, so deleting a workspace never gives a business a second one. An id only.",
 };
 
 // ── Scrubbing a row against its validator ─────────────────────────────────────────────────────────

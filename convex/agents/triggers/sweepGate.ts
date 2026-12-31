@@ -4,10 +4,12 @@
  *  AGENT_SWEEP_PRECHECK=on  The sweep first looks at the records with the same query its tool would run. When nothing is
  *                           waiting (no quiet opportunity for Sales, no quiet customer for Retention) no model run starts,
  *                           so no credit is charged and no provider cost is paid. Off: every sweep runs, as before.
+ *  Always: a sweep is Selestial's own idea, so it starts only inside its share of the month's AI ceiling (lib/aiBudget/policy.ts).
  *  COST_GOVERNOR=enforce    A company at 95% or more of its month's provider budget has its sweeps wait for the next day
  *                           (lib/economics/governor.ts). Sweeps are Selestial's own discretionary work; nothing a person
  *                           asked for or paid for is ever held back. In observe mode the deferral is only recorded.
  */
+import { hasDiscretionaryRoom } from "../../lib/aiBudget/ledger";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Agent } from "../../lib/statuses";
@@ -45,6 +47,7 @@ export async function sweepHasWork(ctx: MutationCtx, company: Doc<"companies">, 
 export async function sweepMayStart(ctx: MutationCtx, companyId: Id<"companies">, agent: Agent, now: number, env: Record<string, string | undefined> = process.env): Promise<boolean> {
   const governor = await discretionaryAllowed(ctx, companyId, `sweep:${agent}`, now, env);
   if (!governor.allowed) return false;
+  if (!(await hasDiscretionaryRoom(ctx, companyId, now))) return false;
   if (!precheckOn(env)) return true;
   const company = await ctx.db.get(companyId);
   if (!company) return false;

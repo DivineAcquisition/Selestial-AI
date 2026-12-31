@@ -10,6 +10,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
@@ -83,8 +84,8 @@ export const read = internalAction({
     const held = await reserveExecution(ctx, opened.executionId);
     if (!held.ok) return stop({ status: "needs_attention", note: held.message || "Credits for reading could not be reserved. Try again.", retryable: true }, opened.executionId);
 
-    const meter = usageMeter();
-    const outcome = await documentReader()(input, { role: started.role }, meter.fetch);
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: opened.executionId }, agent: "recruiter", what: "recruiter.applicant_file_read" }));
+    const outcome = await documentReader()(input, { role: started.role }, meter);
     // Every call (a first reading and any deeper one) is recorded against the file's one charge.
     await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.applicant_file_read", executionId: opened.executionId, route: outcome.ok ? outcome.route : undefined });
     if (!outcome.ok) return stop({ status: outcome.state === "refused" ? "unreadable" : "needs_attention", note: outcome.why, retryable: outcome.state !== "refused" }, opened.executionId);

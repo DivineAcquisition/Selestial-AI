@@ -4,6 +4,7 @@
  * a person's own words are never overwritten, and the result is a new version or draft posts for a person to
  * review. Nothing here publishes, launches or spends.
  */
+import { paidAi } from "./lib/aiBudget/paid";
 import { authorityFor } from "./lib/authority";
 import { v } from "convex/values";
 
@@ -245,7 +246,7 @@ export const runDraft = internalAction({
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: reserved.message, blocked: true });
       return;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.draft_campaign" }));
     const drafter = marketingDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: "Marketing's writer isn't connected. Nothing was charged." });
@@ -374,7 +375,7 @@ export const runPlan = internalAction({
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: reserved.message, blocked: true });
       return;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.draft_content_plan" }));
     const drafter = marketingDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: "Marketing's writer isn't connected. Nothing was charged." });
@@ -522,7 +523,7 @@ export const runCreative = internalAction({
     const asked = await ctx.runQuery(internal.marketingWork.creativeVersions, { runId: args.runId });
     const reserved = await reserveExecution(ctx, work.executionId);
     if (!reserved.ok) return void (await end(reserved.message, true));
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.write_creative_set" }));
     const drafter = marketingDrafter(meter);
     if (!drafter) return void (await end("Marketing's writer isn't connected. Nothing was charged."));
     await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 1 });
