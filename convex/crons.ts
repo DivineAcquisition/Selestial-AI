@@ -258,6 +258,8 @@ crons.interval("support files past their time are removed", { hours: 24 }, inter
 // The support assistant: answers whose worker stopped are closed; conversations nobody escalated go after 90 days.
 crons.interval("support assistant closes interrupted answers", { minutes: 2 }, internal.supportAssistant.sweep, {});
 crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
+// Selestial's own website, asked from here (convex/siteWatch.ts). Vercel asks the same of this backend (src/app/api/watch).
+crons.interval("the website answers", { minutes: 5 }, internal.siteWatch.probe, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
 // Selestial's OpenAI account still pays: one word embedded, so staff hear it ran out before a customer does.

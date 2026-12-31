@@ -15,7 +15,7 @@ read and write are checked elsewhere.
 | `hq.selestial.io` | `HQ_ORIGIN` | HQ: Selestial running its own business. Sales (`/sales`) and product news (`/releases`) today; its own dashboard and agents later ([HQ](../hq/00-architecture.md)). Staff only. Its root opens `/sales`. |
 | `docs.selestial.io` | `DOCS_ORIGIN` | The documentation: `/using-selestial`, `/developers`, `/walkthroughs`, `/changelog`, the Markdown copies (`<page>.md`), its own `/llms.txt` (the docs index) and `/llms-full.txt`. Its root opens `/using-selestial`. Indexable. Until the setting exists the same paths are served on whichever host is asked (docs/docs-hub/00-architecture.md). |
 | `updates.selestial.io` | none needed (`UPDATES_ORIGIN` to change it) | What changed in Selestial, week by week, and nothing else. Its root shows `/updates`, and `/2026-12-28` the week that began that Monday. Any page of the main site asked for here opens the updates instead. In production it is `updates.` in front of the public site's name; a preview keeps the page at `/updates` ([release notes](../releases/00-runbook.md)) |
-| `status.selestial.io` | `STATUS_ORIGIN` | Not built. Answers "Not available yet." |
+| `status.selestial.io` | `STATUS_ORIGIN` | Whether Selestial is working right now, and nothing else (`/status`). Any other page asked for here leads back to it. Not indexed ([the status page](../operations/06-heartbeat.md)). |
 
 Each setting holds an origin, such as `https://app.selestial.io`. Host names are never written in the
 code.

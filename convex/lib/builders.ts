@@ -1365,6 +1365,21 @@ export function sharedSecretRoute(def: { secretEnv: string; open: () => boolean;
  * A public GET that says whether THIS backend is alive (GET /health). It is never passed on to another
  * backend, takes nothing from the request, and its handler must answer with reason codes only.
  */
+/**
+ * GET /status, what the public status page shows (convex/operations.ts publicStatus): a state for each part of Selestial
+ * and nothing else. Open to anyone, so the handler returns fixed codes and times, never a company, a count or a detail.
+ */
+export function publicStatusRoute(def: { handler: (ctx: ActionCtx) => Promise<{ parts: Record<string, { state: "ok" | "trouble"; since: number | null }> }> }): PublicHttpAction {
+  return httpAction(async (ctx) => {
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try {
+      return new Response(JSON.stringify(await def.handler(ctx)), { status: 200, headers });
+    } catch {
+      return new Response(JSON.stringify({ parts: null }), { status: 503, headers });
+    }
+  });
+}
+
 export function selfCheckRoute(def: { handler: (ctx: ActionCtx) => Promise<{ ok: boolean; reasons: string[] }> }): PublicHttpAction {
   return httpAction(async (ctx) => {
     const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };

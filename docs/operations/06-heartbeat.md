@@ -7,10 +7,10 @@ that is broken. `GET /health` exists so something **outside** Selestial can noti
 Code: `convex/operations.ts` (`health`, `sendStaffAlerts`, `recordAlertDelivery`), `convex/http.ts`
 (`/health`), `convex/lib/builders.ts` (`selfCheckRoute`). Tests: `convex/operations.test.ts`.
 
-> **Partly in place.** The GitHub Actions monitor below (added December 6, 2026) polls `/health` and the site
-> every 15 minutes from outside Vercel and Convex. It alerts through GitHub issues, so it reaches people only
-> if someone watches the repository or the `uptime` label. A paging service with phone or SMS alerts
-> (below) is still an owner action.
+> **Partly in place.** The website and the backend watch each other every five minutes (below). A person is called only
+> once the paging service is set up: two settings in Vercel, still an owner action. The GitHub monitor (added December 6,
+> 2026) is meant to run every 15 minutes, but GitHub starts it far less often: 12 runs between December 28 and 31, 4 to 11
+> hours apart. Don't count on it to notice an outage.
 
 ## The address
 
@@ -56,10 +56,52 @@ and `/health` turns to `alerts_undelivered` after 20 minutes.
 On a backend that is not production, alerts go only to `TEST_RECIPIENTS`; with no staff address on that
 list they are dropped (recorded as such) rather than left to grow.
 
+## The website and the backend watch each other
+
+Vercel serves the website and Convex runs the backend, so when one stops the other can still say so.
+
+| Who asks | What | When it fails |
+|---|---|---|
+| The backend (`convex/siteWatch.ts`, every 5 minutes, production only) | `APP_ORIGIN/login` and `LINK_ORIGIN/robots.txt`, two tries each | Two misses in a row open the critical incident `website_down`, and staff are emailed as for any other |
+| Vercel (`/api/watch`, every 5 minutes, `vercel.json`) | The backend's `/health`, two tries | It stops checking in with the paging service, which then calls someone |
+
+**The paging service is told when things are well, not when they aren't.** So a dead backend, a dead website, a failed
+deployment and a schedule that stopped all look the same to it, and all reach a person.
+
+To set it up (about ten minutes, once):
+
+1. In a paging service that offers heartbeats (Better Stack, Healthchecks.io, Cronitor and others do), add one: expected
+   every **5 minutes**, with **10 minutes** of grace. Have it phone or text a person, and name who covers nights.
+2. In Vercel, on the production project, add for Production: `UPTIME_HEARTBEAT_URL`, the address it gave you, and
+   `CRON_SECRET`, a random value of 16 characters or more. Vercel sends the secret with each scheduled call; without it
+   `/api/watch` does nothing. Redeploy.
+3. Test it: pause the heartbeat's cron in Vercel (Settings › Cron Jobs) for 20 minutes and check that the phone rings.
+4. Write in `00-decisions.md` which service it is and who is called.
+
+`/api/watch` answers `{"ok":true,"problem":null,"checkedIn":"yes"}` when all is well. `checkedIn` is `not_set` until the
+address is added, and `no` when the paging service didn't take it (Vercel's logs say so).
+
+A check of `/health` made by the paging service itself, from its own machines, is a good second one (below). It doesn't
+notice a website that is down, and the heartbeat doesn't notice a network problem between the paging service and Convex.
+
+## The status page
+
+`status.selestial.io` (`src/app/status`) says whether each part of Selestial is working: the website, records and scheduled
+work, agents, texting and email. Anyone can open it, without signing in.
+
+- It reads the backend's `GET /status` each time it is opened, and again every minute. `/status` gives a state for each part
+  and when it began: never a company, a provider's name, a count or a message.
+- The states come from the platform incidents staff work on (`website_down`, `telnyx_key_refused`, `telnyx_unreachable`,
+  `provider_paused`), once one has lasted **ten minutes**. Scheduled work is late when the checks themselves have stopped. One
+  company's own problem is never on it: that is on its Home.
+- When the backend doesn't answer, the page still does, and says so.
+- **What it can't do:** it runs on Vercel, so when Vercel is down it is down too. A page hosted by the paging service would
+  not be. It keeps no history, and nobody can post a message to it.
+
 ## External monitor (in the repository)
 
-`.github/workflows/uptime.yml` runs `scripts/uptime-probe.mjs` at :07, :22, :37 and :52 past each hour on
-GitHub's machines. It checks:
+`.github/workflows/uptime.yml` asks to run `scripts/uptime-probe.mjs` at :07, :22, :37 and :52 past each hour on
+GitHub's machines. In practice it runs three or four times a day. It checks:
 
 - `stoic-gazelle-731.convex.site/health`: `200` with `"ok":true`;
 - `www.selestial.io`: `200`;
@@ -82,7 +124,7 @@ named person received the notification.
 
 **Limits:**
 
-- GitHub starts scheduled runs late under load, and occasionally skips them.
+- GitHub starts scheduled runs late and skips most of them (see the top of this page).
 - Scheduled workflows pause after 60 days without repository activity.
 
 It is an independent second opinion, not a pager. Read-only and public: it needs no secret.

@@ -1577,6 +1577,7 @@ import type * as setupWork from "../setupWork.js";
 import type * as sign from "../sign.js";
 import type * as signInFactors from "../signInFactors.js";
 import type * as signupAlerts from "../signupAlerts.js";
+import type * as siteWatch from "../siteWatch.js";
 import type * as smsConversations from "../smsConversations.js";
 import type * as smsOps from "../smsOps.js";
 import type * as squareCards from "../squareCards.js";
@@ -3208,6 +3209,7 @@ declare const fullApi: ApiFromModules<{
   sign: typeof sign;
   signInFactors: typeof signInFactors;
   signupAlerts: typeof signupAlerts;
+  siteWatch: typeof siteWatch;
   smsConversations: typeof smsConversations;
   smsOps: typeof smsOps;
   squareCards: typeof squareCards;

@@ -76,6 +76,7 @@ const CHECK_LABEL: Record<string, string> = {
   google: "Google",
   connectors: "Jobber / Housecall Pro",
   company_accounts: "HighLevel / Quo / Square",
+  website: "Selestial's website",
   texting: "Texting registration",
   ai_billing: "AI credit settlement",
   messaging_billing: "Messaging settlement",

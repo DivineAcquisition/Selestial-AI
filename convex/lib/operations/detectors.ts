@@ -1795,6 +1795,40 @@ const formVerification: Detector = {
   },
 };
 
+/** Selestial's own website, asked every five minutes (convex/siteWatch.ts). One missed answer is not an outage; two in a row are. */
+const website: Detector = {
+  check: "website",
+  everyMinutes: 5,
+  scan: async (ctx) => {
+    const latest = await ctx.db.query("opsSignals").withIndex("by_kind_at", (q) => q.eq("kind", "site_probe")).order("desc").first();
+    return latest ? [ref("opsSignals", "website")] : [];
+  },
+  evaluate: async (ctx, source, now) => {
+    const recent = await ctx.db
+      .query("opsSignals")
+      .withIndex("by_kind_at", (q) => q.eq("kind", "site_probe").gt("at", now - 6 * HOUR))
+      .order("desc")
+      .take(80);
+    if (recent[0]?.outcome !== "unreachable" || recent[1]?.outcome !== "unreachable") return null;
+    const up = recent.findIndex((row) => row.outcome === "ok");
+    const failing = up === -1 ? recent : recent.slice(0, up);
+    return {
+      key: "platform:website",
+      kind: "website_down",
+      area: "platform",
+      severity: "critical",
+      state: "needs_staff",
+      title: "Selestial's website isn't answering",
+      impact: "Nobody can open Selestial, and customers' and cleaners' links don't open. Agents, texts and incoming messages go on.",
+      nextAction: "Look at Vercel's status page and the latest deployment. If a release just went out, promote the last good one (docs/operations/11-disaster-recovery.md, 2.6).",
+      diagnostics: recent[0].detail.slice(0, 200),
+      source,
+      since: failing[failing.length - 1].at,
+      attempts: failing.length,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1823,6 +1857,7 @@ export const DETECTORS: readonly Detector[] = [
   scheduledFunctions,
   usageCost,
   formVerification,
+  website,
 ];
 
 export function detectorFor(check: Check): Detector {
