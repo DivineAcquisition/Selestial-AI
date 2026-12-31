@@ -163,6 +163,15 @@ async function main() {
     return token;
   };
 
+  await check("inviting a Manager needs the Owner's sign-in confirmed: refused before, allowed after", async () => {
+    // This runtime drops `fva` from the identity, so nothing is known of the sign-in until the session confirms it, as the app does.
+    const before = await refused(as(owner).mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" }));
+    expect(/confirm it's you/i.test(before), `before confirming, inviting a Manager answered: ${before}`);
+    const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    expect(confirmed.recorded === true, `the Owner's sign-in was not recorded: ${JSON.stringify(confirmed)}`);
+    return { before };
+  });
+
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {
     const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
