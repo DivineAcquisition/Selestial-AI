@@ -101,7 +101,7 @@ function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
 }
 
 function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whether a whole set can be started here. */ sets: boolean; assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
-  const { companyId } = useCompany();
+  const { companyId, timezone } = useCompany();
   const upload = useUpload();
   const register = useMutation(api.creative.register);
   const grant = useMutation(api.creative.grantMarketingPermission);
@@ -181,7 +181,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
                 if (jobId) void run("import", async () => setNotice(`${(await importPhotos({ companyId, jobId: jobId as Id<"jobs"> })).added} photo(s) added from the visit.`));
               }}
               loading={visits.status === "LoadingFirstPage"}
-              options={visits.results.map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString()} · ${visit.serviceType}` }))}
+              options={visits.results.map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric" })} · ${visit.serviceType}` }))}
               placeholder={visits.status === "LoadingFirstPage" ? "Loading visits…" : visits.results.length ? "Choose a completed visit" : "No completed visits in 90 days"}
               emptyText="No completed visits in 90 days."
               searchable="auto"

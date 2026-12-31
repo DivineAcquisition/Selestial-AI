@@ -165,7 +165,7 @@ export const availability = workflowQuery({
       if (action.permission && action.agent) {
         const authority = await authorityFor(ctx, ctx.companyId, action.permission, Date.now(), { revision: 1 });
         const name = AGENT_LABELS[action.agent];
-        const href = `/app/agents/${action.agent}/playbook`;
+        const href = `/app/settings/agents?agent=${action.agent}`;
         if (authority.kind === "paused") row = { ...row, state: "paused", why: `${name} is paused. Its steps wait until you resume it.`, href };
         else if (authority.kind === "unavailable") row = { ...row, state: "unavailable", why: authority.why, href: "/app/settings/billing" };
         else if (authority.kind !== "level") row = { ...row, state: "unavailable", why: "Only a person does this." };
@@ -510,7 +510,7 @@ export const attention = workflowQuery({
       const workflow = await workflowOf(row.workflowId);
       if (workflow && row.pending?.approvalId) out.push({ key: `approval:${row._id}`, kind: "approval", workflowId: workflow._id, workflow: workflow.name, words: row.words, who: "Owners and Managers", records: 1, more: false, runs: [{ id: row._id, label: row.record.label }], next: { label: "Review it", href: `/app/approvals?open=approval:${row.pending.approvalId}` } });
     }
-    await group(active.filter((row) => row.doing === "paused_agent"), LIMIT, "waiting_agent", "The Owner, in Agent Controls", (row) => ({ label: `Open ${AGENT_LABELS[row.agent] ?? "the agent"}`, href: `/app/agents/${row.agent}/playbook` }));
+    await group(active.filter((row) => row.doing === "paused_agent"), LIMIT, "waiting_agent", "The Owner, in Agent Controls", (row) => ({ label: `Open ${AGENT_LABELS[row.agent] ?? "the agent"}`, href: `/app/settings/agents?agent=${row.agent}` }));
 
     for (const workflow of await store.listFor(ctx)) {
       if (workflow.state === "held") {

@@ -21,6 +21,7 @@ There is no second way to write a record. Tools reach it through `perform` and `
 | `book_visit` `move_visit` `cancel_visit` `change_visit_crew` `change_recurring_plan` | `visitTools.ts` |
 | `create_invoice` `send_invoice` `send_payment_reminders` `record_payment` `log_expense` | `moneyTools.ts` |
 | `agent_permissions` `set_agent_permission` `pause_agent` `resume_agent` `set_service_area` `set_business_hours` `turn_on_business_email` `record_message_permission` `set_agreement_signers` `remind_signers` `set_role_pay` `send_job_application` `add_interview_times` `list_marketing_posts` `approve_marketing_post` `ask_visit_feedback` `invite_client_back` | `controlTools.ts` |
+| `list_integrations` `request_integration` | `integrationTools.ts` |
 
 `edit_service_draft` also takes a person's answer that a template's amounts are right (`amountsConfirmed`) and that the
 company has what the service needs (`confirmRequirements`). Before, a service started from a template in chat could never

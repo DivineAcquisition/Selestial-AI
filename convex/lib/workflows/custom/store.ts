@@ -180,7 +180,7 @@ export async function prerequisitesOf(ctx: Reader | Writer, def: Definition): Pr
     if (action.permission && action.agent) {
       const name = AGENT_LABELS[action.agent];
       const authority = await authorityFor(ctx, ctx.companyId, action.permission, Date.now(), { revision: 1 });
-      const controls = `/app/agents/${action.agent}/playbook`;
+      const controls = `/app/settings/agents?agent=${action.agent}`;
       if (authority.kind === "unavailable") add(true, authority.why, "/app/settings/billing");
       else if (authority.kind === "paused") add(false, `${name} is paused, so its steps wait until you resume it.`, controls);
       else if (authority.kind !== "level") add(true, `“${action.label}” is a person's decision, so it can't be a step.`, null);
