@@ -130,23 +130,23 @@ AI is an ordinary month with every efficiency lever on, held to $45. A negative 
 
 ### When costs go wrong, 25 companies
 
-| What changes | Recruiter $49 | Recruiter $69 | Launch $149 | Operate $199 | Operate $299 |
+| What changes | Recruiter $49 | Recruiter $69 | Launch $149 | Operate $199 | Operate $349 |
 | --- | --- | --- | --- | --- | --- |
-| As planned | 69.3% | 77.1% | 82.1% | 68.0% | 77.5% |
-| Fees at 4.6% + $0.30 | 68.3% | 76.1% | 81.1% | 67.0% | 76.5% |
-| 5% of revenue refunded | 67.6% | 75.9% | 81.2% | 66.3% | 76.3% |
-| Twice the support | 65.2% | 74.2% | 79.4% | 61.9% | 73.5% |
-| All three | 62.3% | 71.8% | 77.3% | 58.9% | 71.0% |
+| As planned | 69.3% | 77.1% | 82.1% | 68.0% | 80.2% |
+| Fees at 4.6% + $0.30 | 68.3% | 76.1% | 81.1% | 67.0% | 79.2% |
+| 5% of revenue refunded | 67.6% | 75.9% | 81.2% | 66.3% | 79.1% |
+| Twice the support | 65.2% | 74.2% | 79.4% | 61.9% | 76.7% |
+| All three | 62.3% | 71.8% | 77.3% | 58.9% | 74.5% |
 
 ### Mixed companies, weighted by what they pay
 
-| Companies | Recruiter $69 | Launch $149 | Operate $299 | Operate $199 | Revenue | AI | Everything else | Margin | Contribution before shared bills |
+| Companies | Recruiter $69 | Launch $149 | Operate $349 | Operate $199 | Revenue | AI | Everything else | Margin | Contribution before shared bills |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 5 | 3 | 1 | 1 | 0 | $655.00 | $76.89 | $132.88 | 68.0% | $530.78 |
-| 10 | 4 | 2 | 3 | 1 | $1,670.00 | $220.36 | $213.17 | 74.0% | $1,322.02 |
-| 25 | 10 | 5 | 7 | 3 | $4,125.00 | $550.89 | $402.80 | 76.9% | $3,256.86 |
-| 50 | 20 | 10 | 17 | 3 | $8,550.00 | $1,101.78 | $730.85 | 78.6% | $6,802.92 |
-| 100 | 40 | 20 | 37 | 3 | $17,400.00 | $2,203.56 | $1,402.95 | 79.3% | $13,895.04 |
+| 5 | 3 | 1 | 1 | 0 | $705.00 | $76.89 | $134.68 | 70.0% | $578.98 |
+| 10 | 4 | 2 | 3 | 1 | $1,820.00 | $220.36 | $218.57 | 75.9% | $1,466.62 |
+| 25 | 10 | 5 | 7 | 3 | $4,475.00 | $550.89 | $415.40 | 78.4% | $3,594.26 |
+| 50 | 20 | 10 | 17 | 3 | $9,400.00 | $1,101.78 | $761.45 | 80.2% | $7,622.32 |
+| 100 | 40 | 20 | 37 | 3 | $19,250.00 | $2,203.56 | $1,469.55 | 80.9% | $15,678.44 |
 
 ### What companies want, and what $45 delivers
 

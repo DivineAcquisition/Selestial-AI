@@ -142,7 +142,7 @@ describe("partner payouts, in any order", () => {
     for (let step = 0; step < STEPS; step += 1) {
       const roll = next();
       if (roll < 0.22) {
-        const invoice = { ref: `in_${(n += 1)}`, companyId: pick(companies), cents: pick([4900, 29900, 29900, 9999]), refunded: 0 };
+        const invoice = { ref: `in_${(n += 1)}`, companyId: pick(companies), cents: pick([4900, 29900, 34900, 9999]), refunded: 0 };
         invoices.push(invoice);
         await go(`${invoice.ref} paid ${invoice.cents}`, () => event(invoice.companyId, "renewal", invoice.ref, invoice.cents));
       } else if (roll < 0.34 && invoices.length) {

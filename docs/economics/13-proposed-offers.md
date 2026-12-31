@@ -1,15 +1,15 @@
 # 13 · Proposed offers
 
 Put to the Owner on December 30, 2026, and brought up to date on December 31 with the prices the Owner has since set: **Recruiter $69,
-Operate $299, and $249 for early places.** Those three are on sale through the ordinary catalog. **Nothing else here is.** No page,
+Operate $349, and $249 for early places.** Those three are on sale through the ordinary catalog. **Nothing else here is.** No page,
 checkout or grant reads the proposal (`convex/lib/economics/proposals.ts`); a test keeps it so.
 
 ## The recommendation
 
 | Offer | Do this | Why |
 | --- | --- | --- |
-| Operate $299 | **Ready**, once the efficiency changes are on. New companies get up to three hours of help moving their records | 77.5% on an ordinary month, 76.1% at the limit. It was 80.2% at $349 |
-| Operate, early $249 | **Know what it earns.** 25 places in all | 73.7% projected, under the 75% target, then 77.5% |
+| Operate $349 | **Ready**, once the efficiency changes are on. New companies get up to three hours of help moving their records | 80.2% on an ordinary month, 79.0% at the limit. It would be 77.5% at $299 |
+| Operate, early $249 | **Know what it earns.** 25 places in all | 73.7% projected, under the 75% target, then 80.2% |
 | Operate, early $199 already sold | **Keep every one** as sold: price, 12 months, credits, then the standard price | 68.0% projected |
 | Launch $149 | **Ready.** No change | 82.1% |
 | Recruiter $69 | **Ready.** No change | 77.1% |
@@ -68,11 +68,11 @@ Judged at 25 companies with every lever on.
 
 | Offer | Price | Role | AI limit | Ordinary AI | Margin | After the starting price | At its limit | Ordinary month done | Heavy month done | All credits done | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operate, $199 early price already sold | $199.00 | Keep | $45.00 | $40.81 | 68.0% | 77.5% | 65.9% | 100.0% | 86.4% | 95.2% | **revise** |
-| Operate, $249 early price | $249.00 | Keep | $45.00 | $40.81 | 73.7% | 77.5% | 72.0% | 100.0% | 86.4% | 95.2% | **revise** |
-| Operate with migration help | $299.00 | Recommended | $45.00 | $40.81 | 77.5% | same | 76.1% | 100.0% | 86.4% | 95.2% | **ready** |
-| Operate, $199 for 3 months | $199.00 | Alternative | $45.00 | $40.81 | 68.0% | 77.5% | 65.9% | 100.0% | 86.4% | 95.2% | **revise** |
-| Operate at $349 | $349.00 | Price test | $45.00 | $40.81 | 80.2% | same | 79.0% | 100.0% | 86.4% | 95.2% | **ready** |
+| Operate, $199 early price already sold | $199.00 | Keep | $45.00 | $40.81 | 68.0% | 80.2% | 65.9% | 100.0% | 86.4% | 95.2% | **revise** |
+| Operate, $249 early price | $249.00 | Keep | $45.00 | $40.81 | 73.7% | 80.2% | 72.0% | 100.0% | 86.4% | 95.2% | **revise** |
+| Operate with migration help | $349.00 | Recommended | $45.00 | $40.81 | 80.2% | same | 79.0% | 100.0% | 86.4% | 95.2% | **ready** |
+| Operate, $199 for 3 months | $199.00 | Alternative | $45.00 | $40.81 | 68.0% | 80.2% | 65.9% | 100.0% | 86.4% | 95.2% | **revise** |
+| Operate at $299 | $299.00 | Alternative | $45.00 | $40.81 | 77.5% | same | 76.1% | 100.0% | 86.4% | 95.2% | **ready** |
 | Operate at $399 | $399.00 | Price test | $45.00 | $40.81 | 82.2% | same | 81.2% | 100.0% | 86.4% | 95.2% | **ready** |
 | Operate at $449 | $449.00 | Price test | $45.00 | $40.81 | 83.8% | same | 82.9% | 100.0% | 86.4% | 95.2% | **ready** |
 | Launch at $149 | $149.00 | Recommended | $39.00 | $13.50 | 82.1% | same | 65.0% | 100.0% | 100.0% | 100.0% | **ready** |
@@ -87,18 +87,18 @@ Contribution is after AI, support, usage and fees, before shared bills. The step
 
 | Offer | Leaves each month | Revenue | Contribution | Revenue with step-up loss | Contribution with it | Contribution by month 3 | Most to spend winning one |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Operate, $199 early price already sold | 3% | $5,617.00 | $4,274.86 | $5,079.08 | $3,848.69 | $408.94 | $408.94 |
-| Operate, $199 early price already sold | 5% | $4,117.20 | $3,104.02 | $3,774.03 | $2,832.14 | $400.74 | $400.74 |
-| Operate, $199 early price already sold | 8% | $2,761.33 | $2,051.95 | $2,583.07 | $1,910.72 | $388.64 | $382.14 |
-| Operate, $249 early price | 3% | $6,127.26 | $4,766.76 | $5,589.34 | $4,340.58 | $549.25 | $549.25 |
-| Operate, $249 early price | 5% | $4,576.84 | $3,547.11 | $4,233.67 | $3,275.23 | $538.23 | $538.23 |
-| Operate, $249 early price | 8% | $3,156.54 | $2,432.93 | $2,978.28 | $2,291.70 | $521.98 | $458.34 |
-| Operate with migration help | 3% | $6,637.52 | $5,183.65 | $6,637.52 | $5,183.65 | $614.55 | $614.55 |
-| Operate with migration help | 5% | $5,036.48 | $3,915.21 | $5,036.48 | $3,915.21 | $600.72 | $600.72 |
-| Operate with migration help | 8% | $3,551.74 | $2,738.91 | $3,551.74 | $2,738.91 | $580.32 | $547.78 |
-| Operate, $199 for 3 months | 3% | $6,346.43 | $4,978.04 | $5,481.36 | $4,292.68 | $408.94 | $408.94 |
-| Operate, $199 for 3 months | 5% | $4,751.23 | $3,715.23 | $4,123.69 | $3,218.05 | $400.74 | $400.74 |
-| Operate, $199 for 3 months | 8% | $3,275.10 | $2,547.23 | $2,866.42 | $2,223.44 | $388.64 | $388.64 |
+| Operate, $199 early price already sold | 3% | $6,216.69 | $4,852.97 | $5,588.81 | $4,340.08 | $408.94 | $408.94 |
+| Operate, $199 early price already sold | 5% | $4,499.78 | $3,472.83 | $4,099.22 | $3,145.62 | $400.74 | $400.74 |
+| Operate, $199 early price already sold | 8% | $2,960.06 | $2,243.52 | $2,751.99 | $2,073.56 | $388.64 | $388.64 |
+| Operate, $249 early price | 3% | $6,726.95 | $5,344.86 | $6,099.08 | $4,831.97 | $549.25 | $549.25 |
+| Operate, $249 early price | 5% | $4,959.42 | $3,915.92 | $4,558.86 | $3,588.72 | $538.23 | $538.23 |
+| Operate, $249 early price | 8% | $3,355.26 | $2,624.50 | $3,147.20 | $2,454.54 | $521.98 | $490.91 |
+| Operate with migration help | 3% | $7,747.48 | $6,253.65 | $7,747.48 | $6,253.65 | $754.86 | $754.86 |
+| Operate with migration help | 5% | $5,878.70 | $4,727.11 | $5,878.70 | $4,727.11 | $738.21 | $738.21 |
+| Operate with migration help | 8% | $4,145.68 | $3,311.46 | $4,145.68 | $3,311.46 | $713.66 | $662.29 |
+| Operate, $199 for 3 months | 3% | $7,310.84 | $5,907.73 | $6,301.11 | $5,082.91 | $408.94 | $408.94 |
+| Operate, $199 for 3 months | 5% | $5,450.83 | $4,389.64 | $4,718.35 | $3,791.30 | $400.74 | $400.74 |
+| Operate, $199 for 3 months | 8% | $3,730.72 | $2,986.44 | $3,253.69 | $2,596.77 | $388.64 | $388.64 |
 
 ### Month by month at 5% leaving, with the step-up loss
 
@@ -106,42 +106,42 @@ Of 100 customers: how many are left, and total contribution so far.
 
 | Month | Operate, $199 early price already sold | Operate, $249 early price | Operate with migration help | Operate, $199 for 3 months |
 | --- | --- | --- | --- | --- |
-| 1 | 100.0 left, $14,048.60 | 100.0 left, $18,868.60 | 100.0 left, $16,188.60 | 100.0 left, $14,048.60 |
-| 2 | 95.0 left, $27,394.77 | 95.0 left, $36,793.77 | 95.0 left, $38,692.77 | 95.0 left, $27,394.77 |
-| 3 | 90.3 left, $40,073.63 | 90.3 left, $53,822.68 | 90.3 left, $60,071.73 | 90.3 left, $40,073.63 |
-| 4 | 85.7 left, $52,118.55 | 85.7 left, $70,000.15 | 85.7 left, $80,381.74 | 72.9 left, $57,337.14 |
-| 5 | 81.5 left, $63,561.22 | 81.5 left, $85,368.74 | 81.5 left, $99,676.26 | 69.2 left, $73,737.48 |
-| 6 | 77.4 left, $74,431.76 | 77.4 left, $99,968.90 | 77.4 left, $118,006.04 | 65.8 left, $89,317.80 |
-| 7 | 73.5 left, $84,758.77 | 73.5 left, $113,839.06 | 73.5 left, $135,419.34 | 62.5 left, $104,119.10 |
-| 8 | 69.8 left, $94,569.43 | 69.8 left, $127,015.71 | 69.8 left, $151,961.98 | 59.4 left, $118,180.34 |
-| 9 | 66.3 left, $103,889.56 | 66.3 left, $139,533.52 | 66.3 left, $167,677.48 | 56.4 left, $131,538.51 |
-| 10 | 63.0 left, $112,743.68 | 63.0 left, $151,425.44 | 63.0 left, $182,607.20 | 53.6 left, $144,228.78 |
-| 11 | 59.9 left, $121,155.10 | 59.9 left, $162,722.77 | 59.9 left, $196,790.44 | 50.9 left, $156,284.54 |
-| 12 | 56.9 left, $129,145.95 | 56.9 left, $173,455.23 | 56.9 left, $210,264.52 | 48.3 left, $167,737.50 |
-| 13 | 45.9 left, $140,026.26 | 45.9 left, $184,335.55 | 54.0 left, $223,064.89 | 45.9 left, $178,617.82 |
-| 14 | 43.6 left, $150,362.57 | 43.6 left, $194,671.85 | 51.3 left, $235,225.25 | 43.6 left, $188,954.12 |
-| 15 | 41.5 left, $160,182.05 | 41.5 left, $204,491.34 | 48.8 left, $246,777.59 | 41.5 left, $198,773.61 |
-| 16 | 39.4 left, $169,510.56 | 39.4 left, $213,819.85 | 46.3 left, $257,752.31 | 39.4 left, $208,102.12 |
-| 17 | 37.4 left, $178,372.65 | 37.4 left, $222,681.94 | 44.0 left, $268,178.29 | 37.4 left, $216,964.21 |
-| 18 | 35.5 left, $186,791.63 | 35.5 left, $231,100.92 | 41.8 left, $278,082.98 | 35.5 left, $225,383.19 |
-| 19 | 33.8 left, $194,789.67 | 33.8 left, $239,098.96 | 39.7 left, $287,492.43 | 33.8 left, $233,381.22 |
-| 20 | 32.1 left, $202,387.80 | 32.1 left, $246,697.09 | 37.7 left, $296,431.41 | 32.1 left, $240,979.36 |
-| 21 | 30.5 left, $209,606.02 | 30.5 left, $253,915.31 | 35.8 left, $304,923.44 | 30.5 left, $248,197.58 |
-| 22 | 28.9 left, $216,463.34 | 28.9 left, $260,772.63 | 34.1 left, $312,990.87 | 28.9 left, $255,054.90 |
-| 23 | 27.5 left, $222,977.79 | 27.5 left, $267,287.07 | 32.4 left, $320,654.92 | 27.5 left, $261,569.34 |
-| 24 | 26.1 left, $229,166.51 | 26.1 left, $273,475.80 | 30.7 left, $327,935.78 | 26.1 left, $267,758.07 |
-| 25 | 24.8 left, $235,045.80 | 24.8 left, $279,355.09 | 29.2 left, $334,852.59 | 24.8 left, $273,637.36 |
-| 26 | 23.6 left, $240,631.13 | 23.6 left, $284,940.41 | 27.7 left, $341,423.56 | 23.6 left, $279,222.68 |
-| 27 | 22.4 left, $245,937.19 | 22.4 left, $290,246.47 | 26.4 left, $347,665.98 | 22.4 left, $284,528.74 |
-| 28 | 21.3 left, $250,977.94 | 21.3 left, $295,287.23 | 25.0 left, $353,596.28 | 21.3 left, $289,569.50 |
-| 29 | 20.2 left, $255,766.66 | 20.2 left, $300,075.95 | 23.8 left, $359,230.07 | 20.2 left, $294,358.22 |
-| 30 | 19.2 left, $260,315.94 | 19.2 left, $304,625.23 | 22.6 left, $364,582.16 | 19.2 left, $298,907.50 |
-| 31 | 18.2 left, $264,637.76 | 18.2 left, $308,947.05 | 21.5 left, $369,666.66 | 18.2 left, $303,229.32 |
-| 32 | 17.3 left, $268,743.49 | 17.3 left, $313,052.77 | 20.4 left, $374,496.92 | 17.3 left, $307,335.04 |
-| 33 | 16.5 left, $272,643.93 | 16.5 left, $316,953.22 | 19.4 left, $379,085.68 | 16.5 left, $311,235.48 |
-| 34 | 15.6 left, $276,349.35 | 15.6 left, $320,658.63 | 18.4 left, $383,444.99 | 15.6 left, $314,940.90 |
-| 35 | 14.9 left, $279,869.49 | 14.9 left, $324,178.78 | 17.5 left, $387,586.34 | 14.9 left, $318,461.05 |
-| 36 | 14.1 left, $283,213.63 | 14.1 left, $327,522.92 | 16.6 left, $391,520.63 | 14.1 left, $321,805.19 |
+| 1 | 100.0 left, $14,048.60 | 100.0 left, $18,868.60 | 100.0 left, $21,008.60 | 100.0 left, $14,048.60 |
+| 2 | 95.0 left, $27,394.77 | 95.0 left, $36,793.77 | 95.0 left, $48,091.77 | 95.0 left, $27,394.77 |
+| 3 | 90.3 left, $40,073.63 | 90.3 left, $53,822.68 | 90.3 left, $73,820.78 | 90.3 left, $40,073.63 |
+| 4 | 85.7 left, $52,118.55 | 85.7 left, $70,000.15 | 85.7 left, $98,263.34 | 72.9 left, $60,849.81 |
+| 5 | 81.5 left, $63,561.22 | 81.5 left, $85,368.74 | 81.5 left, $121,483.78 | 69.2 left, $80,587.18 |
+| 6 | 77.4 left, $74,431.76 | 77.4 left, $99,968.90 | 77.4 left, $143,543.19 | 65.8 left, $99,337.68 |
+| 7 | 73.5 left, $84,758.77 | 73.5 left, $113,839.06 | 73.5 left, $164,499.63 | 62.5 left, $117,150.65 |
+| 8 | 69.8 left, $94,569.43 | 69.8 left, $127,015.71 | 69.8 left, $184,408.25 | 59.4 left, $134,072.98 |
+| 9 | 66.3 left, $103,889.56 | 66.3 left, $139,533.52 | 66.3 left, $203,321.43 | 56.4 left, $150,149.19 |
+| 10 | 63.0 left, $112,743.68 | 63.0 left, $151,425.44 | 63.0 left, $221,288.96 | 53.6 left, $165,421.58 |
+| 11 | 59.9 left, $121,155.10 | 59.9 left, $162,722.77 | 59.9 left, $238,358.11 | 50.9 left, $179,930.36 |
+| 12 | 56.9 left, $129,145.95 | 56.9 left, $173,455.23 | 56.9 left, $254,573.81 | 48.3 left, $193,713.70 |
+| 13 | 45.9 left, $142,240.12 | 45.9 left, $186,549.41 | 54.0 left, $269,978.72 | 45.9 left, $206,807.88 |
+| 14 | 43.6 left, $154,679.58 | 43.6 left, $198,988.87 | 51.3 left, $284,613.38 | 43.6 left, $219,247.34 |
+| 15 | 41.5 left, $166,497.07 | 41.5 left, $210,806.36 | 48.8 left, $298,516.31 | 41.5 left, $231,064.83 |
+| 16 | 39.4 left, $177,723.69 | 39.4 left, $222,032.98 | 46.3 left, $311,724.10 | 39.4 left, $242,291.45 |
+| 17 | 37.4 left, $188,388.98 | 37.4 left, $232,698.26 | 44.0 left, $324,271.49 | 37.4 left, $252,956.74 |
+| 18 | 35.5 left, $198,521.00 | 35.5 left, $242,830.29 | 41.8 left, $336,191.52 | 35.5 left, $263,088.76 |
+| 19 | 33.8 left, $208,146.42 | 33.8 left, $252,455.71 | 39.7 left, $347,515.54 | 33.8 left, $272,714.18 |
+| 20 | 32.1 left, $217,290.57 | 32.1 left, $261,599.86 | 37.7 left, $358,273.36 | 32.1 left, $281,858.33 |
+| 21 | 30.5 left, $225,977.51 | 30.5 left, $270,286.80 | 35.8 left, $368,493.30 | 30.5 left, $290,545.27 |
+| 22 | 28.9 left, $234,230.11 | 28.9 left, $278,539.39 | 34.1 left, $378,202.23 | 28.9 left, $298,797.86 |
+| 23 | 27.5 left, $242,070.07 | 27.5 left, $286,379.36 | 32.4 left, $387,425.72 | 27.5 left, $306,637.83 |
+| 24 | 26.1 left, $249,518.04 | 26.1 left, $293,827.33 | 30.7 left, $396,188.03 | 26.1 left, $314,085.80 |
+| 25 | 24.8 left, $256,593.61 | 24.8 left, $300,902.89 | 29.2 left, $404,512.23 | 24.8 left, $321,161.36 |
+| 26 | 23.6 left, $263,315.40 | 23.6 left, $307,624.68 | 27.7 left, $412,420.22 | 23.6 left, $327,883.15 |
+| 27 | 22.4 left, $269,701.10 | 22.4 left, $314,010.38 | 26.4 left, $419,932.81 | 22.4 left, $334,268.86 |
+| 28 | 21.3 left, $275,767.51 | 21.3 left, $320,076.80 | 25.0 left, $427,069.77 | 21.3 left, $340,335.27 |
+| 29 | 20.2 left, $281,530.61 | 20.2 left, $325,839.89 | 23.8 left, $433,849.88 | 20.2 left, $346,098.37 |
+| 30 | 19.2 left, $287,005.55 | 19.2 left, $331,314.83 | 22.6 left, $440,290.99 | 19.2 left, $351,573.31 |
+| 31 | 18.2 left, $292,206.74 | 18.2 left, $336,516.03 | 21.5 left, $446,410.04 | 18.2 left, $356,774.50 |
+| 32 | 17.3 left, $297,147.87 | 17.3 left, $341,457.16 | 20.4 left, $452,223.14 | 17.3 left, $361,715.63 |
+| 33 | 16.5 left, $301,841.95 | 16.5 left, $346,151.24 | 19.4 left, $457,745.58 | 16.5 left, $366,409.71 |
+| 34 | 15.6 left, $306,301.32 | 15.6 left, $350,610.61 | 18.4 left, $462,991.90 | 15.6 left, $370,869.08 |
+| 35 | 14.9 left, $310,537.73 | 14.9 left, $354,847.02 | 17.5 left, $467,975.90 | 14.9 left, $375,105.49 |
+| 36 | 14.1 left, $314,562.31 | 14.1 left, $358,871.60 | 16.6 left, $472,710.71 | 14.1 left, $379,130.07 |
 
 ### Credit packs
 

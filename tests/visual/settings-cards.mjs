@@ -66,7 +66,7 @@ await Promise.all([
   }),
   check("plans: buying shows the early price, what follows it and the card check, before anything is asked", `${PLAN}&shows=none`, async (page) => {
     const card = page.getByRole("region", { name: "Operate" });
-    for (const words of ["$249", "For your first 12 months, then $299.", "a $1.00 hold checks it first", "4 of 25 early-user places left"]) await card.getByText(words).first().waitFor();
+    for (const words of ["$249", "For your first 12 months, then $349.", "a $1.00 hold checks it first", "4 of 25 early-user places left"]) await card.getByText(words).first().waitFor();
     assert.equal((await calls(page, "billing:startPlanChange")).length, 0);
     await card.getByRole("button", { name: "Choose Operate" }).click();
     assert.deepEqual((await calls(page, "billing:startPlanChange")).map((args) => args.plan), ["operate"]);

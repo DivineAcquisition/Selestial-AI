@@ -201,7 +201,7 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
 
 /**
  * Monthly Selestial Credits included in each plan, as approved by the Owner: Launch 1,500 at $149 and Operate 5,000 at
- * $299 (kept December 31, 2026, when the price went back from $349); Recruiter 500 at $69 (December 30, 2026; $49 from December 18, and 650 at
+ * $349 (kept December 17, 2026); Recruiter 500 at $69 (December 30, 2026; $49 from December 18, and 650 at
  * $39 before) and Expand 7,500 at $699 (December 18, 2026, from the Owner's Scenario B; before that 10,000 at $499). Expand's allowance is kept provisionally until
  * its consumption costs are validated (docs/billing/07-plan-simulation.md). Shown before payment; Autumn's balance
  * remains the authority on what a company actually holds.

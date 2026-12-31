@@ -785,7 +785,7 @@ const aiBilling: Detector = {
         out.push(...open.map((row) => ref("billingDisputes", row._id)));
       }
     }
-    // Early-user companies whose move to $299 is failing or late (convex/earlyOffer.ts).
+    // Early-user companies whose move to $349 is failing or late (convex/earlyOffer.ts).
     for (const env of ["sandbox", "production"] as const) {
       const claimed = await ctx.db
         .query("earlyOffers")
