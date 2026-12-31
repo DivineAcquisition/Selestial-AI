@@ -67,7 +67,8 @@ export async function testPerson(label, { signsIn = false } = {}) {
   const password = `Journey-${crypto.randomUUID()}`;
   const user = await api("POST", "/users", { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true });
   made.push(user.id);
-  let session = await api("POST", "/sessions", { user_id: user.id });
+  const plain = await api("POST", "/sessions", { user_id: user.id });
+  let session = plain;
   if (signsIn) {
     const { iss } = claimsOf((await api("POST", `/sessions/${session.id}/tokens`)).jwt);
     session = { id: await signIn(iss.replace(/\/$/, ""), email, password) };
@@ -78,6 +79,8 @@ export async function testPerson(label, { signsIn = false } = {}) {
     userId: user.id,
     /** The session token the app sends (src/lib/auth/record-token.ts). */
     token: async () => (await api("POST", `/sessions/${session.id}/tokens`)).jwt,
+    /** The same person in a session that never confirmed a second step. */
+    plainToken: async () => (await api("POST", `/sessions/${plain.id}/tokens`)).jwt,
     /** The older "convex" template token, to show what it lacks. */
     templateToken: async () => (await api("POST", `/sessions/${session.id}/tokens/convex`)).jwt,
   };
