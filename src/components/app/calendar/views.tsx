@@ -327,7 +327,7 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
                     </button>
                     <div className="grid gap-0.5">
                       {mine.slice(0, limit).map((item) => (
-                        <button key={item.key} type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
+                        <button key={item.key} type="button" onClick={() => onOpen(item)} title={item.title} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
                           <TimingMark item={item} />
                           <span className={cn("shrink-0 tabular-nums", QUIET)}>{item.allDay ? "" : clock(item.startsAt, timezone).replace(":00", "").replace(" ", "").toLowerCase()}</span>
                           <span className="min-w-0 truncate font-medium">{item.title}</span>

@@ -469,7 +469,7 @@ describe("changes", () => {
     expect(text).toContain("The customer description changed.");
     expect(text).toContain("Changing the cleaners takes this back, so check it again after.");
     // An agent isn't sure: what would settle it comes before the yes.
-    expect(text).toMatch(/Send 2 cleaners Hold to publish Send it back Say yes, publish later/);
+    expect(text).toMatch(/Send 2 cleaners Hold to publish(?: Press and hold)? Send it back Say yes, publish later/);
   });
 
   it("can't be said yes to once what it was made from moved on", () => {

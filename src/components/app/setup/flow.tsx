@@ -613,7 +613,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         </div>
       ) : null}
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 content-start gap-8 px-4 pt-8 pb-40 sm:px-6 sm:pt-14" aria-labelledby="step-heading">
+      <main className="mx-auto grid w-full max-w-5xl flex-1 content-start gap-8 px-4 pt-8 pb-[max(16rem,calc(12rem+env(safe-area-inset-bottom)))] scroll-pb-64 sm:px-6 sm:pt-14" aria-labelledby="step-heading">
         {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
         {stepId !== "build" ? purchaseStatus : null}
         <div key={screenKey} className="setup-screen grid gap-8">

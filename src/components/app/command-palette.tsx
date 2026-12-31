@@ -104,6 +104,7 @@ export function PaletteButton({ className }: { className?: string }) {
   return (
     <button type="button" onClick={palette.show} aria-haspopup="dialog" aria-expanded={palette.open} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and go to" title="Search and go to" data-palette-button className={className}>
       <Search className="size-4" aria-hidden />
+      <span className="max-sm:hidden">Search</span>
     </button>
   );
 }

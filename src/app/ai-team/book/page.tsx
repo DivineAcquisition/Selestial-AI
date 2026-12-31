@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AccessBookPage } from "@/components/campaign/book-page";
-import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
 import { BOOK_PAGE, META } from "@/lib/campaign/ai-team";
 import { trackingTools } from "@/lib/consent/tools";
@@ -23,8 +22,7 @@ export default function AccessBook() {
   const tools = trackingTools();
   return (
     <>
-      <AccessBookPage />
-      <ConsentControls tools={tools} />
+      <AccessBookPage tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />
       </Suspense>

@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useChat, useDescribeChatPage } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
@@ -55,17 +55,16 @@ function usePreferences(companyId: string) {
   return { saved, remember };
 }
 
+const NARROW = "(max-width: 767px)";
+function subscribeNarrow(onStoreChange: () => void) {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", onStoreChange);
+  return () => query.removeEventListener("change", onStoreChange);
+}
+
 /** On a narrow screen the default is the readable list, not a seven-column grid. */
 function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return narrow;
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
 }
 
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
@@ -611,7 +610,7 @@ export function CalendarScreen() {
         ) : null}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {LAYER_IDS.filter((layer) => layers.includes(layer) && allowed.includes(layer)).map((layer) => (
           <span key={layer} className="inline-flex items-center gap-1.5">
             <span className={cn("size-2.5 rounded-sm", LAYER_LOOK[layer].swatch)} aria-hidden />
