@@ -201,7 +201,11 @@ describe("the most a request can cost", () => {
     expect(chat({})).toMatchObject({ ok: true });
     expect(chat({ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] }] })).toMatchObject({ ok: false, code: "unbounded_input" });
     expect(chat({ plugins: [{ id: "web" }] })).toMatchObject({ ok: false, code: "unbounded_tool" });
-    expect(chat({ messages: [{ role: "user", content: "x".repeat(200_001) }] })).toMatchObject({ ok: false, code: "too_large" });
+    // Chat's own tools alone are over 200 KB. Past the point where the maker charges more, the dearer price is set aside.
+    const long = (bytes: number) => chat({ messages: [{ role: "user", content: "x".repeat(bytes) }] });
+    expect(long(260_000)).toMatchObject({ ok: true, micros: expect.closeTo(260_230 * 2 * 1.055 + 10_550, -3) });
+    expect(long(300_000)).toMatchObject({ ok: true, micros: expect.closeTo(300_230 * 4 * 1.055 + 15_825, -3) });
+    expect(long(5_000_000)).toMatchObject({ ok: true, units: { inputTokens: 1_050_000 } });
     expect(chat({ model: "someone/unlisted" })).toMatchObject({ ok: false, code: "unknown_model" });
     // The same prices are asked of OpenRouter itself, without its fee.
     expect(openRouterMaxPrice("anthropic/claude-sonnet-5.5")).toEqual({ prompt: 2, completion: 10 });

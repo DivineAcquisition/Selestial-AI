@@ -11,8 +11,11 @@ The Owner approved going live on December 31, 2026. Limits below $45 and anythin
 3. **Set hard monthly limits in every provider's console**, and check that each key exists only in Convex.
 4. **The contracts** (13). Done: there are none, and nobody is on Expand.
 5. **The prices that came from older readings**. Done December 31, 2026, each from its own page.
-6. **Add credit to the Google account.** On December 31, 2026 Google answered "prepayment credits are depleted" to the key production
-   uses, so clips and video reading fail whatever this limit says. A failed one costs nothing.
+6. **Add credit to two accounts.** On December 31, 2026 the keys production uses were out of prepaid credit at both. A failed call costs
+   nothing.
+   - **Google**: "prepayment credits are depleted". Clips and video reading fail until it is topped up.
+   - **OpenRouter**: $10.00 bought, $9.95 used. GPT, Gemini, Grok, DeepSeek and Kimi in Company Chat don't answer, and Claude has no
+     stand-in when Anthropic is down. Buy $15 or more at a time (11), and turn on automatic top-up under a monthly limit.
 7. **What companies had used.** In December the dearest had used $6.38, and no cost was unknown, so nobody starts over the limit or on hold.
 
 ## Turning it on

@@ -18,7 +18,7 @@ import { clipTariff, isFresh, pictureTariff, TARIFF_VERSION, tariffFor, tokenMic
 
 export type BoundUnits = { inputTokens?: number; outputTokens?: number; seconds?: number; characters?: number };
 export type Bound = { ok: true; provider: string; model: string; micros: number; tariff: string; units: BoundUnits } | { ok: false; provider: string; model: string; code: BlockedCode; why: string };
-export type BlockedCode = "unknown_model" | "stale_rate" | "missing_rate" | "no_output_limit" | "unbounded_tool" | "unknown_option" | "unreadable_request" | "unbounded_input" | "too_large";
+export type BlockedCode = "unknown_model" | "stale_rate" | "missing_rate" | "no_output_limit" | "unbounded_tool" | "unknown_option" | "unreadable_request" | "unbounded_input";
 
 export const BLOCKED_WORDS: Record<BlockedCode, string> = {
   unknown_model: "No price is on record for this model.",
@@ -29,7 +29,6 @@ export const BLOCKED_WORDS: Record<BlockedCode, string> = {
   unknown_option: "The request has an option whose price isn't known.",
   unreadable_request: "The request couldn't be read, so its cost couldn't be limited.",
   unbounded_input: "The size of what is sent couldn't be limited.",
-  too_large: "The request is longer than the price on record covers.",
 };
 
 const no = (provider: string, model: string, code: BlockedCode, detail = ""): Bound => ({ ok: false, provider, model: model.slice(0, 100), code, why: detail ? `${BLOCKED_WORDS[code]} (${detail})` : BLOCKED_WORDS[code] });
@@ -172,7 +171,6 @@ export function boundMessages(provider: "anthropic" | "openrouter", body: unknow
   const words = parts.reduce((sum, part) => sum + part.textBytes, 0) + bytesOf(JSON.stringify([body.output_config ?? null, body.tool_choice ?? null])) + REQUEST_OVERHEAD + (tools.length ? TOOL_OVERHEAD : 0) + (isRecord(body.output_config) && body.output_config.format ? FORMAT_OVERHEAD : 0);
   // A PDF's pages are pictures and words that can't be counted from outside, so on its own it is taken as the whole context.
   const own = documents ? tariff.contextTokens : words + pictures * (tariff.imageTokens ?? 0);
-  if (tariff.refuseAbove !== undefined && own > tariff.refuseAbove) return no(provider, model, "too_large");
   const counted = countedTokens !== null && Number.isSafeInteger(countedTokens) && countedTokens > 0 ? Math.ceil(countedTokens * COUNT_MARGIN) + COUNT_EXTRA : Infinity;
   const inputTokens = Math.min(own, counted, tariff.contextTokens);
   // Each round reads everything found so far, up to the context, and may be written to the provider's own cache.
@@ -212,7 +210,6 @@ export function boundCompletion(body: unknown, now: number): Bound {
   const tools = Array.isArray(body.tools) ? body.tools : [];
   const words = messages.textBytes + bytesOf(JSON.stringify(tools)) + REQUEST_OVERHEAD + (tools.length ? TOOL_OVERHEAD : 0);
   const own = messages.documents ? tariff.contextTokens : words + messages.pictures * (tariff.imageTokens ?? 0);
-  if (tariff.refuseAbove !== undefined && own > tariff.refuseAbove) return no("openrouter", model, "too_large");
   const inputTokens = Math.min(own, tariff.contextTokens);
   return { ok: true, provider: "openrouter", model, micros: passMicros(tariff, inputTokens, maxTokens, messages.cached), tariff: TARIFF_VERSION, units: { inputTokens, outputTokens: maxTokens } };
 }

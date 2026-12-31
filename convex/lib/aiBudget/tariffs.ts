@@ -28,8 +28,6 @@ export type TokenTariff = TokenRates & {
   long?: TokenRates & { above: number };
   /** The most one picture can count as. Null: not published for this model, so a picture can't be sent to it. */
   imageTokens: number | null;
-  /** A longer request than this is refused: past it the maker charges more, and that price isn't recorded here. */
-  refuseAbove?: number;
   /** Whether a PDF can be sent. Its size in tokens is asked of the provider, or taken as the whole context. */
   documents: boolean;
   /** Models the provider itself may run as well, when a request asks for its server-side fallback. Each bills on its own. */
@@ -57,8 +55,11 @@ const OPENROUTER_FEE = 1.055;
 const OPENROUTER = { verifiedOn: "2026-12-31", source: "openrouter.ai/api/v1/models and openrouter.ai/docs/faq (credit fee)" } as const;
 const withFee = (r: TokenRates): TokenRates => ({ input: Math.ceil(r.input * OPENROUTER_FEE), cacheWrite5m: Math.ceil(r.cacheWrite5m * OPENROUTER_FEE), cacheWrite1h: Math.ceil(r.cacheWrite1h * OPENROUTER_FEE), cacheRead: Math.ceil(r.cacheRead * OPENROUTER_FEE), output: Math.ceil(r.output * OPENROUTER_FEE) });
 const routed = (model: string, base: TokenTariff): TokenTariff => ({ ...base, ...withFee(base), provider: "openrouter", model, fallbacks: [], ...(base.long ? { long: { above: base.long.above, ...withFee(base.long) } } : {}), ...OPENROUTER });
+const words = (input: number, output: number): TokenRates => rates(input, input * 1.25, input * 2, input, output);
 /** Another maker's model through OpenRouter: words only. What a picture or a PDF counts as there isn't published, so neither is sent. */
-const other = (model: string, input: number, output: number): TokenTariff => ({ provider: "openrouter", model, ...withFee(rates(input, input * 1.25, input * 2, input, output)), contextTokens: 200_000, refuseAbove: 200_000, maxOutputTokens: 128_000, imageTokens: null, documents: false, fallbacks: [], ...OPENROUTER });
+const other = (model: string, contextTokens: number, input: number, output: number, long?: { above: number; input: number; output: number }): TokenTariff => ({
+  provider: "openrouter", model, ...withFee(words(input, output)), ...(long ? { long: { above: long.above, ...withFee(words(long.input, long.output)) } } : {}), contextTokens, maxOutputTokens: 128_000, imageTokens: null, documents: false, fallbacks: [], ...OPENROUTER,
+});
 
 export const TOKEN_TARIFFS: readonly TokenTariff[] = [
   SONNET_5_5,
@@ -71,12 +72,14 @@ export const TOKEN_TARIFFS: readonly TokenTariff[] = [
   routed("anthropic/claude-sonnet-5.5", SONNET_5_5),
   routed("anthropic/claude-haiku-5.5", HAIKU_5_5),
   routed("anthropic/claude-opus-5.5", OPUS_5_5),
-  other("openai/gpt-6.1-sol", 2, 10),
+  // Twice the price for the whole request past 272,000 tokens.
+  other("openai/gpt-6.1-sol", 1_050_000, 2, 10, { above: 272_000, input: 4, output: 15 }),
   // Google doubles this model on January 1, 2027, and OpenRouter follows Google. The dearer price is used from the start.
-  other("google/gemini-3.8-flash", 1.65, 8.25),
-  other("x-ai/grok-4.7", 4, 12),
-  other("deepseek/deepseek-v4.1-flash", 0.14, 0.42),
-  other("moonshotai/kimi-k3.1-pro", 0.3, 8.4023),
+  other("google/gemini-3.8-flash", 1_048_576, 1.65, 8.25),
+  // The price past 200,000 tokens, which is twice the ordinary one, is used for every request.
+  other("x-ai/grok-4.7", 500_000, 4, 12),
+  other("deepseek/deepseek-v4.1-flash", 1_048_576, 0.14, 0.42),
+  other("moonshotai/kimi-k3.1-pro", 1_048_576, 0.3, 8.4023),
   { provider: "openai", model: "text-embedding-3-small", ...rates(0.02, 0.02, 0.02, 0.02, 0), contextTokens: 300_000, maxOutputTokens: 0, imageTokens: null, documents: false, fallbacks: [], verifiedOn: "2026-12-31", source: "developers.openai.com/api/docs/pricing (was lib/ai/registry.ts); 300,000 tokens is the API's limit for one request" },
 ];
 

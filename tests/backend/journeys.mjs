@@ -106,7 +106,7 @@ function setEnv(name, value) {
 async function main() {
   assertThrowaway();
   await assertDevelopment();
-  const owner = await testPerson("owner");
+  const owner = await testPerson("owner", { signsIn: true });
   const ownerClaims = claimsOf(await owner.token());
 
   if (process.argv.includes("--configure")) {
@@ -169,7 +169,9 @@ async function main() {
     expect(/confirm it's you/i.test(before), `before confirming, inviting a Manager answered: ${before}`);
     const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
     expect(confirmed.recorded === true, `the Owner's sign-in was not recorded: ${JSON.stringify(confirmed)}`);
-    return { before };
+    const { fva } = claimsOf(await owner.token());
+    expect(fva?.[0] >= 0 && fva[0] <= 10, `the Owner just signed in, but the token says ${JSON.stringify(fva)}`);
+    return { before, fva };
   });
 
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {

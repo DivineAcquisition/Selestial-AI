@@ -1,14 +1,14 @@
 # 14 · Evidence for the AI limit
 
-Run December 30, 2026 in an isolated worktree, on one 4-core machine. Companies are made up, AI providers are stand-ins, Autumn and
-Stripe are fakes. **No real provider was called, nothing was charged, and nothing was sent to anyone.** None of this proves what a
-real provider will bill.
+Run December 30 and 31, 2026, on one 4-core machine. Companies are made up, AI providers are stand-ins, Autumn and Stripe are fakes, and
+nothing was sent to anyone. The few real requests are under "Real requests" and cost $0.50 of the $10 approved. None of this proves
+what a real provider will bill.
 
 ## Results
 
 | Check | Result |
 | --- | --- |
-| Unit and server tests (`vitest run`, four parts) | 10,786 tests: 10,758 passed, 0 failed, 28 skipped |
+| Unit and server tests (`vitest run`, four parts), with main of December 31 merged | 11,078 tests: 11,046 passed, 3 failed and were fixed, 29 skipped |
 | of which, written for this work | 145 in nine files |
 | Browser journeys (11 of the 22 suites) | 52 passed, 0 failed |
 | Type check, app and backend | clean |
@@ -16,10 +16,10 @@ real provider will bill.
 | Production build, as CI runs it, and its smoke check | built; 67 of 67 |
 | Contention on a real local Convex backend | every spending check passed |
 
-After the full run, three small edits were made to satisfy lint and to tighten the contention script. The types, the 111 ledger
-tests, the build and the journeys were run again after them; the other tests weren't.
+The three were found by that run: two expected numbers from before main changed (Operate $299, and how many files the generated list
+may name), and one real fault, below. They pass now, and CI runs the whole suite again on the final commit.
 
-The 28 skipped were skipped before this work too. Nineteen are evaluations that call real models and need a key and approval.
+The skipped tests were skipped before this work too. Most are evaluations that call real models and need a key and approval.
 
 **Not run**: eleven journey suites (`all-eight`, `checklists`, `creative-sets`, `go-live`, `launch`, `live-jobs`, `protection`,
 `public-pages`, `recruiter-pages`, `responsive`, `screening`), the backend journeys that need Clerk's test keys, the stress
@@ -64,9 +64,28 @@ pass. None was written again with the ledger in view: nothing in billing can wri
 - Selestial's own video renderer has no price on record, which would have held every company that made an ad.
 - Someone attaching a PDF or a picture while using another maker's model would have been refused. Claude answers now, and says so.
 - The contention script had a check that could never fail. It is a real one now.
+- Main gave Company Chat many more tools. They made every message to another maker's model longer than the 200,000 bytes its price covered, so each
+  would have been refused. The dearer price past 272,000 tokens (GPT) is recorded now, and long requests are allowed at it.
+
+## Real requests, December 31, 2026
+
+Made-up prompts only, with the development keys, which are the same as production's.
+
+| Request | Billed | What it showed |
+| --- | --- | --- |
+| One picture, 1024 × 1024, high (OpenAI) | $0.0528 | 1,756 output tokens, exactly the published figure. $0.21 would have been set aside |
+| One edit of it, low (OpenAI) | $0.0330 | The source picture counted 1,024 tokens. No figure for that is published |
+| One web lookup (Grok), 4 turns allowed, one search at a time | $0.0870 | 4 searches |
+| One lookup of X through the web (Grok), the same limits | $0.1460 | **7 searches**, nothing found. So its limits don't hold, and it isn't used for research |
+| The quality check below, until OpenRouter's credit ran out | $0.18 | Not enough runs to judge |
+
+**Couldn't be tried:** clips and watching a video (the Google account has no credit), and Claude's web search (Anthropic can't be reached
+from the build environment). Their limits come from the providers' pages. The first real ones will show in Platform economics with
+what was set aside and what was billed.
 
 ## Quality before and after
 
-**Not measured on real models**, because that spends money and wasn't approved. What was checked: with the room used, incoming
-customer messages, booking, offers, reminders and records follow the same rules as before AI was added, and their existing tests
-pass. The efficiency changes behind the $42.50 figure are simulated, and one of them failed a case of its evaluation in December.
+**Not measured.** The four passes that would decide on the cheaper model for routine agent runs were started on December 31, 2026
+and stopped when OpenRouter's credit ran out. So every routing change stays off in production. With the room used, incoming customer
+messages, booking, offers, reminders and records follow the same rules as before AI was added, and their existing tests pass. The
+$40.81 for an ordinary Operate month needs those changes on: with today's routing it is $105, and the limit lets 75% of the work through.

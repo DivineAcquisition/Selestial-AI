@@ -33,12 +33,45 @@ export async function assertDevelopment() {
 const made = [];
 const run = Date.now().toString(36);
 
-/** A test person with a confirmed email, and a session for them. Tokens last a minute, so ask per call. */
-export async function testPerson(label) {
+/**
+ * Signs in at the instance's own sign-in address with the password, as the app's sign-in page does, and gives the session's id.
+ * A session made with the secret key alone was never confirmed by anyone, and Clerk's tokens say so, so it can't do what needs a
+ * recent sign-in (convex/lib/recentSignIn.ts).
+ */
+async function signIn(issuer, email, password) {
+  let client = "";
+  const send = async (path, fields) => {
+    const response = await fetch(`${issuer}/v1/client/${path}?_is_native=1`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...(client ? { authorization: client } : {}) }, body: new URLSearchParams(fields) });
+    client = response.headers.get("authorization") ?? client;
+    const json = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(`Signing in at ${path.replace(/sia_\w+/, "…")} answered ${response.status} ${(json?.errors ?? []).map((row) => row.code).join(",")}`);
+    return json.response;
+  };
+  let attempt = await send("sign_ins", { strategy: "password", identifier: email, password });
+  // A browser this person never used may be asked for the emailed code as well. A "+clerk_test" address always has this one.
+  if (attempt.status === "needs_client_trust" || attempt.status === "needs_second_factor") {
+    const factor = (attempt.supported_second_factors ?? []).find((row) => row.strategy === "email_code");
+    await send(`sign_ins/${attempt.id}/prepare_second_factor`, { strategy: "email_code", ...(factor?.email_address_id ? { email_address_id: factor.email_address_id } : {}) });
+    attempt = await send(`sign_ins/${attempt.id}/attempt_second_factor`, { strategy: "email_code", code: "424242" });
+  }
+  if (attempt.status !== "complete" || !attempt.created_session_id) throw new Error(`Signing in stopped at "${attempt.status}".`);
+  return attempt.created_session_id;
+}
+
+/**
+ * A test person with a confirmed email, and a session for them. Tokens last a minute, so ask per call. With `signsIn` the
+ * session comes from a real sign-in a moment ago, for what asks for a recent one.
+ */
+export async function testPerson(label, { signsIn = false } = {}) {
   const email = `journey-${run}-${label}+clerk_test@example.com`;
-  const user = await api("POST", "/users", { email_address: [email], password: `Journey-${crypto.randomUUID()}`, first_name: "Journey", last_name: label, skip_legal_checks: true });
+  const password = `Journey-${crypto.randomUUID()}`;
+  const user = await api("POST", "/users", { email_address: [email], password, first_name: "Journey", last_name: label, skip_legal_checks: true });
   made.push(user.id);
-  const session = await api("POST", "/sessions", { user_id: user.id });
+  let session = await api("POST", "/sessions", { user_id: user.id });
+  if (signsIn) {
+    const { iss } = claimsOf((await api("POST", `/sessions/${session.id}/tokens`)).jwt);
+    session = { id: await signIn(iss.replace(/\/$/, ""), email, password) };
+  }
   return {
     label,
     email,

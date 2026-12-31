@@ -140,7 +140,7 @@ describe("Platform Economics", () => {
     });
     const data = await admin().query(api.platformEconomics.companies, { month });
     const row = data.rows.find((one) => one.id === companyId)!;
-    expect(row).toMatchObject({ kind: "paying", plan: "operate", revenue: 349, mrr: 349, aiSettled: 20, aiOutstanding: 1, messaging: 1, limit: 45, remaining: 24, aiFrom: "ledger", dearest: true, credits: { included: 3_800, purchased: 200, used: 1_000 }, byAgent: { sales: 20 } });
+    expect(row).toMatchObject({ kind: "paying", plan: "operate", revenue: 349, mrr: 299, aiSettled: 20, aiOutstanding: 1, messaging: 1, limit: 45, remaining: 24, aiFrom: "ledger", dearest: true, credits: { included: 3_800, purchased: 200, used: 1_000 }, byAgent: { sales: 20 } });
     expect(row.deliveryMargin).toBeCloseTo((349 - 21 - 1 - 12 - 0.05 - (349 * 0.036 + 0.3) - 85.55) / 349, 6);
     expect(data.rows.find((one) => one.id === own.companyId)).toMatchObject({ kind: "internal" });
     expect(data.totals).toMatchObject({ companies: 1, revenue: 349, aiSettled: 20 });

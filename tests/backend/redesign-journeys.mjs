@@ -57,7 +57,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   await assertDevelopment();
-  const owner = await testPerson("rd-owner");
+  const owner = await testPerson("rd-owner", { signsIn: true });
   const office = await testPerson("rd-office");
   const manager = await testPerson("rd-manager");
   console.log(`Redesign journeys against ${URL_}\n`);
