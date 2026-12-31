@@ -53,14 +53,17 @@ jobs:
         if: steps.checkout.outcome != 'success'
         uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: Install the browser
+      # As in ci.yml: Google Chrome comes with the image, and the real ad renderer needs ffmpeg.
+      - name: Chrome, and ffmpeg for the ad renderer
         run: |
+          google-chrome --version
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
       - name: ${{ matrix.name }}
         run: npx vitest run --config ${{ matrix.config }}
         env:
           STRESS: ${{ inputs.stress }}
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
           JOURNEY_SHOTS: shots
           BOOKING_SHOTS: shots
       - if: failure()

@@ -265,7 +265,8 @@ describe("the other ways out", () => {
     await page.getByRole("button", { name: "Go back to booking online" }).click();
     await expect.poll(() => box(page).isChecked()).toBe(false);
     await page.getByRole("button", { name: "Arrange another way to pay" }).click();
-    await page.getByRole("button", { name: /request/i }).last().click();
+    // The button that sends it, by its whole name: the bar at the bottom has "Go to send request", which only scrolls to it.
+    await page.getByRole("button", { name: "Send request", exact: true }).click();
     await expect.poll(async () => (await mine(deposit, "Arrange")).session.status).toBe("requested");
     const got = await mine(deposit, "Arrange");
     expect([got.invoice, got.hold]).toEqual([null, null]);

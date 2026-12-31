@@ -480,6 +480,9 @@ describe("the CI workflow and the gate agree", () => {
     // A shard left out would leave its test files unrun with everything still green.
     expect(rows).toEqual(Object.entries(BROWSER_SHARDS).flatMap(([suite, count]) => Array.from({ length: count }, (_, i) => `${suite} ${config[suite]} ${i + 1}/${count}`)));
     expect(workflow).toContain("npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}");
+    // Real Chrome and ffmpeg: without them the videos these journeys make neither render nor play (31 Dec 2026).
+    expect(workflow).toContain("JOURNEY_CHROMIUM: /usr/bin/google-chrome");
+    expect(workflow).toContain("--no-install-recommends ffmpeg");
   });
 
   it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {

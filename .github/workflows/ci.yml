@@ -347,7 +347,7 @@ jobs:
   # the real website. Stripe, Square, Autumn, texts and email are stand-ins; nothing is deployed and no key is offered.
   browser-journeys:
     name: Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ubuntu-24.04 # as in "Interactions in a browser": this Playwright version has no Chromium for 26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -388,22 +388,23 @@ jobs:
       - id: setup
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
-      - id: browser-cache
-        if: steps.scope.outputs.run == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      # As in "Interactions in a browser": the runner already has what Chromium needs, so slow Ubuntu packages don't stop it.
-      - name: Install the browser
+      # The browser is the Google Chrome this image comes with, as owners use: Playwright's own small one can't play the ads
+      # and clips these journeys make. The ad renderer in them is the real one, and it needs ffmpeg, which the image lacks.
+      - name: Chrome, and ffmpeg for the ad renderer
         if: steps.scope.outputs.run == 'true'
         run: |
+          google-chrome --version
+          [ "${{ matrix.suite }}" = "owner" ] || exit 0
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          timeout 120 npx playwright install --with-deps chromium || { echo "::warning::Ubuntu's packages took too long or failed. Going on with the runner's own."; timeout 120 npx playwright install chromium; }
+          install() { sudo timeout 150 apt-get update -qq && sudo timeout 150 apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null; }
+          install || install
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
       - name: Journeys
         if: steps.scope.outputs.run == 'true'
         run: npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}
         env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
           JOURNEY_SHOTS: shots
           BOOKING_SHOTS: shots
       - if: failure()
