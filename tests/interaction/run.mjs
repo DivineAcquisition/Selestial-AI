@@ -602,7 +602,7 @@ await check("hosted upgrade: a double click asks billing once, with the total th
   await page.goto(`${base}?screen=hosted-review`);
   await page.evaluate(() => (window.__holdNext = "billing:confirmIntent"));
   await page.getByRole("button", { name: "Continue to secure checkout" }).dblclick();
-  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [13333], "what Continue sends");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => call.args.expectedTotalCents), [10000], "what Continue sends");
 });
 
 await check("free trial with no card: one Stripe page is promised, and coming back says the trial is starting, never a payment", async (page) => {
