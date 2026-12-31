@@ -434,11 +434,16 @@ describe("a Claude client", () => {
     const down = { runMutation: () => Promise.reject(new Error("down")) } as unknown as ActionCtx;
     const claude = claudeClient({ apiKey: "sk-ant-test", maxRetries: 0, spend: paidAi(down, { payer: { companyId: one.companyId }, agent: "chat", what: "x", waitMs: 0 }), fetch: (async (url: unknown) => (sent.push(String(url)), json(message()))) as typeof fetch }, { ANTHROPIC_API_KEY: "sk-ant-test" });
     // It keeps asking for 25 seconds before it gives up. The clock is moved on, not waited for.
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
-      const answer = claude.messages.create(ask).catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(budgetDenial(await answer)).toMatchObject({ reason: "unavailable" });
+      let answer: unknown;
+      void claude.messages.create(ask).catch((e: unknown) => (answer = e));
+      // A little at a time, with the real event loop turning between: the client does some of its work off the clock.
+      while (!answer) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(budgetDenial(answer)).toMatchObject({ reason: "unavailable" });
     } finally {
       vi.useRealTimers();
     }
