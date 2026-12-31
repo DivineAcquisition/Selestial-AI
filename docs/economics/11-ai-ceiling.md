@@ -1,7 +1,7 @@
 # 11 · The monthly AI limit
 
 **No company can be authorized for more than $50.00 of AI provider cost in a calendar month (UTC). In practice the limit is
-$45.00.** Nothing a company buys, changes or restarts raises it, and no staff page can. Built December 30, 2026.
+$45.00, and $10.00 on Recruiter.** Nothing a company buys, changes or restarts raises it, and no staff page can. Built December 30, 2026.
 The Owner approved it for production, with calendar months, on December 31, 2026.
 
 Code: `convex/lib/aiBudget/` (tariffs, bounds, policy, ledger, settle, paid, backfill), `convex/aiBudget.ts` (functions, crons, staff).

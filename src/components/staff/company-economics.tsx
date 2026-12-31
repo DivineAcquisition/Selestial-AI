@@ -478,7 +478,8 @@ function ControlsBody({ data, month }: { data: Ceiling; month: string }) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <section className="min-w-0">
-        <Lines title="Lower limits" rows={data.limits.map((row) => [named(row.scope), `${micros(row.limitMicros)} a month`])} empty={`None. Everyone has ${micros(data.operatingLimitMicros)}.`} />
+        <Lines title="Lower limits" rows={[...(data.planLimits ?? []).filter((row) => !data.limits.some((set) => set.scope === row.scope)), ...data.limits].map((row) => [named(row.scope), `${micros(row.limitMicros)} a month`])} empty="None." />
+        <p className="mt-1 text-xs text-muted-foreground">Everyone else has {micros(data.operatingLimitMicros)} a month.</p>
         <label className="mt-2 grid gap-1 text-xs text-muted-foreground">
           For
           <select className={field} value={scope} onChange={(event) => setScope(event.target.value)}>
