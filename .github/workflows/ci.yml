@@ -449,7 +449,10 @@ jobs:
           # A new backend refuses code until CLERK_JWT_ISSUER_DOMAIN is set. "none" keeps everyone
           # signed out until the journeys step writes the development instance's issuer.
           npx convex env set CLERK_JWT_ISSUER_DOMAIN none
-          npx convex deploy --yes
+          # CI already type-checked this commit ("Type-check the Convex backend"). The deploy
+          # typecheck regenerates bindings against the throwaway backend and then fails with
+          # DataModel never, even though `tsc -p convex` is clean on the checked-in files.
+          npx convex deploy --yes --typecheck disable
       - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)
