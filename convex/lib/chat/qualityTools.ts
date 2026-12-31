@@ -42,12 +42,14 @@ export const QUALITY_TOOLS: ChatTool[] = [
         rows.push(...(await ctx.db.query("qualityCases").withIndex("by_company_stage", (q) => q.eq("companyId", ctx.company._id).eq("stage", stage)).take(60)));
       }
       const visible = rows.filter((row) => maySee(row, { role: ctx.role, memberId: ctx.member._id }));
-      const shown = visible.filter((row) => (!customerId || row.customerId === customerId) && (!propertyId || row.propertyId === propertyId)).slice(0, 40);
+      const found = visible.filter((row) => (!customerId || row.customerId === customerId) && (!propertyId || row.propertyId === propertyId));
+      const shown = found.slice(0, 40);
       const hidden = rows.length - visible.length;
       return {
         status: "done",
-        summary: `${shown.length} open Quality ${shown.length === 1 ? "case" : "cases"}`,
+        summary: `${found.length} open Quality ${found.length === 1 ? "case" : "cases"}`,
         data: {
+          ...(found.length > shown.length ? { listed: `The first ${shown.length} of ${found.length}. The rest are on the page.` } : {}),
           cases: shown.map((row) => ({ caseId: row._id, stage: STAGE_WORDS[row.stage], origin: ORIGIN_WORDS[row.origin], title: row.title, happened: row.happened, doing: row.doing, needs: row.needs ?? null, dueAt: row.dueAt, heldByAPerson: row.heldBy !== undefined })),
           restrictedNotShown: hidden || undefined,
           note: shown.length ? undefined : "No open Quality case. That says nothing is being investigated; it is not a statement that every visit went well.",

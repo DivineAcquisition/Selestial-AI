@@ -742,8 +742,8 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,
-    today: "A workspace per department. Nothing links to it now that Dispatch has its own screens.",
-    becomes: "Nothing directly. Departments are sidebar tabs and have no page; the content moves to agent workspaces.",
+    today: "Redirects to Dispatch, Sales or Recruiter, where that department's work is (December 31, 2026).",
+    becomes: "Removed once old links have had time to move.",
   },
   {
     pattern: `${APP_ROOT}/agents/team-coordinator`,

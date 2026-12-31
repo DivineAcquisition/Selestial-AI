@@ -1,5 +1,6 @@
 "use client";
 
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
 import { InputNotice } from "@/lib/app/request-error";
 
 /**
@@ -189,14 +190,14 @@ function ImportFile({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
   return (
     <div className="grid content-start gap-2 rounded-xl border border-border p-3">
       <p className="text-sm font-medium text-strong">Import a results file</p>
-      <p className="text-xs text-muted-foreground">Export this campaign by day from Meta Ads Manager or Google Ads as CSV, with Day, Amount spent or Cost, Impressions, Clicks and Results or Conversions. Only dates and numbers are read.</p>
+      <p className="text-xs text-muted-foreground">Export this campaign by day from Meta Ads Manager or Google Ads as Excel or CSV, with Day, Amount spent or Cost, Impressions, Clicks and Results or Conversions. Only dates and numbers are read.</p>
       <Button size="sm" variant="outline" className="justify-self-start" loading={busy} onClick={() => file.current?.click()}>
-        <Upload className="size-4" aria-hidden /> Choose a CSV file
+        <Upload className="size-4" aria-hidden /> Choose an Excel or CSV file
       </Button>
       <input
         ref={file}
         type="file"
-        accept=".csv,text/csv,text/plain"
+        accept={SPREADSHEET_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -207,7 +208,7 @@ function ImportFile({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           setOutcome(null);
           void run(async () => {
             if (chosen.size > 512 * 1024) throw new InputNotice("The file is larger than 512 KB. Export fewer days or columns.");
-            const text = await chosen.text();
+            const text = await listText(chosen);
             setOutcome(await importResults({ companyId, campaignId, fileName: chosen.name, text }));
           });
         }}

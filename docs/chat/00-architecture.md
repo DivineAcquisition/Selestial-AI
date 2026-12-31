@@ -82,8 +82,8 @@ still in the prompt after 44 more messages have pushed it out of the history.
 8. A cron (`chatRuns.sweep`, every 2 minutes) closes runs whose worker stopped reporting for 3 minutes,
    with "interrupted; retry to continue". A late worker cannot reopen a closed run.
 
-Limits per run (`LIMITS` in `convex/lib/chat/start.ts`; the next run goes on after them): 24 tool steps, 7 minutes, 16,000 output tokens per model call, 12,000 characters of
-tool output returned to the model, 60,000 characters per attached file.
+Limits per run (`LIMITS` in `convex/lib/chat/start.ts`; the next run goes on after them): 24 tool steps, 7 minutes, 16,000 output tokens per model call, 20,000 characters of
+one tool result returned to the model (whole records, and the first thing said is how many are left out: `lib/chat/fit.ts`), 60,000 characters per attached file.
 
 ## Tools and the execution ladder
 

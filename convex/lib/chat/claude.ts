@@ -57,10 +57,10 @@ export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { sp
         // Busy or down: another allowed provider may continue. A bad request or a refusal never qualifies.
         if (error instanceof Anthropic.RateLimitError) throw new ModelError("The model is busy right now. Try again in a minute.", true, true);
         if (error instanceof Anthropic.BadRequestError) throw new ModelError("The model could not take this request. Try rephrasing, or start a new chat if this one is very long.", false);
-        if (error instanceof Anthropic.APIConnectionError) throw new ModelError("The model provider could not be reached. Try again.", true, true);
+        if (error instanceof Anthropic.APIConnectionError) throw new ModelError("The model provider could not be reached. Try again.", true, true, true);
         if (error instanceof Anthropic.APIError) throw new ModelError("The model provider had a problem. Try again.", true, (error.status ?? 500) >= 500);
         // A tool input the stream could not parse, or anything else: not an outage.
-        throw new ModelError("The answer was interrupted. Try again.", true);
+        throw new ModelError("The answer was interrupted. Try again.", true, false, true);
       }
     },
     toolResults(results) {

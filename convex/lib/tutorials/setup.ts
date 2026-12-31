@@ -35,7 +35,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     steps: [
       "Only a few clients? In Clients, press New client. Enter their name, an email or a phone, and the address you clean.",
       "For everyone else, open Settings, then Import & Migration, and choose where your records are today.",
-      "Add your CSV files. Excel files must be saved as CSV first. Check what Selestial thinks each file contains.",
+      "Add your Excel or CSV files. Check what Selestial thinks each file contains.",
       "In Organize your information, check the values beside each field, then Confirm columns. If your file has a customer ID, keep it. Say how your dates are written and confirm your time zone.",
       "In Review & fix, settle what's flagged. Choose Group them for one business at several addresses, and Same customer: keep it as is for someone you already have.",
       "Choose Continue to import, then Start the import. Importing contacts no one and charges nothing.",

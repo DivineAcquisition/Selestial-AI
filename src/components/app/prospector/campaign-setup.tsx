@@ -168,7 +168,7 @@ function WhoStep({ campaign, onNext }: { campaign: CampaignView; onNext: () => v
             {(
               [
                 { key: "find", title: "Find businesses", body: "Prospector searches your service area for the kinds of business you choose.", Icon: Search },
-                { key: "upload", title: "Upload a CSV", body: "Your own list: a chamber directory, trade show exhibitors, past leads. Uploading costs nothing.", Icon: Upload },
+                { key: "upload", title: "Upload a spreadsheet", body: "Your own list: a chamber directory, trade show exhibitors, past leads. Uploading costs nothing.", Icon: Upload },
               ] as const
             ).map(({ key, title, body, Icon }) => (
               <label key={key} className={cn("flex cursor-pointer gap-3 rounded-xl border p-3.5 focus-within:outline-2 focus-within:outline-brand-500", source === key ? "border-brand-500/60 bg-brand-500/8" : "border-border bg-background/60")}>

@@ -118,7 +118,7 @@ export const AGREEMENT_TOOLS: ChatTool[] = [
       if (!agreement) return refused("No such agreement for this person.");
       const snap = await snapshot(ctx, agreement);
       const version = args.includeText ? await versionRow(ctx, agreement) : null;
-      return { status: "done", summary: `Read "${agreement.title}" version ${agreement.currentVersion}`, data: { ...snap, lifecycle: agreement.lifecycle, text: version ? version.markdown.slice(0, 30_000) : undefined }, link: link(agreement._id), agreement: { agreementId: agreement._id, version: agreement.currentVersion } };
+      return { status: "done", summary: `Read "${agreement.title}" version ${agreement.currentVersion}`, data: { ...snap, lifecycle: agreement.lifecycle, text: version ? version.markdown : undefined }, link: link(agreement._id), agreement: { agreementId: agreement._id, version: agreement.currentVersion } };
     },
   },
   {

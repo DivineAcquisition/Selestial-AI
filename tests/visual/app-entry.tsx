@@ -640,7 +640,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
-  // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
+  // The visits table and its switch as Dispatch's schedule draws it.
   "schedule-lanes": () => <DispatchScheduleScreen />,
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,

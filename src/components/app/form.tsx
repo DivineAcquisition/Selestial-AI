@@ -1,6 +1,6 @@
 "use client";
 
-import { cloneElement, isValidElement, useId, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
 import { announcePlanLimit } from "@/lib/app/plan-limit";
@@ -129,10 +129,30 @@ export function TextArea(props: React.ComponentProps<"textarea">) {
   return <textarea rows={3} {...props} className={cn(control, "min-h-20", props.className)} />;
 }
 
+/**
+ * What went wrong, where the form says it. On a long page that place can be far from the button that was pressed, and then
+ * nothing seems to happen, so an error that appears out of sight is brought into view. One already there when the page
+ * opened moves nothing.
+ */
 export function FormError({ message }: { message: string | null }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  const seen = useRef(message);
+  useEffect(() => {
+    const fresh = message !== seen.current;
+    seen.current = message;
+    const node = line.current;
+    if (!fresh || !message || !node || typeof IntersectionObserver === "undefined") return;
+    // Asked of the browser, which also knows what a sheet's own scrolling hides.
+    const watch = new IntersectionObserver(([entry]) => {
+      watch.disconnect();
+      if (entry.intersectionRatio < 0.5) node.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [message]);
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">
+    <p ref={line} role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">
       {message}
     </p>
   );

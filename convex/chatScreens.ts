@@ -32,6 +32,7 @@ import * as expenses from "./expenses";
 import * as finance from "./finance";
 import * as financeMessages from "./financeMessages";
 import * as hiringNeeds from "./hiringNeeds";
+import * as integrations from "./integrations";
 import * as interviews from "./interviews";
 import * as jobs from "./jobs";
 import * as managedEmail from "./managedEmail";
@@ -164,6 +165,7 @@ const SCREENS = {
   "coverage.save": coverage.save,
   "settings.saveBusiness": settings.saveBusiness,
   "managedEmail.enable": managedEmail.enable,
+  "integrations.request": integrations.request,
 } as const;
 
 export type Screens = typeof SCREENS;

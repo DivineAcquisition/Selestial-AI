@@ -28,9 +28,9 @@ import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { admitFile } from "./lib/files/intake";
-import { activeConnection, requireFeature } from "./lib/google/connection";
+import { requireFeature } from "./lib/google/connection";
 import { GOOGLE_SHEET } from "./lib/google/drive";
-import { enabledFeatures } from "./lib/google/features";
+import { MAX_SOURCES, sheetsState } from "./lib/google/sheetsState";
 import { googleApp } from "./lib/google/oauth";
 import { trustHolds } from "./lib/knowledge/trust";
 import { isSpreadsheetId, SHEET_LIMITS, sheetProblem, spreadsheetMeta, tableToCsv, toTable, worksheetValues } from "./lib/google/sheets";
@@ -39,25 +39,8 @@ import { secretsConfigured } from "./lib/recruiter/secrets";
 import { roleOf } from "./lib/roles";
 import { editable, ensureMigration, LIMITS } from "./migration";
 
-/** How many spreadsheets a company keeps chosen at once. Choosing one more replaces the oldest. */
-const MAX_SOURCES = 20;
 /** A staging that hasn't finished in this long is treated as stopped, so the Owner can try again. */
 const STAGING_STALE_MS = 3 * 60 * 1000;
-
-export type SheetsState = "not_connected" | "connected" | "reconnect_required" | "access_removed" | "disconnected";
-
-/** Where Google Sheets stands for a company, for its card on the Integrations page and for its own page. */
-export async function sheetsState(ctx: QueryCtx, companyId: Id<"companies">): Promise<{ state: SheetsState; connection: Doc<"googleConnections"> | null; sources: Doc<"googleSheetSources">[] }> {
-  const connection = await activeConnection(ctx, companyId, "sheets");
-  if (!connection) {
-    const before = await ctx.db.query("googleConnections").withIndex("by_company_feature", (q) => q.eq("companyId", companyId).eq("feature", "sheets")).first();
-    return { state: before ? "disconnected" : "not_connected", connection: null, sources: [] };
-  }
-  const sources = await ctx.db.query("googleSheetSources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(MAX_SOURCES + 5);
-  if (connection.status === "expired" || !enabledFeatures(connection.grantedScopes).includes("sheets")) return { state: "reconnect_required", connection, sources };
-  if (sources.some((s) => s.status === "access_removed")) return { state: "access_removed", connection, sources };
-  return { state: "connected", connection, sources };
-}
 
 /** Where a spreadsheet stands as Company Knowledge: not sent, being read, ready (with its status), or unreachable. */
 function knowledgeOf(resource: Doc<"googleResources"> | undefined, read: Doc<"knowledgeSources">[], trusted: Set<string>) {

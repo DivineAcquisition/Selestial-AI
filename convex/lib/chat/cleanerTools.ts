@@ -121,7 +121,7 @@ export const CLEANER_TOOLS: ChatTool[] = [
           reminder: followUp && (followUp.status === "scheduled" || followUp.status === "sent" || followUp.status === "awaiting_approval") ? `Recruiter's reminder is ${followUp.status.replace(/_/g, " ")}` : null,
         });
       }
-      return { status: "done", summary: only ? `${only.name}: ${rows[0]?.summary ?? "ready"}` : `${plural(rows.length, "person", "people")} not yet ready for work`, link: only ? profile(only._id, "onboarding") : { href: "/app/cleaners?ready=no", label: "Open Cleaners" }, data: { people: rows } };
+      return { status: "done", summary: only ? `${only.name}: ${rows[0]?.summary ?? "ready"}` : `${plural(rows.length, "person", "people")} not yet ready for work`, link: only ? profile(only._id, "onboarding") : { href: "/app/cleaners", label: "Open Cleaners" }, data: { people: rows } };
     },
   },
   {

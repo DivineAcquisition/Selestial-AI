@@ -1,5 +1,7 @@
 "use client";
 
+import { readableFile } from "@/lib/app/spreadsheet";
+import { OTHER_SPREADSHEET, OTHER_SPREADSHEET_WORDS } from "../../../../convex/lib/files/xlsx";
 import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -20,7 +22,7 @@ export type Outgoing = { text: string; clientKey: string; includePage: boolean; 
 
 type Upload = { id: string; name: string; storageId: string | null; error: string | null };
 
-export const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
+export const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.xlsx,.json,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
 const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500";
 
 /** Search the company's customers, cleaners and drafts, and attach one as context. */
@@ -213,10 +215,12 @@ export function Composer({
       try {
         const document = /\.(pdf|docx)$/i.test(one.name);
         const image = /\.(png|jpe?g|webp|gif)$/i.test(one.name);
-        if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new InputNotice("Only PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
-        if (one.size > (document ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new InputNotice(document ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        const sheet = /\.xlsx$/i.test(one.name);
+        if (!document && !image && !sheet && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new InputNotice(OTHER_SPREADSHEET.test(one.name) ? OTHER_SPREADSHEET_WORDS : "Only PDFs, Word and Excel files, images and text files can be read.");
+        if (one.size > (document || sheet ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new InputNotice(document || sheet ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        const sent = await readableFile(one);
         const url = await uploadUrl({ companyId });
-        const response = await fetch(url, { method: "POST", headers: { "Content-Type": one.type || "text/plain" }, body: one });
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": sent.type || "text/plain" }, body: sent });
         if (!response.ok) throw new InputNotice("The upload did not finish.");
         const { storageId } = (await response.json()) as { storageId: string };
         await register({ companyId, storageId: storageId as never });
