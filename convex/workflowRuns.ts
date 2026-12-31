@@ -5,6 +5,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -89,7 +90,7 @@ export const applyToRuns = internalMutation({
 /** What the writer is given for one step of one run: approved facts and the owner's own words. Null: nothing is to be written any more. */
 export const writeInput = internalQuery({
   args: { runId: v.id("customWorkflowRuns"), opKey: v.string() },
-  handler: async (ctx, args): Promise<{ agent: WritingAgent; input: WriteInput; approved: string } | null> => {
+  handler: async (ctx, args): Promise<{ companyId: Id<"companies">; agent: WritingAgent; input: WriteInput; approved: string } | null> => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "active" || run.doing !== "writing" || run.pending?.opKey !== args.opKey) return null;
     const company = await ctx.db.get(run.companyId);
@@ -98,7 +99,8 @@ export const writeInput = internalQuery({
     const action = step?.kind === "action" ? actionOf(step.action) : undefined;
     if (!company || step?.kind !== "action" || !action) return null;
     const loaded = await loadRecord(ctx, company, run.record.kind, run.record.id, run.startedAt);
-    return loaded ? writingFor(ctx, company, step, action, loaded) : null;
+    const writing = loaded ? await writingFor(ctx, company, step, action, loaded) : null;
+    return writing ? { companyId: company._id, ...writing } : null;
   },
 });
 
@@ -143,7 +145,7 @@ export const write = internalAction({
     const loaded = await ctx.runQuery(internal.workflowRuns.writeInput, args);
     if (!loaded) return null;
     const without = (why: string, executionId?: Id<"aiExecutions">): Promise<null> => ctx.runMutation(internal.workflowRuns.settleWriting, { ...args, ...(executionId ? { executionId } : {}), byModel: false, why });
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: loaded.agent, what: WRITING_TASK }));
     const writer = messageWriter(loaded.agent, meter);
     if (!writer) return without("AI writing isn't set up for this agent yet.");
     const opened = await ctx.runMutation(internal.workflowRuns.openWriting, { ...args, agent: loaded.agent });

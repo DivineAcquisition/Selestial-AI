@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -127,7 +128,7 @@ export const read = internalAction({
       await ctx.runMutation(internal.recruiterPossible.couldNotRead, { sourceMessageId: args.sourceMessageId });
       return null;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: start.companyId }, agent: "recruiter", what: "recruiter.hiring_email_read" }));
     const input = await readMessage(ctx, start.connectionId, hiringModel(meter), message, message, { classification: "new_application", source: start.source, reason: "Included by a person from the possibly hiring-related list." }, start.ours);
     // A person chose to include it: a reading that finds nothing still files it, as an inquiry for a person to look at.
     const filed: IngestInput = input.read ? input : { ...input, verdict: { ...input.verdict, classification: "employment_inquiry" }, read: { classification: "employment_inquiry", source: start.source ?? "direct", reason: "Included by a person.", addresses: [], forwarded: false, readBy: "rule" } };

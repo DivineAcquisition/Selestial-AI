@@ -13,6 +13,7 @@
  * in this codebase and has NOT been verified against the live API from this work (no key was available).
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
 import { isPresenterDemo, modelChoice } from "../presenter/identity";
@@ -268,7 +269,7 @@ export function conceptPrompt(input: ConceptInput): string {
 
 function claude(apiKey: string, meter?: UsageMeter): MarketingDrafter {
   const entry = REGISTRY.reasoning.primary;
-  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   const ask = async (content: string, schema: object, maxTokens: number): Promise<unknown | null> => {
     try {
       const response = await client.beta.messages.create({

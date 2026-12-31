@@ -7,6 +7,7 @@
  * NOT VERIFIED against the live API in this build: no key was available.
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { resolve } from "../ai/registry";
 import type { Extraction, Finding, FoundService, Page } from "./website";
 import type { UsageMeter } from "../ai/meter";
@@ -68,7 +69,7 @@ export async function readWithModel(pages: Page[], meter?: UsageMeter): Promise<
   if (!resolved.ready || !apiKey) return null;
   const body = pages.map((page) => `<page url="${page.url}">\nTitle: ${page.title}\n${page.text.slice(0, 6000)}\n</page>`).join("\n\n");
   try {
-    const client = claudeClient({ apiKey, timeout: resolved.model.timeoutMs, maxRetries: 1, fetch: meter?.fetch });
+    const client = claudeClient({ apiKey, timeout: resolved.model.timeoutMs, maxRetries: 1, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
     const response = await client.beta.messages.create({
       model: resolved.model.model,
       max_tokens: 2000,

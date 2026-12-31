@@ -9,6 +9,8 @@
  *
  * Checked against ElevenLabs' models overview and API reference on December 6, 2026. Not yet called live.
  */
+import { boundUnits } from "../aiBudget/bounds";
+import type { PaidAi } from "../aiBudget/paid";
 import { AiError, aiError } from "./errors";
 import { captionsFrom } from "../creative/manifest";
 import type { Caption } from "../creative/scene";
@@ -68,12 +70,24 @@ export function setTranscriberForTests(next: Transcriber | null) {
   override = next;
 }
 
-/** Transcribes the recording at `url` (a short-lived storage link). Never throws: the outcome says what happened. */
-export async function transcribe(input: { url: string; mimeType: string }): Promise<TranscribeOutcome> {
+/** What ElevenLabs measures may differ a little from the file's own timing: this much more is allowed for. */
+const LENGTH_MARGIN = 1.05;
+const LENGTH_EXTRA_SECONDS = 30;
+const SCRIBE = "elevenlabs:scribe_v3:second";
+const SPEECH = "elevenlabs:eleven_v4:character";
+
+/**
+ * Transcribes the recording at `url` (a short-lived storage link). Never throws: the outcome says what happened. `measure`
+ * reads the recording's real length first (convex/recordings.ts): without it the most it could cost isn't known, and it isn't sent.
+ */
+export async function transcribe(spend: PaidAi, input: { url: string; mimeType: string }, measure: () => Promise<number | null>): Promise<TranscribeOutcome> {
   if (override) return override(input);
   const entry = REGISTRY.transcribe.primary;
   const key = process.env[PROVIDER_KEYS.elevenlabs]?.trim();
   if (!key) return { ok: false, kind: "not_configured", note: "Transcription isn't set up on Selestial yet. Nothing was charged." };
+  const measured = await measure().catch(() => null);
+  if (measured === null) return { ok: false, kind: "rejected_input", note: "Selestial couldn't tell how long this recording is, so it wasn't sent. Save it again as MP3, M4A or WAV and add it again. Nothing was charged." };
+  const rate = boundUnits(SCRIBE, 1, Date.now());
   const form = new FormData();
   form.append("model_id", entry.model);
   form.append("source_url", input.url);
@@ -81,14 +95,27 @@ export async function transcribe(input: { url: string; mimeType: string }): Prom
   form.append("tag_audio_events", "false");
   form.append("timestamps_granularity", "word");
   try {
-    const response = await providerFetch("elevenlabs", TRANSCRIBE_URL, { method: "POST", headers: { "xi-api-key": key }, body: form, timeoutMs: entry.timeoutMs });
+    const response = await providerFetch("elevenlabs", TRANSCRIBE_URL, {
+      method: "POST",
+      charge: {
+        spend,
+        bound: boundUnits(SCRIBE, measured * LENGTH_MARGIN + LENGTH_EXTRA_SECONDS, Date.now()),
+        cost: (body) => {
+          const seconds = (body as { audio_duration_secs?: unknown } | null)?.audio_duration_secs;
+          if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0 || !rate.ok) return null;
+          return { micros: Math.ceil(seconds) * rate.micros, used: { seconds: Math.ceil(seconds) } };
+        },
+      },
+      headers: { "xi-api-key": key }, body: form, timeoutMs: entry.timeoutMs });
     const shaped = shapeTranscript(await response.json());
     if (!shaped) throw aiError("invalid_output");
     return { ok: true, transcript: shaped };
   } catch (error) {
     const kind = error instanceof AiError ? error.kind : "outage";
     const note =
-      kind === "business_refusal"
+      kind === "budget"
+        ? (error as AiError).words
+        : kind === "business_refusal"
         ? `${(error as AiError).words} Nothing was charged.`
         : kind === "rejected_input"
         ? "ElevenLabs couldn't read this recording. Check it plays, then add it again. Nothing was charged."
@@ -110,11 +137,13 @@ export const narrationVoice = (env: Record<string, string | undefined> = process
  * character is said, so captions follow the voice itself. Checked against ElevenLabs' reference on December 28, 2026; not
  * called live. One request: a lost answer is uncertain and is never sent again by itself.
  */
-export async function speak(model: ModelEntry, input: { text: string }): Promise<{ bytes: Uint8Array; durationMs: number; captions: Caption[] }> {
+export async function speak(spend: PaidAi, model: ModelEntry, input: { text: string }): Promise<{ bytes: Uint8Array; durationMs: number; captions: Caption[] }> {
   const key = process.env[PROVIDER_KEYS.elevenlabs]?.trim();
   const voice = narrationVoice();
   if (!key || !voice) throw aiError("not_configured", "Narration isn’t set up yet.");
-  const response = await providerFetch("elevenlabs", `https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps?output_format=mp3_44100_128`, { method: "POST", timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { "xi-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ text: input.text, model_id: model.model }) });
+  // Priced by the character sent, which is known before it goes.
+  const bound = boundUnits(SPEECH, input.text.length, Date.now());
+  const response = await providerFetch("elevenlabs", `https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps?output_format=mp3_44100_128`, { method: "POST", charge: { spend, bound, cost: () => (bound.ok ? { micros: bound.micros, used: { characters: input.text.length } } : null) }, timeoutMs: model.timeoutMs, waitWhenBusy: true, headers: { "xi-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ text: input.text, model_id: model.model }) });
   const body = await readJson<{ audio_base64?: unknown; alignment?: { characters?: unknown; character_start_times_seconds?: unknown; character_end_times_seconds?: unknown } | null }>(response);
   const at = body.alignment;
   const numbers = (value: unknown): number[] | null => (Array.isArray(value) && value.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0) ? (value as number[]) : null);

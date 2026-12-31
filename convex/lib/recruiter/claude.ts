@@ -17,6 +17,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 
 import { interpretByRule, READ_CLASSIFICATIONS, REPLY_INTENTS, type Interpretation } from "./interpret";
@@ -122,9 +123,9 @@ async function ask<T>(client: Anthropic, prompt: string, schema: Record<string, 
   }
 }
 
-export function claudeModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): HiringModel {
+export function claudeModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number; spend?: PaidAi } = {}): HiringModel {
   // Retries for 429, 5xx and dropped connections are the SDK's own.
-  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend ?? noSpend });
   return {
     name: "claude",
     async looksLikeHiring({ from, subject }) {

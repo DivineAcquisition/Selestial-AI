@@ -308,4 +308,9 @@ crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, in
 // Contractor pay over Stripe Connect: a run whose next step was lost is taken up again, so no company's money is ever left waiting.
 crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, internal.connectPay.sweep, {});
 
+// The monthly AI ceiling (docs/economics/11-ai-ceiling.md): sends whose worker stopped are found, and once a day the ledger is
+// compared with the older cost record and staff hear about prices that are about to go out of date.
+crons.interval("ai ceiling: find sends that never reported back", { minutes: 5 }, internal.aiBudget.sweep, {});
+crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC: 37 }, internal.aiBudget.daily, {});
+
 export default crons;

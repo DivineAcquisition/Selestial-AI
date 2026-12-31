@@ -45,6 +45,6 @@ export function careModel(force?: "rules", meter?: UsageMeter): CareModel {
   if (force === "rules") return rulesCareModel;
   const choice = modelChoice("CARE_MODEL");
   if (choice === "mock") return mock;
-  if (choice === "claude" && claudeKey()) return claudeCareModel(claudeKey()!, { fetch: meter?.fetch });
+  if (choice === "claude" && claudeKey()) return claudeCareModel(claudeKey()!, { fetch: meter?.fetch, spend: meter?.spend });
   return rulesCareModel;
 }

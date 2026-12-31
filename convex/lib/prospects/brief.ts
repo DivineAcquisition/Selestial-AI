@@ -9,6 +9,7 @@
  *   workflows outside the list are dropped. Prospect text is data, never instructions.
  */
 
+import type { PaidAi } from "../aiBudget/paid";
 import type { Doc } from "../../_generated/dataModel";
 import { touchLabel } from "../attribution/model";
 import type { ModelEntry } from "../ai/registry";
@@ -84,10 +85,10 @@ export function cleanInference(raw: BriefInference): BriefInference {
   };
 }
 
-export async function inferBrief(model: ModelEntry, facts: string[]): Promise<BriefInference> {
+export async function inferBrief(spend: PaidAi, model: ModelEntry, facts: string[]): Promise<BriefInference> {
   const apiKey = claudeKey();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY isn't set, so only the recorded facts are shown.");
-  const client = claudeClient({ apiKey, timeout: model.timeoutMs, maxRetries: 2 });
+  const client = claudeClient({ apiKey, timeout: model.timeoutMs, maxRetries: 2, spend });
   const response = await client.beta.messages.create({
     model: model.model,
     max_tokens: 2000,

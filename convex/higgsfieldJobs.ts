@@ -13,6 +13,10 @@
  */
 import { v } from "convex/values";
 
+import { deniedWords } from "./lib/aiBudget/policy";
+import { release, reserve } from "./lib/aiBudget/ledger";
+import { boundQuoted } from "./lib/aiBudget/bounds";
+import { openMonth } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -71,7 +75,7 @@ export const begin = internalMutation({
       await ctx.db.patch(job._id, { heartbeatAt: Date.now() });
       return "wait";
     }
-    await ctx.db.patch(job._id, { state: "running", attempts: job.attempts + 1, heartbeatAt: Date.now() });
+    await ctx.db.patch(job._id, { state: "running", underCeiling: job.attempts === 0 || job.underCeiling, attempts: job.attempts + 1, heartbeatAt: Date.now() });
     return "go";
   },
 });
@@ -102,7 +106,16 @@ export const sending = internalMutation({
     // Stopped before anything was sent: nothing goes out.
     if (job.request.sent === "no" && job.state === "cancel_requested") return null;
     if (job.request.attempts >= SEND_TRIES) return null;
-    await ctx.db.patch(job._id, { request: { ...job.request, sent: "unknown", attempts: job.request.attempts + 1 }, cost: { ...job.cost, state: "unresolved", at: Date.now() }, heartbeatAt: Date.now() });
+    // The monthly ceiling first, in the same step that marks it sent. The same request under the same key bills once, so a
+    // repeat of a lost send uses what its first one set aside.
+    let spendId = job.spendId;
+    if (!spendId) {
+      const bound = boundQuoted(job.provider, job.request.endpoint, Math.max(job.ceilingMicros ?? 0, job.cost.estimateMicros ?? 0, job.cost.regularMicros ?? 0), HIGGSFIELD_CONFIG);
+      const allowed = bound.ok ? await reserve(ctx, { payer: { companyId: job.companyId }, key: `media:${job._id}:${Date.now()}`, task: `media:${job._id}`, once: true, claim: true, agent: "studio", what: `studio.premium_${job.kind}`, work: "customer", provider: job.provider, model: job.request.endpoint, fingerprint: job.cost.fingerprint ?? "", tariff: bound.tariff, boundMicros: bound.micros, leaseMs: PATIENCE_MS }, Date.now()) : ({ ok: false, reason: "blocked" } as const);
+      if (!allowed.ok) return { denied: deniedWords(allowed.reason, Date.now()) };
+      spendId = allowed.attemptId;
+    }
+    await ctx.db.patch(job._id, { spendId, request: { ...job.request, sent: "unknown", attempts: job.request.attempts + 1 }, cost: { ...job.cost, state: "unresolved", at: Date.now() }, heartbeatAt: Date.now() });
     return { endpointId: job.request.endpoint, body: job.request.body, idempotencyKey: job.request.key, webhookUrl: job.request.webhook, attempt: job.request.attempts + 1 };
   },
 });
@@ -124,7 +137,8 @@ export const busy = internalMutation({
     const job = await ctx.db.get(args.jobId);
     if (!job?.request || job.request.sent !== "unknown" || !job.cost) return null;
     // Only a first try that was turned away is known to have made nothing. After an earlier lost answer it stays unknown.
-    if (job.request.attempts === 1) await ctx.db.patch(job._id, { request: { ...job.request, sent: "no", attempts: 0 }, cost: { ...job.cost, state: "none" }, heartbeatAt: Date.now() });
+    if (job.request.attempts === 1 && job.spendId) await release(ctx, job.spendId, "provider_queue_full", Date.now());
+    if (job.request.attempts === 1) await ctx.db.patch(job._id, { spendId: undefined, request: { ...job.request, sent: "no", attempts: 0 }, cost: { ...job.cost, state: "none" }, heartbeatAt: Date.now() });
     else await ctx.db.patch(job._id, { heartbeatAt: Date.now() });
     return null;
   },
@@ -243,8 +257,10 @@ export const step = internalAction({
         if (Math.max(fresh.micros, fresh.regularMicros ?? 0) > (job.ceilingMicros ?? 0)) return end("refused", "What this takes to make changed since you approved it, so it wasn't sent. Nothing was charged. Check the new price to try again.");
       }
     }
+    await openMonth(ctx, { companyId: job.companyId });
     const sending = await ctx.runMutation(internal.higgsfieldJobs.sending, args);
     if (!sending) return job.request.sent === "unknown" ? end("unknown", "We lost track of one piece of this ad, so it was stopped. Nothing was charged.") : end("canceled", STOPPED);
+    if (sending.denied !== undefined) return end("refused", sending.denied);
     const { attempt, ...request } = sending;
     const answer = await submit(request);
     if (answer.kind === "accepted") {

@@ -8,6 +8,7 @@
  * the rules reader. On any failure the rules reader answers, and the rules reader says "unclear" rather
  * than guess, so an outage never turns a text into a wrong change.
  */
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
 import { claudeClient, claudeKey } from "../ai/claude";
@@ -226,8 +227,8 @@ const SCHEMA = {
 
 const quote = (value: string) => value.replace(/<\/?text>/gi, "");
 
-export function claudeReplyModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): ReplyModel {
-  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+export function claudeReplyModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number; spend?: PaidAi } = {}): ReplyModel {
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend ?? noSpend });
   return {
     name: "claude",
     async read(input) {
@@ -275,6 +276,6 @@ export function replyModel(meter?: UsageMeter): ReplyModel {
   const choice = modelChoice("DISPATCH_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = claudeKey();
-  if (choice === "claude" && key) return claudeReplyModel(key, { fetch: meter?.fetch });
+  if (choice === "claude" && key) return claudeReplyModel(key, { fetch: meter?.fetch, spend: meter?.spend });
   return rulesReplyModel;
 }

@@ -68,7 +68,7 @@ export async function startResearch(
     await ctx.db.patch(researchId, { state: "held", why, finishedAt: now });
     return { researchId, state: "held", cached: false, why };
   }
-  await ctx.db.patch(researchId, { executionId: opened.executionId, ...("receiptId" in opened ? { receiptId: opened.receiptId } : {}), model: config.model });
+  await ctx.db.patch(researchId, { executionId: opened.executionId, ...("receiptId" in opened ? { receiptId: opened.receiptId } : {}), model: config.model, provider: config.via });
   await ctx.scheduler.runAfter(0, internal.grokResearch.run, { researchId });
   return { researchId, state: "queued", cached: false, why: null };
 }
