@@ -225,6 +225,7 @@ export const overview = companyQuery({
 
 /** Builds the directory for clients made before it existed, a batch at a time. The screen calls it until it says done. */
 export const prepareDirectory = companyMutation({
+  anyArea: true,
   fullPlan: true,
   args: {},
   handler: async (ctx) => {

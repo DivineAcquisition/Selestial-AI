@@ -84,6 +84,7 @@ export const forArea = companyQuery({
  *  - Billing (Owner): refreshes the plan and credits from billing, and asks Stripe about an unpaid invoice.
  */
 export const checkAgain = managerMutation({
+  anyArea: true,
   args: { key: healthKeyValidator },
   whileLocked: true,
   support: { capability: "agents.recover", summary: "checked account health again" },

@@ -32,7 +32,7 @@ import { hasCapability, type Capability as InternalCapability, type InternalRole
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
-import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { memberMayUse, outsideAreaWords, refuseChange, type Area } from "./areas";
 import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
@@ -124,6 +124,11 @@ type MutationDef<V extends AnyValidators, R> = {
   windDown?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
+  /**
+   * Open whatever areas the Owner gave this person (convex/lib/areas.ts): it is their own (notifications, chat, drafts, help), only
+   * reads, or judges the area itself. Without it, a change in a module with no area needs day-to-day work. convex/areaAccess.test.ts lists every one.
+   */
+  anyArea?: true;
   /** Opens this change to Supervisors (convex/lib/roles.ts). Without it they are refused. */
   supervisor?: true;
   /** A change to the whole company's work, which someone limited to some branches can't make. */
@@ -245,7 +250,7 @@ async function runAsMember<V extends AnyValidators, R>(def: MutationDef<V, R>, c
   refuseWhileLocked(access.company, def.whileLocked);
   refuseOutsidePlan(access.company, def.fullPlan);
   refuseSupervisor(roleOf(access.member.role), def.supervisor);
-  refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
+  if (!def.anyArea) refuseChange(access.member, roleOf(access.member.role), def.area);
   const reach = reachOf(ctx.db, access.member);
   if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
   await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
@@ -356,6 +361,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     requires: def.requires,
     windDown: def.windDown,
     area: def.area,
+    anyArea: def.anyArea,
     supervisor: def.supervisor,
     wholeCompany: def.wholeCompany,
     handler: async (ctx, args) => {

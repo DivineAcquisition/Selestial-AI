@@ -82,6 +82,7 @@ export const CONTROL_TOOLS: ChatTool[] = [
   // ── What an agent may do ──
   {
     name: "agent_permissions",
+    area: "admin",
     label: "Reading what the agents may do",
     description: "What one agent may do and at what level (Off, Ask me first, Act and tell me, Act), with each action's key and its limits, and whether the agent is paused. Read it when work was refused because a permission is off, then offer set_agent_permission.",
     kind: "read",

@@ -190,6 +190,7 @@ export const conversation = companyQuery({
 type Refused = { ok: false; state: "off" | "locked" | "plan" | "limited" | "busy"; words: string };
 
 export const ask = companyMutation({
+  anyArea: true,
   args: {
     requestId: v.optional(v.id("supportRequests")),
     text: v.string(),
@@ -287,6 +288,7 @@ export const ask = companyMutation({
 });
 
 export const stop = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -299,6 +301,7 @@ export const stop = companyMutation({
 });
 
 export const feedback = companyMutation({
+  anyArea: true,
   args: { messageId: v.id("supportMessages"), helpful: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -331,6 +334,7 @@ function plainDraft(request: Doc<"supportRequests">, messages: Doc<"supportMessa
  * checked. Asking again while it's being written does nothing new.
  */
 export const prepareEscalation = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -377,6 +381,7 @@ function summaryText(fields: { issue: string; checked: string[]; unknown: string
  * "team" exactly once: a second click, a retry or another tab returns the request it already became.
  */
 export const escalate = companyMutation({
+  anyArea: true,
   args: {
     requestId: v.id("supportRequests"),
     issue: v.string(),

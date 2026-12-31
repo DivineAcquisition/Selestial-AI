@@ -427,6 +427,7 @@ async function ownCase(ctx: MutationCtx & { companyId: Id<"companies">; member: 
 }
 
 export const askForPerson = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -441,6 +442,7 @@ export const askForPerson = companyMutation({
 
 /** Automatic check-ins for this person in this company. Replies from people and service notices aren't affected. */
 export const setCheckIns = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests"), on: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {

@@ -5,13 +5,15 @@
  */
 import type { WorkflowPower } from "../../../convex/lib/workflows/powers";
 import { AGENTS, NAV_ITEMS, type AgentId, type Role } from "./navigation";
-import { departmentLabel, disclosedTabs, forLimited, hrefFor, mayShow } from "./navigation-helpers";
+import { departmentLabel, disclosedTabs, forAreas, forLimited, hrefFor, mayShow } from "./navigation-helpers";
 import { searchSections, sectionsFor } from "./settings";
 
 export type Viewer = {
   role: Role;
   /** Limited to some branches or sites: what covers the whole company is left out. */
   limited?: boolean;
+  /** The areas the Owner gave them; absent, every one. */
+  areas?: readonly string[];
   workflowPowers?: readonly WorkflowPower[];
   /** What the plan includes. Undefined while it isn't known: until then no agent is offered. */
   access?: readonly { agent: string; state: string }[];
@@ -23,7 +25,7 @@ const OUTSIDE_PLAN = new Set(["upgrade", "waitlist", "unavailable", "needs_plan"
 /** The agents this company's plan runs. One outside it has its own place, the sidebar's lock, and is left out here. */
 export function agentsFor(viewer: Viewer): typeof AGENTS[number][] {
   if (!viewer.access) return [];
-  return forLimited(AGENTS, viewer.limited).filter((agent) => {
+  return forAreas(forLimited(AGENTS, viewer.limited), viewer.areas).filter((agent) => {
     const row = viewer.access!.find((each) => each.agent === agent.id);
     return row !== undefined && !OUTSIDE_PLAN.has(row.state);
   });
@@ -37,7 +39,7 @@ export function matchesWords(query: string, text: string): boolean {
 
 /** Every page this person can open by name, in the sidebar's order. A page that isn't built is never listed. */
 export function destinationsFor(viewer: Viewer, mayViewWorkflows: boolean): PaletteDestination[] {
-  const company = forLimited(NAV_ITEMS, viewer.limited).flatMap((item): PaletteDestination[] => {
+  const company = forAreas(forLimited(NAV_ITEMS, viewer.limited), viewer.areas).flatMap((item): PaletteDestination[] => {
     const href = hrefFor(item);
     const allowed = item.id === "workflows" ? mayViewWorkflows : mayShow(item, viewer.role);
     return href && allowed ? [{ key: item.id, label: item.label, hint: "", href, agent: null, words: `${item.label} ${item.purpose}` }] : [];

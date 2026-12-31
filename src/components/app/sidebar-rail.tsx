@@ -27,7 +27,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
 import { DEPARTMENTS, HOME_ITEMS, type AgentId, type AgentNav, type Badge, type NavItem, type NavItemId } from "@/lib/app/navigation";
-import { agentsIn, disclosedTabs, forLimited, hrefFor } from "@/lib/app/navigation-helpers";
+import { agentsIn, disclosedTabs, forAreas, forLimited, hrefFor } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 type Active = { item: NavItemId | null; agent: AgentId | null; tab: string | null };
@@ -275,7 +275,7 @@ export function SidebarRail({
   helpNews: boolean;
   scroller: React.RefObject<HTMLDivElement | null>;
 }) {
-  const limited = useOptionalCompany()?.limited;
+  const { limited, areas } = useOptionalCompany() ?? {};
   const help = useHelp();
   const built = (items: readonly NavItem[]) => items.filter((item) => hrefFor(item) !== null);
   const list = "grid justify-items-center gap-0.5";
@@ -294,9 +294,9 @@ export function SidebarRail({
                 </li>
               ))}
             </ul>
-            {DEPARTMENTS.map((department) => (
+            {DEPARTMENTS.filter((department) => !areas || forAreas(agentsIn(department.id), areas).length > 0).map((department) => (
               <ul key={department.id} aria-label={`${department.label} agents`} className={cn(list, "mx-3 border-t border-border pt-2")}>
-                {forLimited(agentsIn(department.id), limited).map((agent) => (
+                {forAreas(forLimited(agentsIn(department.id), limited), areas).map((agent) => (
                   <li key={agent.id}>
                     <RailAgent agent={agent} active={active} facts={facts} access={agentAccess === undefined ? undefined : agentAccess === "loading" ? "loading" : (agentAccess.find((row) => row.agent === agent.id) ?? null)} />
                   </li>

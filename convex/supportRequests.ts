@@ -198,6 +198,7 @@ const createArgs = {
 };
 
 export const create = companyMutation({
+  anyArea: true,
   args: createArgs,
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -270,6 +271,7 @@ export const create = companyMutation({
 });
 
 export const reply = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests"), body: v.string(), attachmentIds: v.array(v.id("supportAttachments")) },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -313,6 +315,7 @@ export const reply = companyMutation({
 
 /** "This solved it": the person who asked, or the Owner, says it's fixed. Never inferred from silence. */
 export const confirmResolved = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -329,6 +332,7 @@ export const confirmResolved = companyMutation({
 });
 
 export const markSeen = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -355,6 +359,7 @@ export const draft = companyQuery({
 });
 
 export const saveDraft = companyMutation({
+  anyArea: true,
   args: { subject: v.string(), description: v.string(), area: v.optional(areaValidator), blocking: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -377,6 +382,7 @@ export const saveDraft = companyMutation({
 });
 
 export const discardDraft = companyMutation({
+  anyArea: true,
   args: {},
   whileLocked: true,
   handler: async (ctx) => {
@@ -392,6 +398,7 @@ export const discardDraft = companyMutation({
 // ── Attachments ──────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   whileLocked: true,
   handler: async (ctx) => {
@@ -402,6 +409,7 @@ export const uploadUrl = companyMutation({
 });
 
 export const addAttachment = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage"), name: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -449,6 +457,7 @@ export const attachmentStates = companyQuery({
 });
 
 export const removeAttachment = companyMutation({
+  anyArea: true,
   args: { attachmentId: v.id("supportAttachments") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -510,6 +519,7 @@ export const inspected = internalMutation({
  * requests yet gets the handoff text for an email instead.
  */
 export const fromIssue = managerMutation({
+  anyArea: true,
   args: { incidentId: v.id("incidents"), clientKey: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {

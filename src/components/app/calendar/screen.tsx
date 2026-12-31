@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useChat, useDescribeChatPage } from "@/components/app/chat/chat-context";
-import { useCompany } from "@/components/app/company";
+import { useCompany, mayUse } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -124,6 +124,7 @@ const MENU_GROUP = "px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground";
  * own events. Office creates visits, bookings and Dispatch's dated tasks.
  */
 function CreateMenu({ manager, onCreate, button }: { manager: boolean; onCreate: (what: Creating) => void; button: React.RefObject<HTMLButtonElement | null> }) {
+  const hiring = mayUse(useCompany(), "recruiting");
   const [open, setOpen] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -200,7 +201,7 @@ function CreateMenu({ manager, onCreate, button }: { manager: boolean; onCreate:
               </Link>
               {entry("inspection", "Inspection", "A quality inspection at a property, by a member or lead cleaner.")}
               <p className={MENU_GROUP} role="presentation">Team</p>
-              {entry("interview", "Interview", "For an applicant Recruiter is waiting to interview.")}
+              {hiring ? entry("interview", "Interview", "For an applicant Recruiter is waiting to interview.") : null}
               {entry("training", "Training session", "For new hires and cleaners, linked to their onboarding.")}
               {entry("unavailable", "Unavailable time", "An Owner or Manager away. Blocks only them.")}
               <p className={MENU_GROUP} role="presentation">Business</p>

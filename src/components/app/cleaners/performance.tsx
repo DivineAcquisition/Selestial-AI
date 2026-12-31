@@ -9,7 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
-import { canManage, useCompany } from "@/components/app/company";
+import { canManage, mayUse, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { outsideAreaWords } from "../../../../convex/lib/areas";
 
 type View = FunctionReturnType<typeof api.cleanerPerformance.forCleaner>;
 type Measure = View["measures"][number];
@@ -38,16 +39,17 @@ const KIND_WORDS = { note: "Internal note", coaching: "Coaching", training: "Tra
 const pct = (rate: number | null) => (rate === null ? "—" : `${Math.round(rate * 100)}%`);
 
 export function PerformanceSection({ cleanerId, name }: { cleanerId: string; name: string }) {
-  const { companyId, role } = useCompany();
+  const company = useCompany();
+  const { companyId, role } = company;
   const now = useNow();
-  const manager = canManage(role);
+  const manager = canManage(role) && mayUse(company, "reporting");
   const data = useStableQuery(api.cleanerPerformance.forCleaner, manager && now ? { companyId, cleanerId: cleanerId as Id<"cleaners">, asOf: now } : "skip");
   const [disputing, setDisputing] = useState<{ row: RecordRow; measure: Measure } | null>(null);
   if (!manager) {
     return (
       <div className="rounded-2xl border border-border bg-card px-5 py-8 text-center">
-        <p className="font-medium text-strong">Performance and coaching are for Owners and Managers</p>
-        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask one of them if something about this person&apos;s work needs a look.</p>
+        <p className="font-medium text-strong">{canManage(role) ? outsideAreaWords("reporting") : "Performance and coaching are for Owners and Managers"}</p>
+        {canManage(role) ? null : <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask one of them if something about this person&apos;s work needs a look.</p>}
       </div>
     );
   }

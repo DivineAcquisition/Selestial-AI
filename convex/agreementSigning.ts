@@ -302,6 +302,7 @@ export const retrySigned = companyMutation({
 
 /** A short-lived link to the exact document the provider completed. The download is recorded. */
 export const signedDownload = companyMutation({
+  anyArea: true,
   args: { agreementId: v.string() },
   handler: async (ctx, args) => {
     const agreement = await load(ctx, args.agreementId);

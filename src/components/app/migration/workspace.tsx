@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { useCompany } from "@/components/app/company";
+import { mayChangeWork, useCompany } from "@/components/app/company";
 import { FormError } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, Check, Loader2, Lock, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { LOOK_ONLY_WORDS } from "../../../../convex/lib/areas";
 import { IMPORTABLE } from "../../../../convex/lib/migration/rules";
 import { reachable, stepDone, STEPS } from "./steps";
 
@@ -37,8 +38,11 @@ import { VerifyStep } from "./step-verify";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
 
 export function MigrationWorkspace() {
-  const { companyId, role } = useCompany();
-  const allowed = role === "owner" || role === "manager";
+  const company = useCompany();
+  const { companyId, role } = company;
+  // Moving records in changes day-to-day work, so it needs that and not only the role.
+  const looks = !mayChangeWork(company);
+  const allowed = (role === "owner" || role === "manager") && !looks;
   const open = useMutation(api.migration.open);
   const view = useQuery(api.migration.view, allowed ? { companyId } : "skip");
   const [failed, setFailed] = useState(false);
@@ -57,6 +61,7 @@ export function MigrationWorkspace() {
     );
   }, [allowed, view, open, companyId]);
 
+  if (looks) return <Message title="Moving records in isn't part of your work here" body={LOOK_ONLY_WORDS} />;
   if (!allowed) return <Message title="Your Owner or a Manager brings records in" body="Moving customers and schedules into Selestial changes company records, so Owners and Managers do it. You'll see the records here once they're imported." />;
   if (failed) return <Message title="Your migration didn't open" body="Something went wrong opening it. Reload the page to try again." />;
   if (!view) {

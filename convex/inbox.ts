@@ -532,6 +532,7 @@ async function ownedConversation(ctx: MutationCtx & MemberAccess, id: Id<"smsCon
 }
 
 export const markRead = companyMutation({
+  anyArea: true,
   args: { conversationId: v.id("smsConversations") },
   handler: async (ctx, args) => {
     const row = await ownedConversation(ctx, args.conversationId);
@@ -559,6 +560,7 @@ export const markRead = companyMutation({
 
 /** "I have this open", and whether I'm writing. Sent every 20 seconds while a conversation is open. */
 export const heartbeat = companyMutation({
+  anyArea: true,
   args: { conversationId: v.id("smsConversations"), typing: v.boolean() },
   handler: async (ctx, args) => {
     const row = await ownedConversation(ctx, args.conversationId);
@@ -575,6 +577,7 @@ export const heartbeat = companyMutation({
 
 /** "I closed it." Presence would also lapse on its own after a minute. */
 export const leave = companyMutation({
+  anyArea: true,
   args: { conversationId: v.id("smsConversations") },
   handler: async (ctx, args) => {
     const existing = await ctx.db
