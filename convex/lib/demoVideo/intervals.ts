@@ -6,8 +6,8 @@
  * (convex/demoVideo.ts). Pure: no I/O.
  */
 
-/** Length of the current /demo cut (v2). ffprobe reports 298.07s; coverage is measured against 298. */
-export const DEMO_VIDEO_DURATION_SECONDS = 298;
+/** Length of the current /demo cut (v5), five minutes. */
+export const DEMO_VIDEO_DURATION_SECONDS = 300;
 export const DEMO_VIDEO_MARKS = [25, 50, 75, 100] as const;
 export type DemoVideoMark = (typeof DEMO_VIDEO_MARKS)[number];
 

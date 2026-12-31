@@ -45,10 +45,10 @@ export const RECRUITER_FILM: VideoSource = { kind: "wistia", mediaId: "4jpybq7bn
 export const RECRUITER_WALKTHROUGH: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Malik explains Selestial Recruiter" };
 
 /**
- * /ai-team, under the headline, and "Watch Demo" on the public site: the 4:58 demo film, the same file /demo plays
+ * /ai-team, under the headline, and "Watch Demo" on the public site: the five-minute demo film, the same file /demo plays
  * (./tracked-video.ts; its source is videos/demo, the second cut), since December 31, 2026. Before it, the two-minute
- * product film, Wistia media aiq17lltt1. The film says and shows Launch at $149 and Operate at $299, so a price change
- * needs a new cut. Never set this to the pre-call video (liyugmddy3): that one is for people who have already booked.
+ * product film, Wistia media aiq17lltt1. The film says and shows Launch at $149 and Operate at its early-user
+ * price, so a price change, or the end of that offer, needs a new cut. Never set this to the pre-call video (liyugmddy3): that one is for people who have already booked.
  */
 export const AI_TEAM_VSL: VideoSource = {
   kind: "file",

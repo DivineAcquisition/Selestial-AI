@@ -125,7 +125,7 @@ export function TrackedDemoVideo({ cid }: { cid: string | null }) {
     };
     const onPageHide = () => send(true, true);
     const onError = () => {
-      if (!video.src.includes("demo-720.mp4")) video.src = DEMO_VIDEO_720_URL;
+      if (!video.src.includes(DEMO_VIDEO_720_URL)) video.src = DEMO_VIDEO_720_URL;
     };
 
     video.addEventListener("play", onPlay);
