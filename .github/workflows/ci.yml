@@ -458,6 +458,8 @@ jobs:
             echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(/tmp/convex-backend/convex-local-backend keygen admin-key --instance-name "$INSTANCE_NAME" --instance-secret "$INSTANCE_SECRET")" >> "$GITHUB_ENV"
           fi
           curl -sf http://127.0.0.1:3210/version > /dev/null
+      - name: Sign-in stays closed until journeys set the development issuer
+        run: npx convex env set CLERK_JWT_ISSUER_DOMAIN none
       - name: Deploy this commit to it
         run: npx convex deploy --yes
       - name: Journeys
