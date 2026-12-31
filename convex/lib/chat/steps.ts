@@ -6,6 +6,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Role } from "../roles";
 import { InputError, stableHash } from "./fields";
+import { AROUND, fitJson, roomFor } from "./fit";
 import { verifiedPlan, platformVerdict } from "../billing/access";
 import { goOnOnceDecided } from "./start";
 import { addPart, setState } from "./state";
@@ -14,7 +15,6 @@ import { areaBlock, checkInput, roleAllows, specialistBlock, TOOL_BY_NAME, type 
 import type { Work } from "./work";
 
 /** The most a tool result may put back in front of the model. */
-const RESULT_CHARS = 12_000;
 
 export type StepAnswer = { content: string; isError: boolean; waiting: boolean; deferred?: { stepId: Id<"chatActionSteps">; work: Work } };
 
@@ -22,7 +22,7 @@ function toolCtx(ctx: MutationCtx, input: { company: Doc<"companies">; member: D
   return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, company: input.company, member: input.member, role: input.role, conversationId: input.run.conversationId, runId: input.run._id, idempotencyKey: input.idempotencyKey }) as ToolCtx;
 }
 
-function forModel(step: Pick<Doc<"chatActionSteps">, "status" | "summary" | "result" | "preview">): string {
+function forModel(step: Pick<Doc<"chatActionSteps">, "tool" | "status" | "summary" | "result" | "preview">): string {
   const body: Record<string, unknown> = { status: step.status };
   if (step.summary) body.summary = step.summary;
   if (step.preview && step.status === "awaiting_approval") body.preview = step.preview.summary;
@@ -34,7 +34,7 @@ function forModel(step: Pick<Doc<"chatActionSteps">, "status" | "summary" | "res
       body.result = step.result;
     }
   }
-  return JSON.stringify(body).slice(0, RESULT_CHARS);
+  return fitJson(body, roomFor(step.tool));
 }
 
 /** Asked for again, one of these answers with what it already came to. A refusal is not one: nothing was done, and what was missing may be there now. */
@@ -59,12 +59,12 @@ async function settle(ctx: MutationCtx, step: Doc<"chatActionSteps">, outcome: O
   if (outcome.status === "needs_approval") {
     await ctx.db.patch(step._id, { status: "awaiting_approval", preview: outcome.preview, summary: outcome.preview.summary });
   } else if (outcome.status === "refused" || outcome.status === "unavailable") {
-    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.why, result: JSON.stringify({ why: outcome.why, ...(outcome.data ?? {}) }).slice(0, 20_000), completedAt: now });
+    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.why, result: fitJson({ why: outcome.why, ...(outcome.data ?? {}) }, roomFor(step.tool) - AROUND), completedAt: now });
   } else if (outcome.status === "deferred") {
     // Performed by the run engine (work.ts); the step stays "running" until then.
     if (outcome.record) await ctx.db.patch(step._id, { record: outcome.record });
   } else if (outcome.status === "done" || outcome.status === "proposed") {
-    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.summary, result: JSON.stringify(outcome.data).slice(0, 20_000), link: outcome.link, record: outcome.record, completedAt: now });
+    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.summary, result: fitJson(outcome.data, roomFor(step.tool) - AROUND), link: outcome.link, record: outcome.record, completedAt: now });
     if (outcome.artifact && messageId) await addPart(ctx, messageId, { kind: "artifact", artifactId: outcome.artifact.artifactId, version: outcome.artifact.version });
     if (outcome.agreement && messageId) await addPart(ctx, messageId, { kind: "agreement", agreementId: outcome.agreement.agreementId, version: outcome.agreement.version });
     if (outcome.plan && messageId) await addPart(ctx, messageId, { kind: "plan", planId: outcome.plan.planId });

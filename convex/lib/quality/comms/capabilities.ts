@@ -38,7 +38,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
       { label: "Transcripts", state: "unavailable", note: "No calls, so no transcripts." },
       { label: "Send", state: number && texting ? "available" : "unavailable", note: "Quality's requests to cleaners go through it, under every sending rule." },
     ],
-    action: number ? null : { label: "Set up texting", href: "/app/settings/texting" },
+    action: number ? null : { label: "Set up texting", href: "/app/texting" },
   });
   const mailer = emailProvider() !== null;
   out.push({ id: "email", name: "Email from Selestial", state: mailer ? "connected" : "not_connected", detail: "Email sent for the company. Sending is not reading.", lastSuccessAt: null, capabilities: [{ label: "Send", state: mailer ? "available" : "unavailable", note: "Used by Retention for customer messages." }, { label: "Read replies", state: "limited", note: "Only replies to Sales conversations come back here." }], action: null });

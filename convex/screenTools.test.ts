@@ -84,6 +84,23 @@ describe("What the screens do, asked for in chat", () => {
     expect(await all(s.t, "properties")).toMatchObject([{ details: { bedrooms: 3, pets: "One cat" }, parking: "Street" }]);
   });
 
+  it("says what is connected and what isn't, with the button that connects it, as the Integrations page does", async () => {
+    const s = await setup();
+    const member = (await s.t.run((ctx) => ctx.db.query("members").collect()))[0];
+    await s.t.run((ctx) => ctx.db.insert("mailboxConnections", { companyId: s.companyId, provider: "gmail", address: "office@elm.example", sources: [], processFrom: NOW, status: "expired", failures: 0, createdBy: member._id, createdAt: NOW } as never));
+    const whole = await s.ask("list_integrations", {});
+    expect(whole.summary).toBe("Nothing is connected yet; needs attention: Gmail");
+    const told = data(whole) as { needsAttention: { id: string; next: string; meanwhile: string }[]; notBuiltYet: { id: string }[] };
+    expect(told.needsAttention).toMatchObject([{ id: "gmail", account: "Reconnect needed", next: expect.stringContaining("reconnects it"), meanwhile: expect.stringContaining("Inbox monitoring") }]);
+    expect(told.notBuiltYet.map((row) => row.id)).toContain("xero");
+    expect(await s.ask("list_integrations", { app: "gmail" })).toMatchObject({ status: "done", link: { href: "/app/settings/integrations?tool=gmail", label: "Reconnect Gmail" } });
+    expect(await s.ask("list_integrations", { app: "quo" })).toMatchObject({ link: { href: "/app/settings/integrations/quo", label: "Connect Quo (formerly OpenPhone)" } });
+    // One Selestial doesn't offer yet can be asked for, once.
+    expect(data(await s.ask("request_integration", { app: "xero" }))).toMatchObject({ alreadyAsked: false });
+    expect(data(await s.ask("list_integrations", { app: "xero" }))).toMatchObject({ standing: "not_built", next: expect.stringContaining("already asked") });
+    expect((await s.ask("request_integration", { app: "gmail" })).status).toBe("refused");
+  });
+
   it("books, moves, staffs and cancels a visit, each only once approved", async () => {
     const s = await setup();
     await readyMessaging(s.t, s.companyId);

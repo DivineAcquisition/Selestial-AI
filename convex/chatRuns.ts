@@ -26,6 +26,7 @@ import { recordUsage } from "./lib/ai/usage";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { chatModel, ModelError, type ModelMessage, type ToolSpec } from "./lib/chat/model";
+import { fitJson } from "./lib/chat/fit";
 import { systemPrompt, userTurn } from "./lib/chat/prompt";
 import { businessContext, conversationFocus, personContext } from "./lib/chat/business";
 import { runStatusValidator, type RunStatus } from "./lib/chat/schema";
@@ -38,6 +39,7 @@ import { canRead, isLive } from "./lib/knowledge/store";
 import { cleanText, docxText, sniff, WORD_TYPE } from "./lib/recruiter/documentFiles";
 import { inflateRaw } from "./lib/recruiter/inflate";
 import { situationLines } from "./intelligence/context";
+import { steadyCtx } from "./agents/runtime/steady";
 
 const TEXT_LIMIT = 120_000;
 /** A run whose worker has said nothing for this long is treated as interrupted. */
@@ -46,6 +48,12 @@ const HISTORY_MESSAGES = 40;
 const ATTACHMENT_CHARS = 60_000;
 /** How often one answer may reach its length limit and go on by itself. */
 const MAX_CUT_OFF = 4;
+/** Before each new try of a turn whose connection dropped. After these, the person is told. */
+const DROPPED_WAITS_MS = [1_000, 4_000];
+/** How often a run that is waiting on the model, or on work outside the database, says it is alive and asks whether to stop. */
+const BEAT_MS = 15_000;
+/** An action is stopped after ten minutes, whatever it is doing. A turn still going then is ended before that, and the next run goes on. */
+const LAST_MOMENT_MS = 9 * 60 * 1000;
 
 async function liveRun(ctx: MutationCtx, runId: Id<"chatRuns">) {
   const run = await ctx.db.get(runId);
@@ -100,6 +108,16 @@ function stepLine(step: Doc<"chatActionSteps">): string {
 /** The most that earlier steps' results may take up when the work goes on. */
 const CARRIED_CHARS = 24_000;
 
+/** A kept result in less room, still whole records. One kept before results were made to fit may end part way. */
+function shorter(result: string, room: number): string {
+  if (result.length <= room) return result;
+  try {
+    return fitJson(JSON.parse(result), room);
+  } catch {
+    return `${result.slice(0, room)} [cut off here]`;
+  }
+}
+
 /** What a run that goes on is told: what was decided and done so far, and what each step returned, newest first within the room. */
 async function goingOn(ctx: QueryCtx, from: Doc<"chatRuns">): Promise<string> {
   const lines: string[] = [];
@@ -115,7 +133,7 @@ async function goingOn(ctx: QueryCtx, from: Doc<"chatRuns">): Promise<string> {
       .take(60);
     for (const step of steps) {
       if (at === from) lines.unshift(`- ${stepLine(step).slice(1, -1)}`);
-      const result = step.result?.slice(0, 6000);
+      const result = step.result === undefined ? undefined : shorter(step.result, 6000);
       if (!result || result.length > room) continue;
       room -= result.length;
       results.unshift(`${step.tool}: ${result}`);
@@ -230,6 +248,38 @@ export const load = internalQuery({
     };
   },
 });
+
+/**
+ * Still at work, though no words arrive: the model is writing a document (which reaches the chat as an action, not as words),
+ * or thinking, or being asked again. Without this the sweep takes a long document for a dead run and throws it away, and Stop
+ * is only heard once it is finished. Answers whether to stop.
+ */
+export const beat = internalMutation({
+  args: { runId: v.id("chatRuns") },
+  handler: async (ctx, args) => {
+    const run = await liveRun(ctx, args.runId);
+    if (!run) return { stop: true };
+    // Work outside the database was given its time when it was sent (runStep): that is never cut short here.
+    if (run.heartbeatAt < Date.now()) await ctx.db.patch(run._id, { heartbeatAt: Date.now() });
+    return { stop: Boolean(run.stopRequestedAt) };
+  },
+});
+
+/** Waits for work that may take minutes, beating meanwhile. A beat that is lost changes nothing: the next one, or the step itself, says the same. */
+async function whileAlive<T>(ctx: Pick<ActionCtx, "runMutation">, runId: Id<"chatRuns">, work: Promise<T>, heard?: (answer: { stop: boolean }) => void): Promise<T> {
+  const settled = work.then(() => true, () => true);
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const nap = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), BEAT_MS);
+    });
+    const over = await Promise.race([settled, nap]);
+    clearTimeout(timer);
+    if (over) return work;
+    const answer = await ctx.runMutation(internal.chatRuns.beat, { runId }).catch(() => null);
+    if (answer) heard?.(answer);
+  }
+}
 
 /** Saves words as they arrive. Answers whether to stop. */
 export const appendText = internalMutation({
@@ -498,7 +548,9 @@ async function readWordAttachment(ctx: Reader, storageId: Id<"_storage">): Promi
 
 export const execute = internalAction({
   args: { runId: v.id("chatRuns") },
-  handler: async (ctx, args): Promise<null> => {
+  handler: async (plain, args): Promise<null> => {
+    // A write the database turned away for a moment is asked again, instead of ending the answer (agents/runtime/steady.ts).
+    const ctx = steadyCtx(plain);
     const started: { startedAt: number; limits: Doc<"chatRuns">["limits"]; executionId: Id<"aiExecutions"> | null } | null = await ctx.runMutation(internal.chatRuns.begin, { runId: args.runId });
     if (!started) return null;
     const finish = async (status: RunStatus, error?: string, notice?: string, more = false): Promise<null> => {
@@ -586,6 +638,12 @@ export const execute = internalAction({
     let notice: string | undefined;
     let more = false;
     let cutOff = 0;
+    let dropped = 0;
+    /** What was written of a turn that broke off, so whoever goes on with it neither repeats it nor starts over. */
+    const keepWritten = (words: string) => {
+      if (!words.trim()) return;
+      messages.push({ role: "assistant", content: words.trimEnd() }, { role: "user", content: "From Selestial: the connection dropped there. Go on exactly where it stopped, without repeating or introducing anything. If you were asking for an action, it was not run: ask for it again." });
+    };
 
     try {
       for (let step = 0; ; step += 1) {
@@ -604,6 +662,8 @@ export const execute = internalAction({
         let buffer = "";
         let flushedAt = Date.now();
         let stopped = false;
+        let lastMoment = false;
+        let written = "";
         let chain: Promise<void> = Promise.resolve();
         const flush = async () => {
           if (!buffer) return;
@@ -617,6 +677,7 @@ export const execute = internalAction({
         };
         const onText = (delta: string) => {
           buffer += delta;
+          written += delta;
           if (Date.now() - flushedAt >= 300) {
             flushedAt = Date.now();
             chain = chain.then(flush);
@@ -625,12 +686,20 @@ export const execute = internalAction({
 
         let reply;
         try {
-          reply = await model.respond({ system: loaded.system, messages, tools: loaded.tools, maxTokens: started.limits.maxOutputTokens, signal: controller.signal, onText });
+          reply = await whileAlive(ctx, args.runId, model.respond({ system: loaded.system, messages, tools: loaded.tools, maxTokens: started.limits.maxOutputTokens, signal: controller.signal, onText }), (answer) => {
+            if (answer.stop) stopped = true;
+            else if (Date.now() - started.startedAt > LAST_MOMENT_MS) lastMoment = true;
+            if (stopped || lastMoment) controller.abort();
+          });
         } catch (failure) {
           await chain;
           await flush();
           if (stopped) {
             status = "stopped";
+            break;
+          }
+          if (lastMoment) {
+            more = true;
             break;
           }
           // An outage or a rate limit, after the provider's own retries: the stand-in continues from the
@@ -641,6 +710,15 @@ export const execute = internalAction({
             model = choice.fallback.model;
             label = choice.fallback.label;
             await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: `The chosen model was unavailable, so a backup model continued this answer. Nothing already done was repeated.` });
+            keepWritten(written);
+            step -= 1;
+            continue;
+          }
+          // The connection dropped part way. No action of this turn was run, so the same turn is asked for again.
+          if (failure instanceof ModelError && failure.dropped && dropped < DROPPED_WAITS_MS.length) {
+            await new Promise((resolve) => setTimeout(resolve, DROPPED_WAITS_MS[dropped]));
+            dropped += 1;
+            keepWritten(written);
             step -= 1;
             continue;
           }
@@ -703,7 +781,7 @@ export const execute = internalAction({
           waiting ||= answer.waiting;
           let content = answer.content;
           if (answer.deferred) {
-            const result = await performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work, setting: "setting" in answer.deferred ? answer.deferred.setting : null });
+            const result = await whileAlive(ctx, args.runId, performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work, setting: "setting" in answer.deferred ? answer.deferred.setting : null }));
             content = (await ctx.runMutation(internal.chatRuns.completeStep, { runId: args.runId, stepId: answer.deferred.stepId, result: JSON.stringify(result) })).content;
           }
           results.push({ id: call.id, content, isError: answer.isError });

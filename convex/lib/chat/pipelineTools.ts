@@ -90,15 +90,16 @@ export const PIPELINE_TOOLS: ChatTool[] = [
       if (wanted && !(AGENT_STAGES as readonly string[]).includes(wanted)) return refused(`There is no stage called "${args.stage}". The stages are: ${AGENT_STAGES.join(", ")}.`);
       const stages: readonly Stage[] = wanted ? [wanted as Stage] : args.includeClosed === true ? AGENT_STAGES : OPEN_STAGES;
       const rows = (await recent(ctx, 300)).filter((row) => stages.includes(row.agent.stage));
-      const shown = rows.filter((row) => args.waitingOnPerson !== true || row.agent.takeover !== null || row.agent.next?.by === "owner" || row.agent.match === "needs_review").slice(0, 60);
+      const found = rows.filter((row) => args.waitingOnPerson !== true || row.agent.takeover !== null || row.agent.next?.by === "owner" || row.agent.match === "needs_review");
+      const shown = found.slice(0, 60);
       const opportunities = [];
       for (const row of shown) opportunities.push(await describeOpportunity(ctx, row, "summary"));
       const counts = Object.fromEntries(stages.map((stage) => [STAGE_WORDS[stage], rows.filter((row) => row.agent.stage === stage).length]));
       return {
         status: "done",
-        summary: `${shown.length} ${shown.length === 1 ? "opportunity" : "opportunities"}${wanted ? ` in ${STAGE_WORDS[wanted as Stage]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
+        summary: `${found.length} ${found.length === 1 ? "opportunity" : "opportunities"}${wanted ? ` in ${STAGE_WORDS[wanted as Stage]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
         link: { href: "/app/agents/sales", label: "Open Sales" },
-        data: { counts, opportunities, salesPaused: ctx.company.pausedAgents.includes("sales"), note: "Counts are of the most recent inquiries, as they stand now. A stage is how far a request has come; who acts next is separate." },
+        data: { counts, ...(found.length > shown.length ? { listed: `The ${shown.length} most recent of ${found.length}. Ask for one stage to see others.` } : {}), opportunities, salesPaused: ctx.company.pausedAgents.includes("sales"), note: "Counts are of the most recent inquiries, as they stand now. A stage is how far a request has come; who acts next is separate." },
       };
     },
   },

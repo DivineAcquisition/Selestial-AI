@@ -5,6 +5,8 @@
  * anything is written. A row that may be someone already in the record, or the same as another row, is held
  * back unless the person says to add it anyway. Each new person gets the onboarding checklist.
  */
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
+import { InputNotice } from "@/lib/app/request-error";
 import { useConvex, useMutation } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -102,11 +104,11 @@ export function ImportScreen() {
         <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-8 text-center hover:border-brand-500/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500">
             <Upload className="size-6 text-muted-foreground" aria-hidden />
-            <span className="text-sm font-medium text-strong">Choose a CSV file</span>
-            <span className="text-xs text-muted-foreground">Export from Excel, Google Sheets or your old system as CSV.</span>
+            <span className="text-sm font-medium text-strong">Choose an Excel or CSV file</span>
+            <span className="text-xs text-muted-foreground">From Excel, Google Sheets or your old system.</span>
             <input
               type="file"
-              accept=".csv,text/csv,text/plain"
+              accept={SPREADSHEET_ACCEPT}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -114,7 +116,7 @@ export function ImportScreen() {
                 if (!file) return;
                 setError(null);
                 if (file.size > 2_000_000) return setError("That file is larger than 2 MB. Import up to 500 people at a time, or split the file.");
-                void file.text().then(setText, () => setError("That file couldn’t be read. Choose it again, or paste the rows below."));
+                void listText(file).then(setText, (caught: unknown) => setError(caught instanceof InputNotice ? caught.message : "That file couldn’t be read. Choose it again, or paste the rows below."));
               }}
             />
           </label>

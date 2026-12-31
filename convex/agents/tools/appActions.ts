@@ -22,7 +22,7 @@ import type { Field } from "../../lib/chat/fields";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 import { defineTool, WHOLE_CHARS, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
-import { actingNow, chatCtxFor } from "./workspace";
+import { actingNow, chatCtxFor, DRAFT_ROOM } from "./workspace";
 
 /**
  * Chat actions not offered: the applicant brief tools work on one Company Chat conversation's applicant files, and
@@ -113,7 +113,7 @@ export function appActionTool(agent: Agent): AgentTool {
       type: "object",
       properties: {
         tool: { type: "string", enum: tools.map((tool) => tool.name) },
-        arguments: { type: "string", max: 6000, optional: true, description: "The arguments as a JSON object." },
+        arguments: { type: "string", max: DRAFT_ROOM, optional: true, description: "The arguments as a JSON object." },
       },
     },
     async review(ctx, input): Promise<Review> {

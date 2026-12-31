@@ -222,7 +222,7 @@ const CLIENT_MAPPING = [
   { from: "The other system's client ID", to: "ID in the old system, so a second import skips clients already brought in" },
 ];
 const CLIENT_ERRORS = [
-  { problem: "Selestial says the file isn't a CSV.", fix: "Export as CSV, or open the file and save it as Comma-separated values (.csv). Excel and Numbers files can't be read." },
+  { problem: "Selestial says the spreadsheet can't be read.", fix: "Older Excel (.xls) and Numbers files aren't read. Open the file, save it as Excel (.xlsx) or CSV, and add it again." },
   { problem: "Columns weren't matched.", fix: "On the mapping step, choose the column for each detail yourself. Selestial's guesses are suggestions." },
   { problem: "Some clients were skipped as possible duplicates.", fix: "Review each one: add it anyway only if it's a different client." },
   { problem: "Clients came in without a property.", fix: "A property is created only with street, city, state and ZIP. Add the missing parts in the file and import again; clients already imported are skipped." },
@@ -335,7 +335,7 @@ const BASE_TUTORIALS: Tutorial[] = [
     ],
     format: "A .csv file under 5 MB, up to 1,000 clients per file.",
     limitations: [
-      "Selestial reads .csv only. An .xlsx or .numbers file must be saved as CSV first.",
+      "Selestial reads Excel (.xlsx) and CSV files. Save an older .xls or a .numbers file as one of those first.",
       "A property is created only when street, city, state and ZIP are all present.",
       "Importing a phone number or email is not permission to text or email that person.",
     ],

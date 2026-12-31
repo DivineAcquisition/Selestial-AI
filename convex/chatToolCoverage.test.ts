@@ -130,6 +130,7 @@ const SHARED: Record<string, string> = {
   record_message_permission: "What a person told the company about being messaged: every full plan (convex/consent.ts).",
   set_agreement_signers: "Agreements.",
   remind_signers: "Agreements.",
+  request_integration: "The Owner's interest in a service Selestial doesn't connect to yet: every plan.",
 };
 
 describe("Company Chat tools are classified", () => {

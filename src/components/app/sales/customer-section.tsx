@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompany } from "@/components/app/company";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
@@ -215,6 +216,7 @@ function NewAddressCoverage({ config, address, canOverride }: { config: Coverage
 const VISIT_WORDS: Record<string, string> = { scheduled: "Scheduled", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
 
 export function CustomerSection({ n, data, working, update, setBody, done, companyId, booking }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies">; booking?: PlaceBooking | null }) {
+  const { timezone } = useCompany();
   const draftId = data.draft._id;
   const customer = data.customer && data.customer._id === working.customerId ? data.customer : null;
   const context = useQuery(api.sales.customerContext, working.customerId ? { companyId, customerId: working.customerId } : "skip");
@@ -260,7 +262,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                 {context.visits.map((visit) => (
                   <li key={visit._id} className="flex justify-between gap-2 text-xs">
                     <span className="text-strong">
-                      {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" })}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
                       {visit.priceCents !== null ? money(visit.priceCents) : ""} {VISIT_WORDS[visit.status] ?? visit.status}
