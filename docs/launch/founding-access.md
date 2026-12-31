@@ -73,7 +73,7 @@ been confirmed."
    setup, links the claim (`attachClaim`; bound to the first person; key removed from the URL), and seeds setup:
    priority, "people who clean", tools.
 4. "See the exact charge" opens the **existing** purchase dialog (`billing.startPlanChange` → `IntentDialog`).
-   The server decides $249 vs $299.
+   The server decides $249 vs $349.
 5. States: access claimed / payment still processing / ready to pay / something needs attention, from billing only.
 6. On verified claim: one `founding_claimed` owner notice (email via the notice system, deduplicated by key).
 

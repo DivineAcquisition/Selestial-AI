@@ -18,7 +18,7 @@ import { phoneKeyOf } from "./lib/compliance/recipients";
  * migrated company's older clients then couldn't be chosen at all (convex/migrationScale.test.ts). The Clients
  * directory itself is paginated and searchable; a company past this many needs a searchable picker.
  */
-export const PICKER_CUSTOMERS = 2000;
+export const PICKER_CUSTOMERS = 5000;
 
 export const list = companyQuery({
   args: { status: v.optional(recordStatusValidator) },
@@ -28,6 +28,19 @@ export const list = companyQuery({
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "active"))
       .order("desc")
       .take(PICKER_CUSTOMERS),
+});
+
+/** The picker list, and whether older customers were left off. */
+export const picker = companyQuery({
+  args: { status: v.optional(recordStatusValidator) },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "active"))
+      .order("desc")
+      .take(PICKER_CUSTOMERS + 1);
+    return { customers: rows.slice(0, PICKER_CUSTOMERS), truncated: rows.length > PICKER_CUSTOMERS, cap: PICKER_CUSTOMERS };
+  },
 });
 
 export const get = companyQuery({

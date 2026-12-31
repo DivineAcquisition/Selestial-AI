@@ -58,7 +58,7 @@ describe("the early-user price after it rose", () => {
     await sync(t, a.companyId);
     const row = (await t.query(internal.earlyOffer.offerOf, { companyId: a.companyId, env: "sandbox" }))!;
     expect(row).toMatchObject({ state: "claimed", offerEndsAt: expect.any(Number) });
-    expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "active", monthlyCents: 199_00, fullCents: 299_00 });
+    expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "active", monthlyCents: 199_00, fullCents: 349_00 });
 
     // Month 12: the notice names $199, and the move to Operate is asked for at the end of the period.
     vi.setSystemTime(row.offerEndsAt! - 10 * DAY);
@@ -86,7 +86,7 @@ describe("the early-user price after it rose", () => {
     expect(attaches()).toHaveLength(0);
     const shown = (await a.as.query(api.billing.intent, { companyId: a.companyId, intentId }))!;
     expect(shown).toMatchObject({ stage: "awaiting_confirmation", offer: "early", terms: { firstMonthlyCents: 249_00 } });
-    expect(shown.problem).toMatch(/the early-user price is now \$249 a month for 12 paid months, then \$299\. Nothing was charged/);
+    expect(shown.problem).toMatch(/the early-user price is now \$249 a month for 12 paid months, then \$349\. Nothing was charged/);
     await a.as.mutation(api.billing.confirmIntent, { companyId: a.companyId, intentId });
     await settle(t);
     expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate_early_249"]);

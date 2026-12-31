@@ -394,13 +394,13 @@ describe("Selestial's acquisition tracking", () => {
       const { t, companyId } = await paying();
       const ends = NOW - 60 * 60_000;
       // Autumn has its own id for the invoice, and Stripe's beside it.
-      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_1", stripe_id: "in_trial_end", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: ends, hosted_invoice_url: null }] });
+      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_1", stripe_id: "in_trial_end", plan_ids: ["operate"], status: "paid", total: 349, currency: "usd", created_at: ends, hosted_invoice_url: null }] });
       await t.action(internal.billing.syncCompany, { companyId });
-      await deliver(t, paidEvent(companyId, { id: "in_trial_end", amount_paid: 29900, billing_reason: "subscription_cycle", created: ends / 1000, status_transitions: { paid_at: NOW / 1000 } }));
+      await deliver(t, paidEvent(companyId, { id: "in_trial_end", amount_paid: 34900, billing_reason: "subscription_cycle", created: ends / 1000, status_transitions: { paid_at: NOW / 1000 } }));
       expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment"]);
       expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
       // The next month is a renewal.
-      await deliver(t, paidEvent(companyId, { id: "in_month_2", amount_paid: 29900, billing_reason: "subscription_cycle" }));
+      await deliver(t, paidEvent(companyId, { id: "in_month_2", amount_paid: 34900, billing_reason: "subscription_cycle" }));
       expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment", "renewal"]);
     });
 

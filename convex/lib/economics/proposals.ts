@@ -1,6 +1,6 @@
 /**
  * Commercial changes put to the Owner on December 30, 2026 (docs/economics/13-proposed-offers.md), beside the prices the Owner has
- * since set: Recruiter $69, Operate $299, early $249. NOTHING THAT NAMES A NEW PLAN HERE IS SOLD.
+ * since set: Recruiter $69, Operate $349, early $249. NOTHING THAT NAMES A NEW PLAN HERE IS SOLD.
  * No checkout, page or grant reads this file; tests/proposals keep it that way. An approved row is copied into the catalog
  * (convex/lib/billing/catalog.ts) with its new Autumn plan id, and only then can it be bought.
  *
@@ -43,7 +43,7 @@ export const PROPOSED_OFFERS: readonly ProposedOffer[] = [
   { id: "operate_early_kept", offerId: "operate_early", plan: "operate", name: `Operate, $${EARLY_OFFER.monthlyCents / 100} early price`, path: { startUsd: EARLY_OFFER.monthlyCents / 100, startMonths: EARLY_OFFER.months, thenUsd: STANDARD }, credits: APPROVED_INCLUDED_CREDITS.operate, autumnPlanId: null, role: "keep", note: "On sale since December 30, 2026, for the first companies." },
   { ...operate({ id: "help", name: "Operate with migration help", path: { startUsd: STANDARD, setupUsd: MIGRATION_HELP_USD }, role: "recommended", note: "The same price from the first day. Selestial moves clients, cleaners and the next 30 days of jobs, up to three hours." }), autumnPlanId: null },
   operate({ id: "199x3", name: "Operate, $199 for 3 months", path: { startUsd: 199, startMonths: 3, thenUsd: STANDARD }, role: "alternative", note: "Then the standard price." }),
-  operate({ id: "349", name: "Operate at $349", path: { startUsd: 349 }, role: "price_test", note: "The price until December 31, 2026. For new companies only." }),
+  operate({ id: "299", name: "Operate at $299", path: { startUsd: 299 }, role: "alternative", note: "The price for part of December 31, 2026. For new companies only." }),
   operate({ id: "399", name: "Operate at $399", path: { startUsd: 399 }, role: "price_test", note: "For new companies only." }),
   operate({ id: "449", name: "Operate at $449", path: { startUsd: 449 }, role: "price_test", note: "For new companies only." }),
   { id: "launch_149", offerId: "launch", plan: "essentials", name: "Launch at $149", path: { startUsd: 149 }, credits: APPROVED_INCLUDED_CREDITS.essentials, autumnPlanId: null, role: "recommended", note: "No change." },

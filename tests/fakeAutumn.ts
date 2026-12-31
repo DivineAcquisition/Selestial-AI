@@ -35,7 +35,7 @@ type Customer = {
 export type Outage = "none" | "network" | "server" | "degraded";
 
 export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early_249: 1000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150, operate_founding_partner: 1000 };
-export const PRICES: Record<PlanId, number> = { essentials: 149, operate: 299, expand: 699, operate_early_249: 249, operate_early: 199, recruiter: 69, recruiter_intro: 39, recruiter_free: 0, operate_founding_partner: 0 };
+export const PRICES: Record<PlanId, number> = { essentials: 149, operate: 349, expand: 699, operate_early_249: 249, operate_early: 199, recruiter: 69, recruiter_intro: 39, recruiter_free: 0, operate_founding_partner: 0 };
 
 export function fakeAutumn() {
   // Per fake: a company's own Enterprise plan made with plans.create (convex/enterprise.ts) adds its price and grant here.

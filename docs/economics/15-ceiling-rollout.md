@@ -1,6 +1,8 @@
 # 15 · Turning the AI limit on, and taking it back
 
-The Owner approved going live on December 31, 2026. Limits below $45 and anything in 13 still need their own yes.
+**Live since December 31, 2026** (#654). Steps 1 to 3 below are done: `prepare` opened December for all 33 companies, none was held, and the dearest had
+used $6.66. The first real sends settled at what they cost, with no notices. Steps 4 to 7 are still to do. Limits below $45 and anything in 13
+still need the Owner's yes.
 
 ## Before deploying
 

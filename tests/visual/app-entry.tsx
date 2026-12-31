@@ -261,7 +261,7 @@ if (screen === "plan-tab") {
   const base = { ...planMomentsData, env: "live", problem: null, rateCard: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, launchTrialDays: null, holidayOffer: null, operateOffer: null };
   Object.assign((window as HarnessWindow).__answers!, {
     "billing:planAndUsage": shown === "none" ? { ...base, plan: null, account: null, moves: [], moveDownBlocked: null } : shown === "launch" ? { ...base, account: { ...account, plan: "essentials" }, moves: [{ plan: "operate", when: "now" }], moveDownBlocked: null } : { ...base, plan: "operate", catalog: { ...planMomentsData.catalog, ...operateMoves.catalog }, account, moves: operateMoves.moves, moveDownBlocked: null },
-    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 29_900 } : { kind: "none" },
+    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } : { kind: "none" },
     "subscriptions:teamOnPlan": (planChangeScreens["plan-team"] as Record<string, unknown>)["subscriptions:teamOnPlan"],
     "enterprise:mine": null, "cancellation:status": null, "billingIntents:open": [],
   });
@@ -464,7 +464,7 @@ function PlanMomentsScreen() {
       <PageHeader title="Plan & usage" />
       <ContinueAfterUpgrade />
       <CurrentPlan data={planMomentsData as never} onIntent={() => undefined} />
-      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 29_900 } as never} />
+      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } as never} />
     </div>
   );
 }
