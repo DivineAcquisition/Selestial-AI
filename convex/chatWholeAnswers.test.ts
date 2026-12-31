@@ -25,9 +25,8 @@ async function busy() {
   const place = await dispatchPlace(as, companyId);
   // Three days of thirty visits, none with a cleaner: every one of them is something the Owner has to know about.
   await t.run(async (ctx) => {
-    const first = await ctx.db.insert("jobs", { companyId, ...place, serviceType: "Recurring standard clean with inside windows", scope: "Standard", requiredSkills: [], createdAt: NOW, status: "scheduled", startsAt: JOB_START, endsAt: JOB_START + 2 * HOUR, requiredCrew: 2, priceCents: 18_500 } as never);
-    const { _id, _creationTime, ...row } = (await ctx.db.get(first))!;
-    for (let i = 1; i < VISITS; i += 1) await ctx.db.insert("jobs", { ...row, startsAt: JOB_START + Math.floor(i / 30) * 24 * HOUR + (i % 30) * 60_000, endsAt: JOB_START + Math.floor(i / 30) * 24 * HOUR + 2 * HOUR });
+    const visit = { companyId, ...place, serviceType: "Recurring standard clean with inside windows", scope: "Standard", requiredSkills: [], createdAt: NOW, status: "scheduled", startsAt: JOB_START, endsAt: JOB_START + 2 * HOUR, requiredCrew: 2, priceCents: 18_500 };
+    for (let i = 0; i < VISITS; i += 1) await ctx.db.insert("jobs", { ...visit, startsAt: JOB_START + Math.floor(i / 30) * 24 * HOUR + (i % 30) * 60_000, endsAt: JOB_START + Math.floor(i / 30) * 24 * HOUR + 2 * HOUR } as never);
   });
   /** What the model was told by its tool. */
   const told = async (tool: string, input: Record<string, unknown>) => {
