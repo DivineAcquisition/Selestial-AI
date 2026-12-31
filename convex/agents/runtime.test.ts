@@ -523,6 +523,32 @@ describe("agent runtime", () => {
       expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Sent it." });
     });
 
+    it("gives an action that didn't fit the room it needs, so it isn't cut off again for good", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = [{ toolCalls: [{ name: "t_read", input: { id: "a" } }], stop: "max_tokens" }, { toolCalls: [{ name: "t_read", input: { id: "a1" } }] }, { text: "Read it." }];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-4");
+      await settle(s.t);
+      const rooms = mockAgentLLM.seen.map((turn) => turn.maxTokens);
+      expect(rooms[1]).toBeGreaterThan(rooms[0]);
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Read it." });
+    });
+
+    it("asks a busy provider again before anyone is told it failed, and fails when it stays busy", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const busy = { error: "The model provider is busy or unreachable.", busy: true };
+      mockAgentLLM.script = [busy, busy, { text: "Here it is." }];
+      const first = await s.enqueue("recruiter", "applications:1", "busy-1");
+      await settle(s.t);
+      expect(await s.runOf(first!.runId)).toMatchObject({ status: "done", result: "Here it is." });
+      resetMockAgentLLM([busy, busy, busy, { text: "Never asked." }]);
+      const second = await s.enqueue("recruiter", "applications:2", "busy-2");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await s.runOf(second!.runId)).toMatchObject({ status: "failed", endReason: "provider" });
+      expect(mockAgentLLM.seen).toHaveLength(3);
+    });
+
     it("goes on where an answer reached its length limit, and keeps it whole", async () => {
       const s = await setup();
       await s.enable("recruiter");

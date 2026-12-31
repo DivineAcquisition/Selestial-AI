@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 
+import { FormError } from "@/components/app/form";
 import { ConnectionNotice } from "@/components/app/connection-notice";
 import { IntegrationRecoveryCard } from "@/components/app/integration-recovery";
 import { OperationProgress } from "@/components/app/operation-progress";
@@ -16,6 +17,7 @@ const AT = Date.UTC(2026, 11, 14, 15, 0);
 
 export function RecoveryDemo() {
   const [state, setState] = useState<SaveIndicatorState>("saved");
+  const [problem, setProblem] = useState<string | null>(null);
   return (
     <div className="grid gap-4">
       <ConnectionNotice />
@@ -56,6 +58,14 @@ export function RecoveryDemo() {
           { at: AT + 120_000, words: "Waiting for Gmail to be reconnected", kind: "waiting" },
         ]}
       />
+      <div className="grid gap-2">
+        <Button size="sm" variant="outline" onClick={() => setProblem(problem ? null : "Quo didn't accept that number. Nothing was changed.")}>
+          Choose a number
+        </Button>
+        {/* A long page, as Quo's setup is, with its one error line at the foot. */}
+        <div style={{ height: 2400 }} />
+        <FormError message={problem} />
+      </div>
     </div>
   );
 }

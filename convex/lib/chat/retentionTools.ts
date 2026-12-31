@@ -74,11 +74,13 @@ export const RETENTION_TOOLS: ChatTool[] = [
       for (const status of ["needs_attention", "needs_context", "action_underway", "waiting_on_customer", "monitoring"] as const) {
         rows.push(...(await ctx.db.query("retentionCases").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(60)));
       }
-      const shown = rows.filter((row) => !customerId || row.customerId === customerId).slice(0, 40);
+      const found = rows.filter((row) => !customerId || row.customerId === customerId);
+      const shown = found.slice(0, 40);
       return {
         status: "done",
-        summary: `${shown.length} open retention ${shown.length === 1 ? "case" : "cases"}`,
+        summary: `${found.length} open retention ${found.length === 1 ? "case" : "cases"}`,
         data: {
+          ...(found.length > shown.length ? { listed: `The first ${shown.length} of ${found.length}. The rest are on the page.` } : {}),
           cases: shown.map((row) => ({ caseId: row._id, kind: KIND_WORDS[row.kind], segment: SEGMENT_WORDS[row.segment], status: STATUS_WORDS[row.status], title: row.title, happened: row.happened, doing: row.doing, needs: row.needs ?? null, dueAt: row.dueAt, seriousConcernForAPerson: row.serious !== undefined, heldByAPerson: row.heldBy !== undefined })),
           note: shown.length ? undefined : "No known open issues. That is what the record shows; it is not a statement about how any customer feels.",
         },

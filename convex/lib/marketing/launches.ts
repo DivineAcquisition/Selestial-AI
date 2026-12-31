@@ -726,7 +726,7 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
     const url = version.stages.channel.destinationUrl;
     const origin = linkOrigin();
     const selestial = Boolean(url && origin && url.startsWith(`${origin}/b/`));
-    if (!url) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "There is no page for people to land on. Publish one, or add an address.", stops: "prepare", fix: { label: "Publish a page", href: "/app/booking" } });
+    if (!url) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "There is no page for people to land on. Publish one, or add an address.", stops: "prepare", fix: { label: "Publish a page", href: "/app/agents/sales/booking-forms" } });
     else if (selestial && url === own) add({ id: "leads", label: "Leads to Sales", state: "ok", words: "Your published Selestial page. Requests go to Sales, matched to this ad by its link.", stops: null });
     else if (selestial) add({ id: "leads", label: "Leads to Sales", state: "blocked", words: "That Selestial page isn't published any more.", stops: "prepare", fix: { label: "Use my page", action: "edit" } });
     else {

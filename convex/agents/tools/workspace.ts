@@ -243,11 +243,14 @@ async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Reco
   return result;
 }
 
-const toolInput = (tools: readonly ChatTool[], example: string) => ({
+/** Room for a whole document (a training guide, a proposal) in one call. Four thousand characters was about 600 words. */
+export const DRAFT_ROOM = 60_000;
+
+const toolInput = (tools: readonly ChatTool[], example: string, room = 4000) => ({
   type: "object" as const,
   properties: {
     tool: { type: "string" as const, enum: tools.map((tool) => tool.name) },
-    arguments: { type: "string" as const, max: 4000, optional: true, description: `The arguments as a JSON object, for example ${example}.` },
+    arguments: { type: "string" as const, max: room, optional: true, description: `The arguments as a JSON object, for example ${example}.` },
   },
 });
 
@@ -334,7 +337,7 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
     agent: "any",
     description: `Prepare a draft a person or your own send tools can use. A draft sends nothing. Pick one and pass its arguments as a JSON object.\n${catalog(DRAFTERS)}`,
     risk: "internal_write",
-    input: toolInput(DRAFTERS, '{"title":"Welcome letter","kind":"letter","content":"..."}'),
+    input: toolInput(DRAFTERS, '{"title":"Welcome letter","kind":"letter","content":"..."}', DRAFT_ROOM),
     execute: (ctx, input) => runChatTool(ctx, DRAFTERS, input),
   }),
   defineTool({

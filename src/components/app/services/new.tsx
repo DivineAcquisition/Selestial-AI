@@ -1,6 +1,9 @@
 "use client";
 
 /** Adding a service: say it in your own words, bring in the prices you already charge, start from a ready one, or start empty. */
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
+import { isXlsx } from "../../../../convex/lib/files/xlsx";
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -297,17 +300,19 @@ function Bring() {
   const field = useId();
   const kind = said ?? (looksLikeTable(text) ? "csv" : "text");
   const read = (picked: File) => {
-    if (picked.size > 400_000) return setError("That file is too big to read at once. Save only the price list, then try again.");
-    if (/\.(xlsx|xls|numbers|pdf|docx?|png|jpe?g|heic|webp)$/i.test(picked.name)) return setError("That kind of file can’t be read yet. Save a spreadsheet as CSV, or paste the words.");
-    const reader = new FileReader();
-    reader.onload = () => {
-      setText(String(reader.result ?? ""));
-      setName(picked.name);
-      setSaid(/\.csv$/i.test(picked.name) ? "csv" : null);
-      setError(null);
-    };
-    reader.onerror = () => setError("That file couldn’t be read. Pick it again, or paste the words.");
-    reader.readAsText(picked);
+    const tooBig = "That file is too big to read at once. Save only the price list, then try again.";
+    if (picked.size > (isXlsx(picked.name, picked.type) ? 5_000_000 : 400_000)) return setError(tooBig);
+    if (/\.(pdf|docx?|png|jpe?g|heic|webp)$/i.test(picked.name)) return setError("That kind of file can’t be read here. Pick a spreadsheet, or paste the words.");
+    listText(picked).then(
+      (words) => {
+        if (words.length > 400_000) return setError(tooBig);
+        setText(words);
+        setName(picked.name);
+        setSaid(/\.(csv|xlsx)$/i.test(picked.name) ? "csv" : null);
+        setError(null);
+      },
+      (caught: unknown) => setError(caught instanceof InputNotice ? caught.message : "That file couldn’t be read. Pick it again, or paste the words."),
+    );
   };
   const sort = () =>
     void run(async () => {
@@ -331,9 +336,9 @@ function Bring() {
             <input
               ref={file}
               type="file"
-              accept=".csv,.txt,text/csv,text/plain"
+              accept={SPREADSHEET_ACCEPT}
               className="sr-only"
-              aria-label="Pick a CSV or text file"
+              aria-label="Pick an Excel, CSV or text file"
               tabIndex={-1}
               onChange={(event) => {
                 const picked = event.target.files?.[0];
@@ -354,7 +359,7 @@ function Bring() {
             >
               <TableIcon aria-hidden className="size-6 text-brand-300" />
               <span className="max-w-full font-semibold tracking-[-0.02em] text-strong [overflow-wrap:anywhere]">{name || "Or a spreadsheet"}</span>
-              <span className="text-sm text-muted-foreground">{name ? "Pick another" : "CSV file"}</span>
+              <span className="text-sm text-muted-foreground">{name ? "Pick another" : "Excel or CSV"}</span>
             </button>
           </div>
         </div>

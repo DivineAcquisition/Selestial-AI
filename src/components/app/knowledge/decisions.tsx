@@ -6,6 +6,8 @@
  * free replay through the current rules and the candidate, and corrections that go to Needs review. Nothing on this
  * page sends a message, changes a Playbook or trains a model.
  */
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
+import { InputNotice } from "@/lib/app/request-error";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -413,7 +415,7 @@ function NewImport({ onStaged }: { onStaged: (id: string) => void }) {
       className="mt-4 grid gap-3 rounded-xl border border-border p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!file) return setError("Choose a CSV file first.");
+        if (!file) return setError("Choose an Excel or CSV file first.");
         void run(async () => {
           const { importId } = await stage({ companyId, source, entity, fileName: file.name, header: file.header, mapping, dateOrder: dateOrder || null, authority, timezone });
           for (let start = 0; start < file.rows.length; start += 500) await add({ companyId, importId, start, rows: file.rows.slice(start, start + 500) });
@@ -452,17 +454,23 @@ function NewImport({ onStaged }: { onStaged: (id: string) => void }) {
           </select>
         </Field>
       </div>
-      <Field label="CSV file" hint={`Up to 4,000 rows. Times without a zone are read on ${timezone}.`}>
+      <Field label="Excel or CSV file" hint={`Up to 4,000 rows. Times without a zone are read on ${timezone}.`}>
         <input
           type="file"
-          accept=".csv,text/csv"
+          accept={SPREADSHEET_ACCEPT}
           className="text-sm"
           onChange={async (e) => {
             const chosen = e.target.files?.[0];
             if (!chosen) return;
-            const [header = [], ...rows] = parseCsv(await chosen.text());
-            setFile({ name: chosen.name, header, rows });
-            setMapping(suggestMapping(header, entity));
+            try {
+              const [header = [], ...rows] = parseCsv(await listText(chosen));
+              setFile({ name: chosen.name, header, rows });
+              setMapping(suggestMapping(header, entity));
+              setError(null);
+            } catch (caught) {
+              setFile(null);
+              setError(caught instanceof InputNotice ? caught.message : "That file couldn't be read. Choose it again.");
+            }
           }}
         />
       </Field>
