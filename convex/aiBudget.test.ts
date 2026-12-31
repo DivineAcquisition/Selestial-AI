@@ -433,7 +433,15 @@ describe("a Claude client", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const down = { runMutation: () => Promise.reject(new Error("down")) } as unknown as ActionCtx;
     const claude = claudeClient({ apiKey: "sk-ant-test", maxRetries: 0, spend: paidAi(down, { payer: { companyId: one.companyId }, agent: "chat", what: "x", waitMs: 0 }), fetch: (async (url: unknown) => (sent.push(String(url)), json(message()))) as typeof fetch }, { ANTHROPIC_API_KEY: "sk-ant-test" });
-    expect(budgetDenial(await claude.messages.create(ask).catch((e: unknown) => e))).toMatchObject({ reason: "unavailable" });
+    // It keeps asking for 25 seconds before it gives up. The clock is moved on, not waited for.
+    vi.useFakeTimers();
+    try {
+      const answer = claude.messages.create(ask).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(budgetDenial(await answer)).toMatchObject({ reason: "unavailable" });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(sent).toHaveLength(0);
   });
 
