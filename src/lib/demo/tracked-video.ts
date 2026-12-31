@@ -1,5 +1,6 @@
 /**
- * Public URLs and playback choices for the tracked demo video on /demo.
+ * Public URLs and playback choices for the tracked demo video on /demo. The 720p file is also the film on /ai-team and
+ * behind "Watch Demo" (./video.ts AI_TEAM_VSL), whose captions in public/videos follow this cut.
  * Files live on the public Vercel Blob store (selestial-tutorials), versioned so a later cut can sit beside this one.
  */
 export const DEMO_VIDEO_1080_URL = "https://xwucmtbkqpspavpz.public.blob.vercel-storage.com/demo-video/v2/demo-1080.mp4";

@@ -46,7 +46,7 @@ export function SiteHeader({ onHome = true }: { onHome?: boolean }) {
 /**
  * The footer's link groups. Every link goes to a page or home section that exists; "/#id" works from any page.
  * "cookies" marks where the Cookie preferences control sits, since it opens a dialog rather than a page. `film` opens the
- * product film in a popup.
+ * demo film in a popup.
  */
 export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string; label: string; film?: boolean }[] }[] = [
   {

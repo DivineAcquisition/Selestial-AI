@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { BOOKING_ANCHOR, CALENDAR_ANCHOR, CASE_STUDY, caseStudyHeadline, CONTROL, HERO, MOVING, QUALIFIERS, WALKTHROUGH, type CaseStudy } from "@/lib/campaign/ai-team";
+import { DEMO_VIDEO_720_URL } from "@/lib/demo/tracked-video";
 import { AI_TEAM_VSL } from "@/lib/demo/video";
 
 import { CaseStudySection } from "./case-study";
@@ -68,12 +69,14 @@ describe("access hero", () => {
 });
 
 describe("the two videos", () => {
-  it("puts the product film, with its own thumbnail, in the hero and the longer video once, further down", () => {
-    expect(AI_TEAM_VSL).toMatchObject({ kind: "wistia", mediaId: "aiq17lltt1" });
-    expect(hero).toContain('media-id="aiq17lltt1"');
-    const poster = AI_TEAM_VSL.kind === "wistia" ? AI_TEAM_VSL.poster : undefined;
+  it("puts the demo film, with its thumbnail and captions, in the hero and the longer video once, further down", () => {
+    if (AI_TEAM_VSL.kind !== "file") throw new Error("The demo film is a file");
+    const { src, poster, captions } = AI_TEAM_VSL;
+    expect(src).toBe(DEMO_VIDEO_720_URL);
+    expect(captions).toHaveLength(1);
     expect(hero).toContain(`poster="${poster}"`);
-    expect(existsSync(`public${poster}`)).toBe(true);
+    for (const file of [poster, captions?.[0].src]) expect(existsSync(`public${file}`)).toBe(true);
+    for (const file of [src, captions?.[0].src]) expect(hero).toContain(`src="${file}"`);
     expect(hero).not.toContain("5lrpfxz8cn");
     expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeGreaterThan(html.indexOf(`id="${MOVING.id}"`));
     expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeLessThan(html.indexOf(`id="${CONTROL.id}"`));

@@ -98,13 +98,13 @@ async function open(path = "/", options = {}) {
   const skipped = levels.findIndex((level, index) => index > 0 && level > levels[index - 1] + 1);
   check("headings never skip a level", skipped === -1, `h${levels[skipped - 1]} then h${levels[skipped]}`);
 
-  // Watch Demo opens the product film in a popup, from the hero and the footer. Nothing of the film loads before that.
+  // Watch Demo opens the demo film in a popup, from the hero and the footer. Nothing of the film loads before that.
   const film = page.getByRole("dialog", { name: "Watch Selestial work" });
-  check("no film before anyone asks", (await page.locator("wistia-player").count()) === 0 && (await page.locator('script[src*="wistia"]').count()) === 0);
+  check("no film before anyone asks", (await page.locator('video source[src*="/demo-video/"]').count()) === 0);
   for (const [where, link] of [["hero", page.locator('[data-cta-position="hero-demo"]')], ["footer", page.locator("footer").getByText("Watch Demo", { exact: true })]]) {
     await link.click();
     await film.waitFor({ timeout: 10_000 });
-    check(`${where} Watch Demo shows the product film`, (await film.locator('wistia-player[media-id="aiq17lltt1"]').count()) === 1);
+    check(`${where} Watch Demo shows the demo film`, (await film.locator('video source[src*="/demo-video/"]').count()) === 1);
     check(`${where} Watch Demo keeps the visitor's place`, new URL(page.url()).hash === "");
     if (shots) await page.screenshot({ path: `${shots}/watch-demo-${where}.png` });
     await page.keyboard.press("Escape");

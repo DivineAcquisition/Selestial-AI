@@ -10,6 +10,8 @@
  *
  * `{ kind: "none" }` shows an honest written introduction instead: no fake play button, no stock footage.
  */
+import { DEMO_VIDEO_720_URL } from "@/lib/demo/tracked-video";
+
 export type VideoSource =
   | { kind: "none" }
   | {
@@ -43,11 +45,18 @@ export const RECRUITER_FILM: VideoSource = { kind: "wistia", mediaId: "4jpybq7bn
 export const RECRUITER_WALKTHROUGH: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Malik explains Selestial Recruiter" };
 
 /**
- * /ai-team, under the headline: the two-minute product film (Wistia media aiq17lltt1, from the embed code supplied on
- * December 22, 2026; its source is videos/vsl, its thumbnail videos/vsl/thumbnail.mjs). Never set this to the pre-call
- * video (liyugmddy3): that one is for people who have already booked.
+ * /ai-team, under the headline, and "Watch Demo" on the public site: the 4:58 demo film, the same file /demo plays
+ * (./tracked-video.ts; its source is videos/demo, the second cut), since December 31, 2026. Before it, the two-minute
+ * product film, Wistia media aiq17lltt1. The film says and shows Launch at $149 and Operate at $299, so a price change
+ * needs a new cut. Never set this to the pre-call video (liyugmddy3): that one is for people who have already booked.
  */
-export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "aiq17lltt1", title: "Selestial: your office, on one screen", poster: "/videos/selestial-product-film.webp", chapters: false };
+export const AI_TEAM_VSL: VideoSource = {
+  kind: "file",
+  src: DEMO_VIDEO_720_URL,
+  poster: "/videos/selestial-demo-film.webp",
+  title: "Selestial demo: your AI office team",
+  captions: [{ src: "/videos/selestial-demo-film.en.vtt", srclang: "en", label: "English" }],
+};
 
 /**
  * /ai-team, further down: Malik's 5:26 sales video with the app walkthroughs cut in (Wistia media 5lrpfxz8cn, from the

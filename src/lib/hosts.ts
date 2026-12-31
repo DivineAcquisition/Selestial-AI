@@ -212,6 +212,9 @@ export function roleOfPath(pathname: string): PathRole {
   if (path === "/api/address") return "shared";
   // Published tutorial videos, posters and captions: the docs host plays the same files the workspace does.
   if (under(path, "/tutorials")) return "shared";
+  // The public pages' own videos, posters and captions, on the access host too: a browser refuses captions that come from
+  // another host.
+  if (under(path, "/videos")) return "shared";
   // OAuth returns (Google, QuickBooks, HighLevel) after an Owner allows access, and HighLevel's signed events, passed
   // straight through to the backend (next.config.ts). /oauth/highlevel/callback is HighLevel's first address, kept.
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";

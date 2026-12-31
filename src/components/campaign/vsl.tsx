@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The product film (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start,
+ * The demo film (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start,
  * watch time and completion are supporting signals only (src/lib/campaign/analytics.ts), never a conversion.
  */
 import { AgentMark } from "@/components/marketing/agent-mark";

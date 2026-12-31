@@ -334,6 +334,13 @@ describe("the docs host", () => {
     expect(get("docs.example.test", "/tutorials/setup-company/v3/tutorial.mp4")).toEqual(serves(false));
   });
 
+  it("serves the demo film's captions on the main site and the access host", () => {
+    const hosts: HostMap = { ...FULL, founding: "https://access.example.test" };
+    for (const host of ["www.example.test", "access.example.test"]) {
+      expect(get(host, "/videos/selestial-demo-film.en.vtt", hosts)).toEqual(serves(false));
+    }
+  });
+
   it("serves documentation on any host before DOCS_ORIGIN is set", () => {
     const rest: HostMap = { ...FULL };
     delete rest.docs;

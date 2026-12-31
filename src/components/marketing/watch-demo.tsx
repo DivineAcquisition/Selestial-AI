@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Watch Demo": opens the product film (src/lib/demo/video.ts AI_TEAM_VSL, the one at the top of access.selestial.io)
+ * "Watch Demo": opens the demo film (src/lib/demo/video.ts AI_TEAM_VSL, the one at the top of access.selestial.io)
  * in a popup. It stays a link to the homepage walkthrough, so it still leads somewhere without JavaScript or in a new
  * tab. The popup and the player's scripts load only once someone asks for them; closing it stops the film.
  */

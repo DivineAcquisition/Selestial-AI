@@ -54,6 +54,10 @@ The 1080p and 720p files and the poster are on the public Vercel Blob store used
 The page plays 720p on a narrow screen or a slow connection, otherwise 1080p, and falls back to 720p if
 the first file fails.
 
+`/ai-team` and the main site's "Watch Demo" play the same 720p file (`AI_TEAM_VSL` in `src/lib/demo/video.ts`), without
+the per-contact tracking. Their captions and poster are `public/videos/selestial-demo-film.en.vtt` and `.webp`: a new
+cut needs new ones.
+
 ## After merge
 
 1. Confirm production Convex still has `GHL_TRACKING_TOKEN` and `GHL_TRACKING_LOCATION_ID`.

@@ -28,7 +28,7 @@ copy of the main site, which is what it did on December 2, 2026. Set in producti
 | | `/ai-team` (new campaign page) | `/demo/confirmed` (existing pre-call page) |
 |---|---|---|
 | For | Cleaning company owners who haven't booked | People who have booked |
-| Video | The two-minute product film, Wistia `aiq17lltt1` (`AI_TEAM_VSL`), and further down the 5:26 sales video, Wistia `5lrpfxz8cn` (`AI_TEAM_WALKTHROUGH`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
+| Video | The 4:58 demo film, the same file as `/demo` (`AI_TEAM_VSL`, also what "Watch Demo" opens on the main site), and further down the 5:26 sales video, Wistia `5lrpfxz8cn` (`AI_TEAM_WALKTHROUGH`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
 | Calendar | iClosed, always | None |
 | Booking details | — | iClosed's call-details widget (iClosed bookings) and Selestial's appointment card (webhook-verified) |
 
@@ -177,7 +177,7 @@ consent record captured at booking time. Lead-score sync back to iClosed/GHL is 
 
 ## Launch checklist
 
-- [x] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`): Wistia `5lrpfxz8cn`, December 7, 2026; the product film `aiq17lltt1` since December 22, 2026. Its thumbnail is `public/videos/selestial-product-film.webp`, made by `videos/vsl/thumbnail.mjs`.
+- [x] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`): Wistia `5lrpfxz8cn`, December 7, 2026; the product film `aiq17lltt1`, December 22, 2026; the demo film since December 31, 2026, with its thumbnail and captions beside it in `public/videos/`.
 - [x] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production (December 2, 2026).
 - [ ] iClosed steps 1–5 above; `ICLOSED_WEBHOOK_SECRET` on Convex.
 - [ ] Optional: GHL questions and webhook body, to score main-site bookings too.
