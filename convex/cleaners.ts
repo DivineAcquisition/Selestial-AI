@@ -23,13 +23,16 @@ function withoutPay(cleaner: Doc<"cleaners">): Doc<"cleaners"> {
   return rest;
 }
 
+/** The most cleaners `cleaners.list` returns for one status. A larger team uses the Cleaners directory. */
+export const LIST_CAP = 1000;
+
 export const list = companyQuery({
   args: { status: v.optional(cleanerStatusValidator) },
   handler: async (ctx, args) => {
     const rows = await ctx.db
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "ready"))
-      .take(200);
+      .take(LIST_CAP);
     return ctx.role === "owner" ? rows : rows.map(withoutPay);
   },
 });
