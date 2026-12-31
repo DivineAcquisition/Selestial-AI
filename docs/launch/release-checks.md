@@ -157,7 +157,7 @@ Settings, all on Vercel's **Production** environment only:
 
 | Setting | Purpose |
 |---|---|
-| `RELEASE_GATE_GITHUB_TOKEN` | Needed for 5-second polling. A fine-grained token on this repository only, read-only **Checks**, **Contents** and **Metadata**. Without it the gate polls every 20 seconds, anonymously: 60 requests an hour per address, shared with other builds on the same machine. The first gate line in the build log says whether it is set; its value never appears. |
+| `RELEASE_GATE_GITHUB_TOKEN` | Needed for 5-second polling. A fine-grained token on this repository only, read-only **Checks**, **Contents** and **Metadata**. Without it, or while its hourly allowance is spent, the gate polls once a minute after a quiet start, anonymously: 60 requests an hour per address, shared with other builds on the same machine. The first gate line in the build log says whether it is set; its value never appears. |
 | `RELEASE_GATE_TIMEOUT_MINUTES` | Optional, default 30, capped at 40 to stay inside Vercel's build limit. |
 | `RELEASE_GATE_CHECKS` | Optional list of required check names (default: **Release readiness**). If it is set to the old names (**Lint, types, tests** …), remove it: those checks no longer exist and the gate would stop every build as missing. |
 | `RELEASE_GATE_ALLOW_SUPERSEDED` | Optional: the exact SHA of an older commit to release even though its branch has moved on (a deliberate redeploy). Matches nothing else. |
