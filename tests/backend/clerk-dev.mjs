@@ -73,10 +73,12 @@ function cookieJar() {
   };
 }
 
-async function fapi(path, { method = "POST", body, jar } = {}) {
+async function fapi(path, { method = "POST", body, jar, dbJwt } = {}) {
   const host = await frontendApi();
   const url = new URL(`${host}${path}`);
   url.searchParams.set("__clerk_testing_token", await botCheck());
+  // Development instances refuse a Frontend API call that does not carry the browser token Clerk issued.
+  if (dbJwt) url.searchParams.set("__clerk_db_jwt", dbJwt);
   const headers = { origin: host, "content-type": "application/x-www-form-urlencoded" };
   const cookie = jar?.header();
   if (cookie) headers.cookie = cookie;
@@ -84,19 +86,24 @@ async function fapi(path, { method = "POST", body, jar } = {}) {
   jar?.take(response);
   const json = await response.json().catch(() => null);
   if (!response.ok) throw new Error(`Clerk Frontend API ${method} ${path} answered ${response.status} ${(json?.errors ?? []).map((row) => row.code).join(",")}`);
-  return json;
+  const refreshed = response.headers.get("clerk-db-jwt");
+  return { json, dbJwt: refreshed || dbJwt };
 }
 
 /** Opens a session the way a person does, so Clerk records a fresh first-factor time. */
 async function signIn(email, password) {
   const jar = cookieJar();
-  await fapi("/v1/dev_browser", { jar });
+  const opened = await fapi("/v1/dev_browser", { jar });
+  const dbJwt = opened.json?.token ?? opened.dbJwt;
+  if (!dbJwt) throw new Error("Clerk did not issue a development browser token.");
   const signed = await fapi("/v1/client/sign_ins", {
     jar,
+    dbJwt,
     body: new URLSearchParams({ strategy: "password", identifier: email, password }).toString(),
   });
-  const sessionId = signed?.response?.created_session_id ?? signed?.client?.last_active_session_id ?? signed?.client?.sessions?.[0]?.id;
-  const status = signed?.response?.status ?? signed?.status;
+  const payload = signed.json;
+  const sessionId = payload?.response?.created_session_id ?? payload?.client?.last_active_session_id ?? payload?.client?.sessions?.[0]?.id;
+  const status = payload?.response?.status ?? payload?.status;
   if (!sessionId || (status && status !== "complete")) {
     throw new Error(`Clerk sign-in did not open a session (status ${status ?? "unknown"}).`);
   }
