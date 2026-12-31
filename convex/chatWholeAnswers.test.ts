@@ -38,7 +38,7 @@ async function busy() {
     const content = mockChat.seen.at(-1)!.messages.at(-1)!.content as { content: string }[];
     return content[0].content;
   };
-  return { told };
+  return { t, companyId, customerId: place.customerId, told };
 }
 
 describe("what the AI is told about a busy company", () => {
@@ -51,6 +51,23 @@ describe("what the AI is told about a busy company", () => {
     vi.useRealTimers();
     delete process.env.CHAT_MODEL;
     mockChat.script = [];
+  });
+
+  it("says how many cases there are, not how many it lists", async () => {
+    const s = await busy();
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 55; i += 1) {
+        const shared = { companyId: s.companyId, key: `many-${i}`, title: `Case ${i}`, happened: "Reported.", doing: "Looking.", areas: [], dueAt: NOW + HOUR, revision: 1, createdAt: NOW, updatedAt: NOW };
+        await ctx.db.insert("qualityCases", { ...shared, stage: "investigating", origin: "owner_report", cleanerIds: [], urgency: "normal", restricted: false });
+        await ctx.db.insert("retentionCases", { ...shared, kind: "recovery", status: "needs_attention", customerId: s.customerId, segment: "residential_recurring", origin: "staff" });
+      }
+    });
+    for (const tool of ["list_quality_cases", "list_retention_cases"]) {
+      const answer = JSON.parse(await s.told(tool, {})) as { summary: string; result: { listed: string; cases: unknown[] } };
+      expect(answer.summary, tool).toMatch(/^55 open/);
+      expect(answer.result.cases.length, tool).toBeLessThan(55);
+      expect(answer.result.listed, tool).toContain("of 55");
+    }
   });
 
   it("counts every visit, day by day, and says when the list itself is only part", async () => {
