@@ -1,5 +1,6 @@
 "use client";
 
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
 import { InputNotice } from "@/lib/app/request-error";
 
 /**
@@ -36,7 +37,7 @@ export function ImportLeads({ campaignId }: { campaignId?: Id<"marketingCampaign
     <div className="grid content-start gap-2 rounded-xl border border-border p-3">
       <p className="text-sm font-medium text-strong">Import leads from a Meta instant form</p>
       <p className="text-xs text-muted-foreground">
-        In Meta Business Suite or Ads Manager, open the form&apos;s leads and download them as CSV. Each lead becomes an inquiry for Sales, once, which Sales handles like any other inquiry under your Sales settings. The file doesn&apos;t record permission to text or email them, and none is assumed.
+        In Meta Business Suite or Ads Manager, open the form&apos;s leads and download them. Each lead becomes an inquiry for Sales, once, which Sales handles like any other inquiry under your Sales settings. The file doesn&apos;t record permission to text or email them, and none is assumed.
         {campaignId ? "" : " Leads are matched to a campaign by the Meta campaign id you recorded at launch."}
       </p>
       <Field label="What they asked about">
@@ -48,7 +49,7 @@ export function ImportLeads({ campaignId }: { campaignId?: Id<"marketingCampaign
       <input
         ref={file}
         type="file"
-        accept=".csv,text/csv,text/plain"
+        accept={SPREADSHEET_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -59,7 +60,7 @@ export function ImportLeads({ campaignId }: { campaignId?: Id<"marketingCampaign
           setOutcome(null);
           void run(async () => {
             if (chosen.size > 512 * 1024) throw new InputNotice("The file is larger than 512 KB. Download fewer leads at a time.");
-            setOutcome(await importLeads({ companyId, ...(campaignId ? { campaignId } : {}), fileName: chosen.name, text: await chosen.text(), kind }));
+            setOutcome(await importLeads({ companyId, ...(campaignId ? { campaignId } : {}), fileName: chosen.name, text: await listText(chosen), kind }));
           });
         }}
       />

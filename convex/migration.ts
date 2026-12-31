@@ -294,8 +294,8 @@ export const addFile = managerMutation({
       await ctx.storage.delete(args.storageId);
       throw userError(why);
     };
-    if (SPREADSHEET.test(name)) await refuse("Excel and Numbers files need saving as CSV first. In Excel: File › Save As › CSV UTF-8. In Google Sheets: File › Download › Comma-separated values.");
-    if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload a CSV file (.csv). Most systems can export one.");
+    if (SPREADSHEET.test(name)) await refuse("That kind of spreadsheet can't be read. Save it as Excel (.xlsx) or CSV, then add it again.");
+    if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload an Excel (.xlsx) or CSV file. Most systems can export one.");
     if (meta.size > LIMITS.bytes) await refuse(`That file is ${(meta.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 5 MB; split it into smaller files.`);
     if (meta.size === 0) await refuse("That file is empty.");
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status !== "removed");

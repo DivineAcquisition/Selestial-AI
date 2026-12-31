@@ -1,5 +1,6 @@
 "use client";
 
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
 import { InputNotice } from "@/lib/app/request-error";
 
 /**
@@ -93,7 +94,7 @@ export function UploadList({ canManage, campaignId }: { canManage: boolean; camp
       setDone(null);
       if (!picked) return;
       if (picked.size > 5 * 1024 * 1024) throw new InputNotice("The file is larger than 5 MB. Split it and upload the parts.");
-      const text = await picked.text();
+      const text = await listText(picked);
       const { rows, problem } = rowsOf(parseCsv(text));
       if (problem) {
         setError(problem);
@@ -115,13 +116,13 @@ export function UploadList({ canManage, campaignId }: { canManage: boolean; camp
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">
-        Upload a CSV of businesses you&apos;d like approached: a chamber of commerce list, a trade show&apos;s exhibitors, your own research. It needs a business name column; a website, email, contact and address help. Uploads cost no credits.
+        Upload a spreadsheet of businesses you&apos;d like approached: a chamber of commerce list, a trade show&apos;s exhibitors, your own research. It needs a business name column; a website, email, contact and address help. Uploads cost no credits.
       </p>
       {canManage ? (
         <label className="flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-strong hover:bg-muted/50 focus-within:outline-2 focus-within:outline-brand-500">
           <Upload className="size-4" aria-hidden />
-          Choose a CSV file
-          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void read(e.target.files?.[0])} disabled={busy} />
+          Choose an Excel or CSV file
+          <input type="file" accept={SPREADSHEET_ACCEPT} className="sr-only" onChange={(e) => void read(e.target.files?.[0])} disabled={busy} />
         </label>
       ) : (
         <p className="text-sm text-muted-foreground">An Owner or manager can upload lists.</p>

@@ -6,6 +6,8 @@
  * conversation (lib/app/chat/drafts.ts), so leaving and coming back changes nothing, and a message is only sent by the
  * person: Enter or the button.
  */
+import { isXlsx, OTHER_SPREADSHEET, OTHER_SPREADSHEET_WORDS, XLSX_TYPE } from "../../../../../convex/lib/files/xlsx";
+import { readableFile } from "@/lib/app/spreadsheet";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -28,7 +30,7 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { nameOf, RecipientControl, type Who } from "./recipients";
 
 const PICTURES = ["image/png", "image/jpeg", "image/webp"];
-const DOCUMENTS = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"];
+const DOCUMENTS = ["application/pdf", XLSX_TYPE, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"];
 const MB = 1024 * 1024;
 
 /** What each kind of conversation takes. The server checks the same again when the file is registered and when it is sent. */
@@ -37,19 +39,21 @@ const FILES = {
     max: 5,
     accept: GENERAL_ACCEPT,
     refuse(file: File) {
-      const document = /\.(pdf|docx)$/i.test(file.name);
+      const document = /\.(pdf|docx|xlsx)$/i.test(file.name);
+      if (OTHER_SPREADSHEET.test(file.name)) return OTHER_SPREADSHEET_WORDS;
       const image = /\.(png|jpe?g|webp|gif)$/i.test(file.name);
-      if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(file.name)) return "Selestial AI reads PDFs, Word files, pictures and text files.";
+      if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(file.name)) return "Selestial AI reads PDFs, Word and Excel files, pictures and text files.";
       const limit = document ? 10 * MB : image ? 5 * MB : 512 * 1024;
       return file.size > limit ? `Larger than ${document ? "10 MB" : image ? "5 MB" : "512 KB"}.` : null;
     },
   },
   agent: {
     max: 8,
-    accept: [...PICTURES, ...DOCUMENTS].join(","),
+    accept: [...PICTURES, ...DOCUMENTS, ".xlsx"].join(","),
     refuse(file: File) {
       const picture = PICTURES.includes(file.type);
-      if (!picture && !DOCUMENTS.includes(file.type)) return "Attach a picture (PNG, JPEG, WebP), a PDF, a Word file or a text file.";
+      if (OTHER_SPREADSHEET.test(file.name)) return OTHER_SPREADSHEET_WORDS;
+      if (!picture && !DOCUMENTS.includes(file.type) && !isXlsx(file.name)) return "Attach a picture (PNG, JPEG, WebP), a PDF, a Word or Excel file, or a text file.";
       return file.size > (picture ? 5 : 20) * MB ? `Larger than ${picture ? "5" : "20"} MB.` : null;
     },
   },
@@ -77,8 +81,10 @@ function useAttach(slot: string, engine: "general" | "agent") {
           try {
             const refused = rules.refuse(file);
             if (refused) throw new InputNotice(refused);
+            // A workbook goes as the words in its cells: whoever answers reads those, not the file.
+            const sent = await readableFile(file);
             const url = await (engine === "general" ? generalUrl : agentUrl)({ companyId });
-            const response = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "text/plain" }, body: file });
+            const response = await fetch(url, { method: "POST", headers: { "Content-Type": sent.type || "text/plain" }, body: sent });
             if (!response.ok) throw new InputNotice("The upload didn't finish. Remove it and attach it again.");
             const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
             await (engine === "general" ? generalRegister : agentRegister)({ companyId, storageId });

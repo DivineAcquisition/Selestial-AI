@@ -120,7 +120,7 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
     const pdf = type === "application/pdf" || /\.pdf$/i.test(name);
     const image = IMAGE_TYPES[type] ?? IMAGE_EXTENSIONS[name.split(".").pop()?.toLowerCase() ?? ""];
     const word = !pdf && !image && (type === WORD_TYPE || /\.docx$/i.test(name));
-    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
+    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word and Excel files, images and text files; paste the text of other documents instead.`);
     const limit = pdf || word ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
     if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf || word ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
     out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : word ? WORD_TYPE : type || "text/plain", size: meta.size, state: "pending" as const });
