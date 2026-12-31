@@ -305,6 +305,7 @@ async function imports(ctx: Ctx, companyId: Id<"companies">): Promise<HealthRow>
   const migration = await ctx.db
     .query("migrations")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .order("desc")
     .first();
   const fix = { label: "Open your import", href: "/app/migration" };
   if (!migration) return row("imports", { tone: "neutral", summary: "No import has been started.", fix: { label: "Bring in your records", href: "/app/migration" }, noCheck: "No import to check." });

@@ -37,7 +37,7 @@ import { isSpreadsheetId, SHEET_LIMITS, sheetProblem, spreadsheetMeta, tableToCs
 import { allow } from "./lib/rateLimit";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { roleOf } from "./lib/roles";
-import { editable, ensureMigration, LIMITS } from "./migration";
+import { editable, ensureMigration, LIMITS, migrationOf } from "./migration";
 
 /** A staging that hasn't finished in this long is treated as stopped, so the Owner can try again. */
 const STAGING_STALE_MS = 3 * 60 * 1000;
@@ -63,7 +63,7 @@ export const status = companyQuery({
     const role = roleOf(ctx.member.role);
     const canImport = !ctx.support && (role === "owner" || role === "manager");
     const { state, connection, sources } = await sheetsState(ctx, ctx.companyId);
-    const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+    const migration = await migrationOf(ctx, ctx.companyId);
     // Which chosen spreadsheets are also Company Knowledge, and how far that got.
     const knowledge = new Map<string, Doc<"googleResources">>();
     const trusted = new Set<string>();
@@ -361,7 +361,7 @@ export const staged = internalMutation({
     const member = await ctx.db.get(source.staging.by);
     const role = member ? roleOf(member.role) : "office";
     if (!member || member.status !== "active" || member.companyId !== source.companyId || (role !== "owner" && role !== "manager")) return fail("The person who started this can no longer import for this company.");
-    const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", source.companyId)).first();
+    const migration = await migrationOf(ctx, source.companyId);
     if (!migration) return fail("Open Move to Selestial and try again.");
     if (migration.status === "importing") return fail("An import is running. Add this worksheet once it finishes.");
     const meta = await ctx.db.system.get(args.storageId);
