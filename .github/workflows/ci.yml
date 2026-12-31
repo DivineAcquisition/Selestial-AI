@@ -418,6 +418,9 @@ jobs:
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
       CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3210
       CONVEX_SELF_HOSTED_SITE_URL: http://127.0.0.1:3211
+      # Official self-hosted image, pinned to precompiled-2026-12-21-26984c6 (the digest :latest pointed at on
+      # 31 Dec 2026). The old ghcr.io/get-convex namespace now denies anonymous pulls.
+      CONVEX_BACKEND_IMAGE: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
     steps:
       - name: This job must not be able to deploy anywhere but its own backend
         run: |
@@ -441,9 +444,15 @@ jobs:
       - run: npm ci
       - name: Start a throwaway backend
         run: |
-          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
+          docker pull "$CONVEX_BACKEND_IMAGE"
+          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 "$CONVEX_BACKEND_IMAGE"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:3210/version > /dev/null
           echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
+      # A new backend refuses code until sign-in is configured. `none` lets this commit deploy; the journeys
+      # then set the development instance's issuer (`tests/backend/journeys.mjs --configure`).
+      - name: Let the empty backend accept this commit
+        run: npx convex env set CLERK_JWT_ISSUER_DOMAIN none
       - name: Deploy this commit to it
         run: npx convex deploy --yes
       - name: Journeys
