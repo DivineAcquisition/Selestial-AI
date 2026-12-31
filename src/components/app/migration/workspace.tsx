@@ -214,7 +214,7 @@ function Frame() {
         </aside>
       </div>
 
-      <footer className="sticky bottom-0 z-10 -mx-3 border-t border-border bg-card/95 backdrop-blur sm:-mx-6">
+      <footer className="sticky bottom-(--app-nav-bar) z-10 -mx-3 border-t border-border bg-card/95 backdrop-blur sm:-mx-6">
         <div className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-6">
           {previous ? (
             <Button variant="ghost" onClick={() => void go(previous.id)}>

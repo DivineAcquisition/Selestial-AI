@@ -250,7 +250,7 @@ function QuoteBar({ data, still }: { data: SetData; still: boolean }) {
   const getPrice = () => void run(async () => void (await price({ companyId, setId: data.setId })));
   const problem = quote ? approvalProblem(quote) : null;
   return (
-    <section aria-label="Price" data-quote className={cn("z-10 -mx-1 grid gap-3 rounded-[1.5rem] border border-brand-500/30 bg-card p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]", !still && "sticky bottom-0 shadow-[0_-18px_40px_-30px_rgb(43_20_120/.6)] max-sm:rounded-b-none")}>
+    <section aria-label="Price" data-quote className={cn("z-10 -mx-1 grid gap-3 rounded-[1.5rem] border border-brand-500/30 bg-card p-4 max-sm:pb-[max(1rem,var(--app-safe-bottom))]", !still && "sticky bottom-(--app-nav-bar) shadow-[0_-18px_40px_-30px_rgb(43_20_120/.6)] max-sm:rounded-b-none")}>
       {quote ? (
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="grid min-w-0 flex-[1_1_18rem] gap-0.5" aria-live="polite">

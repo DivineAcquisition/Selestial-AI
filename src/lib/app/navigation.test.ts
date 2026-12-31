@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../con
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
 import { AGENT_IDS, AGENT_RUN_PAGES, OBJECTIVE_PAGES,
   WORKFLOW_PAGES,
-  MIGRATION_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, PROSPECTOR_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+  MIGRATION_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, PROSPECTOR_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, PHONE_BAR, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -19,6 +19,8 @@ import {
   linkTo,
   mayShow,
   parseSidebarState,
+  phoneBarActive,
+  placeOf,
   resolvePath,
   selectDepartment,
   serializeSidebarState,
@@ -506,6 +508,28 @@ describe("navigation behavior", () => {
     expect(topBadge([])).toBeNull();
     // A badge with no words says nothing a person can read, so it is not shown.
     expect(topBadge([{ kind: "urgent", label: " " }, working])).toBe(working);
+  });
+});
+
+describe("the phone's bar", () => {
+  it("lights its own page, Home for Performance, and More for everything else", () => {
+    const lit = (path: string) => phoneBarActive(activeFor(path));
+    expect(PHONE_BAR).toEqual(["home", "approvals", "inbox", "calendar"]);
+    expect(["/app", "/app/reports", "/app/approvals", "/app/inbox", "/app/calendar"].map(lit)).toEqual(["home", "home", "approvals", "inbox", "calendar"]);
+    expect(["/app/chat", "/app/clients/abc", "/app/agents/dispatch/schedule", "/app/settings/billing"].map(lit)).toEqual(["more", "more", "more", "more"]);
+  });
+
+  it("names the place in the header: the agent on any of its pages, otherwise the destination", () => {
+    expect(["/app", "/app/agents/dispatch/schedule", "/app/clients/abc/billing", "/app/settings/billing"].map(placeOf)).toEqual(["Home", "Dispatch", "Clients", "Settings"]);
+  });
+
+  it("is never covered: a page's own bar stands on it", () => {
+    // Setup and Recruiter's guided setup are full screens of their own, without the bar.
+    const alone = new Set(["setup/flow.tsx", "recruiter/guided-setup.tsx"]);
+    const root = path.resolve(__dirname, "../../components/app");
+    const files = readdirSync(root, { recursive: true }).map(String).filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx") && !alone.has(file.split(path.sep).join("/")));
+    const under = files.filter((file) => /"[^"]*\bfixed\b(?=[^"]*\binset-x-0\b|[^"]*\bleft-app-content\b)[^"]*\bbottom-0\b[^"]*"/.test(readFileSync(path.join(root, file), "utf8")) && file !== "phone-nav.tsx");
+    expect(under).toEqual([]);
   });
 });
 

@@ -3351,7 +3351,7 @@ textarea.bk-input {
  * Three are written by the shell while it runs, from what is actually on screen:
  *   --app-chrome-height  the header plus any banner under it. Sticky things start below it.
  *   --app-toolbar-height a page's own sticky toolbar, under the header (0 when the page has none).
- *   --app-bottom-bar     the height of a bar fixed to the bottom of the screen (0 when there is none).
+ *   --app-page-bar       the height of a page's own bar fixed to the bottom of the screen (0 when there is none).
  *   --app-dock-lift      how far the agent chat button must rise to clear a sticky save bar (0 when none).
  *   --app-panel-width    the chat panel's width while it is open beside the page (0 when closed).
  */
@@ -3364,7 +3364,13 @@ textarea.bk-input {
   --app-sticky-gap: 1rem;
   --app-toolbar-height: 0px;
   --app-sticky-top: calc(var(--app-chrome-height) + var(--app-toolbar-height) + var(--app-sticky-gap));
-  --app-bottom-bar: 0px;
+  /* The phone's bar of everyday pages (phone-nav.tsx), its home indicator included. 0 on a desk, where the sidebar is. */
+  --app-nav-bar: 0px;
+  --app-page-bar: 0px;
+  /* Everything fixed to the bottom: the phone's bar, and a page's own bar standing on it. */
+  --app-bottom-bar: calc(var(--app-nav-bar) + var(--app-page-bar));
+  /* The phone's home indicator, for a bar at the very bottom. The phone's bar already clears it for whatever stands on it. */
+  --app-safe-bottom: env(safe-area-inset-bottom);
   --app-dock-lift: 0px;
   --app-dock-size: 3rem;
   --app-dock-offset: 0.75rem;
@@ -3380,6 +3386,14 @@ textarea.bk-input {
   :root {
     --app-gutter: 1.5rem;
     --app-dock-offset: 1.25rem;
+  }
+}
+
+/* The width where the sidebar gives way to the bar (Tailwind's lg). Not while a recording hides the navigation. */
+@media (max-width: 63.99rem) {
+  html:not([data-rec-hide~="sidebar"]):has([data-phone-nav]) {
+    --app-nav-bar: calc(4rem + env(safe-area-inset-bottom));
+    --app-safe-bottom: 0px;
   }
 }
 

@@ -269,7 +269,7 @@ Screenshots, over made-up answers: `screenshots/hosted/`.
 ## 12. Moving to a smaller plan (December 24, 2026)
 
 Plan & Usage's plan cards have a button for every plan the company can move to, and the current plan has **Change plan**,
-which goes to them. A larger plan starts now, on a hosted page. A smaller one, Launch or Recruiter from Operate and Operate
+which opens them (`?tab=plan&view=plans`). A larger plan starts now, on a hosted page. A smaller one, Launch or Recruiter from Operate and Operate
 too from Expand, waits for the renewal.
 
 - **Rules** (`convex/lib/billing/planMoves.ts`): checked when it is asked for, again when it is confirmed, and once more on

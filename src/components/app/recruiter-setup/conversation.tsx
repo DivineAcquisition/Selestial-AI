@@ -293,7 +293,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
         </div>
       </div>
 
-      <div className="border-t border-border bg-background/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+      <div className="border-t border-border bg-background/95 px-3 pb-[max(0.5rem,var(--app-safe-bottom))] pt-2">
         <div className="mx-auto grid max-w-2xl gap-1.5">
           {!online ? (
             <p role="status" className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/8 px-3 py-1.5 text-xs text-warning-foreground">

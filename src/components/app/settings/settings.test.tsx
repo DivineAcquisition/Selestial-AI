@@ -433,22 +433,27 @@ describe("the Messaging tab", () => {
     };
     const html = render();
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    // The bill opens on what they pay for; the plans to move to are one press away.
+    expect(html).toContain('href="/app/settings/billing?tab=plan&amp;view=plans"');
+    expect(text).not.toContain("What changes on Operate");
     expect(text).toContain("Recruiter working for you");
     expect(text).not.toMatch(/Sales, Recruiter, Dispatch working for you/);
     expect(text).toContain("Cancel subscription");
     expect(text).toContain("Upgrade to Operate");
     expect(text).not.toContain("Move to Operate at renewal");
     expect(text).toContain("prorated");
+    search = "tab=plan&view=plans";
+    const plans = render().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     // The Recruiter card lists Recruiter alone; Operate's card lists all three.
-    expect(text).toMatch(/1 agent\b/);
+    expect(plans).toMatch(/1 agent\b/);
     // Who works on each plan is named on its card.
-    expect(text).toMatch(/3 agents\s+Sales, Recruiter, Dispatch/);
+    expect(plans).toMatch(/3 agents\s+Sales, Recruiter, Dispatch/);
     // Operate's card says exactly what moving to it adds over Recruiter, not a generic list.
-    expect(text).toContain("What changes on Operate");
-    expect(text).toContain("2 more agents");
-    expect(text).toContain("Sales, Dispatch");
-    expect(text).toMatch(/Selestial Credits a month\s*500\s*5,000/);
-    expect(text).toContain("Creative Studio");
+    expect(plans).toContain("What changes on Operate");
+    expect(plans).toContain("2 more agents");
+    expect(plans).toContain("Sales, Dispatch");
+    expect(plans).toMatch(/Selestial Credits a month\s*500\s*5,000/);
+    expect(plans).toContain("Creative Studio");
     search = "";
   });
 
@@ -457,7 +462,7 @@ describe("the Messaging tab", () => {
     data["billing:planAndUsage"] = plan;
     data["messagingUsage:overview"] = overview();
     const html = render();
-    for (const text of ["What you pay for", "AI credits", "4,000 left", "Sending a ready message never uses credits", "Messaging balance", "$18.25", "Never expires", "Cancel subscription"]) expect(html, text).toContain(text);
+    for (const text of ["What you’ve used so far", "AI credits", "4,000 left", "Sending a ready message never uses credits", "Messaging balance", "$18.25", "Never expires", "Cancel subscription"]) expect(html, text).toContain(text);
     search = "";
   });
 });

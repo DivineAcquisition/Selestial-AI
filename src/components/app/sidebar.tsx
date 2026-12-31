@@ -14,12 +14,13 @@ import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
 import { heading, MARK, row } from "@/components/app/nav-row";
 import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NEWS_WORDS, NewsDot, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
+import { PhoneMenu } from "@/components/app/phone-menu";
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
 import { Check, ChevronDown, ChevronRight } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
-import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
+import { AGENTS, DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
   activeFor,
   agentsIn,
@@ -434,11 +435,11 @@ function useActiveInView(container: React.RefObject<HTMLElement | null>, pathnam
  * The sidebar, in its fixed order (SIDEBAR_SECTIONS): business, the company-wide shortcuts, the
  * department tabs with the agents they list directly beneath them, the shared records, and Settings.
  *
- * `onNavigate` is called when a destination is chosen, so a phone's drawer can close. Choosing a
- * department or pressing an agent's arrow does not call it.
+ * `onNavigate` is called when a destination is chosen, so the phone's menu can close. Given it, the same
+ * destinations are laid out for a phone (phone-menu.tsx).
  *
  * Collapsed, it is the strip of icons in sidebar-rail.tsx. The button that collapses it is in the page
- * header (shell.tsx), where a phone has its menu button.
+ * header (shell.tsx).
  */
 export function Sidebar({
   company,
@@ -484,8 +485,8 @@ export function Sidebar({
   const tabId = (department: DepartmentId) => `${ids}-tab-${department}`;
   const department = shownDepartment(state, recruiterOnly);
   const scroller = useRef<HTMLDivElement>(null);
-  // Collapsing is for the sidebar beside the page. In the phone's drawer (which closes when a destination is
-  // chosen, so it passes onNavigate) the whole list is always shown.
+  // Collapsing is for the sidebar beside the page. The phone's menu (which closes when a destination is
+  // chosen, so it passes onNavigate) always holds the whole list.
   const collapsed = state.collapsed === true && !onNavigate;
   useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
@@ -509,6 +510,34 @@ export function Sidebar({
         helpAttention={helpAttention}
         helpNews={helpNews}
         scroller={scroller}
+      />
+    );
+  }
+  if (onNavigate) {
+    return (
+      <PhoneMenu
+        business={
+          <BusinessSelector
+            company={company}
+            businesses={businesses}
+            activeId={companyId}
+            onSwitch={(next) => {
+              onSwitchBusiness(next);
+              onNavigate();
+            }}
+          />
+        }
+        branch={branch}
+        agents={forLimited(AGENTS, limited)}
+        persistent={shown(PERSISTENT_ITEMS)}
+        shared={shown(SHARED_ITEMS)}
+        footer={shown(FOOTER_ITEMS)}
+        active={active}
+        facts={facts}
+        agentAccess={agentAccess}
+        helpAttention={helpAttention}
+        helpNews={helpNews}
+        onNavigate={onNavigate}
       />
     );
   }

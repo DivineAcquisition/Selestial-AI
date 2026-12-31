@@ -172,7 +172,7 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
         ref={box}
         data-page="full"
         data-chat-hub
-        className="chat-hub -mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height)-var(--chat-keyboard,0px))] min-h-0 overflow-hidden sm:-mt-6"
+        className="chat-hub -mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height)-max(var(--chat-keyboard,0px),var(--app-nav-bar)))] min-h-0 overflow-hidden sm:-mt-6"
       >
         {inline ? <aside className="chat-rail flex w-[18.75rem] shrink-0 flex-col border-r">{list()}</aside> : null}
         <section aria-label="Conversation" className="flex min-w-0 flex-1 flex-col">

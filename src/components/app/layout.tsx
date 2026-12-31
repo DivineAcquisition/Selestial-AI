@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 
 // ── Measurements ────────────────────────────────────────────────────────────────────────────────────
 
-type Variable = "--app-chrome-height" | "--app-toolbar-height" | "--app-bottom-bar" | "--app-dock-lift" | "--app-panel-width";
+type Variable = "--app-chrome-height" | "--app-toolbar-height" | "--app-page-bar" | "--app-dock-lift" | "--app-panel-width";
 
 const reported = new Map<Variable, Map<symbol, number>>();
 
@@ -105,10 +105,11 @@ function coveredFromBottom(element: HTMLElement): number {
 
 /**
  * A bar fixed to the bottom of the screen (a phone's booking summary, say). The page keeps room for it
- * under its last row, and the agent chat button rises above it.
+ * under its last row, and the agent chat button rises above it. Place it at `bottom-(--app-nav-bar)`, so on a phone it
+ * stands on the bar of everyday pages (phone-nav.tsx).
  */
 export function useBottomBar(ref: React.RefObject<HTMLElement | null>, active = true) {
-  useLayoutVariable("--app-bottom-bar", ref, active);
+  useLayoutVariable("--app-page-bar", ref, active);
 }
 
 /**
@@ -129,7 +130,7 @@ export function StickyBar({ active = true, className, children, ...rest }: { act
   const bar = useRef<HTMLDivElement>(null);
   useDockLift(bar, active);
   return (
-    <div ref={bar} {...rest} className={cn(active && "sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-sticky", className)}>
+    <div ref={bar} {...rest} className={cn(active && "sticky bottom-[calc(0.75rem+var(--app-nav-bar)+var(--app-safe-bottom))] z-sticky", className)}>
       {children}
     </div>
   );

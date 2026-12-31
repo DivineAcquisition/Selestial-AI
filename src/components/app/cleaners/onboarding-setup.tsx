@@ -375,7 +375,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
       </div>
 
       {/* Phone: sticky back and next. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 py-2 backdrop-blur md:hidden">
+      <div className="fixed inset-x-0 bottom-(--app-nav-bar) z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 py-2 backdrop-blur md:hidden">
         <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => onStep(STEPS[index - 1].id)}>
           <ArrowLeft aria-hidden /> Back
         </Button>

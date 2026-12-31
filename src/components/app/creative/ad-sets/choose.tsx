@@ -331,7 +331,7 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
       </section>
 
       {/* On a phone the set is one press away, over a bar that always says what is in it. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden" data-set-bar ref={bar}>
+      <div className="fixed inset-x-0 bottom-(--app-nav-bar) z-30 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(.75rem,var(--app-safe-bottom))] backdrop-blur lg:hidden" data-set-bar ref={bar}>
         <div className="mx-auto flex max-w-2xl items-center gap-2.5">
           <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn("flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left", focusRing)}>
             <ChevronUpIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />

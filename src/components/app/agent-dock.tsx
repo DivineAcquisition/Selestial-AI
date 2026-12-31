@@ -33,7 +33,7 @@ export function AgentChatDock() {
   // From an agent's page, that agent. Anywhere else, what is new is in the list; with nothing new, a new conversation.
   const href = here ? hrefFor({ to: here }) : unread ? chatLink({ kind: "history" }) : hrefFor();
   return (
-    <div className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+env(safe-area-inset-bottom))] z-floating flex">
+    <div className="pointer-events-none fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+max(var(--app-bottom-bar),var(--app-dock-lift))+var(--app-safe-bottom))] z-floating flex">
       <Link
         href={href}
         onClick={() => page && drafts.pages.set(page.path, page.label)}

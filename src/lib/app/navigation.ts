@@ -165,6 +165,12 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
 ];
 
 /**
+ * The phone's bar (src/components/app/phone-nav.tsx): the pages an owner opens every day, always one tap away. Everything
+ * else, Chat included, is under More. The owner picked it on December 31, 2026.
+ */
+export const PHONE_BAR = ["home", "approvals", "inbox", "calendar"] as const satisfies readonly NavItemId[];
+
+/**
  * Company-wide records and results, below the agents. They are the same records the agent workspaces
  * read: an agent tab is a view over these, never a second copy.
  */

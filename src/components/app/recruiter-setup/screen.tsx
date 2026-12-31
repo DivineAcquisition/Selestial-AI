@@ -200,7 +200,7 @@ export function RecruiterSetupScreen() {
   const previews = setup ? <PreviewTabs setup={setup} owner={owner} ask={(text) => { ask(text); setSheet(false); }} tab={active} setTab={openTab} updated={updated} /> : null;
 
   return (
-    <div className="-mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height)-1.5rem)] min-h-[34rem] flex-col overflow-hidden rounded-2xl border border-border bg-background">
+    <div className="-mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height)-var(--app-nav-bar)-1.5rem)] min-h-[34rem] flex-col overflow-hidden rounded-2xl border border-border bg-background">
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>

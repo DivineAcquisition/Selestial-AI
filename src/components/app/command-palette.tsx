@@ -98,12 +98,13 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
 }
 
 /** The header's way in, for a finger or a pointer. */
-export function PaletteButton({ className }: { className?: string }) {
+export function PaletteButton({ className, children }: { className?: string; /** A word beside the icon, where there is room. */ children?: ReactNode }) {
   const palette = useCommandPalette();
   if (!palette) return null;
   return (
     <button type="button" onClick={palette.show} aria-haspopup="dialog" aria-expanded={palette.open} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and go to" title="Search and go to" data-palette-button className={className}>
       <Search className="size-4" aria-hidden />
+      {children}
     </button>
   );
 }

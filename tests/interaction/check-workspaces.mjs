@@ -134,7 +134,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.locator("[data-history-toggle]").click();
       await page.getByRole("dialog").getByRole("link", { name: /Weekend hiring/ }).waitFor();
       await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Open menu" }).click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("dialog").getByRole("link", { name: "Chat", exact: true }).waitFor();
       await page.keyboard.press("Escape");
     },
@@ -178,7 +178,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await follow();
       await page.getByRole("dialog").getByRole("button", { name: "Close conversations" }).click();
       await page.locator('[data-slot="sheet-backdrop"]').waitFor({ state: "detached" });
-      await page.getByRole("button", { name: "Open menu" }).click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("dialog").getByRole("link", { name: "Chat", exact: true }).waitFor();
     },
     { viewport: { width: 1366, height: 820 } },

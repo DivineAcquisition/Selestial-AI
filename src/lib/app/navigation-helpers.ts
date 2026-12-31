@@ -21,6 +21,8 @@ import {
   type NavItem,
   type Role,
   type WorkTab,
+  HOME_ITEMS,
+  PHONE_BAR,
 } from "./navigation";
 
 // ── Lookups ─────────────────────────────────────────────────────────────────────────────────────────
@@ -160,6 +162,20 @@ export function activeFor(pathname: string, owner?: NavOwner | null): { item: Na
   if (!resolved) return { item: null, agent: null, tab: null, department: null };
   if (resolved.kind === "item") return { item: resolved.item.id, agent: null, tab: null, department: null };
   return { item: null, agent: resolved.agent.id, tab: resolved.tab?.id ?? null, department: resolved.agent.department };
+}
+
+/** What the phone's bar lights for a page: one of its own pages, or More, which holds everything else. */
+export function phoneBarActive(active: Pick<ReturnType<typeof activeFor>, "item">): (typeof PHONE_BAR)[number] | "more" {
+  // Performance is reached from Home, and highlights it.
+  if (HOME_ITEMS.some((item) => item.id === active.item)) return "home";
+  return PHONE_BAR.find((id) => id === active.item) ?? "more";
+}
+
+/** The page's name for the phone's header: an agent's, whichever of its pages is open, or the destination's own. */
+export function placeOf(pathname: string): string | null {
+  const resolved = resolvePath(pathname);
+  if (!resolved) return null;
+  return resolved.kind === "agent" ? resolved.agent.label : resolved.item.label;
 }
 
 export type Crumb = { label: string; href: string | null };

@@ -173,7 +173,7 @@ function StageShell({ children, dirty, busy, error, saved, onSave, canEdit, lock
       </fieldset>
       <FormError message={error} />
       {canEdit ? (
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2.5 border-t border-line-subtle bg-card/95 px-4 py-3.5 backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="sticky bottom-(--app-nav-bar) z-10 -mx-4 flex flex-wrap items-center gap-2.5 border-t border-line-subtle bg-card/95 px-4 py-3.5 backdrop-blur sm:-mx-6 sm:px-6">
           {next ? (
             <Button
               type="button"

@@ -206,7 +206,7 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
         />
 
         {canEdit && (dirty || preview || saved || error) ? (
-          <div className="sticky bottom-4 z-10 grid gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
+          <div className="sticky bottom-[calc(1rem+var(--app-nav-bar))] z-10 grid gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
             {preview ? (
               <div className="grid gap-2">
                 <p className="text-sm font-medium text-strong">This widens what Prospector may do:</p>

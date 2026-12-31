@@ -44,13 +44,23 @@ await Promise.all([
     await page.getByRole("button", { name: /Look and motion/ }).click();
     await page.getByRole("region", { name: "Look and motion" }).waitFor();
   }, 390),
-  check("plan tab: the plan, credits, limits, balances, cards, waitlist and cancelling are all in view", PLAN, async (page) => {
-    for (const words of ["credits left", "Office users", "Messaging balance", "Expand with confidence", "Refresh billing details", "Compare everything in each plan"]) assert.ok(await page.getByText(words).first().isVisible(), words);
-    assert.deepEqual(await page.getByRole("region", { name: "Plans" }).getByRole("heading", { level: 3 }).allInnerTexts(), ["Launch", "Operate", "Recruiter"]);
+  check("plan tab: it opens on the next bill, with usage and limits beside it and every plan one press away", PLAN, async (page) => {
+    await page.getByRole("heading", { level: 2, name: "Your next bill, January 3, 2027 $299.00" }).waitFor();
+    for (const words of ["Operate, one month", "Visa •••• 4242", "3,820 left", "Office users", "2 of 5", "Messaging balance", "$42.18", "Refresh billing details"]) assert.ok(await page.getByText(words).first().isVisible(), words);
+    // What a number means, and where it comes from, opens from its line.
+    await page.locator("summary").filter({ hasText: "AI credits" }).click();
+    await page.getByText("1,180 of this cycle’s 5,000 credits used, and 40 reserved for work running now.").waitFor();
+    assert.equal(await page.getByRole("region", { name: "Plans" }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Change plan" }).getAttribute("href"), "/app/settings/billing?tab=plan&view=plans");
     await page.getByRole("button", { name: "Cancel subscription" }).click();
     await page.getByRole("dialog").waitFor();
   }),
-  check("plans: what changes is one press away, and moving down asks for that plan", PLAN, async (page) => {
+  check("plans: all of them, what the next one has room for, the comparison and the waitlist, with a way back to the bill", `${PLAN}&view=plans`, async (page) => {
+    for (const words of ["Expand supports up to 15 office users", "Expand with confidence", "Compare everything in each plan"]) assert.ok(await page.getByText(words).first().isVisible(), words);
+    assert.deepEqual(await page.getByRole("region", { name: "Plans" }).getByRole("heading", { level: 3 }).allInnerTexts(), ["Launch", "Operate", "Recruiter"]);
+    assert.equal(await page.getByRole("link", { name: "Your bill" }).getAttribute("href"), "/app/settings/billing?tab=plan");
+  }),
+  check("plans: what changes is one press away, and moving down asks for that plan", `${PLAN}&view=plans`, async (page) => {
     const card = page.getByRole("region", { name: "Launch" });
     await card.getByText("What changes", { exact: true }).click();
     await card.getByText("4 agents not included").waitFor();
@@ -63,6 +73,7 @@ await Promise.all([
     assert.equal((await calls(page, "billing:resumePlan")).length, 1);
     await page.goto(`${base}${PLAN}&shows=overdue`);
     await page.getByText("Update your payment method on the Billing tab to keep agents working.").waitFor();
+    assert.equal(await page.getByRole("link", { name: "Update payment method" }).getAttribute("href"), "/app/settings/billing?tab=billing");
   }),
   check("plans: buying shows the early price, what follows it and the card check, before anything is asked", `${PLAN}&shows=none`, async (page) => {
     const card = page.getByRole("region", { name: "Operate" });

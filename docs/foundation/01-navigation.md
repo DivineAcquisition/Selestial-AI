@@ -291,8 +291,14 @@ does not re-implement it.
    needed, then something to look at, and only then working.
 10. **Status never depends on color alone.** Every badge has words; a badge
     without words is not shown.
-11. **On a phone the sidebar is a drawer** and closes when a destination is
-    chosen. Choosing a department or pressing an arrow does not close it.
+11. **On a phone a bar at the bottom takes the sidebar's place** (below 1024px;
+    the owner's pick, December 31, 2026): Home, Approvals, Inbox and Calendar,
+    always one tap away (`PHONE_BAR`), and **More**, which holds everything else
+    in the sidebar: all eight agents by face, each opening to its pages, then
+    Chat, the company's records, help, referrals and Settings, with the company
+    switch at the top (`phone-nav.tsx`, `phone-menu.tsx`). More closes when a
+    destination is chosen. The header names the page and has Search, the
+    notifications and the account.
 12. **Permissions decide access; hiding a link does not.** `mayShow` only
     decides whether to draw a link. Every read and write is checked in Convex.
 13. **A paused agent's records stay reachable.** Pausing stops the agent from

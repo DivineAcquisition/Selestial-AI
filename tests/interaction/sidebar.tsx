@@ -53,7 +53,7 @@ export function SidebarDemo() {
             Note
             <input className="rounded-lg border border-field px-3 py-2" />
           </label>
-          <div data-testid="bar" className="fixed right-app-content bottom-0 left-app-content z-floating border-t border-border bg-card p-3 text-sm">A bar along the bottom starts where the sidebar ends.</div>
+          <div data-testid="bar" className="fixed right-app-content bottom-(--app-nav-bar) left-app-content z-floating border-t border-border bg-card p-3 text-sm">A bar along the bottom starts where the sidebar ends.</div>
         </AppShell>
       </SidebarStateProvider>
     </ChatProvider>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 
-/** The sidebar (./sidebar.tsx): collapsing it to icons, reaching everything from there, and the phone's drawer. */
+/** The sidebar (./sidebar.tsx): collapsing it to icons, reaching everything from there, and the phone's bar and menu. */
 export async function checkSidebar({ check, base, shots }) {
   const start = `${base}?screen=sidebar`;
   const wide = { viewport: { width: 1440, height: 900 } };
@@ -125,18 +125,60 @@ export async function checkSidebar({ check, base, shots }) {
     await page.getByRole("heading", { name: /Brightside/ }).waitFor();
   }, wide);
 
-  await check("sidebar: on a phone the menu is always the whole list, collapsed or not", async (page) => {
+  await check("phone: four pages in a bar, everything else under More, and a page's own bar stands on it", async (page) => {
     await page.goto(start);
     await page.evaluate(() => localStorage.setItem("selestial.sidebar:u:a", JSON.stringify({ department: "operations", expanded: [], collapsed: true })));
     await page.goto(start);
     assert.equal(await page.getByRole("button", { name: /(Collapse|Expand) sidebar/ }).count(), 0);
     assert.equal(Math.round((await page.getByTestId("bar").boundingBox()).x), 0);
-    await page.getByRole("button", { name: "Open menu" }).click();
-    const drawer = page.getByRole("dialog", { name: "Menu" });
-    await drawer.getByRole("tablist", { name: "Department" }).waitFor();
-    await shot(page, "phone");
-    await drawer.getByRole("link", { name: /^Calendar/ }).click();
-    await drawer.waitFor({ state: "detached" });
+    const bar = page.getByRole("navigation", { name: "Everyday pages" });
+    assert.deepEqual((await bar.getByRole("link").allInnerTexts()).map((text) => text.split("\n").at(-1)), ["Home", "Approvals", "Inbox", "Calendar"]);
+    await bar.getByRole("link", { name: "Approvals, 4 waiting" }).waitFor();
+    // A bar the page has of its own ends where this one starts.
+    const [own, everyday] = await Promise.all([page.getByTestId("bar").boundingBox(), bar.boundingBox()]);
+    assert.ok(Math.abs(own.y + own.height - everyday.y) <= 1, `${own.y + own.height} against ${everyday.y}`);
+    await bar.getByRole("link", { name: "Calendar" }).click();
     assert.equal(await at(page), "/app/calendar");
+    assert.equal(await bar.getByRole("link", { name: "Calendar" }).getAttribute("aria-current"), "page");
+
+    // Found by what is drawn: while the menu is open the bar can still be pressed, but a screen reader is kept to the menu, which has its own Close.
+    const more = page.locator("[data-phone-nav] button");
+    const home = page.locator('[data-phone-nav] a[href="/app"]');
+    await more.click();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    // Every agent is there at once, whatever department the sidebar was left on.
+    for (const name of ["Marketing", "Prospector", "Sales", "Retention", "Dispatch", "Quality", "Care", "Recruiter"]) await menu.getByRole("button", { name: new RegExp(`^${name}`) }).waitFor();
+    for (const name of ["Chat", "Services", "Clients", "Buildings", "Cleaners", "Knowledge", "Agreements", "Revenue", "Workflows", "Help & Support", "Refer & earn", "Settings"]) await menu.getByRole("link", { name, exact: true }).waitFor();
+    assert.equal(await menu.getByRole("link", { name: "Calendar" }).count(), 0);
+    // An agent's pages open under the faces; one outside the plan says so and opens none.
+    await menu.getByRole("button", { name: /^Dispatch, Urgent: 2 unfilled/ }).click();
+    await menu.getByRole("link", { name: "Schedule" }).waitFor();
+    await shot(page, "phone");
+    await menu.getByRole("button", { name: "Marketing, Upgrade · Expand" }).click();
+    assert.equal(await menu.getByRole("link", { name: "Open Marketing" }).count(), 0);
+    await menu.getByRole("link", { name: "Schedule" }).click();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await at(page), "/app/agents/dispatch/schedule");
+    assert.equal(await page.locator("[data-phone-place]").innerText(), "Dispatch");
+
+    // More opens it at the agent whose page this is, and closes it again; Escape closes it and gives focus back.
+    await more.click();
+    assert.equal(await menu.getByRole("link", { name: "Schedule" }).getAttribute("aria-current"), "page");
+    await more.click();
+    await menu.waitFor({ state: "detached" });
+    await more.click();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await more.evaluate((node) => node === document.activeElement), true);
+    // With the menu open, the bar still goes where it says.
+    await more.click();
+    await home.click();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await at(page), "/app");
+    // The other company is at the top of the menu.
+    await more.click();
+    await menu.getByRole("button", { name: /Alpha Cleaning/ }).click();
+    await page.getByRole("menuitemradio", { name: /Brightside/ }).click();
+    await page.getByRole("heading", { name: /Brightside/ }).waitFor();
   }, phone);
 }

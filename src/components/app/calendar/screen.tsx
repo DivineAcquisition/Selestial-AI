@@ -435,7 +435,7 @@ export function CalendarScreen() {
   return (
     // Calendar fills the window under the header (or all of it), and each view scrolls inside its own frame. On a phone it is a
     // page that scrolls, edge to edge.
-    <div data-page="full" data-whole-window={whole || undefined} className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex min-w-0 flex-col gap-3 px-3 pt-4 pb-3 sm:-mt-6 sm:px-4 lg:h-[calc(100dvh-var(--app-chrome-height))] lg:min-h-[36rem]">
+    <div data-page="full" data-whole-window={whole || undefined} className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex min-w-0 flex-col gap-3 px-3 pt-4 pb-[calc(0.75rem+var(--app-nav-bar))] sm:-mt-6 sm:px-4 lg:h-[calc(100dvh-var(--app-chrome-height))] lg:min-h-[36rem]">
       {/* The toolbar: compact, and it wraps rather than scrolls on a narrow screen. */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="mr-1 font-heading text-[1.625rem] leading-8 text-strong">Calendar</h1>

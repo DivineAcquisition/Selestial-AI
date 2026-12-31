@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { HeroCard, HeroStat } from "@/components/app/billing/visuals";
@@ -9,7 +8,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { InfoTip } from "@/components/app/services/shared";
 import { Panel } from "@/components/app/shell";
-import { Download, Mail, MessageSquareText, Plus, ReceiptIcon, ShieldCheck, Zap } from "@/components/icons";
+import { Download, Mail, Plus, ReceiptIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,46 +28,6 @@ const dayTime = (at: number) => new Date(at).toLocaleString("en-US", { month: "s
 const n = (value: number) => value.toLocaleString("en-US");
 const dollars = (units: number) => String(Math.round(units / UNITS_PER_CENT / 100));
 const toCents = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) * 100 : null);
-
-/** The three separate things a company pays for, side by side so they are never confused. Shown on the Plan tab. */
-export function ThreeBalances({ plan, credits }: { plan: { name: string; monthlyCents: number } | null; credits: { remaining: number; granted: number } | null }) {
-  const { companyId } = useCompany();
-  const data = useQuery(api.messagingUsage.overview, { companyId });
-  const live = data?.connected ? data : null;
-  return (
-    <section aria-label="What you pay for" className="grid gap-3 md:grid-cols-3">
-      <Tile icon={ShieldCheck} title="Plan" value={plan ? plan.name : "No plan"} body={plan ? `$${plan.monthlyCents / 100} a month. Your agents and features.` : "Agents and AI work need a plan."} />
-      <Tile icon={Zap} title="AI credits" value={credits ? `${n(credits.remaining)} left` : "—"} body="For AI work: writing, reading and creating. Sending a ready message never uses credits." href="/app/settings/billing?tab=usage" link="See credit usage" />
-      <Tile
-        icon={MessageSquareText}
-        title="Messaging balance"
-        value={live?.balance ? formatUnits(live.balance.available) : data === undefined ? "…" : "$0.00"}
-        tone={live?.balance && live.balance.available <= 0 ? "danger" : undefined}
-        body="Prepaid funds for texts and business email. Never expires."
-        href="/app/settings/billing?tab=messaging"
-        link="Manage messaging"
-      />
-    </section>
-  );
-}
-
-function Tile({ icon: Icon, title, value, body, href, link, tone }: { icon: typeof Zap; title: string; value: string; body: string; href?: string; link?: string; tone?: "danger" }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-        <Icon aria-hidden className="size-4 text-brand-600" />
-        {title}
-      </p>
-      <p className={cn("mt-1.5 font-heading text-2xl tracking-tight tabular-nums", tone === "danger" ? "text-destructive-foreground" : "text-strong")}>{value}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-      {href ? (
-        <Link href={href} className="mt-2 inline-block text-xs font-medium text-brand-600 underline-offset-2 hover:underline">
-          {link}
-        </Link>
-      ) : null}
-    </div>
-  );
-}
 
 /** Settings → Plan & Usage → Messaging. The Owner only. */
 export function MessagingTab({ onIntent }: { onIntent: (id: Id<"billingIntents">) => void }) {

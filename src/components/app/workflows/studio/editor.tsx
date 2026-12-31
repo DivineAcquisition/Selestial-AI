@@ -292,7 +292,7 @@ export function WorkflowEditor({ view, back, startAsking = false }: { view: Work
   const palette = <StepPalette items={items} place={place} focus={Boolean(spot) || side === "add"} draggable={canvas} onPick={(item) => addItem(item, nextSpot)} />;
 
   return (
-    <div ref={frame} data-page="full" data-testid="workflow-editor" className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height))] min-h-96 flex-col overflow-hidden bg-background sm:-mt-6">
+    <div ref={frame} data-page="full" data-testid="workflow-editor" className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex h-[calc(100dvh-var(--app-chrome-height)-var(--app-nav-bar))] min-h-96 flex-col overflow-hidden bg-background sm:-mt-6">
       <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-card px-2 py-2 sm:px-3">
         <Button size="icon-sm" variant="ghost" aria-label="Back to Workflows" render={<Link href={back} />}>
           <ArrowLeft aria-hidden />

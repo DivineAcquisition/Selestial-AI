@@ -306,7 +306,7 @@ export function BulkBar({ chosen, onClear }: { chosen: ReadonlyMap<string, numbe
   const [told, setTold] = useState<string | null>(null);
   if (!chosen.size && !told) return null;
   return (
-    <div className="sticky bottom-3 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 text-sm shadow-lg" role="region" aria-label="Chosen applicants" data-testid="bulk-bar">
+    <div className="sticky bottom-[calc(0.75rem+var(--app-nav-bar))] z-20 mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 text-sm shadow-lg" role="region" aria-label="Chosen applicants" data-testid="bulk-bar">
       {told ? <p role="status" className="min-w-0 flex-1 text-strong">{told}</p> : <span className="font-medium text-strong tabular-nums">{chosen.size} chosen</span>}
       {chosen.size ? (Object.keys(ACTIONS) as Action[]).map((key) => <Button key={key} size="sm" variant="outline" onClick={() => { setReviewed([...chosen].slice(0, 50).map(([applicationId, rev]) => ({ applicationId: applicationId as Id<"applications">, rev }))); setTold(null); setAction(key); }}>{ACTIONS[key]}</Button>) : null}
       <Button size="sm" variant="ghost" onClick={() => (onClear(), setTold(null))} aria-label="Clear the choice"><X aria-hidden /></Button>

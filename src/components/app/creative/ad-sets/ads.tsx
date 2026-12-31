@@ -281,7 +281,7 @@ export function AdsScreen({ set, changing, onStep }: { set: CreativeSet; changin
         <ArrowLeft className="size-4" aria-hidden /> Change which ads
       </Button>
 
-      <div className="sticky bottom-0 z-sticky -mb-(--app-dock-clearance) -mx-3 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-t-3xl sm:border-x sm:px-5" data-set-bar ref={bar}>
+      <div className="sticky bottom-(--app-nav-bar) z-sticky -mb-(--app-dock-clearance) -mx-3 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(.75rem,var(--app-safe-bottom))] backdrop-blur sm:mx-0 sm:rounded-t-3xl sm:border-x sm:px-5" data-set-bar ref={bar}>
         <div className="mx-auto grid max-w-5xl gap-2.5">
           {error ? <FormError message={error} /> : null}
           {fewer ? (

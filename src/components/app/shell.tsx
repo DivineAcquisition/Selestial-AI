@@ -5,10 +5,10 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { PaletteButton } from "@/components/app/command-palette";
 import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
-import { Hand, Menu, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
+import { Hand, PanelLeftIcon, ScheduleIcon } from "@/components/icons";
+import { PhoneNav, PhonePlace } from "@/components/app/phone-nav";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
-import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme/preferences";
 import { linkTo } from "@/lib/app/navigation-helpers";
@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The frame every signed-in page sits in. The sidebar is drawn from the navigation definition
- * (src/components/app/sidebar.tsx): fixed on a desk, where it can be collapsed to a strip of icons, and a
- * drawer on a phone that closes once a destination is chosen. Approvals and the Calendar are one click away from anywhere.
+ * (src/components/app/sidebar.tsx): fixed on a desk, where it can be collapsed to a strip of icons. On a phone a bar at
+ * the bottom takes its place (phone-nav.tsx). Approvals and the Calendar are one press away from anywhere.
  */
 export function AppShell({
   company,
@@ -33,7 +33,7 @@ export function AppShell({
 }: {
   company: string;
   decisionCount?: number;
-  /** The sidebar. It is given a function to call when a destination is chosen, which closes the drawer. */
+  /** The sidebar. For the phone's menu it is given a function to call when a destination is chosen, which closes it. */
   sidebar: (onNavigate?: () => void) => React.ReactNode;
   userSlot?: React.ReactNode;
   banner?: React.ReactNode;
@@ -68,20 +68,10 @@ export function AppShell({
         {sidebar()}
       </aside>
 
-      <Sheet open={menu} onOpenChange={setMenu}>
-        <SheetPopup side="left" className="glass-nav-solid max-w-[min(19rem,calc(100vw-3rem))]" showCloseButton={false}>
-          <SheetTitle className="sr-only">Menu</SheetTitle>
-          {menu ? sidebar(() => setMenu(false)) : null}
-        </SheetPopup>
-      </Sheet>
-
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
         <div ref={chrome} data-app-chrome className="sticky top-0 z-header">
           <header className="flex h-(--app-header-height) items-center gap-2 glass-bar border-b px-app-gutter">
-            <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
-              <Menu className="size-5" aria-hidden />
-            </button>
             {folding ? (
               <Tooltip label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
                 <button type="button" onClick={folding.toggle} aria-label={folding.collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!folding.collapsed} aria-controls={sidebarId} className="-ml-1.5 hidden size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 lg:inline-flex">
@@ -89,27 +79,28 @@ export function AppShell({
                 </button>
               </Tooltip>
             ) : null}
-            <span title={company} className="min-w-0 truncate text-sm font-semibold text-strong lg:hidden">
-              {company}
-            </span>
+            <PhonePlace company={company} />
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <PaletteButton className={cn(HEADER_LINK, "w-9 justify-center px-0")} />
-              <span data-rec="assistant" className="contents">{assistant}</span>
+              <PaletteButton className={cn(HEADER_LINK, "lg:w-9 lg:justify-center lg:px-0")}>
+                <span className="lg:hidden">Search</span>
+              </PaletteButton>
+              {/* On a phone Chat is the button at the corner of the page, and under More. */}
+              <span data-rec="assistant" className="contents max-sm:hidden">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
+                <Link href={schedule} aria-label="Calendar" className={cn(HEADER_LINK, "max-lg:hidden")}>
                   <ScheduleIcon className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">Calendar</span>
+                  Calendar
                 </Link>
               ) : null}
               {approvals ? (
                 <Link
                   href={approvals}
                   aria-label={`Approvals, ${decisionCount ?? 0} waiting`}
-                  className={HEADER_LINK}
+                  className={cn(HEADER_LINK, "max-lg:hidden")}
                 >
                   <Hand className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">Approvals</span>
+                  Approvals
                   <span
                     className={cn(
                       "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-meta",
@@ -134,6 +125,9 @@ export function AppShell({
         */}
         <main id="app-main" tabIndex={-1} className="@container/main outline-none mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
+      <PhoneNav decisionCount={decisionCount} open={menu} onOpenChange={setMenu}>
+        {sidebar(() => setMenu(false))}
+      </PhoneNav>
       {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the agent chat button would sit. */}
       <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
       {panel}

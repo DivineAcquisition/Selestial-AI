@@ -20,7 +20,7 @@ import { DocumentsTab } from "@/components/app/clients/documents";
 import { SignPage } from "@/components/public/sign-page";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
-import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
+import { UsedSoFar } from "@/components/app/billing/team-on-plan";
 import { Comparison, CurrentPlan, IntentDialog, PlanBilling } from "@/components/app/settings/billing";
 import { EmailBranding } from "@/components/app/settings/email-branding";
 import { SettingsOverview } from "@/components/app/settings/overview";
@@ -253,17 +253,20 @@ if (screen === "plan-tab") {
   const shown = params.get("shows");
   const sub = planMomentsData.account.subscription;
   const later = sub.periodEnd;
+  const launchTeam = (planChangeScreens["plan-team"] as { "subscriptions:teamOnPlan": { rows: readonly { resource: string; limit: number }[] } })["subscriptions:teamOnPlan"];
   const account = {
     ...planMomentsData.account, plan: "operate", credits: { granted: 5_000, used: 1_180, remaining: 3_820, nextResetAt: later },
-    notices: [], invoices: [], syncedAt: later - 20 * 86_400_000, syncProblem: null, card: null, cardCheck: null, controls: { alertPercents: [80], autoTopUp: { enabled: false } },
+    notices: [], invoices: [], syncedAt: later - 20 * 86_400_000, syncProblem: null, card: { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } }, cardCheck: null, controls: { alertPercents: [80], autoTopUp: { enabled: false } },
     subscription: { ...sub, ...(shown === "ending" ? { endsAt: later } : shown === "overdue" ? { pastDue: true } : shown === "trial" ? { trialEndsAt: later } : {}) },
   };
   const base = { ...planMomentsData, env: "live", problem: null, rateCard: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, launchTrialDays: null, holidayOffer: null, operateOffer: null };
   Object.assign((window as HarnessWindow).__answers!, {
     "billing:planAndUsage": shown === "none" ? { ...base, plan: null, account: null, moves: [], moveDownBlocked: null } : shown === "launch" ? { ...base, account: { ...account, plan: "essentials" }, moves: [{ plan: "operate", when: "now" }], moveDownBlocked: null } : { ...base, plan: "operate", catalog: { ...planMomentsData.catalog, ...operateMoves.catalog }, account, moves: operateMoves.moves, moveDownBlocked: null },
     "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 29_900 } : { kind: "none" },
-    "subscriptions:teamOnPlan": (planChangeScreens["plan-team"] as Record<string, unknown>)["subscriptions:teamOnPlan"],
-    "enterprise:mine": null, "cancellation:status": null, "billingIntents:open": [],
+    // Launch is close to its limits; Operate, with the same team, has room. The next payment is what billing works out.
+    "subscriptions:teamOnPlan": shown === "none" ? { status: "none", rows: [], objectives: null } : shown === "launch" ? launchTeam : { ...launchTeam, plan: "operate", planName: "Operate", rows: launchTeam.rows.map((row) => ({ ...row, limit: { office_users: 5, active_cleaners: 25, locations: 1 }[row.resource as "locations"] })), objectives: { running: 1, limit: 10 }, next: { plan: "expand", name: "Expand", open: false, limits: { office_users: 15, active_cleaners: 75, locations: 3 }, objectives: 25 } },
+    "messagingUsage:overview": { connected: true, balance: { available: 421_800 } },
+    "enterprise:mine": null, "cancellation:status": shown === "none" ? null : { offer: null, next: shown === "ending" ? null : { at: later, cents: shown === "launch" ? 14_900 : 29_900, discounted: false }, earlyEndsAt: null, endsAt: null }, "billingIntents:open": [],
   });
 }
 // Purchases paid on the provider's own page (./app-fixture.ts hostedScreens).
@@ -561,7 +564,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "home-launch": () => <OverviewScreen />,
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
-  "plan-tab": () => <SettingsLayout><SectionPage id="billing"><PlanBilling /></SectionPage></SettingsLayout>,
+  "plan-tab": () => <SettingsLayout><SectionPage id="billing" brief><PlanBilling /></SectionPage></SettingsLayout>,
   "settings-email-branding": () => <SettingsLayout><SectionPage id="email-branding"><EmailBranding /></SectionPage></SettingsLayout>,
   "settings-overview": () => <SettingsLayout><SettingsOverview /></SettingsLayout>,
   "limit-popup": () => <LimitPopupScreen />,
@@ -573,7 +576,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "locked-needs-plan": () => <AgentLockGate><p>Sales</p></AgentLockGate>,
   "upgrade-dialog": () => <UpgradeDialogScreen />,
   "read-only": () => <ReadOnlyScreen />,
-  "plan-team": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><TeamOnPlan onIntent={() => undefined} /></div>,
+  "plan-team": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><UsedSoFar credits={null} reserved={0} day={String} /></div>,
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-topup": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_topup" as never} onClose={() => undefined} openedByClick={false} /></div>,

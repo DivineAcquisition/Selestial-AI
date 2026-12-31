@@ -10,14 +10,15 @@ Added November 21, 2026, with the layout refinement pass.
 
 | Part | Where it is set | Notes |
 |---|---|---|
-| Sidebar width | `--app-sidebar-width` (17rem) | Fixed beside the page from 1024px; a drawer below that. |
+| Sidebar width | `--app-sidebar-width` (17rem) | Fixed beside the page from 1024px. Below that the phone's bar takes its place. |
+| Phone's bar | `--app-nav-bar` | 4rem plus the home indicator below 1024px, 0 beside the sidebar. `phone-nav.tsx`. |
 | Header height | `--app-header-height` (3.5rem) | The header and any support banner sit in one sticky block. |
 | Header + banner | `--app-chrome-height` | Measured by the shell from what is on screen. |
 | Page toolbar | `--app-toolbar-height` | Reported by a page's own sticky toolbar (`useStickyToolbar`), 0 otherwise. |
 | Sticky offset | `--app-sticky-top`, `top-app-sticky` | Chrome + toolbar + 1rem. Every sticky inspector uses it. |
 | Page gutters | `--app-gutter`, `px-app-gutter`, `-mx-app-gutter` | 0.75rem on a phone, 1.5rem from 640px. A full-bleed bar breaks out with `-mx-app-gutter`, never a guessed `-mx-4`. |
 | Content widths | `--app-width-focused` / `-detail` / `-wide` | 52rem, 72rem, 93.75rem. |
-| Bottom bar | `--app-bottom-bar` | Height of a bar fixed to the bottom (`useBottomBar`). The page keeps that much room under its last row. |
+| Bottom bar | `--app-bottom-bar` | The phone's bar plus a page's own bar standing on it (`useBottomBar` reports that one as `--app-page-bar`). The page keeps that much room under its last row. |
 | Chat button lift | `--app-dock-lift` | How much of the bottom a sticky bar covers right now (`useDockLift`, `StickyBar`). The button rises above it. |
 | Chat button clearance | `--app-dock-clearance` | Room under every page's last row so the button never sits on it. |
 | Chat panel | `--app-panel-width` | Width of the chat panel while open. From 1280px the page makes room for it instead of sitting under it. |
@@ -100,6 +101,10 @@ within the screen and the nearest clipping container, and cap their height to fi
 
 ## 6. Bottom of the screen
 
+- **Nothing sits at `bottom-0` inside the workspace.** A page's own bar, fixed or sticky, uses
+  `bottom-(--app-nav-bar)`, so on a phone it stands on the bar of everyday pages, and pads with
+  `--app-safe-bottom` instead of `env(safe-area-inset-bottom)`, which that bar has already cleared. A page
+  that fills the screen takes `--app-nav-bar` off its height. `navigation.test.ts` checks the fixed ones.
 - A **bar fixed to the bottom** (the booking summary on a phone) starts where the sidebar ends
   (`left-app-content`), stops at an open chat panel (`right-app-content`), pads for the phone's home
   indicator, and reports its height with `useBottomBar`. The page keeps that room under its last row, and

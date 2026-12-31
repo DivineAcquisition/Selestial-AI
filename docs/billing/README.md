@@ -204,8 +204,11 @@ call Autumn. New paid work needs a verified hold.
 
 Settings → Plan & Usage has three tabs. The credit indicator in Company Chat links the Owner to Usage.
 
-- **Plan:** the current plan, renewal and pending changes, upgrade, downgrade and cancel, and the comparison
-  of the two plans.
+- **Plan:** opens on the next bill: how much, when, what it buys and the card it goes to
+  (`src/components/app/billing/next-bill.ts`, from `cancellation.status`). An amount shows only when billing knows it; a
+  trial shows its first bill, a waiting change the new plan's price, and an ending, overdue or free plan says so instead.
+  Beside it, one line each for credits, the messaging balance and the team limits. **Change plan** (`?view=plans`) has every
+  plan, the comparison and the Expand waitlist. Without a plan they follow straight away.
 - **Usage** (`src/components/app/billing/usage.tsx`, data from `convex/billingUsage.ts`):
   1. **Overview:** available, used this cycle, reserved for running work, and the next reset with the monthly
      allowance. Monthly credits have a progress bar; purchased credits are kept separate. Buy credits and

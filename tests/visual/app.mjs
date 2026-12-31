@@ -79,6 +79,7 @@ const SCREENS = [
   ["settings-overview-office", "/app/settings", "settings-overview", "role=office"],
   ["plan-tab", "/app/settings/billing", "plan-tab", "tab=plan"],
   ["plan-tab-launch", "/app/settings/billing", "plan-tab", "tab=plan&shows=launch"],
+  ["plan-tab-plans", "/app/settings/billing", "plan-tab", "tab=plan&view=plans"],
   ["plan-tab-none", "/app/settings/billing", "plan-tab", "tab=plan&shows=none"],
   ["plan-tab-ending", "/app/settings/billing", "plan-tab", "tab=plan&shows=ending"],
   ["plan-tab-overdue", "/app/settings/billing", "plan-tab", "tab=plan&shows=overdue"],

@@ -387,8 +387,8 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     role: "The Owner.",
     plan: null,
     steps: [
-      "Open Plan & usage. The top shows your status: No active plan yet, Active plan, Payment overdue or Ending.",
-      "To choose or upgrade, choose Choose or Upgrade to on the plan you want, then Confirm and pay. On Recruiter, you can upgrade to Operate now or move to Operate at renewal.",
+      "Open Plan & usage. The top shows your next bill: how much, when, and the card it goes to. With no plan, an overdue payment or a plan that is ending, it says that instead.",
+      "To change plan, choose Change plan, then the button on the plan you want, then Confirm and pay. With no plan yet, the plans are right there. On Recruiter, you can upgrade to Operate now or move to Operate at renewal.",
       "In the Billing tab, Open billing portal and Update payment method manage how you pay. Invoices lists each one with View.",
       "To cancel, choose Cancel subscription and follow the screens to Confirm cancellation. Your plan keeps working until the end of the period you paid for.",
       "Changed your mind? Reactivate subscription undoes a cancellation before it ends.",

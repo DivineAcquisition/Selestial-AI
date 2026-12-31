@@ -318,7 +318,7 @@ function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { ope
   const bar = useRef<HTMLDivElement>(null);
   useBottomBar(bar);
   return (
-    <div ref={bar} className="fixed right-app-content bottom-0 left-app-content z-floating border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur @4xl/main:hidden">
+    <div ref={bar} className="fixed right-app-content bottom-(--app-nav-bar) left-app-content z-floating border-t border-border bg-card/95 pb-(--app-safe-bottom) backdrop-blur @4xl/main:hidden">
       {open ? (
         <div id="mobile-summary" className="max-h-[min(60dvh,calc(100dvh-var(--app-chrome-height)-6rem))] overflow-y-auto px-4 pt-4">
           {children}

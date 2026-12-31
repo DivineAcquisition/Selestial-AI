@@ -77,7 +77,7 @@ class Missing extends Component<{ children: React.ReactNode }, { gone: boolean; 
 /** Stuck under what is being read. Its foot clears a phone's home indicator. */
 function Foot({ children }: { children: React.ReactNode }) {
   return (
-    <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+    <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,var(--app-safe-bottom))] sm:px-6">
       <div className="mx-auto w-full max-w-(--chat-reading)">{children}</div>
     </div>
   );
