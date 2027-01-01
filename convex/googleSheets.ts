@@ -432,13 +432,13 @@ export const readWorksheet = internalAction({
       return null;
     }
     if (table.rows.length > LIMITS.rowsPerFile || worksheet.rows - 1 > LIMITS.rowsPerFile + 25) {
-      await failed(`“${worksheet.title}” has more than ${LIMITS.rowsPerFile.toLocaleString()} rows. Split it into worksheets of up to ${LIMITS.rowsPerFile.toLocaleString()} rows and add each one.`);
+      await failed(`“${worksheet.title}” has more than ${LIMITS.rowsPerFile.toLocaleString()} rows. In Google Sheets, choose File › Download › Microsoft Excel, and add that file under Files instead: Selestial splits a long list for you.`);
       return null;
     }
     const csv = tableToCsv(table);
     const blob = new Blob([csv], { type: "text/csv" });
     if (blob.size > LIMITS.bytes) {
-      await failed(`“${worksheet.title}” is larger than 5 MB as a file. Split it into smaller worksheets and add each one.`);
+      await failed(`“${worksheet.title}” is larger than 5 MB as a file. In Google Sheets, choose File › Download › Microsoft Excel, and add that file under Files instead: Selestial splits a long list for you.`);
       return null;
     }
     const storageId = await ctx.storage.store(blob);
