@@ -29,7 +29,7 @@ function Note({ item }: { item: Update }) {
   return (
     <li id={item.id} data-revision={item.revision} className={cn("group glass-card min-w-0 scroll-mt-24 rounded-3xl p-5 sm:p-7", act && "ring-2 ring-brand-500/45")}>
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground">
-        {item.category ? <span className={cn("rounded-full px-2.5 py-0.5 font-semibold", act ? "bg-[#4a20c8] text-white" : "bg-brand-950 text-brand-300")}>{item.category.label}</span> : null}
+        {item.category ? <span className={cn("rounded-full px-2.5 py-0.5 font-semibold", act ? "bg-figure text-white" : "bg-brand-950 text-brand-300")}>{item.category.label}</span> : null}
         {item.area ? <span className="font-medium text-strong">{item.area}</span> : null}
         <time dateTime={item.date}>{formatShipped(item.date)}</time>
       </p>

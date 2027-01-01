@@ -63,15 +63,15 @@ export function YearLine({ year, who, timezone }: { year: ClientYear; who: strin
     <div tabIndex={0} role="group" aria-label="The last 12 months" ref={slide} className="overflow-x-auto rounded-xl [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-brand-500">
       <svg viewBox={`0 0 ${WIDTH} 170`} role="img" aria-label={alt} className="block w-full min-w-[38rem] text-[#6838ef] dark:text-[#a98dff]" data-year-line>
         {/* Until there is a rhythm to see: where the year will go. */}
-        {visits.length < 3 ? <path d={`M24 ${LINE}H${x(to)}`} stroke="#b79ff9" strokeWidth="4" strokeDasharray="1 12" strokeLinecap="round" /> : null}
+        {visits.length < 3 ? <path d={`M24 ${LINE}H${x(to)}`} stroke="var(--color-later)" strokeWidth="4" strokeDasharray="1 12" strokeLinecap="round" /> : null}
         {kept.map(([a, b]) => (
           <path key={a} d={`M${x(a)} ${LINE}H${x(b)}`} stroke="currentColor" strokeWidth={Math.max(3, bead * 0.6)} strokeLinecap="round" />
         ))}
         {breaks.map((gap) => {
           const end = gap.to === null ? x(to) : x(gap.to);
-          return <path key={gap.from} d={`M${x(gap.from)} ${LINE}Q${(x(gap.from) + end) / 2} ${LINE + 82} ${end} ${LINE}`} fill="none" stroke="#b79ff9" strokeWidth="5" strokeDasharray="1 12" strokeLinecap="round" />;
+          return <path key={gap.from} d={`M${x(gap.from)} ${LINE}Q${(x(gap.from) + end) / 2} ${LINE + 82} ${end} ${LINE}`} fill="none" stroke="var(--color-later)" strokeWidth="5" strokeDasharray="1 12" strokeLinecap="round" />;
         })}
-        {last !== null && next !== null && breaks.at(-1)?.to !== null ? <path d={`M${x(last)} ${LINE}H${next}`} stroke="#b79ff9" strokeWidth="5" strokeDasharray="1 10" strokeLinecap="round" /> : null}
+        {last !== null && next !== null && breaks.at(-1)?.to !== null ? <path d={`M${x(last)} ${LINE}H${next}`} stroke="var(--color-later)" strokeWidth="5" strokeDasharray="1 10" strokeLinecap="round" /> : null}
         {visits.map((at, i) => (
           <circle key={`${at}-${i}`} cx={x(at)} cy={LINE} r={bead} fill="currentColor" stroke="var(--background)" strokeWidth={bead * 0.4} />
         ))}

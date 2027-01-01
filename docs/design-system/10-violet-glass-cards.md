@@ -1,5 +1,7 @@
 # Violet glass cards
 
+> Replaced by [White Glass](11-white-glass.md) on January 1, 2027. What is below holds only for the screens that haven't changed over yet.
+
 The owner's rule, December 29, 2026: no orange or green cards; purple, or glass. The owner chose "A, clear glass" for Approvals, Sales and
 the Pipeline. The pieces are in `src/components/app/glass.ts`.
 

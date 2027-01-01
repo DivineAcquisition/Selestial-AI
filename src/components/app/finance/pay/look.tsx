@@ -73,8 +73,8 @@ export function StepLine({ at, done: over, byHand, className }: { at: 0 | 1 | 2 
         const done = i < at || (i === at && over), now = i === at && !over;
         return (
           <li key={step} aria-current={now ? "step" : undefined} className="relative grid justify-items-center gap-1.5 text-center">
-            {i > 0 ? <span aria-hidden className={cn("absolute top-[9px] right-1/2 h-0 w-full border-t-[3px]", i <= at ? "border-solid border-brand-500 dark:border-brand-400" : "border-dotted border-[#b79ff9] dark:border-brand-400/50")} /> : null}
-            <span aria-hidden className={cn("relative z-10 grid size-5 place-items-center rounded-full", done ? "bg-brand-500 text-white" : now ? "border-[4.5px] border-brand-500 bg-background" : "scale-60 bg-[#d9cdfb] dark:bg-[#4a3d78]")}>
+            {i > 0 ? <span aria-hidden className={cn("absolute top-[9px] right-1/2 h-0 w-full border-t-[3px]", i <= at ? "border-solid border-brand-500 dark:border-brand-400" : "border-dotted border-later dark:border-brand-400/50")} /> : null}
+            <span aria-hidden className={cn("relative z-10 grid size-5 place-items-center rounded-full", done ? "bg-brand-500 text-white" : now ? "border-[4.5px] border-brand-500 bg-background" : "scale-60 bg-later-soft dark:bg-[#4a3d78]")}>
               {done ? <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.3 5 8.7l4.5-5" /></svg> : null}
             </span>
             <span className={cn("text-xs leading-none", now ? "font-semibold text-strong" : "text-muted-foreground")}>{step}{done ? <span className="sr-only">, done</span> : null}</span>
@@ -97,7 +97,7 @@ export function TimeBars({ planned, worked, say }: { planned: number; worked: nu
           {i === 0 || !over ? (
             <span aria-hidden className={cn(bar, i ? "bg-[#a98cfb]" : "bg-[#ddd3fb] dark:bg-brand-500/30")} style={{ width: `${(row.minutes / most) * 100}%` }} />
           ) : (
-            <span aria-hidden className="flex gap-0.5"><span className={cn(bar, "rounded-r-none bg-[#b79ff9]")} style={{ width: `${(planned / most) * 100}%` }} /><span className={cn(bar, "flex-1 rounded-l-none bg-brand-500")} /></span>
+            <span aria-hidden className="flex gap-0.5"><span className={cn(bar, "rounded-r-none bg-later")} style={{ width: `${(planned / most) * 100}%` }} /><span className={cn(bar, "flex-1 rounded-l-none bg-brand-500")} /></span>
           )}
         </div>
       ))}

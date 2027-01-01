@@ -808,7 +808,7 @@ function Step({ label, title, detail, live, now, last, children }: { label: stri
   return (
     <li className="relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-x-3 pb-5 last:pb-0">
       {last ? null : <span aria-hidden className={cn("absolute top-10 bottom-0 left-5 -ml-px border-l-2", now ? "border-dotted border-[#c3b0fb] dark:border-brand-400/50" : "border-brand-500/35")} />}
-      <span aria-hidden className={cn("grid size-10 place-items-center rounded-full text-sm font-semibold tabular-nums", now ? "border-2 border-dotted border-[#a78bfa] text-xs text-[#4a20c8] dark:text-brand-200" : live ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-[#4a20c8] dark:bg-[#33285c] dark:text-brand-100")}>
+      <span aria-hidden className={cn("grid size-10 place-items-center rounded-full text-sm font-semibold tabular-nums", now ? "border-2 border-dotted border-[#a78bfa] text-xs text-figure dark:text-brand-200" : live ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-figure dark:bg-[#33285c] dark:text-brand-100")}>
         {label}
       </span>
       <span className="min-w-0 pt-0.5 leading-tight">

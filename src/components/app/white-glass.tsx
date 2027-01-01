@@ -1,27 +1,22 @@
 "use client";
 
 /**
- * Plain white glass (the owner's choice, December 29, 2026): white boxes with a soft grey shadow, no tint and no glow. One box
- * on a screen, two at most, wears the thin violet outline (TRACE): the one to press next. Violet is for the figure, the main
- * button and what needs a person; red only for what failed or can't happen. The box itself is the Agreements pages' own
- * (agreements/look.tsx), so there is one of it; the paper, the figure and the calendar leaf are the pay pages'.
+ * The parts White Glass is made with (docs/design-system/11-white-glass.md): a box, a round press, the page's answer, a way in
+ * and a calendar leaf. Their class names are in glass.ts.
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { BIG, FOCUS, IconTile, PRESS, TRACE, WHITE } from "@/components/app/agreements/look";
+import { IconTile } from "@/components/app/agreements/look";
+import { BIG, FOCUS, PAPER, PRESS, TEAR, TRACE, WHITE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { ChevronLeft, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-export { BIG, FOCUS, IconTile, PRESS, TRACE, WHITE };
+export { BIG, FOCUS, IconTile, PAPER, PRESS, TEAR, TRACE, WHITE };
 
-/** A sheet of paper: solid white, squarer than a box. */
-export const PAPER = "rounded-2xl border border-[#e4e0f0] bg-white shadow-[0_22px_40px_-32px_rgb(33_26_53/.42),0_2px_6px_-4px_rgb(33_26_53/.14)] dark:border-white/10 dark:bg-white/[.06] dark:shadow-none";
-/** The tear across a paper. */
-export const TEAR = "border-t-2 border-dashed border-[#cbbcf6] dark:border-brand-400/40";
 /** An amount: what a box is about. */
-export const FIGURE = "font-heading font-semibold leading-none tracking-[-0.045em] tabular-nums text-[#4a20c8] dark:text-brand-200";
+export const FIGURE = "font-heading font-semibold leading-none tracking-[-0.045em] tabular-nums text-figure dark:text-brand-200";
 
 export function Glass({ children, className, trace, label, ref }: { children: ReactNode; className?: string; trace?: boolean; label?: string; ref?: (el: HTMLElement | null) => void }) {
   return (
@@ -73,8 +68,8 @@ export function Leaf({ date, on, size = "md", className }: { date: string; on?: 
   const at = new Date(`${date}T12:00:00Z`), say = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
   const small = size === "sm";
   return (
-    <span className={cn("flex shrink-0 flex-col overflow-hidden rounded-[0.7rem] border border-[#e4e0f0] bg-white text-center shadow-[0_8px_14px_-11px_rgb(33_26_53/.4)] dark:border-white/15 dark:bg-white/10 dark:shadow-none", small ? "h-11 w-10" : "h-14 w-13", className)}>
-      <span className={cn("text-[0.68rem] leading-none font-semibold", small ? "py-[3px]" : "py-1", on ? "bg-brand-500 text-white" : "bg-[#efeafc] text-[#4a20c8] dark:bg-brand-500/25 dark:text-brand-200")}>{say({ month: "short" })}</span>
+    <span className={cn("flex shrink-0 flex-col overflow-hidden rounded-[0.7rem] border border-paper-edge bg-white text-center shadow-[0_8px_14px_-11px_rgb(33_26_53/.4)] dark:border-white/15 dark:bg-white/10 dark:shadow-none", small ? "h-11 w-10" : "h-14 w-13", className)}>
+      <span className={cn("text-[0.68rem] leading-none font-semibold", small ? "py-[3px]" : "py-1", on ? "bg-brand-500 text-white" : "bg-[#efeafc] text-figure dark:bg-brand-500/25 dark:text-brand-200")}>{say({ month: "short" })}</span>
       <span className={cn("grid flex-1 place-items-center font-semibold tracking-[-0.04em] text-strong tabular-nums", small ? "text-base" : "text-xl")}>{say({ day: "numeric" })}</span>
     </span>
   );

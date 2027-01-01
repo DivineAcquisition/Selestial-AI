@@ -36,7 +36,7 @@ export function DocumentView({ markdown }: { markdown: string }) {
           <p key={index} className="whitespace-pre-wrap">
             {splitConfirm(block).map((part, at) =>
               part.missing ? (
-                <mark key={at} className="rounded-md border border-dashed border-[#a78bfa] bg-[#f1eaff] px-1 py-0.5 font-medium text-[#4a20c8] dark:bg-brand-500/20 dark:text-brand-200" title="Still to answer">
+                <mark key={at} className="rounded-md border border-dashed border-[#a78bfa] bg-[#f1eaff] px-1 py-0.5 font-medium text-figure dark:bg-brand-500/20 dark:text-brand-200" title="Still to answer">
                   {part.text}
                 </mark>
               ) : (

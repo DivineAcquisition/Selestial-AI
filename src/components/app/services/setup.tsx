@@ -216,7 +216,7 @@ function Questions({ profile }: { profile: Mine }) {
         <FormError message={error} />
         <span aria-hidden className="flex gap-1.5">
           {questions.map((row, i) => (
-            <span key={row.key} className={cn("h-1.5 rounded-full", i === at ? "w-6 bg-brand-500" : i < at ? "w-1.5 bg-brand-500/60" : "w-1.5 bg-[#d9cdfb] dark:bg-white/20")} />
+            <span key={row.key} className={cn("h-1.5 rounded-full", i === at ? "w-6 bg-brand-500" : i < at ? "w-1.5 bg-brand-500/60" : "w-1.5 bg-later-soft dark:bg-white/20")} />
           ))}
         </span>
       </Box>

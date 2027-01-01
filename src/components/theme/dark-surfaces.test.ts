@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const components = path.resolve(__dirname, "..");
 const MEANT: Record<string, number> = {
-  "app/agentic/timeline.tsx": 4,
+  "app/agentic/timeline.tsx": 3,
   "app/billing/continue-after-upgrade.tsx": 1,
   "app/billing/early-offer.tsx": 1,
   "app/billing/paywall-art.tsx": 2,

@@ -114,9 +114,9 @@ export const pic = {
       <Agent agent={agent} className={node(big)} />
     </span>
   ),
-  count: (words: string, lit?: boolean) => (big?: boolean) => <span aria-hidden className={cn("grid place-items-center rounded-full font-semibold tracking-[-0.03em] tabular-nums", lit ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-[#4a20c8] dark:bg-[#33285c] dark:text-brand-100", ring, node(big), big ? "text-xl" : words.length > 3 ? "text-xs" : "text-base")}>{words}</span>,
+  count: (words: string, lit?: boolean) => (big?: boolean) => <span aria-hidden className={cn("grid place-items-center rounded-full font-semibold tracking-[-0.03em] tabular-nums", lit ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-figure dark:bg-[#33285c] dark:text-brand-100", ring, node(big), big ? "text-xl" : words.length > 3 ? "text-xs" : "text-base")}>{words}</span>,
   /** A time that is still ahead. */
-  time: (words: string) => (big?: boolean) => <span aria-hidden className={cn("grid place-items-center rounded-full border-2 border-dotted border-[#a78bfa] font-semibold tracking-[-0.03em] text-[#4a20c8] tabular-nums dark:text-brand-200", plate, ring, node(big), big ? "text-base" : "text-xs")}>{words}</span>,
+  time: (words: string) => (big?: boolean) => <span aria-hidden className={cn("grid place-items-center rounded-full border-2 border-dotted border-[#a78bfa] font-semibold tracking-[-0.03em] text-figure tabular-nums dark:text-brand-200", plate, ring, node(big), big ? "text-base" : "text-xs")}>{words}</span>,
   yourYes: (big?: boolean) => (
     <span aria-hidden className={cn("grid place-items-center rounded-full bg-brand-500 text-white", node(big), "shadow-[0_0_0_7px_rgb(104_56_239/.14)] ring-2 ring-white dark:ring-[#17151f]")}>
       <Hand className={big ? "size-6" : "size-4.5"} />
@@ -142,7 +142,7 @@ export function Trail({ items }: { items: readonly TrailItem[] }) {
       {items.map((item, i) => (
         <li key={item.key} aria-current={item.state === "now" ? "step" : undefined} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-3 pb-4 last:pb-0">
           {i < items.length - 1 ? <span aria-hidden className={cn("absolute top-4 bottom-0 left-[0.56rem] border-l-2", items[i + 1]!.state === "next" ? "border-dotted border-[#c3b0fb] dark:border-brand-400/50" : "border-solid border-brand-500/45")} /> : null}
-          <span aria-hidden className={cn("relative z-10 mt-0.5 grid size-5 place-items-center rounded-full", item.state === "now" ? "bg-brand-500 text-white shadow-[0_0_0_4px_rgb(104_56_239/.16)]" : item.state === "next" ? "border-2 border-dotted border-[#a78bfa] bg-white dark:bg-[#1d1a2a]" : "bg-[#dcd0ff] text-[#4a20c8] dark:bg-brand-500/40 dark:text-white")}>
+          <span aria-hidden className={cn("relative z-10 mt-0.5 grid size-5 place-items-center rounded-full", item.state === "now" ? "bg-brand-500 text-white shadow-[0_0_0_4px_rgb(104_56_239/.16)]" : item.state === "next" ? "border-2 border-dotted border-[#a78bfa] bg-white dark:bg-[#1d1a2a]" : "bg-[#dcd0ff] text-figure dark:bg-brand-500/40 dark:text-white")}>
             {item.state === "now" ? <Hand className="size-3" /> : item.state === "next" ? null : <Check className="size-3" strokeWidth={3} />}
           </span>
           <span className="min-w-0">

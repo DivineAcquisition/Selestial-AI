@@ -95,7 +95,9 @@ function QuoteStepFields({ node, set, title, canEdit }: { node: BuilderNode; set
   return null;
 }
 
-const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => JSON.stringify([[...a.kinds].sort(), a.steps]) === JSON.stringify([[...b.kinds].sort(), b.steps]) && sameDesign(a.message, b.message);
+/** Each wait by its parts: the backend hands them back in another order than the canvas writes them, and that is not an edit. */
+const timing = (settings: QuoteFollowUpSettings) => JSON.stringify([[...settings.kinds].sort(), settings.steps.map((step) => [step.wait, step.unit])]);
+const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => timing(a) === timing(b) && sameDesign(a.message, b.message);
 
 const PERMISSION: Record<string, string> = {
   execute: "Goes by itself: Follow up is on in Permissions.",

@@ -24,7 +24,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { DispatchHead, Filter, useRange, type JobRow } from "./shared";
 
 const DAY = 24 * 60 * 60 * 1000;
-const SEAT = "grid size-8.5 shrink-0 place-items-center rounded-full border-2 border-dashed border-[#a78bfa] text-[0.72rem] font-semibold text-[#4a20c8] dark:text-brand-200";
+const SEAT = "grid size-8.5 shrink-0 place-items-center rounded-full border-2 border-dashed border-[#a78bfa] text-[0.72rem] font-semibold text-figure dark:text-brand-200";
 
 /** Who said yes, who was asked (a dashed ring), and the places nobody was asked for (a dashed plus). */
 function Seats({ row }: { row: JobRow }) {
