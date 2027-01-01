@@ -43,12 +43,16 @@ Short-term rentals sit with commercial because they are sold the same way: propo
 
 ## How it looks
 
-Violet glass (docs/design-system/10-violet-glass-cards.md). The stages run from blue through violet to rose, with no orange or green, and
-the same step has the same color on both pipelines. Beside each other they stay apart for color-blind eyes (at least 10 apart in OKLab,
-simulated), and each always has its name and count. An empty stage folds to a slim strip that still takes a dropped deal. When the
-stages don't all fit, arrows reach the rest. On a phone the stages are buttons and one shows at a time.
+White Glass (docs/design-system/11-white-glass.md). Every stage is in one row with its count, and below it only the stages that hold
+deals have a column. Pressing a stage shows it alone, an empty one too, and pressing it again brings the rest back. A deal is dropped on a
+column or on any stage in the row, which stays in view while a deal is held. When the columns don't all fit, arrows reach the rest. On a
+phone one stage shows at a time. The deal whose next step is due first wears the violet outline.
+
+The stages' colors run from blue through violet to rose, with no orange or green, and the same step has the same color on both pipelines.
+Beside each other they stay apart for color-blind eyes (at least 10 apart in OKLab, simulated), and each always has its name and count.
 
 ## Checks
 
 `convex/lib/sales/board.test.ts` (every combination of record there can be), `convex/pipeline.test.ts` (an office from its first question to its
-first shift, over the real functions), `src/components/app/sales/sales.test.tsx`, and `node tests/visual/sales.mjs`.
+first shift, over the real functions), `src/components/app/sales/sales.test.tsx`, `node tests/visual/sales.mjs`, and
+`tests/journey/custom-areas.journey.ts` (a deal added, dragged, filtered and lost, and read back after a reload).
