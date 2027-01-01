@@ -12,7 +12,7 @@ import { organizeIssues, STEPS } from "./steps";
 
 const GUIDE: Record<string, string[]> = {
   source: ["Pick the system you're moving from. If you use more than one, pick the main one; you can upload files from others too.", "Choose what you want to bring. Anything Selestial can't import yet is kept and listed, never silently dropped."],
-  files: ["Upload one file per kind of record if you can: customers, then upcoming bookings and recurring services.", "Selestial reads each file on its servers and shows what it found. Your originals are kept with the migration."],
+  files: ["Upload one file per kind of record if you can: clients, then upcoming bookings and recurring services.", "Selestial reads each file on its servers and shows what it found. Your originals are kept with the migration."],
   organize: ["Check each column against the values shown beside it.", "Ambiguous dates like 03/04/2027 are never guessed. Confirm how your files write them."],
   review: ["Start with “Needs attention”. Each record shows its original row beside what Selestial will make of it.", "A shared email, phone or address isn't enough to merge: households and multi-site companies share them. Choose for each."],
   import: ["The import runs in the background. You can close this page.", "Repeating it never makes a second copy."],

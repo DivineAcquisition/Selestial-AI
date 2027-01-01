@@ -231,7 +231,7 @@ export const GOOGLE_TOOLS: ChatTool[] = [
     input: { type: "object", properties: { customerId: ID("The customer.") } },
     run: async (ctx, args) => {
       const customer = await ctx.db.get(String(args.customerId) as Id<"customers">).catch(() => null);
-      if (!customer || customer.companyId !== ctx.company._id) return refused("That customer was not found.");
+      if (!customer || customer.companyId !== ctx.company._id) return refused("That client was not found.");
       const reasons: string[] = [];
       if (!(await reviewLinkFor(ctx, ctx.company))) reasons.push("There is no review link yet: connect and verify a Business Profile location, or add a review link in the Retention Playbook.");
       const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).order("desc").take(50);

@@ -53,7 +53,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       "Read the review. It lists what starts now and what is prepared but waiting on something, and for each task what you'll get, the permission it uses, what it reads and what it costs. What this may use and What stays yours are at the bottom.",
       "Choose Start my agents, or Not now to leave everything as it is.",
       "While they work, the card says Your agents are working. Use Open approvals to answer anything waiting on you, Pause or change to adjust permissions, or Stop remaining work to end the round.",
-      "If a task is waiting on something, use the link on it: Add inquiries, Connect your hiring inbox, Add a visit or Import customers. Then start another round from the same card.",
+      "If a task is waiting on something, use the link on it: Add inquiries, Connect your hiring inbox, Add a visit or Import clients. Then start another round from the same card.",
     ],
     format: "Agent work running in the background, with approvals waiting where your permissions ask for them.",
     limitations: [

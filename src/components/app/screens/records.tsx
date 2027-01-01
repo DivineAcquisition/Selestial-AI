@@ -33,12 +33,12 @@ export function CustomersPanel() {
   return (
     <>
       <Panel
-        title="Customers"
+        title="Clients"
         flush
         action={
           <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
-            Add a customer
+            Add a client
           </Button>
         }
       >
@@ -47,7 +47,7 @@ export function CustomersPanel() {
             <Skeleton className="h-10" />
           </div>
         ) : customers.length === 0 ? (
-          <EmptyState art="home" inline title="No customers yet." detail="Add one with their property, then schedule a visit." />
+          <EmptyState art="home" inline title="No clients yet." detail="Add one with their property, then schedule a visit." />
         ) : (
           <ul className="divide-y divide-border">
             {customers.length >= 5000 ? <li className="px-4 py-2 text-xs text-muted-foreground sm:px-5">Showing the first 5,000 customers. Search on Clients to find anyone older.</li> : null}
@@ -74,7 +74,7 @@ export function CustomersPanel() {
           </ul>
         )}
       </Panel>
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add a customer" description="A customer and their first property.">
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add a client" description="A client and their first property.">
         <NewCustomerForm onDone={() => setAdding(false)} />
       </Modal>
     </>
@@ -211,7 +211,7 @@ export function CleanersPanel() {
 export function CustomersScreen() {
   return (
     <>
-      <PageHeader title="Customers & Properties" lead="The customers of this company and the properties they have service at. Every department and every agent reads these same records." />
+      <PageHeader title="Clients" lead="The clients of this company and the properties they have service at. Every department and every agent reads these same records." />
       <CustomersPanel />
       <p className="mt-4 text-xs text-muted-foreground">A page for each customer, with their properties, preferences and service history, is not built yet.</p>
     </>

@@ -367,7 +367,7 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
     } else if (subject.table === "retentionFeedback") {
       text = { received: `received a customer's feedback${data.hasIssue ? ", with an issue described" : ""}` }[what] ?? null;
     } else if (subject.table === "retentionSignals") {
-      text = { raised: "noticed something on a customer's record", cleared: "saw that an earlier mismatch is no longer on the record", dismissed: "dismissed a retention signal" }[what] ?? null;
+      text = { raised: "noticed something on a client's record", cleared: "saw that an earlier mismatch is no longer on the record", dismissed: "dismissed a retention signal" }[what] ?? null;
     } else if (subject.table === "retentionLinks") {
       text = { issued: "made a private customer link", revoked: "closed a customer link", action: "recorded a change a customer made on their link" }[what] ?? null;
     } else if (subject.table === "salesOpportunities") {

@@ -205,7 +205,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
   const price = job.priceCents === undefined ? null : `$${(job.priceCents / 100).toFixed(2)}`;
   const arrival = job.arrivalWindowMinutes ? `Any time from ${when(job.startsAt, asOf, tz)} to ${when(arrivalEndsAt(job), asOf, tz).replace(/^.* at /, "")}` : `At ${when(job.startsAt, asOf, tz).replace(/^.* at /, "")}. No arrival window is set.`;
   const context: Fact[] = [
-    { label: "Customer", value: customer?.name ?? "Unknown", ref: null },
+    { label: "Client", value: customer?.name ?? "Unknown", ref: null },
     { label: "Property", value: address, ref: null },
     { label: "Service", value: job.serviceType, ref: null },
     { label: "Scope", value: job.scope, ref: null },
@@ -298,7 +298,7 @@ async function approvalDetail(ctx: Ctx, approvalId: Id<"approvals">, asOf: numbe
     if (job && job.companyId === ctx.companyId) {
       const customer = await ctx.db.get(job.customerId);
       context.push({ label: "Visit", value: `${when(job.startsAt, asOf, ctx.company.timezone)} · ${job.serviceType}`, ref: { kind: "job", id: job._id } });
-      context.push({ label: "Customer", value: customer?.name ?? "Unknown", ref: null });
+      context.push({ label: "Client", value: customer?.name ?? "Unknown", ref: null });
     }
   }
   if (approval.proposal?.kind === "offer_assignment") {

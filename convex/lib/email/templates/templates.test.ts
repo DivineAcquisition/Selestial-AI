@@ -135,7 +135,7 @@ describe("what the emails promise", () => {
   });
 
   it("leaves out a fact it doesn't have instead of filling it", () => {
-    const mail = agentApprovalEmail({ origin: ORIGIN, companyName: "Alpha", role: "manager", agent: "dispatch", approvalId: "a1", summary: "Offer the visit to Sam", reason: "Ana declined.", decideBy: Date.UTC(2026, 10, 18, 18), timezone: "America/Chicago", about: [{ label: "Customer", value: null }, { label: "Visit", value: "Standard clean" }] });
+    const mail = agentApprovalEmail({ origin: ORIGIN, companyName: "Alpha", role: "manager", agent: "dispatch", approvalId: "a1", summary: "Offer the visit to Sam", reason: "Ana declined.", decideBy: Date.UTC(2026, 10, 18, 18), timezone: "America/Chicago", about: [{ label: "Client", value: null }, { label: "Visit", value: "Standard clean" }] });
     expect(mail.text).not.toContain("Customer:");
     expect(mail.text).toContain("Visit: Standard clean");
     expect(mail.text).not.toContain("Approving lets it");

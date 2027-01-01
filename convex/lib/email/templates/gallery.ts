@@ -88,7 +88,7 @@ export const PREVIEWS: readonly Preview[] = [
         ifWaiting: "the quote isn't sent, and Sales reminds you once more two hours before.",
         decideBy: NOW + 6 * HOUR,
         about: [
-          { label: "Customer", value: "Karen Henderson" },
+          { label: "Client", value: "Karen Henderson" },
           { label: "Quote", value: "$168 per visit, biweekly" },
           { label: "Was", value: "$145 per visit, weekly" },
         ],
@@ -144,7 +144,7 @@ export const PREVIEWS: readonly Preview[] = [
         at: NOW - 25 * 60_000,
         about: [
           { label: "Visit", value: "Standard clean · 3 bed, 2 bath" },
-          { label: "Customer", value: "Priya Raman" },
+          { label: "Client", value: "Priya Raman" },
           { label: "Cleaner", value: "Luis Ortega (replacing Ana Morales)" },
         ],
         path: "/app/schedule?open=job:sample",

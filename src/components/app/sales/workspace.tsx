@@ -166,7 +166,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
 
   const booking = summary?.mode === "booking" ? summary : null;
   const sectionDone = (section: string) => Boolean(summary && !summary.needs.some((n) => n.section === section && n.blocking));
-  const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New customer");
+  const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New client");
   const back = workspaceReturn({ mode: working.mode, from, entry: data.draft.entry ?? null, customerId: working.customerId ?? null });
   const property = data.properties.find((row) => row._id === working.propertyId);
   const schedule = working.body.schedule;

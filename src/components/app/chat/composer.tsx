@@ -36,7 +36,7 @@ export function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedReco
   useEffect(() => input.current?.focus(), []);
   const rows = useMemo(() => {
     const all: (OfferedRecord & { label: string; kind: string })[] = [
-      ...(customers ?? []).map((row) => ({ table: "customers" as const, id: row._id as string, label: row.name, kind: "Customer" })),
+      ...(customers ?? []).map((row) => ({ table: "customers" as const, id: row._id as string, label: row.name, kind: "Client" })),
       ...(cleaners ?? []).map((row) => ({ table: "cleaners" as const, id: row._id as string, label: row.name, kind: "Cleaner" })),
       ...(drafts?.page ?? []).map((row) => ({ table: "chatArtifacts" as const, id: row.artifactId as string, label: row.title, kind: "Draft" })),
     ];
@@ -56,8 +56,8 @@ export function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedReco
     >
       <label className="flex items-center gap-2 rounded-lg border border-border px-2.5">
         <Search className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="sr-only">Find a customer, cleaner or draft</span>
-        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a customer, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
+        <span className="sr-only">Find a client, cleaner or draft</span>
+        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a client, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
       </label>
       <ul className="mt-1.5 grid max-h-64 gap-0.5 overflow-y-auto" role="listbox" aria-label="Records">
         {loading ? <li className="px-2.5 py-2 text-xs text-muted-foreground">Loading…</li> : null}

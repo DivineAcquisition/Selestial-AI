@@ -161,23 +161,23 @@ function target(row: Doc<"migrationRows">, table: string): string | undefined {
 }
 
 async function customerOfParent(ctx: WriteCtx, row: Doc<"migrationRows">): Promise<Doc<"customers">> {
-  if (row.parent?.customerId) return (await ownCustomer(ctx, row.parent.customerId)) ?? failRow("Its customer is no longer in Selestial.");
+  if (row.parent?.customerId) return (await ownCustomer(ctx, row.parent.customerId)) ?? failRow("Its client is no longer in Selestial.");
   if (row.parent?.rowId) {
     const parent = await ctx.db.get(row.parent.rowId);
-    if (!parent || parent.migrationId !== row.migrationId) failRow("Its customer row is gone.");
+    if (!parent || parent.migrationId !== row.migrationId) failRow("Its client row is gone.");
     const result = parent!.result;
-    if (!result || result.outcome === "failed" || result.outcome === "skipped") failRow(`Its customer, ${customerNameOf(effective(parent!))}, wasn't imported${result?.reason ? `: ${result.reason}` : ""}.`);
+    if (!result || result.outcome === "failed" || result.outcome === "skipped") failRow(`Its client, ${customerNameOf(effective(parent!))}, wasn't imported${result?.reason ? `: ${result.reason}` : ""}.`);
     // A row that became another address of an account stands for that account.
     const id = result!.table === "customers" ? result!.id : result!.table === "properties" ? (await ownProperty(ctx, result!.id))?.customerId : undefined;
-    return (await ownCustomer(ctx, id)) ?? failRow("Its customer wasn't imported.");
+    return (await ownCustomer(ctx, id)) ?? failRow("Its client wasn't imported.");
   }
-  return failRow("It isn't linked to a customer yet.");
+  return failRow("It isn't linked to a client yet.");
 }
 
 async function propertyOfParent(ctx: WriteCtx, row: Doc<"migrationRows">, customer: Doc<"customers">): Promise<Doc<"properties">> {
   if (row.parent?.propertyId) {
     const property = await ownProperty(ctx, row.parent.propertyId);
-    if (!property || property.customerId !== customer._id) failRow("Its property is no longer this customer's.");
+    if (!property || property.customerId !== customer._id) failRow("Its property is no longer this client's.");
     return property!;
   }
   if (row.parent?.propertyRowId) {
@@ -241,7 +241,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     if (!addressComplete(values) && !grouped(row)) failRow("The address is incomplete, so it can't be added as a property.");
     // This row can be the only one that says they opted out. An address that can't be read has nothing to keep.
     await keepOptOuts(ctx, values, migration, actor, firstEmail(values.email), firstPhone(values.phone));
-    if (!addressComplete(values)) return { outcome: "linked", table: "customers", id: account._id, reason: `The same customer as another row of your file: ${account.name}.` };
+    if (!addressComplete(values)) return { outcome: "linked", table: "customers", id: account._id, reason: `The same client as another row of your file: ${account.name}.` };
     const address = addressOf(values);
     const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", account._id)).take(100)).find((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
     if (known) return { outcome: "linked", table: "properties", id: known._id, reason: `Already an address of ${account.name}` };
@@ -251,12 +251,12 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
   }
   if (choice === "keep_existing") {
     const existing = await ownCustomer(ctx, target(row, "customers"));
-    if (!existing) failRow("Choose which existing customer this is.");
+    if (!existing) failRow("Choose which existing client this is.");
     await keepRowOptOuts(ctx, values, migration, actor);
-    return { outcome: "linked", table: "customers", id: existing!._id, reason: "Kept the existing customer as it is." };
+    return { outcome: "linked", table: "customers", id: existing!._id, reason: "Kept the existing client as it is." };
   }
   if (choice === "update_fields") {
-    const existing = (await ownCustomer(ctx, target(row, "customers"))) ?? failRow("Choose which existing customer to update.");
+    const existing = (await ownCustomer(ctx, target(row, "customers"))) ?? failRow("Choose which existing client to update.");
     const fields = row.decision?.fields ?? [];
     if (!fields.length) failRow("Choose which fields to update.");
     // Every check runs before the first write, so a row that fails leaves the client as it was and a retry adds

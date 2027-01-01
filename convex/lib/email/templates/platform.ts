@@ -205,7 +205,7 @@ export function dispatchEscalationEmail(input: Recipient & {
       facts(
         [
           { label: "Visit", value: oneLine(input.service) },
-          { label: "Customer", value: customer },
+          { label: "Client", value: customer },
           { label: "Area", value: input.area ?? null },
           { label: "Starts", value: when(input.startsAt, input.timezone) },
           { label: "Cleaner", value: cleaner },

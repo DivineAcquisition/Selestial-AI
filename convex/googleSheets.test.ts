@@ -177,7 +177,7 @@ describe("Google Sheets", () => {
     const by = (email: string) => rows.find((r) => r.values.email === email)!;
     expect(by("dana@example.com").state).toBe("ready");
     expect(by("sam@example.com").state).toBe("duplicate");
-    expect(by("nobody@example.com")).toMatchObject({ state: "error", problems: ["It has no customer or company name."] });
+    expect(by("nobody@example.com")).toMatchObject({ state: "error", problems: ["It has no client or company name."] });
 
     // Adding the unchanged worksheet again adds nothing twice.
     await as.mutation(api.googleSheets.stage, { companyId, sourceId, sheetId: 0 });

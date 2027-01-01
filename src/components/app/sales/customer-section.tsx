@@ -100,7 +100,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
     return (
       <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-strong">New customer</p>
+          <p className="text-sm font-medium text-strong">New client</p>
           <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
             Back to search
           </Button>
@@ -128,7 +128,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
                     <span className="font-medium text-strong">{match.name}</span> <span className="text-xs text-muted-foreground">({match.why})</span>
                   </span>
                   <Button size="sm" variant="outline" onClick={() => onPick(match.customerId, null)}>
-                    Use this customer
+                    Use this client
                   </Button>
                 </li>
               ))}
@@ -149,7 +149,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
         <FormError message={error} />
         <div>
           <Button onClick={() => create(false)} disabled={busy || person.name.trim().length < 2}>
-            <Plus aria-hidden className="size-4" /> Add customer
+            <Plus aria-hidden className="size-4" /> Add client
           </Button>
         </div>
       </div>
@@ -160,7 +160,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
         <label className="relative min-w-60 flex-1">
-          <span className="sr-only">Search customers by name, email, phone or address</span>
+          <span className="sr-only">Search clients by name, email, phone or address</span>
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input className={fieldClass("pl-9")} placeholder="Search by name, email, phone or address" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         </label>
@@ -168,9 +168,9 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
           <Plus aria-hidden className="size-4" /> Quick add
         </Button>
       </div>
-      {results && results.length === 0 ? <p className="text-sm text-muted-foreground">No customer matches “{query}”. Use Quick add.</p> : null}
+      {results && results.length === 0 ? <p className="text-sm text-muted-foreground">No client matches “{query}”. Use Quick add.</p> : null}
       {results && results.length ? (
-        <ul className="grid gap-2" aria-label="Matching customers">
+        <ul className="grid gap-2" aria-label="Matching clients">
           {results.map((customer) => (
             <li key={customer._id} className="rounded-xl border border-border bg-card p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -245,7 +245,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                 <p className="text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No email or phone yet"}</p>
                 {context ? (
                   <p className="mt-1 flex flex-wrap gap-1.5">
-                    {context.visits.length ? <Chip>{context.visits.length === 6 ? "6+" : context.visits.length} past visit{context.visits.length === 1 ? "" : "s"}</Chip> : <Chip tone="brand">New customer</Chip>}
+                    {context.visits.length ? <Chip>{context.visits.length === 6 ? "6+" : context.visits.length} past visit{context.visits.length === 1 ? "" : "s"}</Chip> : <Chip tone="brand">New client</Chip>}
                     {context.plans.some((p) => p.status === "active") ? <Chip tone="success">Recurring plan active</Chip> : null}
                     {context.quotes.some((q) => q.status === "saved" || q.status === "sent") ? <Chip tone="warning">Open quote</Chip> : null}
                   </p>

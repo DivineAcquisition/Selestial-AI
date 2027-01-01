@@ -776,7 +776,7 @@ export const caseFromSignal = managerMutation({
     if (signal.kind === "renewal_approaching" && signal.agreementId) {
       const agreement = await owned(ctx, signal.agreementId);
       const row = await prepareRenewal(ctx, ctx.company, agreement, byMember(ctx));
-      if (!row) throw userError("That agreement is not linked to a customer record.");
+      if (!row) throw userError("That agreement is not linked to a client record.");
       await attachSignal(ctx, signal, row._id);
       return { caseId: row._id };
     }
