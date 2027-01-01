@@ -248,6 +248,15 @@ try {
     await page.getByText("INV-1001").first().waitFor();
     await steps.seeVisit(page, { client: CLIENT.name, day: tomorrow });
   }, page);
+  await step("the addresses Chat had before go straight to it", async () => {
+    for (const [from, to] of [["/app/chats?return=%2Fapp%2Fclients", "/app/chat?view=history&from=%2Fapp%2Fclients"], ["/app/agents/chat?agent=recruiter", "/app/chat?to=recruiter"]]) {
+      const answer = await page.goto(from!);
+      const at = (address?: string) => { const url = new URL(address ?? "about:blank"); return url.pathname + url.search; };
+      // The server's own answer, before a page is drawn: not a page that opens and then moves on.
+      if (at(answer?.url()) !== to || at(answer?.request().redirectedFrom()?.url()) !== from) throw new Error(`${from} was answered at ${at(answer?.url())}, and not by the server's redirect`);
+      await page.locator("[data-chat-hub]").waitFor();
+    }
+  }, page);
   await step("a busy moment at the backend passes by itself", async () => {
     const again = await context.newPage();
     const left = await tooBusyAtFirst(again, ["billing:entitlements", "agentChat:unread"]);

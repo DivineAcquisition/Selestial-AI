@@ -27,6 +27,9 @@ Built in one place, `convex/lib/chat/links.ts` (`chatLink`), used by the server 
 | `/app/agents/chat?draft=` | the words move to the message box and leave the address |
 | `/app/agents/<agent>?thread=` | the same conversation in Chat, with the way back to the agent's page |
 
+The server sends the first four on before anything is drawn (`src/lib/app/chat/moved.ts`, asked by `src/proxy.ts`). An agent's page sends its own on once
+it has opened, since the same address is also that agent's page.
+
 Opening any address sends nothing, starts nothing and makes no record. Words a person typed are never in an address.
 
 ## The list (`convex/chatHistory.ts`)

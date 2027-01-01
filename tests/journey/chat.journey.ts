@@ -394,6 +394,8 @@ describe("one Chat for the whole team", () => {
       ["/app/agents/chat?agent=recruiter", "/app/chat", { to: "recruiter" }],
       ["/app/agents/chat?agent=nobody", "/app/chat", {}],
       ["/app/chats", "/app/chat", { view: "history" }],
+      ["/app/chats?return=%2Fapp%2Fclients", "/app/chat", { view: "history", from: "/app/clients" }],
+      [`/app/agents/quality?thread=${feed}`, "/app/chat/updates/quality", { from: "/app/agents/quality" }],
       [`/app/agents/sales?thread=${chat}`, `/app/chat/agent/${chat}`, { from: "/app/agents/sales" }],
     ] as const) {
       await page.goto(from);
