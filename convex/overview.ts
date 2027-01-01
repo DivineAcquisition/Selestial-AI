@@ -29,7 +29,7 @@ import { memberMayUse } from "./lib/areas";
 import { holds } from "./lib/finance/authority";
 import { definitionOf } from "./lib/metrics/contract";
 import { cohortOf } from "./lib/metrics/conversion";
-import { inquiriesIn, PlaceCache, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
+import { inquiriesIn, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
 import { cashBetween, summarizeRevenue } from "./lib/metrics/revenue";
 import { clientStates, planStateOn } from "./lib/metrics/retention";
 
@@ -604,12 +604,11 @@ export const week = companyQuery({
     const lastFrom = addLocalDays(tomorrowStart, -14, tz);
     const thisWeek = { from: thisFrom, to: tomorrowStart };
     const lastWeek = { from: lastFrom, to: thisFrom };
-    const places = new PlaceCache(ctx, ctx.companyId);
     const none = new Set<string>();
     const completedRead = await visitsIn(ctx, ctx.companyId, "completed", thisWeek.from, thisWeek.to);
     const completedPrevRead = await visitsIn(ctx, ctx.companyId, "completed", lastWeek.from, lastWeek.to);
-    const done = summarizeRevenue(await revenueRows(completedRead.rows, places, none));
-    const donePrev = summarizeRevenue(await revenueRows(completedPrevRead.rows, places, none));
+    const done = summarizeRevenue(await revenueRows(completedRead.rows, null, none));
+    const donePrev = summarizeRevenue(await revenueRows(completedPrevRead.rows, null, none));
     const visitsComplete = completedRead.complete && completedPrevRead.complete;
     const cut = (what: string) => `More than ${READ_CAP.toLocaleString("en-US")} ${what}: the figure is the first ${READ_CAP.toLocaleString("en-US")} and is not compared.`;
 

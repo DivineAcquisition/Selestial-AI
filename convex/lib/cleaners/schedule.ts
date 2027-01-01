@@ -76,6 +76,13 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
  */
 export const NAMING_LIMIT = 600;
 
+/** Reads many customers' names together, for nameCommitments to use. */
+export async function nameClients(ctx: Ctx, ids: Iterable<string>, cache: Map<string, string | null>): Promise<void> {
+  const missing = [...new Set(ids)].filter((id) => !cache.has(id)).slice(0, Math.max(0, NAMING_LIMIT - cache.size));
+  const found = await Promise.all(missing.map((id) => ctx.db.get(id as Id<"customers">)));
+  missing.forEach((id, i) => cache.set(id, found[i]?.name ?? null));
+}
+
 /** Puts the customer's name into labels left unnamed by commitmentsBetween(…, "later"), reading each customer once. */
 export async function nameCommitments(ctx: Ctx, company: Doc<"companies">, list: Commitment[], cache: Map<string, string | null>): Promise<void> {
   for (const row of list) {

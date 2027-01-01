@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { company, person, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
+import { localDateKey } from "./lib/finance/settings";
 import { type Area, areasFor, JOBS } from "./lib/areas";
 import { FINANCE_CAPABILITIES, holds, KEEPS_BOOKS } from "./lib/finance/authority";
 
@@ -41,7 +42,8 @@ describe("a bookkeeper", () => {
     const seen = await as.query(api.finance.invoice, { companyId, invoiceId });
     expect(seen.totals.totalCents).toBe(12_000);
     expect(seen.payLink).toBeNull();
-    const today = new Date().toISOString().slice(0, 10);
+    // The company's own date: in the evening it is a day behind UTC, and a payment can't be received tomorrow.
+    const today = localDateKey(Date.now(), "America/Chicago");
     const pay = { companyId, invoiceId, amountCents: 5_000, method: "check" as const, receivedOn: today, reference: null, note: null, confirmedReceived: true, clientKey: "bookkeeper-1" };
     const { paymentId } = await as.mutation(api.finance.recordPayment, pay);
     // History names who did it, to each of them.

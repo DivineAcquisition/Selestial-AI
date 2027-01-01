@@ -756,6 +756,7 @@ export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PL
  * Every settings object goes: each can hold the Owner's words, people's names, phone numbers or member ids.
  */
 export const COMPANY_TOMBSTONE_CLEARS = [
+  "sso",
   "dispatch",
   "dispatchPolicy",
   "residentialPlaybook",
