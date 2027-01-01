@@ -97,7 +97,7 @@ export function AppShell({
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className={cn(HEADER_LINK, ON_A_PHONE)}>
+                <Link href={schedule} aria-label="Calendar" className={cn(HEADER_LINK, ON_A_PHONE, "max-[22rem]:hidden")}>
                   <ScheduleIcon className="size-4" aria-hidden />
                   <span className="max-sm:hidden">Calendar</span>
                 </Link>
@@ -149,7 +149,7 @@ export function AppShell({
 const HEADER_LINK =
   "glass-control relative inline-flex h-9 items-center gap-1.5 px-3 type-button text-strong pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 focus-visible:outline-2 focus-visible:outline-brand-500";
 
-/** A phone shows the icon alone, so everything in the header, the account button last, stays on the screen. */
+/** A phone shows the icon alone, so everything in the header, the account button last, stays on the screen. The narrowest (320 pixels) leaves Calendar to the menu. */
 const ON_A_PHONE = "max-sm:w-9 max-sm:justify-center max-sm:px-0";
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
