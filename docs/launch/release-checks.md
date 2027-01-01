@@ -1,5 +1,7 @@
 # Release checks, deployment and rollback
 
+What to go through before merging is in [RELEASE_CHECKLIST.md](../../RELEASE_CHECKLIST.md). This page says what each check proves.
+
 ## What runs on every pull request
 
 `.github/workflows/ci.yml`:
