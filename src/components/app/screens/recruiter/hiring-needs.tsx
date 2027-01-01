@@ -232,11 +232,14 @@ function EditWithRecruiter({ needId }: { needId: Id<"hiringNeeds"> }) {
   const { companyId } = useCompany();
   const open = useMutation(api.recruiterSetup.open);
   const router = useRouter();
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   return (
-    <Button size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await open({ companyId, needId }); router.push("/app/agents/recruiter/setup"); })}>
-      Edit with Recruiter
-    </Button>
+    <>
+      <Button size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await open({ companyId, needId }); router.push("/app/agents/recruiter/setup"); })}>
+        Edit with Recruiter
+      </Button>
+      {error ? <FormError message={error} onRetry={again} busy={busy} className="basis-full" /> : null}
+    </>
   );
 }
 

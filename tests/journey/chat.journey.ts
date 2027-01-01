@@ -636,6 +636,15 @@ describe("one Chat for the whole team", () => {
         await dress();
         await sound(page, `new chat at ${width}`);
         await at("new");
+        // Everywhere but Chat the top bar also has the way to ask: with every button it has, each is still on the screen.
+        await page.goto("/app/clients");
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await page.getByRole("link", { name: "Ask Selestial AI" }).waitFor();
+        await sound(page, `another page at ${width}`);
+        await at("elsewhere");
+        await page.goto("/app/chat");
+        await page.getByRole("list", { name: "Message an agent" }).getByRole("button", { name: "Dispatch" }).waitFor();
+        await dress();
         await to(page).click();
         await page.locator("[data-recipient-picker]").waitFor();
         await sound(page, `picker at ${width}`);

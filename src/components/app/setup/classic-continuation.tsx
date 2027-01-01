@@ -12,9 +12,9 @@ import Link from "next/link";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, ArrowUpRight, LoaderCircle, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
@@ -23,7 +23,7 @@ import { countWords } from "./business";
 import { StateBadge } from "./build-panel";
 
 export function ClassicContinuation() {
-  const quietly = useQuietly();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const { companyId, role } = useCompany();
   const owner = role === "owner";
   const view = useQuery(api.setup.state, owner ? { companyId } : "skip");
@@ -36,11 +36,12 @@ export function ClassicContinuation() {
   if (!owner || !setup || setup.status !== "entered") return null;
   if (setup.checklistDismissed) {
     return (
-      <p className="text-xs text-muted-foreground">
-        <button type="button" className="font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
+      <div className="grid gap-2 text-xs text-muted-foreground">
+        <button type="button" disabled={busy} className="justify-self-start font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => void run(() => reopen({ companyId }))}>
           Show setup progress
         </button>
-      </p>
+        <FormError message={error} onRetry={again} busy={busy} />
+      </div>
     );
   }
   const outcome = PRIORITY_INFO.find((item) => item.id === setup.priority);
@@ -77,11 +78,12 @@ export function ClassicContinuation() {
             {started ? countWords(started.counts) : "Your answers are saved. Nothing has been prepared and no agent work has started."}
           </p>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => quietly(dismiss({ companyId }), "setup.checklist.dismiss")}>
+        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => void run(() => dismiss({ companyId }))}>
           <X aria-hidden />
         </Button>
       </div>
 
+      <FormError message={error} onRetry={again} busy={busy} />
       {lead ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-subtle px-3 py-2.5 text-sm">
           {lead.agent ? <AgentAvatar agent={lead.agent as AgentId} size="xs" /> : null}

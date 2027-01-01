@@ -58,6 +58,22 @@ What a report holds:
 It never holds the error's words, a record id, a token or message text. Reports are kept for 7 days in
 `opsSignals`.
 
+## What a press must do
+
+Added January 1, 2027. A press works, or says it didn't where it was pressed.
+
+- **`useRun()`** runs it, and **`<FormError message={error} onRetry={again} />`** says what went wrong. A form has its own
+  button to press again, so it needs no `onRetry`. `useRun({ repeatable: true })` is for work that is the same done twice; anything
+  that moves money or sends a message leaves it out, so an unclear result still says to look first.
+- **Something a page does when it opens, and then waits for** (services copied from Settings, the first application form, the
+  client list), shows `<LoadProblem>` with Retry when it fails, never a skeleton or "now" for good.
+- **`quietly()`** is only for work nobody asked for.
+
+The lint rule `selestial/no-silent-failure` (`tools/eslint/no-silent-failure.mjs`) refuses the rest in `src/`: `quietly()` from a
+press, a mutation whose promise nobody reads, an empty catch, and `useRun()` without its `error`. Where silence is right, the
+reason is written at that line. `tests/journey/failed-press.journey.ts` makes presses fail on a computer and a phone, and
+presses Retry.
+
 ### What was left as it was, and why
 
 | Where | Why it stays silent |

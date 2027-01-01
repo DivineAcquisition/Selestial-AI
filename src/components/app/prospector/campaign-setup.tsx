@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
@@ -52,9 +53,11 @@ export function CampaignSetup({ campaign, step }: { campaign: CampaignView; step
   const pathname = usePathname();
   const { companyId } = useCompany();
   const goTo = useMutation(api.prospectorCampaigns.goTo);
+  const quietly = useQuietly();
   const go = (next: Step) => {
     router.replace(`${pathname}?step=${next}`, { scroll: true });
-    if (campaign.canManage) void goTo({ companyId, id: campaign.id, step: next }).catch(() => undefined);
+    // eslint-disable-next-line selestial/no-silent-failure -- the step they pressed opens either way; this only remembers it for the next visit
+    if (campaign.canManage) quietly(goTo({ companyId, id: campaign.id, step: next }), "prospector.campaign.step");
   };
   const index = STEPS.findIndex((s) => s.key === step);
   return (

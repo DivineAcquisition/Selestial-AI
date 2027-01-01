@@ -26,8 +26,8 @@ export function useInternalTouch(enabled: boolean) {
   const touch = useMutation(api.internalAccess.touch);
   useEffect(() => {
     if (!enabled) return;
-    void touch({}).catch(() => null);
-    const timer = window.setInterval(() => void touch({}).catch(() => null), 10 * 60_000);
+    void touch({}).catch(() => { /* Internal build: "last active" is a little old until the next one. */ });
+    const timer = window.setInterval(() => void touch({}).catch(() => { /* Internal build: "last active" is a little old until the next one. */ }), 10 * 60_000);
     return () => window.clearInterval(timer);
   }, [enabled, touch]);
 }

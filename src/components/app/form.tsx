@@ -2,17 +2,23 @@
 
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
 import { announcePlanLimit } from "@/lib/app/plan-limit";
 import { useRecentSignIn } from "@/lib/app/recent-sign-in";
-import { messageOf } from "@/lib/app/request-error";
+import { failureKind, messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 export { messageOf };
 
-/** Runs one request at a time and keeps what went wrong in words. */
-export function useRun() {
+/** Runs one request at a time and keeps what went wrong in words. `again` does the last one once more, for Retry.
+ *
+ * `repeatable` is for work that is the same done twice (marking something read, hiding a card). When nobody can tell whether
+ * it went through, the person is told to try again, not to go and look first as they must before repeating a payment.
+ */
+export function useRun({ repeatable = false }: { repeatable?: boolean } = {}) {
   const pending = useRef(false);
+  const last = useRef<(() => Promise<unknown>) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const confirmingIfNeeded = useRecentSignIn();
@@ -20,13 +26,15 @@ export function useRun() {
     // A second submit can arrive before React paints the disabled button.
     if (pending.current) return undefined;
     pending.current = true;
+    last.current = work;
     setBusy(true);
     setError(null);
     try {
       // A change that needs a recent sign-in asks the person to confirm it's them, then goes once more.
       return await confirmingIfNeeded(work);
     } catch (caught) {
-      setError(messageOf(caught));
+      const unclear = failureKind(caught) === "server" || failureKind(caught) === "unknown";
+      setError(repeatable && unclear ? "That didn't go through. Try again." : messageOf(caught));
       announcePlanLimit(caught);
       return undefined;
     } finally {
@@ -34,7 +42,10 @@ export function useRun() {
       setBusy(false);
     }
   }
-  return { busy, error, run, setError };
+  const again = () => {
+    if (last.current) void run(last.current);
+  };
+  return { busy, error, run, setError, again };
 }
 
 /**
@@ -133,9 +144,11 @@ export function TextArea(props: React.ComponentProps<"textarea">) {
  * What went wrong, where the form says it. On a long page that place can be far from the button that was pressed, and then
  * nothing seems to happen, so an error that appears out of sight is brought into view. One already there when the page
  * opened moves nothing.
+ *
+ * `onRetry` adds Retry, for a press that isn't a form with its own button to press again (docs/reliability/04-errors.md).
  */
-export function FormError({ message }: { message: string | null }) {
-  const line = useRef<HTMLParagraphElement>(null);
+export function FormError({ message, onRetry, busy, className }: { message: string | null; onRetry?: () => void; busy?: boolean; className?: string }) {
+  const line = useRef<HTMLDivElement>(null);
   const seen = useRef(message);
   useEffect(() => {
     const fresh = message !== seen.current;
@@ -152,8 +165,13 @@ export function FormError({ message }: { message: string | null }) {
   }, [message]);
   if (!message) return null;
   return (
-    <p ref={line} role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">
-      {message}
-    </p>
+    <div ref={line} role="alert" className={cn("rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground", onRetry && "flex flex-wrap items-center justify-between gap-x-3 gap-y-2", className)}>
+      <p className="min-w-0">{message}</p>
+      {onRetry ? (
+        <Button type="button" size="sm" variant="outline" loading={busy} onClick={onRetry}>
+          Retry
+        </Button>
+      ) : null}
+    </div>
   );
 }

@@ -94,9 +94,12 @@ export async function shot(page: Page, name: string, fullPage = true) {
 
 /** No page is wider than its screen, and no part of the app gave up drawing. */
 export async function sound(page: Page, where: string) {
-  const state = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - window.innerWidth, crash: (window as unknown as { __crash?: string[] }).__crash ?? [], missing: document.querySelector("[data-missing]")?.textContent ?? null }));
+  const state = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - window.innerWidth, crash: (window as unknown as { __crash?: string[] }).__crash ?? [], missing: document.querySelector("[data-missing]")?.textContent ?? null,
+    // The top bar hides what runs over its edge, so the page is no wider for it: each thing to press has to be on the screen itself.
+    cut: [...document.querySelectorAll("[data-app-chrome] header :is(a, button)")].filter((each) => each.getClientRects().length > 0 && (each.getBoundingClientRect().right > window.innerWidth || each.getBoundingClientRect().left < 0)).map((each) => each.getAttribute("aria-label") ?? each.textContent) }));
   expect(state.crash, `${where} drew without failing`).toEqual([]);
   expect(state.missing, where).toBeNull();
+  expect(state.cut, `${where}: everything in the top bar is on the screen`).toEqual([]);
   expect(state.wide, `${where} is no wider than the screen`).toBeLessThanOrEqual(0);
 }
 

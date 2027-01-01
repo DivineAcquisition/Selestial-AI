@@ -868,6 +868,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
+    // eslint-disable-next-line selestial/no-silent-failure -- closing worked; one not put away is still listed in Open purchases, with Start over
     quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };

@@ -12,7 +12,7 @@ import { useState } from "react";
 
 import { FileText } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { useQuietly } from "@/lib/app/report-failure";
+import { FormError, useRun } from "@/components/app/form";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -21,10 +21,10 @@ const PATHS: Record<string, string> = { terms: "/terms", privacy: "/privacy", co
 const date = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function DocumentNotice({ companyId }: { companyId: Id<"companies"> }) {
-  const quietly = useQuietly();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const notices = useQuery(api.trust.documentNotices, { companyId });
   const dismiss = useMutation(api.trust.dismissDocumentNotice);
-  // Hidden at once when closed, without waiting for the server to answer.
+  // Hidden at once when closed, without waiting for the server to answer, and back with the reason if that wasn't kept.
   const [closed, setClosed] = useState<string[]>([]);
   const notice = notices?.find((row) => !closed.includes(row.documentId));
   if (!notice) return null;
@@ -45,13 +45,20 @@ export function DocumentNotice({ companyId }: { companyId: Id<"companies"> }) {
           size="sm"
           variant="outline"
           onClick={() => {
-            setClosed((ids) => [...ids, notice.documentId]);
-            quietly(dismiss({ companyId, documentId: notice.documentId }), "documents.notice.dismiss");
+            const { documentId } = notice;
+            void run(async () => {
+              setClosed((ids) => [...ids, documentId]);
+              await dismiss({ companyId, documentId }).catch((caught: unknown) => {
+                setClosed((ids) => ids.filter((id) => id !== documentId));
+                throw caught;
+              });
+            });
           }}
         >
           Got it
         </Button>
       </span>
+      <FormError message={error} onRetry={again} busy={busy} className="basis-full" />
     </div>
   );
 }

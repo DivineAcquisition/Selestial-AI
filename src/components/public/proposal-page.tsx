@@ -29,7 +29,7 @@ export function ProposalPage({ token }: { token: string }) {
   useEffect(() => {
     if (!view || noted.current) return;
     noted.current = true;
-    void viewed({ token }).catch(() => undefined);
+    void viewed({ token }).catch(() => { /* A "viewed" mark for the company; nothing for the reader to do. */ });
   }, [view, viewed, token]);
 
   if (view === undefined) return <Loading what="the proposal" />;

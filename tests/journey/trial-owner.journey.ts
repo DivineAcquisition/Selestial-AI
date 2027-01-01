@@ -60,8 +60,8 @@ describe("a trial owner's first day", () => {
     await steps.applyForJob(theirs, { url: url.pathname, ...CLEANER, seen });
     await steps.openApplicant(page, CLEANER);
     await seen(page, "trial-5-applicant");
-    await steps.bookInterview(page, { name: CLEANER.name, day: tomorrow });
-    await steps.makeOffer(page, CLEANER);
+    await steps.bookInterview(page, { name: CLEANER.name, ...steps.slotIn(20) });
+    await steps.makeOffer(page, { ...CLEANER, reminder: "due" });
     await seen(page, "trial-6-offer");
 
     await steps.connectStripe(page, async () => {
