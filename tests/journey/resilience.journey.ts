@@ -206,4 +206,23 @@ describe("setup keeps its word", () => {
     // The workspace around it still works.
     await page.getByRole("link", { name: "Calendar" }).first().waitFor();
   });
+
+  it("one section of a page that was too busy for a moment comes back by itself, and one that stays broken has Retry", async () => {
+    await newOwner(j.t, { plan: "operate" });
+    const { page } = await j.open("owner-a");
+    const gone = page.getByText("This section couldn't load right now");
+    j.bridge.broken.set("billing:planAndUsage", "busy once");
+    await page.goto("/app/settings/billing");
+    await page.getByText("This is taking longer than usual").waitFor({ timeout: 20_000 });
+    expect(await gone.count(), "nothing for the person to do yet").toBe(0);
+    await page.getByText("Active plan").first().waitFor({ timeout: 15_000 });
+    expect(await gone.count()).toBe(0);
+
+    j.bridge.broken.set("billing:planAndUsage", "fails");
+    await page.reload();
+    await gone.waitFor({ timeout: 20_000 });
+    j.bridge.broken.delete("billing:planAndUsage");
+    await page.getByRole("button", { name: "Retry this section" }).click();
+    await page.getByText("Active plan").first().waitFor({ timeout: 15_000 });
+  });
 });
