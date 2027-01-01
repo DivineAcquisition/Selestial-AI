@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { LoadProblem } from "@/components/app/load-problem";
 import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -42,14 +43,16 @@ export function FormsHome() {
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
   const router = useRouter();
+  const starting = useRun();
+  const start = starting.run;
   const seeded = useRef(false);
   const owner = role === "owner";
 
   useEffect(() => {
     if (!data || seeded.current || data.forms.length > 0 || !data.canDraft) return;
     seeded.current = true;
-    quietly(ensure({ companyId }), "recruiter.forms.ensure");
-  }, [data, ensure, companyId, quietly]);
+    void start(() => ensure({ companyId }));
+  }, [data, ensure, companyId, start]);
 
   if (!data) {
     return (
@@ -84,7 +87,15 @@ export function FormsHome() {
 
       <div className="grid gap-4">
         <div className="grid gap-3 @3xl/main:grid-cols-2 @6xl/main:grid-cols-3" data-testid="forms">
-          {data.forms.length === 0 ? <Skeleton className="h-36 rounded-2xl" /> : null}
+          {data.forms.length > 0 ? null : starting.error ? (
+            <LoadProblem title="Your first application form wasn't made" busy={starting.busy} onRetry={starting.again} className="@3xl/main:col-span-2 @6xl/main:col-span-3">
+              {starting.error}
+            </LoadProblem>
+          ) : data.canDraft ? (
+            <Skeleton className="h-36 rounded-2xl" />
+          ) : (
+            <p className="text-sm text-muted-foreground">No forms yet. The Owner or a manager makes the first one.</p>
+          )}
           {data.forms.map((form) => (
             <article key={form.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
               <div className="flex items-start justify-between gap-2">

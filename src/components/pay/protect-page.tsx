@@ -96,7 +96,7 @@ function Existing({ token, view, hold }: { token: string; view: View; hold: NonN
           return { ok: false, why: problemWords(error) };
         }
       }}
-      returned={async (formId) => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => undefined))}
+      returned={async (formId) => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => { /* The provider's own notice brings the same answer a little later. */ }))}
       entered={(formId, source) => cardEntered(token, formId, source, enter)}
       stop={async () => {
         try {
@@ -162,7 +162,7 @@ function Offer({ token, view, offer, ended }: { token: string; view: View; offer
         <span className="[overflow-wrap:anywhere]">{offer.words}</span>
       </label>
       {formId ? (
-        <CardForm form={form} look={LOOK} brand={view.company.brandColor ?? undefined} label="Save this card" onSource={(source) => cardEntered(token, formId, source, enter)} onReturned={async () => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => undefined))} onAgain={() => { setFormId(null); void begin(); }} />
+        <CardForm form={form} look={LOOK} brand={view.company.brandColor ?? undefined} label="Save this card" onSource={(source) => cardEntered(token, formId, source, enter)} onReturned={async () => void (await returned({ token, formId: formId as Id<"cardForms"> }).catch(() => { /* The provider's own notice brings the same answer a little later. */ }))} onAgain={() => { setFormId(null); void begin(); }} />
       ) : (
         <button type="button" disabled={!ticked || busy} onClick={() => void begin()} className={LOOK.button}>
           {busy ? "Opening…" : "Agree and add my card"}

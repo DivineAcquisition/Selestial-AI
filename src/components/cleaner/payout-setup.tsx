@@ -23,7 +23,7 @@ export function PayoutSetup({ token, company }: { token: string; company: string
   useEffect(() => {
     // They may have just come back from Stripe's page: ask it where they stand, now and whenever this page is looked at again.
     if (!started) return;
-    const ask = () => void check({ token }).catch(() => undefined);
+    const ask = () => void check({ token }).catch(() => { /* Asked again whenever this page is looked at; what it last knew stays on screen. */ });
     if (!asked.current) { asked.current = true; ask(); }
     window.addEventListener("focus", ask);
     return () => window.removeEventListener("focus", ask);

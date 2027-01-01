@@ -18,7 +18,7 @@ import { History } from "@/components/app/chat/hub/history";
 import { Face, nameOf, useRecipients, type Who } from "@/components/app/chat/hub/recipients";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
 import { mayUse, useCompany } from "@/components/app/company";
-import { useRun } from "@/components/app/form";
+import { FormError, useRun } from "@/components/app/form";
 import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
 import { ArrowLeft, HistoryIcon, Lock, PinIcon, Plus, Users, X } from "@/components/icons";
@@ -250,9 +250,10 @@ export function TopBar({ title, who, face, privacy, subject, back, actions }: { 
   const { history } = useFrame();
   const router = useRouter();
   const pin = usePin(subject ?? null);
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun();
   const Privacy = privacy?.shared ? Users : Lock;
   return (
+    <>
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-(--glass-line) bg-card/70 px-2 sm:px-3">
       <button type="button" onClick={history.toggle} aria-expanded={history.shown} aria-label={history.shown && history.inline ? "Hide conversations" : "Show conversations"} title="Conversations" data-history-toggle className={ICON}>
         <HistoryIcon className="size-[18px]" aria-hidden />
@@ -287,5 +288,7 @@ export function TopBar({ title, who, face, privacy, subject, back, actions }: { 
         </Link>
       ) : null}
     </header>
+    {error ? <FormError message={error} onRetry={again} busy={busy} className="mx-3 mt-2" /> : null}
+    </>
   );
 }

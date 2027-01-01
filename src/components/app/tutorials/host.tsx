@@ -14,6 +14,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, BookOpen, Check, ChevronDown, Download, ExternalLink, FileText, Flag, LifeBuoy, Upload } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -489,7 +490,7 @@ function TutorialBody({
 
 /** The written steps, each with a box to tick, so a person can stop and pick up where they left off. */
 function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
-  const quietly = useQuietly();
+  const { busy, error, run, again } = useRun();
   const { companyId } = useCompany();
   const progress = useQuery(api.tutorials.progress, { companyId });
   const mark = useMutation(api.tutorials.markStep);
@@ -499,6 +500,7 @@ function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
     <div className="grid gap-2">
       {done.size > 0 && next >= 0 ? <p className="text-xs" role="status">Pick up at step {next + 1}.</p> : null}
       {done.size === tutorial.steps.length ? <p className="text-xs text-success-foreground" role="status">All steps ticked.</p> : null}
+      <FormError message={error} onRetry={again} busy={busy} />
       <ol className="grid gap-1.5 text-strong">
         {tutorial.steps.map((step, index) => (
           <li key={step} className="flex items-start gap-2">
@@ -506,7 +508,10 @@ function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
               type="checkbox"
               className="mt-1 size-4 shrink-0 accent-brand-500"
               checked={done.has(index)}
-              onChange={(event) => quietly(mark({ companyId, tutorialId: tutorial.id, step: index, done: event.target.checked }), "tutorials.step")}
+              onChange={(event) => {
+                const { checked } = event.target;
+                void run(() => mark({ companyId, tutorialId: tutorial.id, step: index, done: checked }));
+              }}
               aria-label={`Step ${index + 1} done`}
             />
             <span className={cn(done.has(index) && "text-muted-foreground line-through decoration-muted-foreground/50")}>

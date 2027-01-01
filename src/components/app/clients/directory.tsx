@@ -15,6 +15,8 @@ import { NoMatches } from "@/components/app/agentic/list-toolbar";
 import { RecordGuard, useOpenRecord } from "@/components/app/agentic/record-split";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
+import { useRun } from "@/components/app/form";
+import { LoadProblem } from "@/components/app/load-problem";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
@@ -264,21 +266,23 @@ export function PrepareDirectory() {
   const { companyId } = useCompany();
   const prepare = useMutation(api.clients.prepareDirectory);
   const started = useRef(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, error, run, again } = useRun();
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void (async () => {
-      try {
-        for (let i = 0; i < 100; i++) if ((await prepare({ companyId })).done) return;
-      } catch {
-        setProblem("Your clients could not be put in the list. Reload to try again.");
-      }
-    })();
-  }, [companyId, prepare]);
+    void run(async () => {
+      for (let i = 0; i < 100; i++) if ((await prepare({ companyId })).done) return;
+    });
+  }, [companyId, prepare, run]);
+  if (error)
+    return (
+      <LoadProblem title="Some clients aren't in the list yet" busy={busy} onRetry={again}>
+        {error} Their records are safe.
+      </LoadProblem>
+    );
   return (
     <p role="status" className="rounded-2xl border border-brand-500/25 bg-brand-500/[0.05] px-4 py-3 text-sm text-strong">
-      {problem ?? "Putting your clients in the list…"}
+      Putting your clients in the list…
     </p>
   );
 }

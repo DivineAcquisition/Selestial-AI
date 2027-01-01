@@ -11,7 +11,9 @@ export function keepFirstRequest(words: string | null | undefined): void {
   if (!value) return;
   try {
     window.localStorage.setItem(FIRST_REQUEST_KEY, value);
-  } catch {}
+  } catch {
+    // A browser that keeps nothing: setup asks them again.
+  }
 }
 
 export function readFirstRequest(): string {
@@ -25,5 +27,7 @@ export function readFirstRequest(): string {
 export function dropFirstRequest(): void {
   try {
     window.localStorage.removeItem(FIRST_REQUEST_KEY);
-  } catch {}
+  } catch {
+    // Nothing could have been kept either.
+  }
 }

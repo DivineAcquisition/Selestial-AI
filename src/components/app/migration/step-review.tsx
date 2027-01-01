@@ -17,6 +17,7 @@ import { Building2, ChevronDown, ChevronRight, CircleDashed, RotateCcw, Search, 
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -33,6 +34,7 @@ export function ReviewStep() {
   const { view, companyId, act, locked } = useMigration();
   const decideGroup = useMutation(api.migration.decideGroup);
   const recheck = useMutation(api.migration.recheck);
+  const quietly = useQuietly();
   const present = FILE_KINDS.filter((k) => (view.migration.summary[k]?.total ?? 0) > 0);
   const [picked, setKind] = useState<FileKind>(present[0] ?? "customers");
   const kind = present.includes(picked) ? picked : (present[0] ?? "customers");
@@ -48,8 +50,8 @@ export function ReviewStep() {
   useEffect(() => {
     if (!outdated || checking || locked || refreshed.current) return;
     refreshed.current = true;
-    recheck({ companyId }).catch(() => undefined);
-  }, [outdated, checking, locked, recheck, companyId]);
+    quietly(recheck({ companyId }), "migration.recheck");
+  }, [outdated, checking, locked, recheck, companyId, quietly]);
 
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">

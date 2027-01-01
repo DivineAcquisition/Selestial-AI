@@ -81,7 +81,7 @@ function ModuleView({ lesson, token, onDone }: { lesson: Module; token: string |
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
-    void start({ token, moduleKey: lesson.key }).catch(() => undefined);
+    void start({ token, moduleKey: lesson.key }).catch(() => { /* A "started" mark. Finishing the lesson is what counts, and that says when it fails. */ });
   }, [start, token, lesson.key]);
   return (
     <article className="flex flex-col gap-4">

@@ -11,6 +11,7 @@ import Link from "next/link";
 
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +28,7 @@ const SHOWN = 4;
 
 export function SetupContinuation() {
   const quietly = useQuietly();
+  const { busy, error, run, again } = useRun();
   const { companyId, role } = useCompany();
   const owner = role === "owner";
   const view = useQuery(api.setup.state, owner ? { companyId } : "skip");
@@ -38,25 +40,29 @@ export function SetupContinuation() {
   const dismiss = useMutation(api.setupProgress.dismissChecklist);
   const reopen = useMutation(api.setup.reopen);
   const opened = useMutation(api.setup.opened);
+  // Which row was pressed, kept for the funnel; the press itself is the link, and it opens either way.
+  // eslint-disable-next-line selestial/no-silent-failure -- nobody asked for this record, and nothing on screen depends on it
+  const noteOpened = (key: string) => quietly(opened({ companyId, key }), "setup.home.opened");
   if (general && !view.workspace) return <ClassicContinuation />;
   if (!own) return null;
   const hidden = view.setup ? view.setup.checklistDismissed : view.reviewHidden;
   if (status === undefined && !hidden) return <Skeleton className="h-40 rounded-2xl" />;
   if (hidden || status === undefined) {
     return (
-      <p className="text-xs text-muted-foreground">
-        <button type="button" className="min-h-11 rounded font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
+      <div className="grid gap-2 text-xs text-muted-foreground">
+        <button type="button" disabled={busy} className="min-h-11 justify-self-start rounded font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-0" onClick={() => void run(() => reopen({ companyId }))}>
           {view.setup ? "Show setup progress" : "Review your company setup"}
         </button>
-      </p>
+        <FormError message={error} onRetry={again} busy={busy} />
+      </div>
     );
   }
   // Finished, with nothing waiting: setup steps aside on its own.
   if (status.owner.state === "complete" && !status.counts.drafts && !status.counts.decisions && !status.counts.agents.needYou && !status.counts.running) return null;
-  return <SetupHomeView status={status} purchaseWords={purchase && purchase.state !== "built" && purchase.state !== "review" ? purchase.words : null} onHide={() => quietly(dismiss({ companyId }), "setup.checklist.dismiss")} onOpened={(key) => quietly(opened({ companyId, key }), "setup.home.opened")} />;
+  return <SetupHomeView status={status} purchaseWords={purchase && purchase.state !== "built" && purchase.state !== "review" ? purchase.words : null} onHide={() => void run(() => dismiss({ companyId }))} onOpened={noteOpened} problem={<FormError message={error} onRetry={again} busy={busy} />} />;
 }
 
-export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { status: Overview; purchaseWords: string | null; onHide: () => void; onOpened: (key: string) => void }) {
+export function SetupHomeView({ status, purchaseWords, onHide, onOpened, problem = null }: { status: Overview; purchaseWords: string | null; onHide: () => void; onOpened: (key: string) => void; /** Why it couldn't be hidden, with Retry. */ problem?: React.ReactNode }) {
   const said = useStageAnnouncements(status.outcomes);
   const none = status.owner.state === "none";
   const groups = groupsOf(status.outcomes);
@@ -85,6 +91,7 @@ export function SetupHomeView({ status, purchaseWords, onHide, onOpened }: { sta
         </Button>
       </div>
 
+      {problem}
       {none || accessNeeds ? <AccessLine access={status.access} compact /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
