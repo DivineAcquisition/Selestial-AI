@@ -45,7 +45,7 @@ function KeyForm({ label, onDone }: { label: string; onDone?: () => void }) {
 
 const Step = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => (
   <li className="flex gap-3.5 border-t border-[#ece9f5] py-5 first:border-t-0 first:pt-0 last:pb-0 @2xl/main:gap-4.5 dark:border-white/10">
-    <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-[#ece5ff] text-sm font-semibold text-[#4a20c8] dark:bg-brand-500/25 dark:text-brand-200">{n}</span>
+    <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-[#ece5ff] text-sm font-semibold text-figure dark:bg-brand-500/25 dark:text-brand-200">{n}</span>
     <div className="grid min-w-0 flex-1 gap-3"><p className="pt-1 text-base leading-snug font-semibold tracking-[-0.015em] text-strong">{title}</p>{children}</div>
   </li>
 );

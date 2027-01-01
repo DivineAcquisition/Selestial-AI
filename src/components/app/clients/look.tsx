@@ -10,6 +10,7 @@ import { useContext, type ReactNode } from "react";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { BIG, FOCUS, PRESS, TRACE, WHITE, Who } from "@/components/app/agreements/look";
 import { AgentAvatar } from "@/components/app/agent";
+import { FIGURE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { CalendarIcon, ChatIcon, ChevronLeft, CircleDollarSign, FilesIcon, HomeLineIcon, IdCardIcon, Mail, MoreHorizontal, Phone, Plus, RepeatIcon, Sparkles, type LucideIcon } from "@/components/icons";
 import { clientPath, propertyPath, type TabId } from "@/lib/app/clients";
@@ -19,8 +20,7 @@ import { cn } from "@/lib/utils";
 import { ActionMenu, type MenuAction } from "./menu";
 import type { Profile } from "./profile";
 
-/** The violet a figure is written in. */
-export const FIGURE = "text-[#4a20c8] dark:text-brand-200";
+export { FIGURE };
 const HAIR = "border-[rgb(33_26_53/.08)] dark:border-white/10";
 export const DIVIDE = "divide-y divide-[rgb(33_26_53/.08)] dark:divide-white/10";
 export const linkText = cn("min-h-9 text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300 pointer-coarse:min-h-11", FOCUS);
@@ -187,7 +187,7 @@ export function Doors({ profile, at, waiting = 0, narrow, className }: { profile
     { id: "details", label: "Details", icon: IdCardIcon, href: to("details") },
     ...(chat ? [{ id: "ask" as const, label: "Ask", icon: Sparkles }] : []),
   ];
-  const look = (on: boolean) => cn("relative flex min-h-15 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-[#4a20c8] hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200 dark:hover:bg-brand-500/30");
+  const look = (on: boolean) => cn("relative flex min-h-15 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-figure hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200 dark:hover:bg-brand-500/30");
   return (
     <nav aria-label="Client sections" style={{ "--doors": doors.length } as React.CSSProperties} className={cn("grid grid-cols-4 gap-2", !narrow && "@2xl/main:[grid-template-columns:repeat(var(--doors),minmax(0,1fr))]", className)}>
       {doors.map(({ id, label, icon: Icon, href }) => {

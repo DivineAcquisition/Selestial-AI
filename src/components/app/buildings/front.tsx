@@ -77,7 +77,7 @@ export function WeekDots({ row, days, className }: { row: BoardRow; days: readon
         const states = row.week.filter((shift) => shift.date === date).map((shift) => shift.state);
         const need = states.some(needsPerson);
         const moving = states.includes("waiting") || states.includes("looking");
-        return <span key={date} className={cn("size-2.5 rounded-full", !states.length ? "bg-[#e7e2f4] dark:bg-white/10" : need ? "border-2 border-brand-500 bg-white dark:bg-transparent" : moving ? "bg-[#c3b0fb]" : states.every((state) => state === "later") ? "bg-[#d9cdfb] dark:bg-brand-500/40" : "bg-brand-500")} />;
+        return <span key={date} className={cn("size-2.5 rounded-full", !states.length ? "bg-[#e7e2f4] dark:bg-white/10" : need ? "border-2 border-brand-500 bg-white dark:bg-transparent" : moving ? "bg-[#c3b0fb]" : states.every((state) => state === "later") ? "bg-later-soft dark:bg-brand-500/40" : "bg-brand-500")} />;
       })}
     </span>
   );

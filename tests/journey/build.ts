@@ -1,5 +1,5 @@
 /** Bundles the product's own screens for the journey once, before any test (./entry.tsx). Nothing here is deployed. */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,7 +47,10 @@ export default async function setup() {
   const postcss = require("postcss");
   const tailwind = require("@tailwindcss/postcss");
   const css = path.join(root, "src/app/globals.css");
-  writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css + readFileSync(path.join(root, "src/components/motion/preferences.css"), "utf8"));
+  // What a screen brings with it: the workflow canvas has its own stylesheet, and without it the steps aren't joined.
+  const assets = path.join(out, "a");
+  const brought = existsSync(assets) ? readdirSync(assets).filter((file) => file.endsWith(".css")).map((file) => readFileSync(path.join(assets, file), "utf8")) : [];
+  writeFileSync(path.join(out, "app.css"), brought.join("\n") + (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css + readFileSync(path.join(root, "src/components/motion/preferences.css"), "utf8"));
   return () => {
     if (!shared) rmSync(out, { recursive: true, force: true });
   };

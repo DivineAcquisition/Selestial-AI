@@ -74,7 +74,7 @@ export function PayRunsPage({ nav }: { nav: PayNav }) {
                 <li key={b.batchId} className={cn("flex min-w-0 flex-col rounded-3xl p-4.5", WHITE, lead && TRACE)}>
                   <div className="flex items-center justify-between gap-3"><Leaf date={day} /><Faces names={names} most={4} /></div>
                   <div className="my-6 hidden flex-1 place-items-center @2xl/main:grid"><Slip over={`${names.length} ${names.length === 1 ? "person" : "people"}`} amount={brief(b.totalCents)} tilt={TILT[i]} foot={b.run?.collection ? `from ${b.run.collection.bank.replace("ending ", "")}` : b.run ? "from Stripe" : "paid by you"} footIcon={b.run?.collection ? BankIcon : Wallet} rows={b.recipients.slice(0, 3).map((r) => ({ label: first(r.name), value: brief(r.amountCents) }))} /></div>
-                  <p className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#4a20c8] tabular-nums @2xl/main:sr-only dark:text-brand-200">{usd(b.totalCents)}</p>
+                  <p className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-figure tabular-nums @2xl/main:sr-only dark:text-brand-200">{usd(b.totalCents)}</p>
                   <h2 className={cn("mt-1 text-lg leading-tight font-semibold tracking-[-0.03em] @2xl/main:mt-0", went.bad ? "text-destructive-foreground" : "text-strong")}>{went.words}</h2>
                   <p className="mb-4 line-clamp-2 text-[13px] leading-snug text-muted-foreground">{went.note}{b.testMode ? <> <Sandbox words="Test" /></> : null}</p>
                   {single ? (

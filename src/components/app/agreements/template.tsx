@@ -60,7 +60,7 @@ function Words({ body, name }: { body: string; name: (key: string) => string }) 
           {block.split(/(\{\{\w+\}\})/).map((part, at) => {
             const key = /^\{\{(\w+)\}\}$/.exec(part)?.[1];
             return key ? (
-              <span key={at} className="rounded-md bg-[#ebe3ff] box-decoration-clone px-1.5 py-0.5 font-semibold text-[#4a20c8] dark:bg-brand-500/30 dark:text-brand-200">
+              <span key={at} className="rounded-md bg-[#ebe3ff] box-decoration-clone px-1.5 py-0.5 font-semibold text-figure dark:bg-brand-500/30 dark:text-brand-200">
                 {name(key)}
               </span>
             ) : (

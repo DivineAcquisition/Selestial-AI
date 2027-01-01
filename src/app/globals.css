@@ -44,6 +44,14 @@
   --color-brand-900: #2f1777;
   --color-brand-950: #1b0e45; /* table headers, active navigation */
 
+  /* White Glass (docs/design-system/11-white-glass.md): the violet an amount, a time or a day is written in, then what hasn't
+     happened yet (its line and its dot), a sheet of paper's edge, and the tear across one. */
+  --color-figure: #4a20c8;
+  --color-later: #b79ff9;
+  --color-later-soft: #d9cdfb;
+  --color-paper-edge: #e4e0f0;
+  --color-tear: #cbbcf6;
+
   /* Neutrals, violet-shifted a touch so the brand sits naturally on top. */
   --color-ink-950: #07070b; /* page */
   --color-ink-900: #0b0a11; /* panels and cards */

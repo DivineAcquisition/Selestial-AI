@@ -31,7 +31,7 @@ import { Amounts } from "./price";
 const Card = ({ n, title, detail, done, first, right, children }: { n: number; title: string; detail?: ReactNode; done?: boolean; first?: boolean; right?: ReactNode; children?: ReactNode }) => (
   <Box label={title} trace={first} className="grid gap-4">
     <div className="flex items-center gap-3.5">
-      {done ? <Tick className="size-9" /> : <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full font-semibold", first ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-[#4a20c8] dark:bg-[#33285c] dark:text-brand-100")}>{n}</span>}
+      {done ? <Tick className="size-9" /> : <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full font-semibold", first ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-figure dark:bg-[#33285c] dark:text-brand-100")}>{n}</span>}
       <div className="min-w-0 flex-1 leading-tight">
         <h2 className="font-semibold tracking-[-0.02em] text-strong">
           {title}

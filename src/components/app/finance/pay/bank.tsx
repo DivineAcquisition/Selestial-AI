@@ -75,7 +75,7 @@ function Connect({ data, nav, back }: { data: ConnectView; nav: PayNav; back: { 
             {wide ? <IconTile icon={BankIcon} className="size-14 rounded-2xl [&_svg]:size-7" /> : null}
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">Your bank</p>
-              <p className={cn("font-semibold tracking-[-0.035em]", bank.ok ? "text-[#4a20c8] dark:text-brand-200" : "text-strong", wide ? "text-2xl" : "text-xl")}>{bank.ok ? `${bank.name} ending ${bank.last4}` : bank.code === "bank_none" ? "Connect the bank your team is paid from" : bank.code === "bank_owed" ? "Settle what's owed first" : bank.words}</p>
+              <p className={cn("font-semibold tracking-[-0.035em]", bank.ok ? "text-figure dark:text-brand-200" : "text-strong", wide ? "text-2xl" : "text-xl")}>{bank.ok ? `${bank.name} ending ${bank.last4}` : bank.code === "bank_none" ? "Connect the bank your team is paid from" : bank.code === "bank_owed" ? "Settle what's owed first" : bank.words}</p>
               <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{bank.ok ? "Charged only for a pay run you approve." : bank.code === "bank_none" ? "A business account, chosen on Stripe's own page. Selestial never sees your bank login or account number." : bank.code === "bank_owed" ? "Once it's settled, connect the bank your next run is paid from." : bank.next}</p>
             </div>
             <BankPage data={data} />

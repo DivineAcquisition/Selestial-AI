@@ -69,7 +69,7 @@ describe("the front page", () => {
   });
 
   it("puts the outline on one box, never on all of them", () => {
-    expect(as("owner", <AgreementsOverview />).split("0_0_0_1.5px_#6838ef").length - 1).toBe(1);
+    expect(as("owner", <AgreementsOverview />).split("0_0_0_1.5px_var(--color-brand-500)").length - 1).toBe(1);
   });
 
   it("gives the office only what is its own to do", () => {

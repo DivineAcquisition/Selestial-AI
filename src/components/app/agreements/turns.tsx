@@ -332,7 +332,7 @@ function Track({ steps }: { steps: readonly Step[] }) {
     <ol aria-label="Since it was sent" className="grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
       {steps.map((step, index) => (
         <li key={step.key} className="relative grid justify-items-center gap-1.5 px-1 text-center">
-          {index > 0 ? <span aria-hidden className={cn("absolute top-[22px] right-1/2 w-full", step.done ? "border-t-[5px] border-brand-500 dark:border-brand-400" : "border-t-[4px] border-dotted border-[#b79ff9] dark:border-brand-400/60")} /> : null}
+          {index > 0 ? <span aria-hidden className={cn("absolute top-[22px] right-1/2 w-full", step.done ? "border-t-[5px] border-brand-500 dark:border-brand-400" : "border-t-[4px] border-dotted border-later dark:border-brand-400/60")} /> : null}
           <span aria-hidden className={cn("relative z-10 grid size-12 place-items-center rounded-full", step.done ? "bg-brand-500 text-white ring-[3px] ring-background" : "border-[2.5px] border-dashed border-brand-500 bg-background text-brand-500 dark:border-brand-400 dark:text-brand-300")}>
             <step.icon className="size-5" />
           </span>
@@ -511,7 +511,7 @@ function Signed({ detail, open }: Turn) {
   );
 }
 
-const DOTS = "border-t-[4px] border-dotted border-[#b79ff9] dark:border-brand-400/60";
+const DOTS = "border-t-[4px] border-dotted border-later dark:border-brand-400/60";
 const DONE = "border-t-[5px] border-brand-500 dark:border-brand-400";
 
 /** The end of its term is near. What happens if nobody does anything, and the last day to say otherwise. */

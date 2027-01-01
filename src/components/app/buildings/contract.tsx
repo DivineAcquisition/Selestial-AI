@@ -141,7 +141,7 @@ export function Contract({ site }: { site: Site }) {
 const Paper = ({ figure }: { figure: string | null }) => (
   <span aria-hidden className="hidden h-40 w-31 -rotate-2 content-start gap-2 rounded-xl bg-white p-4 shadow-[0_0_0_1px_rgb(33_26_53/.08),0_18px_26px_-16px_rgb(33_26_53/.3)] @md/main:grid dark:bg-[#221e31]">
     <span className={cn("text-2xl font-semibold tracking-[-0.05em]", FIGURE)}>{figure ?? "Contract"}</span>
-    <span className="h-1.5 w-16 rounded-full bg-[#d9cdfb] dark:bg-brand-500/40" />
+    <span className="h-1.5 w-16 rounded-full bg-later-soft dark:bg-brand-500/40" />
     <span className="h-1.5 w-20 rounded-full bg-[#e9e2fb] dark:bg-brand-500/25" />
     <span className="h-1.5 w-12 rounded-full bg-[#e9e2fb] dark:bg-brand-500/25" />
   </span>

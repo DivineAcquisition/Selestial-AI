@@ -179,7 +179,7 @@ function Doors() {
 // ── How it runs ──────────────────────────────────────────────────────────────────────────────────
 
 const Dot = ({ icon: Icon, solid }: { icon: LucideIcon; solid?: boolean }) => (
-  <span aria-hidden className={cn("grid size-11 place-items-center rounded-full", solid ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-[#4a20c8] dark:bg-[#33285c] dark:text-brand-100")}>
+  <span aria-hidden className={cn("grid size-11 place-items-center rounded-full", solid ? "bg-brand-500 text-white" : "bg-[#ece6ff] text-figure dark:bg-[#33285c] dark:text-brand-100")}>
     <Icon className="size-5" />
   </span>
 );
