@@ -6,10 +6,10 @@
  * Dispatch's own rules, the reason anyone cannot take it is shown, and places still open stay visible.
  * Offers go out through Dispatch, so a crew cannot be offered around the checks that protect a cleaner's time.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
@@ -210,13 +210,25 @@ function CrewCard({ crew, onEdit }: { crew: Crew; onEdit?: () => void }) {
 
 // ── Choosing a job ──────────────────────────────────────────────────────────────────────────────────
 
+/** How many jobs with open places are found before the picker stops reading and asks. */
+const ENOUGH = 30;
+
 function JobPicker({ selected }: { selected: string | null }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const from = now ? Math.floor(now / DAY) * DAY : 0;
-  const board = useStableQuery(api.dispatchViews.board, now ? { companyId, from, to: from + 15 * DAY } : "skip");
+  // Read a page at a time, until enough open jobs are found or every job was read. Only the second can say all are staffed.
+  const { results, status, loadMore } = usePaginatedQuery(api.crews.jobsToStaff, now ? { companyId, from, to: from + 15 * DAY } : "skip", { initialNumItems: 100 });
+  const [wanted, setWanted] = useState(ENOUGH);
   const [chosen, setChosen] = useState(selected);
-  const jobs = (board?.jobs ?? []).filter((job) => job.status === "scheduled" && job.startsAt > now && (job.openPlaces > 0 || job.jobId === chosen));
+  const upcoming = results.filter((job) => job.startsAt > now);
+  const open = upcoming.filter((job) => job.openPlaces > 0).length;
+  const jobs = upcoming.filter((job) => job.openPlaces > 0 || job.jobId === chosen);
+  const allRead = status === "Exhausted";
+  const reading = !allRead && open < wanted;
+  useEffect(() => {
+    if (reading && status === "CanLoadMore") loadMore(100);
+  }, [reading, status, loadMore]);
   const pick = (jobId: string | null) => {
     setChosen(jobId);
     setJobParam(jobId);
@@ -237,10 +249,12 @@ function JobPicker({ selected }: { selected: string | null }) {
           </Button>
         ) : null}
       </div>
-      {!board ? (
+      {status === "LoadingFirstPage" ? (
         <Skeleton className="mt-3 h-20 rounded-xl" />
       ) : jobs.length === 0 ? (
-        <p className="mt-3 rounded-xl bg-muted/40 px-3 py-3 text-sm text-muted-foreground">Every scheduled job in the next two weeks has the cleaners it needs.</p>
+        <p role="status" className="mt-3 rounded-xl bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
+          {allRead ? "Every scheduled job in the next two weeks has the cleaners it needs." : "No open places so far. Still checking the later jobs."}
+        </p>
       ) : (
         <ul className="-mx-1 mt-3 flex snap-x gap-2 overflow-x-auto px-1 pb-1" aria-label="Jobs with open places">
           {jobs.map((job) => (
@@ -258,6 +272,19 @@ function JobPicker({ selected }: { selected: string | null }) {
           ))}
         </ul>
       )}
+      {jobs.length > 0 && reading && status !== "LoadingFirstPage" ? (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          Still checking the later jobs.
+        </p>
+      ) : null}
+      {!allRead && !reading ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>These are the first {open} jobs with open places. Later jobs aren’t checked yet.</span>
+          <Button variant="outline" size="sm" onClick={() => setWanted(open + ENOUGH)}>
+            Check later jobs
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
