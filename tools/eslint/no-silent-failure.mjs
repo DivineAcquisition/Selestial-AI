@@ -104,4 +104,5 @@ const rule = {
   },
 };
 
-export default { rules: { "no-silent-failure": rule } };
+const plugin = { rules: { "no-silent-failure": rule } };
+export default plugin;

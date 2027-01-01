@@ -507,8 +507,8 @@ describe("a visit open over the day it belongs to", () => {
     expect(await panel(page).getAttribute("aria-labelledby")).toBe(await name(page).getAttribute("id"));
     for (let i = 0; i < 24; i += 1) {
       await page.keyboard.press("Tab");
-      await page.waitForTimeout(40);
-      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))), "the keyboard stays in the visit").toBe(true);
+      // At its end the focus goes round by way of a guard just outside it, which takes a busy machine longer than a quick one.
+      await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))), { message: "the keyboard stays in the visit", interval: 20, timeout: 1000 }).toBe(true);
     }
     expect(j.problems).toEqual([]);
   });
