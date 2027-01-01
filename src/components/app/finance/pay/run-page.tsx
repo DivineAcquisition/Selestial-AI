@@ -154,7 +154,7 @@ function MoneyLine({ collection: c }: { collection: Collection }) {
         const about = s.done ? null : s.id === "cleared" ? c.about.clears : s.id === "paid" ? (c.payFrom ?? c.about.pays) : null;
         return (
           <li key={s.id} className="relative flex gap-3.5 pb-5 last:pb-0">
-            {i < c.steps.length - 1 ? <span aria-hidden className={cn("absolute top-7 bottom-0 left-3 w-0 border-l-[3px]", c.steps[i + 1].done ? "border-solid border-brand-500" : "border-dotted border-[#b79ff9] dark:border-brand-400/50")} /> : null}
+            {i < c.steps.length - 1 ? <span aria-hidden className={cn("absolute top-7 bottom-0 left-3 w-0 border-l-[3px]", c.steps[i + 1].done ? "border-solid border-brand-500" : "border-dotted border-later dark:border-brand-400/50")} /> : null}
             <span aria-hidden className={cn("relative grid size-[1.6rem] shrink-0 place-items-center rounded-full", bad ? "bg-destructive text-white" : s.done ? "bg-brand-500 text-white" : i === next ? "border-4 border-brand-500 bg-white dark:bg-transparent" : "bg-[#e3daff] dark:bg-[#4a3d78]")}>{bad ? <AlertTriangle className="size-3.5" /> : s.done ? <Check className="size-3.5" /> : null}</span>
             <span className="min-w-0 flex-1">
               <span className={cn("block text-base leading-tight font-semibold tracking-[-0.02em]", bad ? "text-destructive-foreground" : "text-strong")}>{s.label}<span className="sr-only">{s.done ? ", done" : ", not yet"}</span></span>

@@ -1,5 +1,8 @@
 # One answer first
 
+> The owner asked for [White Glass](11-white-glass.md) everywhere on January 1, 2027, so `VioletPanel` and the 48px headline are going. What a page
+> says first, and what a door says, stay as below.
+
 For a page with a lot in it. `src/components/app/one-answer.tsx`.
 
 - **Headline**: the page's answer in a short sentence, with the place's name above it. Work it out from the record; never a

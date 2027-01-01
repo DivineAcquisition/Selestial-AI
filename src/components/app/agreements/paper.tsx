@@ -76,7 +76,7 @@ export function SmallPaper({ over, figure, signings = [], size = "md", tilt = 0,
 
 /** A blank still to be answered, where it is on the paper. */
 export function Blank({ children, now, large, onPress }: { children: ReactNode; now?: boolean; large?: boolean; onPress?: () => void }) {
-  const look = cn("inline-block max-w-full rounded-lg border-[1.5px] px-2 text-left font-semibold text-[#4a20c8] dark:text-brand-200", large ? "py-0.5 text-2xl tracking-[-0.03em]" : "text-[0.92em] leading-6", now ? "border-brand-500 bg-[#ebe3ff] dark:bg-brand-500/30" : "border-dashed border-[#a78bfa] bg-[#f7f3ff] dark:bg-brand-500/10");
+  const look = cn("inline-block max-w-full rounded-lg border-[1.5px] px-2 text-left font-semibold text-figure dark:text-brand-200", large ? "py-0.5 text-2xl tracking-[-0.03em]" : "text-[0.92em] leading-6", now ? "border-brand-500 bg-[#ebe3ff] dark:bg-brand-500/30" : "border-dashed border-[#a78bfa] bg-[#f7f3ff] dark:bg-brand-500/10");
   return onPress ? (
     <button type="button" onClick={onPress} className={cn(look, "hover:bg-[#ebe3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-brand-500/30")}>
       {children}

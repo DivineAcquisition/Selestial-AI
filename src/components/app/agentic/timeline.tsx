@@ -66,7 +66,7 @@ export function WorkflowTimeline({ flow, className }: { flow: PlaybookFlow; clas
                   aria-hidden
                   className={cn(
                     "relative grid size-12 shrink-0 place-items-center rounded-full transition-shadow duration-(--duration-fast) group-hover:shadow-[0_0_0_6px_rgb(255_255_255/.2)] motion-reduce:transition-none @3xl/line:size-[3.75rem]",
-                    yours ? "bg-[#ffd070] text-[#5d3f00]" : step.kind === "end" ? "bg-[#d9cdfb] text-[#3f1fa3]" : "bg-white text-[#5a2bdc]",
+                    yours ? "bg-[#ffd070] text-[#5d3f00]" : step.kind === "end" ? "bg-later-soft text-[#3f1fa3]" : "bg-white text-[#5a2bdc]",
                     isOpen && "shadow-[0_0_0_6px_rgb(255_255_255/.32)]",
                   )}
                 >

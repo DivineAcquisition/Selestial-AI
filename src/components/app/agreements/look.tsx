@@ -3,13 +3,13 @@
 /**
  * How the Agreements pages look: plain white glass, no tint and no glow. One box on a screen may wear the thin violet outline
  * (TRACE): the one to press next. The figure and the main button are violet; red is only for what never arrived, was refused or
- * ran out. (docs/design-system/10-violet-glass-cards.md, "Plain white glass")
+ * ran out. (docs/design-system/11-white-glass.md)
  */
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Notice as SharedNotice } from "@/components/app/agreements/shared";
-import { FACES } from "@/components/app/glass";
+import { BIG, FACES, FOCUS, PRESS, TRACE, WHITE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "@/components/icons";
 import { buttonClasses } from "@/components/ui/button-variants";
@@ -17,11 +17,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { initialsOf } from "@/lib/app/agreement-words";
 import { cn } from "@/lib/utils";
 
-export const WHITE = "border border-white bg-white/75 shadow-[0_0_0_1px_rgb(33_26_53/.075),0_14px_26px_-22px_rgb(33_26_53/.34)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[.045] dark:shadow-none";
-export const TRACE = "shadow-[0_0_0_1.5px_#6838ef,0_14px_26px_-22px_rgb(33_26_53/.34)] dark:border-transparent dark:shadow-[0_0_0_1.5px_#a88dff]";
-export const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
-/** A white box that is itself a press. */
-export const PRESS = cn(WHITE, FOCUS, "transition-[transform,background-color] hover:-translate-y-px hover:bg-white motion-reduce:transition-none motion-reduce:hover:translate-y-0 dark:hover:bg-white/[.08]");
+export { BIG, FOCUS, PRESS, TRACE, WHITE };
 
 export function Glass({ children, className, trace, label }: { children: ReactNode; className?: string; trace?: boolean; label?: string }) {
   return (
@@ -46,8 +42,6 @@ export function Answer({ over, title, actions, back, className }: { over?: React
     </header>
   );
 }
-/** A headline's size on these pages: 26px on a phone, 32px on a computer. */
-export const BIG = "font-heading text-[1.625rem] leading-[1.08] font-semibold tracking-[-0.04em] text-balance text-strong @2xl/main:text-[2rem]";
 
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (
@@ -198,8 +192,8 @@ export function StepLine({ at, after, last = "In force", className }: { at: 0 | 
         const now = index === at && !done;
         return (
           <li key={step} aria-current={now || (index === 3 && at === 3) ? "step" : undefined} className="relative grid justify-items-center gap-1.5 text-center">
-            {index > 0 ? <span aria-hidden className={cn("absolute top-[9px] right-1/2 -z-0 h-0 w-full border-t-[3px]", index <= at && !waiting ? "border-solid border-brand-500 dark:border-brand-400" : "border-dotted border-[#b79ff9] dark:border-brand-400/50")} /> : null}
-            <span aria-hidden className={cn("relative z-10 grid size-5 place-items-center rounded-full", done ? "bg-brand-500 text-white" : now ? (waiting ? "border-[2.5px] border-dashed border-brand-500 bg-background" : "border-[4.5px] border-brand-500 bg-background") : "scale-60 bg-[#d9cdfb] dark:bg-[#4a3d78]")}>
+            {index > 0 ? <span aria-hidden className={cn("absolute top-[9px] right-1/2 -z-0 h-0 w-full border-t-[3px]", index <= at && !waiting ? "border-solid border-brand-500 dark:border-brand-400" : "border-dotted border-later dark:border-brand-400/50")} /> : null}
+            <span aria-hidden className={cn("relative z-10 grid size-5 place-items-center rounded-full", done ? "bg-brand-500 text-white" : now ? (waiting ? "border-[2.5px] border-dashed border-brand-500 bg-background" : "border-[4.5px] border-brand-500 bg-background") : "scale-60 bg-later-soft dark:bg-[#4a3d78]")}>
               {done ? (
                 <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M2.5 6.3 5 8.7l4.5-5" />

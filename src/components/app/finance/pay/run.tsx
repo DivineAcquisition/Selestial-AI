@@ -181,7 +181,7 @@ function Sums({ f, chosen, pay, nav, go }: { f: Funding; chosen: Worker[]; pay: 
             <Fact icon={ReceiptIcon} label="Transfer fee" strong>{usd(f.feeCents)}</Fact>
             <Fact icon={RefreshCw} label="Stripe's cost to pay them" strong>{usd(f.payoutCents)}</Fact>
             {f.dueCents ? <Fact icon={ReceiptIcon} label="Left from an earlier run" strong>{usd(f.dueCents)}</Fact> : null}
-            <Fact icon={BankIcon} label={`Charged to ${f.bank.name} ${f.bank.last4}`}><span className="text-[1.05rem] font-semibold text-[#4a20c8] dark:text-brand-200">{usd(chosen.length ? f.totalCents : 0)}</span></Fact>
+            <Fact icon={BankIcon} label={`Charged to ${f.bank.name} ${f.bank.last4}`}><span className="text-[1.05rem] font-semibold text-figure dark:text-brand-200">{usd(chosen.length ? f.totalCents : 0)}</span></Fact>
             <Fact icon={CalendarCheckIcon} label="They're paid">when it clears, about a week</Fact>
           </>
         ) : f.kind === "covered" || f.kind === "short" ? (

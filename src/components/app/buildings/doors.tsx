@@ -36,7 +36,7 @@ export function Doors({ place, at, waiting = {}, narrow, className }: { place: P
         const on = at === id;
         const count = waiting[id] ?? 0;
         return (
-          <Link key={id} href={partHref(place, id)} aria-current={on ? "page" : undefined} className={cn("relative flex min-h-15 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-[#4a20c8] hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200 dark:hover:bg-brand-500/30")}>
+          <Link key={id} href={partHref(place, id)} aria-current={on ? "page" : undefined} className={cn("relative flex min-h-15 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center text-[0.8rem] leading-tight font-semibold tracking-[-0.01em] text-strong", PRESS, on && "bg-[#ebe3ff] text-figure hover:bg-[#ebe3ff] dark:bg-brand-500/30 dark:text-brand-200 dark:hover:bg-brand-500/30")}>
             <Icon className="size-5 text-brand-300" aria-hidden />
             {label}
             {count ? (
