@@ -917,14 +917,14 @@ export const undecide = managerMutation({
 /** Sets customers' type, confirmed by a person. */
 export const setCategory = managerMutation({
   fullPlan: true,
-  support: { capability: "records.edit", summary: "set customer types in the migration" },
+  support: { capability: "records.edit", summary: "set client types in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), category: categoryValidator },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
     editable(migration);
     for (const id of args.rowIds.slice(0, 200)) {
       const row = await ownRow(ctx, migration, id);
-      if (row.kind !== "customers") throw userError("Only customers have a type.");
+      if (row.kind !== "customers") throw userError("Only clients have a type.");
       if (row.result) continue;
       await ctx.db.patch(row._id, { category: { value: args.category, because: "You chose it.", confirmed: true } });
     }
@@ -1070,7 +1070,7 @@ export const readiness = managerQuery({
     if (scheduled && !migration.timezoneConfirmed) blockers.push("Confirm your business timezone, so visit times are read correctly.");
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status === "ready" && (IMPORTABLE as readonly string[]).includes(f.kind));
     for (const file of files) if (!file.mappingConfirmed) blockers.push(`Confirm the columns of ${file.name}.`);
-    if (!files.length) blockers.push("Add at least one file with customers, properties, recurring services or bookings.");
+    if (!files.length) blockers.push("Add at least one file with clients, properties, recurring services or bookings.");
     const kinds = IMPORTABLE.map((kind) => {
       const s = summary[kind] ?? {};
       return { kind, total: s.total ?? 0, ready: s.ready ?? 0, update: s.update ?? 0, duplicate: s.duplicate ?? 0, review: s.review ?? 0, error: s.error ?? 0, skip: s.skip ?? 0, awaiting: s.awaiting ?? 0, written: s.written ?? 0 };
@@ -1171,7 +1171,7 @@ async function finishRun(ctx: MutationCtx, migration: Doc<"migrations">, run: Do
   const c = run.counts;
   const attention = c.failed > 0;
   const words = `${c.created} created, ${c.updated} updated, ${c.linked} matched to existing records, ${c.skipped} skipped${c.failed ? `, ${c.failed} failed` : ""}.`;
-  const notes = [...migration.notes.filter((n) => n.key !== "import"), { key: "import", step: "verify" as const, words: `Import finished: ${words} Nothing has been sent to customers or cleaners.`, tone: attention ? ("attention" as const) : ("done" as const), at: now }];
+  const notes = [...migration.notes.filter((n) => n.key !== "import"), { key: "import", step: "verify" as const, words: `Import finished: ${words} Nothing has been sent to clients or cleaners.`, tone: attention ? ("attention" as const) : ("done" as const), at: now }];
   await ctx.db.patch(migration._id, { status: "imported", step: "verify", notes, updatedAt: now });
   // The counts on screen include what was just written.
   await scheduleCheck(ctx, (await ctx.db.get(migration._id))!);
@@ -1462,9 +1462,9 @@ export const activationReview = managerQuery({
       workflows,
       rate: { textCents, card: card.version },
       untouched: [
-        "Customers aren't messaged by any of this. Sales and Customer care don't reach out to imported customers because they were imported.",
+        "Customers aren't messaged by any of this. Sales and Customer care don't reach out to imported clients because they were imported.",
         "Revenue never reminds anyone about opening balances, and imported history never becomes invoices or pay.",
-        "No permission to text or email customers was created; documented opt-outs stay in force.",
+        "No permission to text or email clients was created; documented opt-outs stay in force.",
       ],
       canRelease: !ctx.support && roleOf(ctx.member.role) === "owner",
       status: migration.status,

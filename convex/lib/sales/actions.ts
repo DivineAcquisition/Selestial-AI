@@ -172,7 +172,7 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
     return { ok: false, detail: `Not sent. ${why}` };
   }
   const customer = await ctx.db.get(opportunity.customerId);
-  if (!customer) return { ok: false, detail: "Not sent. The customer record no longer exists." };
+  if (!customer) return { ok: false, detail: "Not sent. The client record no longer exists." };
   const first = firstNameOf(customer.name);
 
   // Booking: the booking engine requests it, holds the time and confirms it when nothing is outstanding.

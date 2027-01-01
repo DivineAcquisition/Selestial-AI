@@ -127,7 +127,7 @@ export function NewCustomerForm({ onDone }: { onDone: () => void }) {
         <TextArea value={form.access} onChange={set("access")} rows={2} />
       </Field>
       <FormError message={error} />
-      <Submit busy={busy} label="Add customer" onCancel={onDone} />
+      <Submit busy={busy} label="Add client" onCancel={onDone} />
     </form>
   );
 }
@@ -285,7 +285,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
     });
   const setValue = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setValue(key, event.target.value);
-  if (customers && customers.length === 0) return <p className="text-sm text-muted-foreground">Add a customer under Customers & Properties first, then schedule their visit here.</p>;
+  if (customers && customers.length === 0) return <p className="text-sm text-muted-foreground">Add a client in Clients first, then schedule their visit here.</p>;
   const customersCapped = (customers?.length ?? 0) >= 5000;
   return (
     <form
@@ -296,7 +296,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
         if (startsAt === null || endsAt === null) return setError("Choose the day, the start time and the end time.");
         const priceCents = form.price.trim() ? centsFrom(form.price) : undefined;
         if (priceCents === null) return setError("Enter the price as an amount in dollars and cents, or leave it empty.");
-        if (customersCapped && !customers?.some((row) => row._id === form.customerId)) return setError("That customer is not in the first 5,000. Open Clients, find them, and book from their page.");
+        if (customersCapped && !customers?.some((row) => row._id === form.customerId)) return setError("That client is not in the first 5,000. Open Clients, find them, and book from their page.");
         // A service from Services is priced by the engine unless the person typed their own price.
         const fromEngine = service !== null && !typedPrice;
         if (fromEngine && priced && priced.outcome === "incomplete") return setError(`The price needs: ${priced.missing.join(", ")}. Answer them, or type a price.`);
@@ -329,15 +329,15 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Customer">
-          <SearchableSelect value={form.customerId} onValueChange={(next) => setForm((current) => ({ ...current, customerId: next ?? "", propertyId: "" }))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search customers by name, email or phone" required />
+        <Field label="Client">
+          <SearchableSelect value={form.customerId} onValueChange={(next) => setForm((current) => ({ ...current, customerId: next ?? "", propertyId: "" }))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search clients by name, email or phone" required />
           {customersCapped ? <p className="mt-1 text-xs text-muted-foreground">Showing the first 5,000 customers. Open Clients to find anyone older.</p> : null}
         </Field>
         <Field label="Property">
           {form.customerId ? (
             <PropertySelect customerId={form.customerId as Id<"customers">} value={form.propertyId} onChange={(propertyId) => setForm((current) => ({ ...current, propertyId }))} />
           ) : (
-            <Select value={null} onValueChange={() => undefined} options={[]} placeholder="Choose a customer first" disabled />
+            <Select value={null} onValueChange={() => undefined} options={[]} placeholder="Choose a client first" disabled />
           )}
         </Field>
         <Guard fallback={() => null}>

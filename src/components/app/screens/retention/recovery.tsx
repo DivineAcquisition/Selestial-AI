@@ -38,8 +38,8 @@ function NewCase({ open, onClose, onOpened }: { open: boolean; onClose: () => vo
   return (
     <Modal open={open} onClose={onClose} title="Open a case" description="Record what was reported, linked to the service it is about. Retention gathers that visit's record and prepares a first step for you to review.">
       <div className="grid gap-3">
-        <Field label="Customer">
-          <SearchableSelect value={customerId} onValueChange={(next) => (setCustomerId(next ?? ""), setJobId(""))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search customers by name, email or phone" />
+        <Field label="Client">
+          <SearchableSelect value={customerId} onValueChange={(next) => (setCustomerId(next ?? ""), setJobId(""))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search clients by name, email or phone" />
         </Field>
         <Field label="The service this is about" hint={customerId && sources && !sources.visits.length ? "No completed visit is on record for this customer." : "A case about a visit can read its scope, checklist and photos."}>
           <Select value={jobId} onValueChange={(next) => setJobId(next ?? "")} options={[...((sources?.visits ?? [])?.map((row) => ({ value: row.id, label: row.label })) ?? [])]} emptyLabel="Not about one visit" placeholder="Not about one visit" disabled={!sources} searchable="auto" />
@@ -116,7 +116,7 @@ export function RetentionRecoveryScreen() {
             ]}
           />
         }
-        search={<ListSearch label="Search recovery cases" placeholder="Search customer, property or what happened" value={query} onChange={setQuery} />}
+        search={<ListSearch label="Search recovery cases" placeholder="Search client, property or what happened" value={query} onChange={setQuery} />}
       />
       <section aria-label={view === "open" ? "Open cases" : "Closed in the last 90 days"} className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {!list ? (

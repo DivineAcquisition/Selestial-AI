@@ -252,7 +252,7 @@ async function aboutContext(ctx: Ctx, about: Doc<"tasks">["about"], asOf: number
     const customer = await ctx.db.get(job.customerId);
     return [
       { label: "Visit", value: `${when(job.startsAt, asOf, tz)} · ${job.serviceType}`, ref: { kind: "job" as const, id: job._id } },
-      { label: "Customer", value: customer?.name ?? "Unknown", ref: null },
+      { label: "Client", value: customer?.name ?? "Unknown", ref: null },
     ];
   };
   if (about.table === "jobs") return jobContext(about.id);
@@ -264,7 +264,7 @@ async function aboutContext(ctx: Ctx, about: Doc<"tasks">["about"], asOf: number
   }
   const doc = await ctx.db.get(about.id);
   if (!doc || doc.companyId !== ctx.companyId) return [];
-  if (about.table === "customers") return [{ label: "Customer", value: (doc as Doc<"customers">).name, ref: null }];
+  if (about.table === "customers") return [{ label: "Client", value: (doc as Doc<"customers">).name, ref: null }];
   if (about.table === "cleaners") return [{ label: "Cleaner", value: (doc as Doc<"cleaners">).name, ref: null }];
   if (about.table === "salesOpportunities") {
     const opportunity = doc as Doc<"salesOpportunities">;

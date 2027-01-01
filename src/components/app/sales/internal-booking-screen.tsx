@@ -100,7 +100,7 @@ export function InternalBookingScreen() {
         <h1 className="mt-1 font-heading text-[2.4rem] leading-[1.02] font-semibold tracking-[-0.05em] @3xl/main:text-[3.75rem]">Who’s calling?</h1>
         <div className="mt-5 max-w-2xl @3xl/main:mt-7">
           <label className="relative block">
-            <span className="sr-only">Find the customer by name, number or address</span>
+            <span className="sr-only">Find the client by name, number or address</span>
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 text-brand-500 dark:text-brand-300" />
             <input
               type="search"
@@ -119,7 +119,7 @@ export function InternalBookingScreen() {
                 <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                   <p className="text-sm text-muted-foreground">Nobody on record matches. Add them as you book.</p>
                   <Button disabled={busy !== null} loading={busy === "one_time"} onClick={() => create("one_time")}>
-                    <Plus aria-hidden className="size-4" /> New customer
+                    <Plus aria-hidden className="size-4" /> New client
                   </Button>
                 </div>
               ) : (

@@ -103,7 +103,7 @@ describe("drafting, versions and approval", () => {
     const id = await s.make(s.as);
     const detail = await s.get(s.as, id);
     expect(detail.terms).toMatchObject({ counterpartyName: "Dana Whitfield", serviceAddress: "12 Elm St, Austin, TX 78701", accessMethod: "Lockbox 1234", governingState: "TX" });
-    expect(detail.sources.counterpartyName).toMatch(/Customer record/);
+    expect(detail.sources.counterpartyName).toMatch(/Client record/);
     expect(detail.sources.serviceAddress).toMatch(/Property record/);
     expect(detail.version.markdown).toContain("[[TO CONFIRM: Service]]");
     expect(detail.readiness.missing).toContain("serviceName");

@@ -61,7 +61,7 @@ describe("the Overview", () => {
     expect(decision.ref.kind).toBe("approval");
     expect(decision.authorizes).toContain("Rosa");
     expect(decision.ifWaiting).toBeTruthy();
-    expect(decision.context.map((row) => row.label)).toEqual(["Visit", "Customer", "Cleaner"]);
+    expect(decision.context.map((row) => row.label)).toEqual(["Visit", "Client", "Cleaner"]);
     // The agent's run is the steps it took, and it stops where it is waiting on a person.
     expect(decision.run.map((step) => [step.key, step.state])).toEqual([
       ["read", "done"],

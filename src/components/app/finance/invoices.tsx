@@ -83,7 +83,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
               <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-5 py-2.5 font-medium">Invoice</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Customer</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Client</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Due</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">Total</th>

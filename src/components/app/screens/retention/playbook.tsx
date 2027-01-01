@@ -163,7 +163,7 @@ function Connections({ data, rules }: { data: Settings; rules: ReturnType<typeof
   return (
     <div className="grid gap-4">
       <Panel title="Customer email">
-        <CheckboxRow disabled={!data.canEdit || !data.careInbox} checked={f.inbox} onCheckedChange={(checked) => rules.set("inbox", checked)} title="Read customers’ email replies in the Care & Retention inbox" description={data.careInbox ? `Reads ${data.careInbox} from when this is turned on. Only mail from an address on a customer’s record is opened. Nothing is sent, deleted or marked.` : "No inbox is connected for Care & Retention yet. Connect one in Settings › Connected apps, then turn this on."} />
+        <CheckboxRow disabled={!data.canEdit || !data.careInbox} checked={f.inbox} onCheckedChange={(checked) => rules.set("inbox", checked)} title="Read customers’ email replies in the Care & Retention inbox" description={data.careInbox ? `Reads ${data.careInbox} from when this is turned on. Only mail from an address on a client’s record is opened. Nothing is sent, deleted or marked.` : "No inbox is connected for Care & Retention yet. Connect one in Settings › Connected apps, then turn this on."} />
       </Panel>
       <Panel title="Ready to work">
         <ul className="grid gap-2">

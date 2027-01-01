@@ -18,7 +18,7 @@ import { csvCell, download, plural, useMigration } from "./context";
 import { ActivationReview, UndoPanel } from "./activation";
 import { Section, StepHeading } from "./parts";
 
-const RECORD_WORDS: Record<string, string> = { customers: "customer", properties: "property", servicePlans: "recurring", jobs: "visit", cleaners: "team member", importedHistory: "past visit", openingBalances: "opening balance" };
+const RECORD_WORDS: Record<string, string> = { customers: "client", properties: "property", servicePlans: "recurring", jobs: "visit", cleaners: "cleaner", importedHistory: "past visit", openingBalances: "opening balance" };
 
 /** For what didn't fit in one go, such as older service history. */
 function AnotherRound({ held, after }: { held: number; after: Id<"migrations"> }) {
@@ -60,7 +60,7 @@ export function VerifyStep() {
       <StepHeading
         eyebrow="Step 6 of 6"
         title={attention ? "Your import is ready to review" : "Everything in your files is accounted for"}
-        lead={attention ? "Customers, properties and upcoming visits have been imported. Some records need attention before your agents can use them." : "Every row in your files was imported, matched to an existing record, or skipped by your choice."}
+        lead={attention ? "Clients, properties and upcoming visits have been imported. Some records need attention before your agents can use them." : "Every row in your files was imported, matched to an existing record, or skipped by your choice."}
       />
 
       <Section title="What moved" lead={balanced ? "Each count is reconciled with the rows in your files: they add up exactly." : "Some counts don't add up yet; an import may still be running."}>

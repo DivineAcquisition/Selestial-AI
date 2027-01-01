@@ -379,7 +379,7 @@ export const QUESTIONS: Question[] = [
   {
     id: "customers.where",
     for: ["retention"],
-    title: "Where are your customer records today?",
+    title: "Where are your client records today?",
     why: "Follow-up needs to know who your customers are and when you last cleaned for them.",
     kind: "single",
     choices: [

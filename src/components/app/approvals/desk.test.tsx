@@ -35,8 +35,8 @@ describe("a decision on the desk", () => {
   });
 
   it("falls back to the agent's own words, and to its default on what a yes does", () => {
-    const text = words(draw(decision(null, { title: "Move Friday’s clean", authorizes: null, ifWaiting: null, context: [{ label: "Customer", value: "Dana", ref: null }] })));
-    for (const part of ["Move Friday’s clean", "Customer", "Dana", "Sales carries out exactly this, and nothing else.", "It is never treated as approved.", "Hold to approve"]) expect(text, part).toContain(part);
+    const text = words(draw(decision(null, { title: "Move Friday’s clean", authorizes: null, ifWaiting: null, context: [{ label: "Client", value: "Dana", ref: null }] })));
+    for (const part of ["Move Friday’s clean", "Client", "Dana", "Sales carries out exactly this, and nothing else.", "It is never treated as approved.", "Hold to approve"]) expect(text, part).toContain(part);
   });
 
   it("a task handed to a person asks them to decide, with no approving, skipping or selecting", () => {

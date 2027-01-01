@@ -477,7 +477,7 @@ export const addProperty = companyMutation({
   args: { draftId: v.id("salesDrafts"), address: addressValidator, label: v.optional(v.string()), accessInstructions: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const draft = await ownedDraft(ctx, args.draftId);
-    if (!draft.customerId) throw userError("Choose the customer first.");
+    if (!draft.customerId) throw userError("Choose the client first.");
     const customer = await owned(ctx, draft.customerId);
     return insertProperty(ctx, customer._id, customer.kind, args);
   },
@@ -620,7 +620,7 @@ export const saveQuoteFromDraft = companyMutation({
     const draft = await ownedDraft(ctx, args.draftId);
     if (draft.revision !== args.revision) throw userError("The draft changed since this was shown. Review the summary again.");
     if (draft.mode !== "booking") throw userError("Save quotes from Book service. Proposals are sent as proposals.");
-    if (!draft.customerId || !draft.propertyId) throw userError("Choose the customer and address first.");
+    if (!draft.customerId || !draft.propertyId) throw userError("Choose the client and address first.");
     const property = await owned(ctx, draft.propertyId);
     const body = draft.body as DraftBody;
     const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode, bookingDetails(property, body));

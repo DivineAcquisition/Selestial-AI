@@ -103,7 +103,7 @@ export function ReviewStep() {
               <Sparkles className="size-3.5 text-brand-300" aria-hidden />
               {group.name}: one commercial account?
             </p>
-            <p className="text-xs text-muted-foreground">This file includes {group.properties} properties for {group.name}. Their contact details differ, so say whether they&apos;re one customer, with each site as a property.</p>
+            <p className="text-xs text-muted-foreground">This file includes {group.properties} properties for {group.name}. Their contact details differ, so say whether they&apos;re one client, with each site as a property.</p>
           </div>
           <div className="flex gap-2">
             <Button variant="primary" size="sm" disabled={locked} onClick={() => void act(() => decideGroup({ companyId, key: group.key, accepted: true }))}>
@@ -291,8 +291,8 @@ function title(row: Row): string {
   if (row.kind === "customers") return v.name || [v.firstName, v.lastName].filter(Boolean).join(" ") || v.company || `Row ${row.index + 2}`;
   if (row.kind === "properties") return v.label || v.line1 || `Row ${row.index + 2}`;
   if (row.kind === "cleaners") return v.name || [v.firstName, v.lastName].filter(Boolean).join(" ") || `Row ${row.index + 2}`;
-  if (row.kind === "balances") return `${v.externalId ? `Invoice ${v.externalId}` : "Balance"} · ${v.customerName || (v.customerRef ? `customer ${v.customerRef}` : "unknown customer")}`;
-  if (row.kind === "recurring" || row.kind === "bookings" || row.kind === "history") return `${v.service ?? "Service"} · ${v.customerName || (v.customerRef ? `customer ${v.customerRef}` : "unknown customer")}`;
+  if (row.kind === "balances") return `${v.externalId ? `Invoice ${v.externalId}` : "Balance"} · ${v.customerName || (v.customerRef ? `client ${v.customerRef}` : "unknown client")}`;
+  if (row.kind === "recurring" || row.kind === "bookings" || row.kind === "history") return `${v.service ?? "Service"} · ${v.customerName || (v.customerRef ? `client ${v.customerRef}` : "unknown client")}`;
   return Object.values(v).slice(0, 2).join(" · ") || row.cells.slice(0, 3).join(" · ");
 }
 
@@ -385,9 +385,9 @@ function Detail({ row }: { row: Row }) {
             <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
               {row.kind === "customers" ? (
                 <label className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-xs">
-                  <span className="text-muted-foreground">Customer type</span>
+                  <span className="text-muted-foreground">Client type</span>
                   <span className="grid gap-0.5">
-                    <Select aria-label="Customer type" value={row.category?.value ?? ""} disabled={locked || written} placeholder="Choose a type…" onValueChange={(next) => next && void act(() => setCategory({ companyId, rowIds: [row.id], category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+                    <Select aria-label="Client type" value={row.category?.value ?? ""} disabled={locked || written} placeholder="Choose a type…" onValueChange={(next) => next && void act(() => setCategory({ companyId, rowIds: [row.id], category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
                     {row.category ? <span className="text-2xs text-muted-foreground">{row.category.confirmed ? "You chose it." : `Suggested: ${row.category.because}`}</span> : null}
                   </span>
                 </label>
@@ -461,7 +461,7 @@ function MatchActions({ row, targetId }: { row: Row; targetId: string }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <Button variant="outline" size="xs" disabled={locked} onClick={() => void act(() => decide({ companyId, rowIds: [row.id], choice: "keep_existing", targetId }))}>
-        Same {row.kind === "customers" ? "customer" : row.kind === "cleaners" ? "person" : "property"}: keep it as is
+        Same {row.kind === "customers" ? "client" : row.kind === "cleaners" ? "person" : "property"}: keep it as is
       </Button>
       {options.length ? (
         picking ? (
@@ -500,7 +500,7 @@ function Choices({ row }: { row: Row }) {
       ) : null}
       {row.state === "review" && row.kind === "customers" ? (
         <Button variant="outline" size="sm" disabled={locked} onClick={() => void act(() => decide({ companyId, rowIds: [row.id], choice: "create" }))}>
-          Create as its own customer
+          Create as its own client
         </Button>
       ) : null}
       {row.state === "skip" && row.kind === "cleaners" && row.decision?.choice !== "create" ? (
@@ -556,7 +556,7 @@ function BulkBar({ rows, kind, clear }: { rows: Row[]; kind: FileKind; clear: ()
         </Button>
       ) : null}
       {kind === "customers" ? (
-        <Select aria-label="Set customer type" density="compact" className="w-auto" value="" disabled={locked} placeholder="Set customer type…" onValueChange={(next) => next && void done(() => setCategory({ companyId, rowIds: ids, category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+        <Select aria-label="Set client type" density="compact" className="w-auto" value="" disabled={locked} placeholder="Set client type…" onValueChange={(next) => next && void done(() => setCategory({ companyId, rowIds: ids, category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
       ) : null}
       {fields.length ? (
         <span className="flex flex-wrap items-center gap-1">

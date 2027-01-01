@@ -78,7 +78,7 @@ export const send = companyMutation({
   handler: async (ctx, args) => {
     const opportunity = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
     const customer = await ctx.db.get(opportunity.customerId);
-    if (!customer) throw userError("The customer record no longer exists.");
+    if (!customer) throw userError("The client record no longer exists.");
     const body = args.body.trim();
     if (body.length < 2) throw userError("Write the message first.");
     if (body.length > (args.channel === "sms" ? 1200 : 6000)) throw userError(args.channel === "sms" ? "Keep a text under 1,200 characters." : "Keep an email under 6,000 characters.");

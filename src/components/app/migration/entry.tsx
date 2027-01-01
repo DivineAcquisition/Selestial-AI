@@ -85,7 +85,7 @@ export function MigrationBanner() {
       <span className="grid min-w-0 flex-1">
         <span className="text-sm font-semibold text-strong">{status.status ? words.action : "Moving from another system?"}</span>
         <span className="text-xs text-muted-foreground">
-          {status.status === "imported" ? "Your records are in. Check what moved, then release your schedule when you're ready." : status.status === "importing" ? "Your import is running in the background." : status.attention ? `${status.attention} records need your attention.` : "Bring your customers, properties and upcoming work into Selestial."}
+          {status.status === "imported" ? "Your records are in. Check what moved, then release your schedule when you're ready." : status.status === "importing" ? "Your import is running in the background." : status.attention ? `${status.attention} records need your attention.` : "Bring your clients, properties and upcoming work into Selestial."}
         </span>
       </span>
       <ArrowRight className="size-4 text-brand-300 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />

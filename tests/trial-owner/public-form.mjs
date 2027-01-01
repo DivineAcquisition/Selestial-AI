@@ -10,7 +10,8 @@
  * @param {(page: import("playwright").Page, name: string) => Promise<unknown>} [seen] Called on every page, for a screenshot.
  */
 export async function fillPublicForm(page, name, done, answers, seen = async () => {}) {
-  for (let step = 0; step < 14; step += 1) {
+  let [step, tries] = [0, 0];
+  while (step < 14) {
     await page.waitForTimeout(500);
     if (await page.getByText(done).first().isVisible().catch(() => false)) return step;
     await seen(page, `${name}-${step}`);
@@ -36,9 +37,14 @@ export async function fillPublicForm(page, name, done, answers, seen = async () 
     if (await free.count()) { await free.first().click(); await page.waitForTimeout(600); const time = page.locator("button:visible:enabled").filter({ hasText: /\d{1,2}(:\d\d)?\s?(AM|PM)/i }); if (await time.count()) await time.first().click(); await page.waitForTimeout(500); }
     const next = page.getByRole("button", { name: /^(continue|start my application|see my price|save and continue|save details|send|request a|request my|submit|agree|book|confirm|sign|review)/i }).and(page.locator(":enabled")).last();
     // Still pricing or saving what was just chosen: the button comes back by itself, sooner or later by how busy the machine is.
-    await next.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
-    if (!(await next.count())) { throw new Error(`${name} stopped at: ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`); }
+    // Or the page before was still on screen when this one was answered: whatever is there now is answered again.
+    if (!(await next.first().waitFor({ timeout: 3_000 }).then(() => true, () => false))) {
+      tries += 1;
+      if (tries < 6) continue;
+      throw new Error(`${name} stopped at: ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`);
+    }
     await next.click();
+    [step, tries] = [step + 1, 0];
   }
   throw new Error(`${name} never finished: ${(await page.evaluate(() => document.body.innerText)).slice(0, 600)}`);
 }

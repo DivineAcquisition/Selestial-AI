@@ -294,7 +294,7 @@ describe("A migration, end to end", () => {
     // Sam is already a client, by name, email and address: matched, and kept as is.
     expect(by("104")).toMatchObject({ state: "duplicate", decision: null, auto: { choice: "keep_existing" } });
     expect(by("104").matches[0].why).toMatch(/Same email.*name|Same name/);
-    expect(by("106")).toMatchObject({ state: "error", problems: ["It has no customer or company name."] });
+    expect(by("106")).toMatchObject({ state: "error", problems: ["It has no client or company name."] });
 
     const checked = (await as.query(api.migration.view, { companyId }))!.migration;
     expect(checked.groups[0]).toMatchObject({ name: "Harbor Dental", properties: 2, accepted: null, auto: true });

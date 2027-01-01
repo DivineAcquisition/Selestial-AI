@@ -411,7 +411,7 @@ function Sessions() {
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Customer</th>
+                <th className="py-2 pr-3 font-medium">Client</th>
                 <th className="py-2 pr-3 font-medium">Where it stands</th>
                 <th className="py-2 pr-3 font-medium">Time</th>
                 <th className="py-2 pr-3 font-medium">Payment</th>

@@ -147,7 +147,7 @@ function RecordPreview({ options, message }: { options: Data["previewable"]; mes
   return (
     <div className="grid gap-2 rounded-xl border border-dashed border-border p-3">
       <Field label="Preview with a real customer" hint="Uses their open quote to show the words. Nothing is sent.">
-        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose a customer…" />
+        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose a client…" />
       </Field>
       {!message && chosen ? <p className="text-xs text-muted-foreground">Fix the wording above to preview it.</p> : null}
       {preview ? (

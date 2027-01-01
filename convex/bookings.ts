@@ -121,7 +121,7 @@ export const request = companyMutation({
       const existing = await ctx.db.get(draft.bookingId);
       if (existing && existing.status !== "cancelled") throw userError("This draft already has a booking. Open it instead of booking again.");
     }
-    if (!draft.customerId || !draft.propertyId) throw userError("Choose the customer and the service address.");
+    if (!draft.customerId || !draft.propertyId) throw userError("Choose the client and the service address.");
     const customer = await owned(ctx, draft.customerId);
     const property = await owned(ctx, draft.propertyId);
     if (property.customerId !== customer._id) throw userError("That address belongs to a different customer.");

@@ -401,7 +401,7 @@ export const TEMPLATES: Record<TemplateId, Template> = {
         ? {
             state: "waiting_info",
             statusLine: "Waiting for your customers and past visits.",
-            blocker: { kind: "information", words: "There are no customers or past visits yet. Import your customer list and Retention will review it.", action: { label: "Import customers", href: "/app/clients" } },
+            blocker: { kind: "information", words: "There are no customers or past visits yet. Import your client list and Retention will review it.", action: { label: "Import clients", href: "/app/clients" } },
           }
         : null,
     queuedLine: "Waiting to review your customers' services.",

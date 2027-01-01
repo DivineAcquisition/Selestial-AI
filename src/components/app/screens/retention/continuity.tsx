@@ -271,7 +271,7 @@ export function RetentionContinuityScreen() {
               <ClientRow
                 key={row.agreementId}
                 under={row.caseStatus ? `Decision: ${row.caseStatus.toLowerCase()}` : null}
-                name={row.customer || "Customer"}
+                name={row.customer || "Client"}
                 segment="commercial"
                 line={`${plainDates(row.words)}, ${row.title}`}
                 meta={row.noticeBy ? `notice due by ${plainDates(row.noticeBy)}${row.noticePassed ? " (passed)" : ""}` : "no notice date on the agreement"}

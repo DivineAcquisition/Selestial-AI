@@ -178,7 +178,7 @@ function retentionPreview(input: Inputs): Body {
   return {
     title: cadence ? `Follow-up plan: back ${CADENCE_WORDS[cadence]}` : "Customer follow-up plan",
     sections: [
-      { heading: "Who it covers today", lines: [eligible ? `${plural(eligible, "customer")} with a recent visit and no recurring plan` : "Nobody yet: there is no visit history on record. Import customers and visits, or it applies to future ones."] },
+      { heading: "Who it covers today", lines: [eligible ? `${plural(eligible, "customer")} with a recent visit and no recurring plan` : "Nobody yet: there is no visit history on record. Import clients and visits, or it applies to future ones."] },
       { heading: "When", lines: [`After ${lapse ?? PLAN_LAPSE_DAYS} days without a visit${lapse ? "" : " (a starting point for you to confirm)"}`] },
       { heading: "Draft message", lines: [planMessage(input.company, cadence)] },
       ...(channels.length ? [{ heading: "Channels", lines: channels }] : []),
