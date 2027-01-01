@@ -11,16 +11,15 @@ import { InputNotice } from "@/lib/app/request-error";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookHistory, PlaybookSections, type PlaybookFlow } from "@/components/app/agentic";
+import { HowItWorks, PlaybookHistory, PlaybookSections, PlaybookWaiting, type PlaybookFlow } from "@/components/app/agentic";
+import { Notice } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { SaveBar, useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { CheckCircle2, Gauge, HistoryIcon, Megaphone, Plus, Search, ShieldCheck, Target, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips, Select } from "@/components/ui/selection";
-import { Skeleton } from "@/components/ui/skeleton";
 import { centsFrom, longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 
@@ -78,15 +77,7 @@ export function MarketingSetupScreen() {
   // A save starts a new revision, which starts the form afresh; whether it was saved here is kept above it.
   const [savedHere, setSavedHere] = useState(false);
   if (!view) {
-    return (
-      <>
-        <Headline over="Playbook" title="From your goal to a live campaign" />
-        <div className="grid gap-4" aria-busy="true" aria-label="Loading Marketing's Playbook">
-          <Skeleton className="h-72 rounded-2xl" />
-          <Skeleton className="h-48 rounded-2xl" />
-        </div>
-      </>
-    );
+    return <PlaybookWaiting agent="marketing" />;
   }
   return <SetupForm key={view.setup?.revision ?? "new"} view={view} savedHere={savedHere} onSaved={() => setSavedHere(true)} />;
 }
@@ -248,22 +239,25 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
   return (
     <>
       <div className="grid gap-5">
-        {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
-        {view.setup?.confirmedAt ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4 text-success-foreground" aria-hidden /> Confirmed {longDay(view.setup.confirmedAt, timezone)}
-            {view.setup.confirmedBy ? ` by ${view.setup.confirmedBy}` : ""}.
-          </p>
-        ) : (
-          <p className="rounded-xl border border-brand-500/30 bg-brand-500/[0.05] px-3.5 py-3 text-sm text-strong">
-            From your records: {g.from.services} published service{g.from.services === 1 ? "" : "s"}, {g.from.areas} service-area ZIP{g.from.areas === 1 ? "" : "s"}
-            {g.from.bookingPage ? ", your booking page" : ""}
-            {g.from.reviews ? `, ${g.from.reviews} Google reviews` : ""}. Check each, choose your goals, and confirm.
-          </p>
-        )}
-
-        <PlaybookSections
-          label="Marketing's Playbook"
+        <PlaybookSections agent="marketing"
+          status={
+            <>
+              {!view.access.ok ? <Notice tone="warning">{view.access.reason}</Notice> : null}
+              {view.setup?.confirmedAt ? (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle2 className="size-4 text-success-foreground" aria-hidden /> Confirmed {longDay(view.setup.confirmedAt, timezone)}
+                  {view.setup.confirmedBy ? ` by ${view.setup.confirmedBy}` : ""}.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  From your records: {g.from.services} published service{g.from.services === 1 ? "" : "s"}, {g.from.areas} service-area ZIP{g.from.areas === 1 ? "" : "s"}
+                  {g.from.bookingPage ? ", your booking page" : ""}
+                  {g.from.reviews ? `, ${g.from.reviews} Google reviews` : ""}. Check each, choose your goals, and confirm.
+                </p>
+              )}
+            </>
+          }
+         
           how={
             <HowItWorks
               does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}

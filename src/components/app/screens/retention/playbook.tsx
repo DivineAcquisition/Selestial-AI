@@ -7,13 +7,12 @@
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, lineAction, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { changeLines, type ChangeField } from "@/lib/app/agentic";
 import { Field, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
-import { onVioletQuiet } from "@/components/app/one-answer";
 import { Clock, Hand, HistoryIcon, Link2, ShieldCheck, Workflow as WorkflowIcon } from "@/components/icons";
 import { Panel } from "@/components/app/shell";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -208,7 +207,7 @@ function firstServiceFlow(f: RulesForm, companyName: string): PlaybookFlow {
       { id: "read", kind: "agent", when: "When they answer", title: "The answer is recorded", summary: "Kept with the customer and the visit. A concern opens a case, so someone acts on it." },
       { id: "you", kind: "person", when: `Within ${f.due} hours`, title: "A concern comes to you", summary: "The case shows what happened and what to do about it.", fixed: "Safety, damage, theft and staff-conduct concerns always come to a person." },
     ],
-    action: <a href="#policies" className={onVioletQuiet}>Change your policies</a>,
+    action: <a href="#policies" className={lineAction}>Change your policies</a>,
   };
 }
 
@@ -261,9 +260,9 @@ export function RetentionPlaybookScreen() {
     <>
       <div className="grid gap-5">
         {leave}
-        <PlaybookSections
+        <PlaybookSections agent="retention"
           sections={sections}
-          label="Retention Playbook"
+         
           notice={<FollowUpPlanCard />}
           how={
             <HowItWorks

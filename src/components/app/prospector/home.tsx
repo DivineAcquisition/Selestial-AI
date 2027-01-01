@@ -53,7 +53,6 @@ export function ProspectorHome() {
         agent="prospector"
         name="Prospector"
         lead={PROSPECTOR_LEAD}
-        briefing={false}
         activity={<ProspectorActivity />}
         performance={<ProspectorPerformance />}
         overview={
@@ -107,7 +106,6 @@ function FirstUse({ home }: { home: Home }) {
       agent="prospector"
       name="Prospector"
       lead={PROSPECTOR_LEAD}
-      briefing={false}
       activity={<ProspectorActivity />}
       performance={<ProspectorPerformance />}
       primary={
@@ -191,7 +189,6 @@ function WithCampaigns({ home }: { home: Home }) {
       agent="prospector"
       name="Prospector"
       lead={PROSPECTOR_LEAD}
-      briefing={false}
       activity={<ProspectorActivity />}
       performance={<ProspectorPerformance />}
       status={lead.status === "archived" ? undefined : { label: `${status.label}: ${lead.name}`, tone: toneOfBadge(status.tone) }}

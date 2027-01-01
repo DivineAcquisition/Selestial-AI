@@ -11,18 +11,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookSections, type PlaybookSection } from "@/components/app/agentic/sections";
+import { HowItWorks, PlaybookSections, PlaybookWaiting, type PlaybookSection } from "@/components/app/agentic/sections";
 import type { PlaybookFlow } from "@/components/app/agentic/timeline";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
 import { CalendarIcon, Check, Clock, Lock, MessagesSquare, Save, Search, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
-import { hoursWords } from "./compose";
+import { names, outreachFlows, segmentName } from "./flows";
 import { ProspectorOnboarding } from "./onboarding";
 import { ACCOUNTS_PATH, Note, type Onboarding } from "./shared";
 import { argsOf, draftFrom, StrategyFields, type StrategyDraft, type StrategyPart } from "./strategy-form";
@@ -35,21 +34,12 @@ function daysWords(weekdays: number[]): string {
   return days.length > 2 && days.at(-1)! - days[0]! === days.length - 1 ? `${DAYS[days[0]!]} to ${DAYS[days.at(-1)!]}` : days.map((day) => DAYS[day]).join(", ");
 }
 
-const LEAD = "What Prospector approaches, how it writes and what it may spend.";
-
 export function ProspectorStrategyScreen() {
   const { companyId } = useCompany();
   const hoursOnly = useSearchParams().get("part") === "hours";
   const onboarding = useStableQuery(api.prospector.onboarding, { companyId });
   if (!onboarding) {
-    return (
-      <>
-        <PageHeader title="Playbook" lead={LEAD} />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector's strategy">
-          <Skeleton className="h-96 rounded-2xl" />
-        </div>
-      </>
-    );
+    return <PlaybookWaiting agent="prospector" />;
   }
   // Walkthrough hours can be set before anything is confirmed: a first campaign asks for them.
   if (onboarding.status !== "active") return hoursOnly ? <WalkthroughHoursScreen /> : <ProspectorOnboarding />;
@@ -87,55 +77,15 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
   const fields = (parts: readonly StrategyPart[], more: { open?: readonly StrategyPart[]; used?: React.ReactNode } = {}) => (
     <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!canEdit} parts={parts} {...more} />
   );
-  const label = (key: string) => onboarding.segments.find((row) => row.key === key)?.label ?? draft.customSegments.find((row) => `custom:${row.key}` === key)?.label ?? key;
-  const names = (list: string[]) => (list.length ? `${list.slice(0, 2).join(", ")}${list.length > 2 ? ` and ${list.length - 2} more` : ""}` : "None chosen");
+  const label = (key: string) => segmentName(onboarding, draft, key);
   const { limits } = draft;
   const offered = onboarding.suggestions.services.filter((row) => draft.serviceIds.includes(row.id)).map((row) => row.name);
   const budget = overview?.started ? overview.budget : null;
   const never = calls?.started ? calls.never : [];
   const open = hours?.schedule.enabled ? daysWords(hours.schedule.hours.map((row) => row.weekday)) : "";
-  const found = { id: "found", kind: "trigger" as const, title: "Found", summary: names(draft.targets.map(label)) };
-  const sales = { id: "sales", kind: "person" as const, title: "Walkthrough", summary: "Sales takes over" };
-  const flows: PlaybookFlow[] = [
-    {
-      id: "email",
-      label: "Email",
-      title: "From a stranger to a walkthrough",
-      steps: [
-        found,
-        { id: "first", kind: "message", title: "First email", when: `${limits.dailyNew} a day`, summary: "To an address that was checked", details: <p>Weekdays, {hoursWords(limits.sendStartHour, limits.sendEndHour)} where they are. The Owner approves a campaign&apos;s first email before anything goes.</p> },
-        ...(limits.followUps ? [{ id: "follow", kind: "message" as const, title: limits.followUps === 1 ? "Follow-up" : `${limits.followUps} follow-ups`, when: `${limits.followUpDays.join(", then ")} business days`, summary: "Only if nobody has replied", details: <p>Business days, each counted from the email before it. Any reply, from anyone there, stops them. So does a call back or a visit where someone was met.</p> }] : []),
-        { id: "yours", kind: "person" as const, title: "Your call", summary: "If they stay quiet", details: <p>A day after an email with no answer, it joins your call list. You call from your own phone.</p> },
-        sales,
-      ],
-    },
-    {
-      id: "call",
-      label: "Call",
-      title: "From a number to a walkthrough",
-      steps: [
-        found,
-        { id: "list", kind: "agent", title: "On your list", when: "Up to 12 a day", summary: "With who to ask for and what to say", details: <p>Call backs that are due come first, then anyone who wrote back, then emails with no answer.</p> },
-        { id: "ring", kind: "person", title: "You call", summary: "Prospector never dials", details: <p>From your own phone, on a weekday between 8 and 6 where they are.</p> },
-        { id: "again", kind: "wait", title: "No answer", when: "After 2 business days", summary: "Three tries, then it stops" },
-        sales,
-      ],
-    },
-    {
-      id: "visit",
-      label: "Visit",
-      title: "From a street to a walkthrough",
-      steps: [
-        found,
-        { id: "trip", kind: "agent", title: "Close together", when: "Up to 5 doors", summary: "Picked for you, changed by you" },
-        { id: "knock", kind: "person", title: "You knock", summary: "With who to ask for", details: <p>Tick what you see at the door. It goes to Sales with the walkthrough.</p> },
-        { id: "rest", kind: "wait", title: "Left alone", when: "For 30 days", summary: "After a visit, whatever came of it" },
-        sales,
-      ],
-    },
-  ];
+  const flows = outreachFlows(onboarding, draft);
   const sections: PlaybookSection[] = [
-    { id: "how", label: "How it works", flows },
+    { id: "how", label: "Step by step", flows },
     { id: "who", label: "Who and where", icon: Users, detail: names(draft.targets.map(label)), content: fields(["targets", "roles", "area", "size"]) },
     { id: "offer", label: "What it says", icon: MessagesSquare, detail: offered.length ? names(offered) : "Nothing chosen yet", content: fields(["offer", "signature"], { open: ["offer"] }) },
     {
@@ -196,13 +146,13 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
     <>
       <ReturnBanner />
       <div className="grid min-w-0 gap-5">
-        <PlaybookSections
+        <PlaybookSections agent="prospector"
           sections={sections}
           initial={params.get("part") === "hours" ? "hours" : undefined}
-          notice={
+          status={
             !canEdit ? <Note>Only an Owner or a manager can change Prospector&apos;s strategy, and only the Owner can widen it.</Note> : null
           }
-          how={<HowItWorks more={<Link className="font-medium text-brand-300 hover:underline" href="/app/settings/agents">Agent Controls: what it may do without asking</Link>} does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes, follows up and answers simple questions", "Lists who to call and which doors are close together"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Anything it isn't sure how to answer", "A wider strategy. Narrowing applies at once. Widening is shown to you first"]} />}
+          how={<HowItWorks does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes, follows up and answers simple questions", "Lists who to call and which doors are close together"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Anything it isn't sure how to answer", "A wider strategy. Narrowing applies at once. Widening is shown to you first"]} />}
         />
 
         {canEdit && (dirty || preview || saved || error) ? (

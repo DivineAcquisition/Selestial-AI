@@ -18,12 +18,11 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, StepFact, StopConditions, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, lineAction, MessagePreview, PlaybookHistory, PlaybookSections, PlaybookWaiting, StepFact, StopConditions, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, levelLabel, type Action } from "@/components/app/screens/agent-permissions";
 import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { onVioletQuiet } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { Clock, Hand, HistoryIcon, Link2, MessagesSquare, Plus, Trash2, Users, Wallet, Workflow as WorkflowIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -129,26 +128,25 @@ export function SalesPlaybookScreen() {
     <HowItWorks
       does={["Answers new inquiries by text or email and asks only what it needs to price", "Sends quotes from your published services and follows up on your timing", "Holds a time and requests the booking once your requirements are met"]}
       comesToYou={["Anything it has no approved answer for", "Prices outside your discount band or above your review amount", "Damage, complaints, refunds and anything legal", "An opportunity after its last reminder goes unanswered"]}
-      status={
-        gaps > 0 ? (
-          <p className="text-sm text-warning-foreground">
+    />
+  );
+  const status =
+    gaps > 0 ? (
+          <p className="text-sm text-strong">
             {gaps} connection{gaps === 1 ? " needs" : "s need"} attention.{" "}
-            <a href="#connections" className="font-medium underline underline-offset-4">
+            <a href="#connections" className="font-semibold text-brand-300 underline underline-offset-4">
               See what&apos;s missing
             </a>
           </p>
-        ) : null
-      }
-    />
-  );
+        ) : null;
   return (
     <div className="grid gap-5" aria-busy={playbook === undefined || permissions === undefined}>
-      {playbook === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Editor playbook={playbook} permissions={mine} permissionsLoaded={permissions !== undefined} followUp={followUpAction} readiness={readiness ?? null} canEditPermissions={role === "owner"} how={how} />}
+      {playbook === undefined ? <PlaybookWaiting agent="sales" /> : <Editor playbook={playbook} permissions={mine} permissionsLoaded={permissions !== undefined} followUp={followUpAction} readiness={readiness ?? null} canEditPermissions={role === "owner"} how={how} status={status} />}
     </div>
   );
 }
 
-function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness, canEditPermissions, how }: { playbook: Playbook; permissions: Action[]; permissionsLoaded: boolean; followUp: Action | null; readiness: FunctionReturnType<typeof api.salesInquiries.readiness> | null; canEditPermissions: boolean; how: React.ReactNode }) {
+function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness, canEditPermissions, how, status }: { playbook: Playbook; permissions: Action[]; permissionsLoaded: boolean; followUp: Action | null; readiness: FunctionReturnType<typeof api.salesInquiries.readiness> | null; canEditPermissions: boolean; how: React.ReactNode; status: React.ReactNode }) {
   const { companyId, name: companyName } = useCompany();
   const save = useMutation(api.salesInquiries.savePlaybook);
   const { busy, error, run, setError } = useRun();
@@ -426,7 +424,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
   return (
     <div className="grid gap-5">
       {leave}
-      <PlaybookSections sections={sections} label="Sales Playbook" how={how} />
+      <PlaybookSections agent="sales" sections={sections} how={how} status={status} />
       {can && draft.dirty ? (
         <ChangeReview
           changes={changes}
@@ -507,7 +505,7 @@ function sequenceFlow({ sequence, hours, disabled, voice, followUp, rule, onChan
     ) : undefined,
     action:
       !disabled && hours.length < SEQUENCE_LIMITS.reminders ? (
-        <button type="button" className={onVioletQuiet} onClick={() => onChange([...hours, nextReminderHours(hours)])}>
+        <button type="button" className={lineAction} onClick={() => onChange([...hours, nextReminderHours(hours)])}>
           <Plus aria-hidden className="size-4" /> Add a reminder
         </button>
       ) : undefined,

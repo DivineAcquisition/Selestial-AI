@@ -494,7 +494,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
     // renders above the page's own header.
     if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
       const entry = agentById(agent);
-      if (support || entry?.workflow !== "built" || entry.id === "prospector")
+      if (support || entry?.workflow !== "built")
         return <>{children}</>;
       return (
         <AgentWorkspace key={companyId + agent} agent={entry.id}>

@@ -30,7 +30,6 @@ import { EarlyOfferNote } from "@/components/app/billing/early-offer";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { FreeUpgrade } from "@/components/app/recruiter-start";
 import AgentWorkspace from "@/components/app/agent-workspace/workspace";
-import { AgentFacts, AgentProfileHeader } from "@/components/app/agent-profile";
 import { AgentSummary } from "@/components/app/screens/agent-controls";
 import { NoDecisions } from "@/components/app/overview/decision-card";
 import { Recovery } from "@/components/app/recovery";
@@ -476,15 +475,10 @@ const controlRow = (agent: string, responsibility: string, levels: { execute: nu
   work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
 });
 
-/** The agent-card art in the workspace: an agent's profile header, Agent Controls rows, and an all-clear empty state. */
+/** The agent-card art in the workspace: Agent Controls rows, and an all-clear empty state. */
 function AgentArtScreen() {
   return (
     <div className="grid max-w-4xl gap-5">
-      {(["sales", "dispatch"] as const).map((agent) => (
-        <AgentProfileHeader key={agent} agent={agent} title={agent === "sales" ? "Sales" : "Dispatch"} lead={agent === "sales" ? "Answers inquiries, prepares quotes and follows up." : "Offers open visits and covers call-outs."} actions={<Button variant="outline" size="sm">Operations</Button>}>
-          <AgentFacts agent={agent} />
-        </AgentProfileHeader>
-      ))}
       <ul className="grid gap-3">
         <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
         <AgentSummary agent={controlRow("dispatch", "Offers open visits and covers call-outs.", { execute: 1, execute_and_report: 2, propose: 5, off: 1 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
@@ -521,8 +515,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "agreements-template": () => inAgreements(<TemplateEditor templateId={agreementTemplates[(params.get("which") ?? "homes") as "homes"]} />),
   "agreements-one": () => inAgreements(<AgreementDetail agreementId={agreementIds[params.get("who") ?? "priya"]} />),
   "agreements-client": () => <DocumentsTab profile={{ id: "customer_visual", name: "Hannah Morales" } as never} />,
-  "retention-home": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
-  "retention-clear": () => <AgentWorkspace agent="retention">{null}</AgentWorkspace>,
+  "retention-home": () => <RetentionOverviewScreen />,
+  "retention-clear": () => <RetentionOverviewScreen />,
   "retention-operations": () => <RetentionOverviewScreen />,
   "retention-attention": () => <RetentionAttentionScreen />,
   "retention-recovery": () => <RetentionRecoveryScreen />,

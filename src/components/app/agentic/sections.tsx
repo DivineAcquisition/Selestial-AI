@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * One layout for every agent's Playbook (docs/design-system/09-one-answer.md): what the agent does as a line of steps, then
- * a door to each part of its rules people change most. The finer parts wait behind one more door, "More settings", which says
- * what is in it and whether something there needs a person. A door's part opens on its own, with the others in a row above it.
+ * One layout for every agent's Playbook (docs/design-system/12-agent-pages.md), always in this order: whose it is and the way
+ * back; what stops it, if anything; what it does as a line of steps; a press for each part of its rules people change most,
+ * with the finer parts behind "More settings"; and, folded at the end, what it does and what comes to you. A part opens on its
+ * own, with the others in a row above it.
  *
  * The parts are tabs whichever way they are drawn, so the arrow keys, Home and End move between them. They stay mounted, so
  * an edit in progress in one is not lost by looking at another. The open one is in the address (`#section`), so it can be
@@ -11,12 +12,18 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { ChevronLeft, FileText, Settings2 as SlidersHorizontal, type LucideIcon } from "@/components/icons";
+import Link from "next/link";
+
+import { ChevronLeft, ChevronRight, FileText, Settings2 as SlidersHorizontal, type LucideIcon } from "@/components/icons";
+import { Skeleton } from "@/components/ui/skeleton";
+import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
-import { DoorBody, doorClass, Headline } from "../one-answer";
+import { AGENT_NAME, AgentAvatar, type AgentId } from "../agent";
+import { IconTile, RoundPress } from "../agreements/look";
+import { BIG, PRESS, WHITE } from "../glass";
 import { OpenButton } from "../open-button";
-import { FlowPicker, WorkflowTimeline, type PlaybookFlow } from "./timeline";
+import { WorkflowTimeline, type PlaybookFlow } from "./timeline";
 
 export type PlaybookSection = {
   id: string;
@@ -45,14 +52,61 @@ function readHash(names: readonly string[]): string | null {
   return names.map((name) => name.split("/")).find((parts) => parts.includes(hash))?.[0] ?? null;
 }
 
-/** Doors in full rows: four sit two by two, anything else three across. */
-const doorRows = (count: number) => (count === 4 ? "grid gap-3 @2xl/main:grid-cols-2" : count < 3 ? "grid gap-3 @2xl/main:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" : "grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3");
+/** Presses in full rows: three or six sit three across, anything else two by two. */
+const doorRows = (count: number) => cn("grid gap-3", count > 1 && "@2xl/main:grid-cols-2", count % 3 === 0 && "@3xl/main:grid-cols-3");
+const doorLook = cn("flex h-full w-full min-w-0 items-center gap-3.5 rounded-2xl px-4 py-3.5 text-left", PRESS);
 
-export function PlaybookSections({ sections, label = "Playbook sections", initial, actions, how, notice, className }: { sections: readonly PlaybookSection[]; label?: string; /** The section to open when the address names none, e.g. after a connection returns. */ initial?: string; /** Beside the headline, such as Pause. */ actions?: React.ReactNode; /** What the agent does and what comes to a person (`HowItWorks`), folded under the headline. */ how?: React.ReactNode; /** Something to decide or fix before the doors. */ notice?: React.ReactNode; className?: string }) {
+function DoorFace({ icon, title, detail, flag, aside, expanded }: { icon: LucideIcon; title: string; detail?: React.ReactNode; flag?: string | null; aside?: React.ReactNode; expanded?: boolean }) {
+  return (
+    <>
+      <IconTile icon={icon} />
+      <span className="min-w-0 flex-1">
+        <span data-door-title className="block text-base leading-tight font-semibold tracking-[-0.02em] text-strong">{title}</span>
+        {/* What needs a person is said in place of what is there now: one line, in violet. */}
+        {flag ? <span className="mt-0.5 block text-sm leading-snug font-semibold text-brand-300">{flag}</span> : <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{detail}</span>}
+      </span>
+      {aside}
+      <ChevronRight className={cn("size-4 shrink-0 text-brand-300 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} aria-hidden />
+    </>
+  );
+}
+
+/** The top of an agent's Playbook: the way back, whose it is, and what this page says. */
+export function PlaybookHeader({ agent, title, onBack, actions, className }: { agent: AgentId; /** The open part. Left out: the Playbook itself. */ title?: React.ReactNode; onBack?: () => void; actions?: React.ReactNode; className?: string }) {
+  const name = AGENT_NAME[agent];
+  return (
+    <header className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-3", className)}>
+      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+        {onBack ? <RoundPress icon={ChevronLeft} label="Back to the Playbook" onPress={onBack} /> : <RoundPress icon={ChevronLeft} label={`Back to ${name}`} href={linkTo(agent)!} />}
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <AgentAvatar agent={agent} size="sm" /> {name} Playbook
+          </p>
+          <h1 className={cn("mt-1.5", BIG)}>{title ?? `How ${name} works.`}</h1>
+        </div>
+      </div>
+      {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}
+
+/** A Playbook before its rules have come. */
+export function PlaybookWaiting({ agent }: { agent: AgentId }) {
+  return (
+    <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-5">
+      <PlaybookHeader agent={agent} />
+      <div aria-busy="true" aria-label={`Loading ${AGENT_NAME[agent]}’s Playbook`} className="grid gap-4">
+        <Skeleton className="h-64 rounded-3xl" />
+        <Skeleton className="h-20 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+export function PlaybookSections({ agent, sections, label = `${AGENT_NAME[agent]}’s Playbook`, initial, how, status, notice, className }: { agent: AgentId; sections: readonly PlaybookSection[]; label?: string; /** The section to open when the address names none, e.g. after a connection returns. */ initial?: string; /** What the agent does and what comes to a person (`HowItWorks`), folded at the end. */ how?: React.ReactNode; /** One line under the headline: what stops it, or who confirmed it. */ status?: React.ReactNode; /** Something to decide before the presses. */ notice?: React.ReactNode; className?: string }) {
   const ids = sections.map((section) => section.id);
   const first = initial && ids.includes(initial) ? initial : (ids[0] ?? "");
   const [active, setActive] = useState<string>(first);
-  const [flowId, setFlowId] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -116,8 +170,6 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
 
   const home = sections[0];
   const atHome = current?.id === home?.id;
-  const flows = home?.flows ?? [];
-  const flow = flows.find((entry) => entry.id === flowId) ?? flows[0] ?? null;
 
   const tab = (section: PlaybookSection) => {
     const index = ids.indexOf(section.id);
@@ -138,7 +190,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
         onKeyDown={(event) => onKey(event, section.id)}
         className={
           door
-            ? doorClass()
+            ? doorLook
             : cn(
                 "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 type-nav whitespace-nowrap transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
                 selected ? "bg-brand-soft font-semibold text-brand-pressed dark:text-brand-200" : "text-muted-foreground hover:bg-state-hover hover:text-strong",
@@ -148,7 +200,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
         }
       >
         {door ? (
-          <DoorBody icon={section.icon ?? FileText} title={section.label} detail={section.detail} flag={section.attention && typeof section.badge === "string" ? section.badge : null} aside={section.badge && !section.attention ? <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-300">{section.badge}</span> : null} />
+          <DoorFace icon={section.icon ?? FileText} title={section.label} detail={section.detail} flag={section.attention && typeof section.badge === "string" ? section.badge : null} aside={section.badge && !section.attention ? <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-300">{section.badge}</span> : null} />
         ) : (
           <>
             <span data-door-title>{section.label}</span>
@@ -165,10 +217,10 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
       aria-controls={moreId}
       disabled={inside}
       onClick={() => setMore(!more)}
-      className={atHome ? cn(doorClass(more), "disabled:opacity-100") : "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 type-nav whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:hidden"}
+      className={atHome ? cn(doorLook, "disabled:opacity-100") : "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 type-nav whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:hidden"}
     >
       {atHome ? (
-        <DoorBody icon={SlidersHorizontal} title="More settings" detail={detailed.map((section) => section.label).join(", ")} flag={needs ? (needs.badge as string) : null} expanded={showMore} />
+        <DoorFace icon={SlidersHorizontal} title="More settings" detail={detailed.map((section) => section.label).join(", ")} flag={needs ? (needs.badge as string) : null} expanded={showMore} />
       ) : (
         <>
           <SlidersHorizontal aria-hidden className="size-3.5" /> More settings
@@ -178,29 +230,9 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   ) : null;
 
   return (
-    <div ref={root} className={cn("flex min-w-0 scroll-mt-24 flex-col", className)}>
-      <Headline
-        className="order-1"
-        over={
-          atHome ? (
-            "Playbook"
-          ) : (
-            <OpenButton onClick={() => choose(home.id, true)} className="-ml-1 inline-flex min-h-8 items-center gap-1 rounded-lg pr-2 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-              <ChevronLeft aria-hidden className="size-4" /> Playbook
-            </OpenButton>
-          )
-        }
-        title={atHome ? (flow?.title ?? home?.label) : current?.label}
-        actions={
-          atHome && (flows.length > 1 || actions) ? (
-            <>
-              {flow ? <FlowPicker flows={flows} value={flow.id} onChange={setFlowId} label="Which steps to show" /> : null}
-              {actions}
-            </>
-          ) : null
-        }
-      />
-      {how ? <div className={cn("order-2 mb-4", !atHome && "hidden")}>{how}</div> : null}
+    <div ref={root} data-agent-playbook={agent} className={cn("flex min-w-0 scroll-mt-24 flex-col", className)}>
+      <PlaybookHeader agent={agent} title={atHome ? undefined : current?.label} onBack={atHome ? undefined : () => choose(home.id, true)} className="order-1 mb-5" />
+      {status ? <div className={cn("order-2 mb-4 grid gap-3 empty:hidden", !atHome && "hidden")}>{status}</div> : null}
       {/*
         One tab list, drawn as doors on the Playbook's own page and as a row above an open section. From a tablet up the
         row wraps rather than scrolls; on a phone it is one row that scrolls sideways, with the open one kept in view.
@@ -234,23 +266,19 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
           aria-labelledby={`${base}-tab-${section.id}`}
           hidden={section.id !== current?.id}
           tabIndex={0}
-          className="order-3 min-w-0 rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500/50"
+          className="order-3 min-w-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500/50"
         >
-          {/* Every line stays mounted, so a wait being changed is kept while another line shows. */}
-          {section.flows?.map((entry) => (
-            <div key={entry.id} hidden={entry.id !== flow?.id}>
-              <WorkflowTimeline flow={entry} />
-            </div>
-          ))}
+          {section.flows?.length ? <WorkflowTimeline flows={section.flows} /> : null}
           {section.content}
         </div>
       ))}
+      {how ? <div className={cn("order-6 mt-4", !atHome && "hidden")}>{how}</div> : null}
     </div>
   );
 }
 
-/** What the agent does today, in a few lines, and what always comes to a person: one press under the headline. */
-export function HowItWorks({ does, comesToYou, status, more }: { does: readonly string[]; comesToYou: readonly string[]; status?: React.ReactNode; /** Said last in the opened part, such as where it is changed. */ more?: React.ReactNode }) {
+/** What the agent does today, in a few lines, and what always comes to a person: one press at the end of the page. */
+export function HowItWorks({ does, comesToYou }: { does: readonly string[]; comesToYou: readonly string[] }) {
   const list = (title: string, lines: readonly string[], mark: string) => (
     <div className="min-w-0">
       <h2 className="text-sm font-semibold text-strong">{title}</h2>
@@ -265,20 +293,21 @@ export function HowItWorks({ does, comesToYou, status, more }: { does: readonly 
     </div>
   );
   return (
-    <section aria-label="How it works now" className="grid gap-3">
-      <details className="group">
-        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-medium text-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
-          What it does, and what comes to you
-          <ChevronLeft aria-hidden className="size-3.5 -rotate-90 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-        </summary>
-        <div className="mt-2 grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-5">
-          {list("What it does for you", does, "bg-brand-500")}
-          {list("What always comes to you", comesToYou, "border border-strong")}
-          {more ? <div className="text-sm sm:col-span-2">{more}</div> : null}
-        </div>
-      </details>
-      {status}
-    </section>
+    <details className={cn("group rounded-2xl", WHITE)}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 text-sm font-semibold text-strong focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+        What it does, and what comes to you
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+      </summary>
+      <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2">
+        {list("What it does for you", does, "bg-brand-500/40")}
+        {list("What always comes to you", comesToYou, "bg-brand-500")}
+        <p className="text-sm sm:col-span-2">
+          <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/agents">
+            Agent Controls: what it may do without asking
+          </Link>
+        </p>
+      </div>
+    </details>
   );
 }
 

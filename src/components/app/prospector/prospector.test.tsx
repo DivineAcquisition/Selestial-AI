@@ -158,8 +158,10 @@ describe("Prospector onboarding", () => {
     expect(page).toContain("Not offered, because it is for homes: Home cleaning.");
     // No claims confirmed: none are made.
     expect(page).toContain("Emails say nothing like “insured” or “green” until you confirm it");
-    // The real progress steps, listed without numbers of done or percentages.
-    expect(page).toContain("Verifying email addresses");
+    // What it will do, step by step, before anything is confirmed.
+    expect(page).toContain("How Prospector works.");
+    expect(page).toContain("From a stranger to a walkthrough");
+    expect(page).toContain("First email");
     expect(page).not.toMatch(/\d+%/);
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -235,7 +237,7 @@ describe("Prospector Overview", () => {
     expect(page).not.toContain("Connect a mailbox");
     expect(page).not.toContain("Find more");
     expect(page).not.toContain("Pause Prospector");
-    expect(page).not.toContain("Choose a CSV file");
+    expect(page).not.toContain("Choose an Excel or CSV file");
   });
 });
 

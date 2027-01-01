@@ -108,7 +108,7 @@ tokens stay the single source; a Figma library should mirror them by name rather
 
 **Changed.** `workspace.tsx` (preview opens for prepared work, frame, resizable split, animated status tone,
 clearer toggle), `run.tsx` and `conversation.tsx` (`compactWork`: one running line when the preview shows the
-steps), `briefing.tsx` (decision tone by urgency).
+steps).
 
 **Reused.** `LiveList`, `LiveRow`, `LiveStatus`, Calm and Reduced preferences, the run view from
 `api.agentChat.thread`, `Button`, icons, #342's container queries and drafts.

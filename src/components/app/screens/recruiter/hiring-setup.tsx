@@ -125,8 +125,8 @@ export function HiringSetupScreen() {
     },
   ];
   return (
-    <PlaybookSections
-      label="Recruiter's Playbook"
+    <PlaybookSections agent="recruiter"
+     
       initial={initial}
       sections={sections}
       notice={sent.notice}

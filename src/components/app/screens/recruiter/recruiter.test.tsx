@@ -4,6 +4,7 @@ import { getFunctionName } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
+import { AgentFrame } from "@/components/app/agent-home/frame";
 import { CompanyProvider } from "@/components/app/company";
 
 const data: Record<string, unknown> = {};
@@ -376,7 +377,8 @@ describe("Recruiter's screens", () => {
 
   it("the front page counts everyone once, leads with who waits, and says when messages are ready to send or mail can't be read", () => {
     fill();
-    const home = () => html(<RecruiterHome state={null} unread={false} create={() => undefined} operations="/app/agents/recruiter?view=operations" />);
+    const frame = { agent: "recruiter", name: "Recruiter", root: "/app/agents/recruiter", state: null, responsibility: "", tools: [], composer: null, ask: () => undefined, operations: "/app/agents/recruiter?view=operations" };
+    const home = () => html(<AgentFrame.Provider value={frame}><RecruiterHome create={() => undefined} /></AgentFrame.Provider>);
     const page = home();
     keep("front", page);
     for (const text of ["waiting on you.", "Applied", "Your call", "Offered", "Getting ready", "Working", "Dana", "2 messages are ready to send", 'href="/app/agents/recruiter?view=operations#findings-ready"', "Two cleaners needed for Saturday", "How it works"]) expect(page, text).toContain(text);

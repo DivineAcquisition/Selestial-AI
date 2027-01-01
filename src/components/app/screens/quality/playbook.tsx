@@ -9,12 +9,12 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection, EmptyState } from "@/components/app/agentic";
+import { HowItWorks, lineAction, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection, EmptyState } from "@/components/app/agentic";
+import { Notice } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
-import { onVioletQuiet } from "@/components/app/one-answer";
 import { CameraIcon, Clock, Hand, HistoryIcon, Link2, MessagesSquare } from "@/components/icons";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -304,7 +304,7 @@ export function QualityPlaybookScreen() {
   );
 
   const sections: PlaybookSection[] = [
-    { id: "steps", label: "Step by step", flows: data ? [visitFlow(data.settings, companyName)] : [], content: data ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+    { id: "steps", label: "Step by step", flows: data ? [visitFlow(data.settings, companyName)] : [], content: data ? undefined : <Skeleton className="h-64 rounded-3xl" /> },
     { id: "authority", label: "What Quality may do", icon: Hand, detail: "What it does alone, and what it asks first", content: authority },
     { id: "rules", label: "Timing & evidence", icon: Clock, group: "detailed", detail: data ? `The crew has ${data.settings.cleanerAnswerHours} hours to answer` : "How long each thing waits", content: <Panel title="Your rules">{data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}</Panel> },
     { id: "sources", label: "Evidence sources", icon: CameraIcon, group: "detailed", detail: "Photos, calls and texts it can read", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, attention: true, content: sources },
@@ -315,10 +315,10 @@ export function QualityPlaybookScreen() {
 
   return (
     <div className="grid gap-5">
-      {data && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong" role="status">{data.agent.reason}</p> : null}
-      <PlaybookSections
+      <PlaybookSections agent="quality"
+        status={data && !data.agent.ok ? <Notice tone="warning">{data.agent.reason}</Notice> : null}
         sections={sections}
-        label="Quality Playbook"
+       
         how={
           <HowItWorks
             does={["Reviews every completed visit against your standard", "Asks the crew for missing photos or their account, with one reminder", "Prepares corrections and hands the customer conversation to Retention"]}
@@ -355,6 +355,6 @@ function visitFlow(s: Playbook["settings"], companyName: string): PlaybookFlow {
       },
       { id: "you", kind: "person", when: "Then", title: "You decide the finding", summary: "Confirm it or reject it. Quality prepares the correction, and Retention talks to the customer.", fixed: "An unanswered request is recorded, never treated as an admission." },
     ],
-    action: <a href="#rules" className={onVioletQuiet}>Change the timing</a>,
+    action: <a href="#rules" className={lineAction}>Change the timing</a>,
   };
 }
