@@ -17,7 +17,7 @@ import { api } from "../../../../convex/_generated/api";
 import { CallPress } from "./front";
 import { Agent, HAIR, Row } from "./look";
 import { EditPeople } from "./panels";
-import { column, Go, Named, PartPage, Quietly, type Site } from "./site";
+import { column, Go, Named, PartPage, Section, type Site } from "./site";
 
 type Person = { key: string; name: string; role: string; phone: string | null; email: string | null };
 export function peopleOf(site: Site): Person[] {
@@ -74,9 +74,9 @@ export function People({ site }: { site: Site }) {
             )}
           </Named>
           {client ? (
-            <Quietly>
+            <Section failed="Care’s requests didn’t load.">
               <CareRow site={site} />
-            </Quietly>
+            </Section>
           ) : null}
         </div>
       </div>

@@ -27,7 +27,7 @@ import { fillHref } from "./doors";
 import { AgentLine, Agent, Crew, HAIR, Row, Trail } from "./look";
 import { CantCome, CloseDays, DispatchMay, MAY } from "./panels";
 import { Presses, trailOf, useAsk, useShift } from "./shift";
-import { column, Named, PartPage, Quietly, two, type Site, type SiteShift } from "./site";
+import { column, Named, PartPage, Section, two, type Site, type SiteShift } from "./site";
 
 const names = (shift: SiteShift, stage: "yes" | "asked") => shift.crew.filter((row) => (row.stage === "offered") === (stage === "asked")).map((row) => firstName(row.name));
 
@@ -181,9 +181,9 @@ export function Shifts({ site }: { site: Site }) {
         </div>
         <div className={column}>
           <Closed site={site} onAdd={() => setClosing(true)} />
-          <Quietly>
+          <Section failed="How Dispatch works didn’t load.">
             <HowDispatchWorks site={site} />
-          </Quietly>
+          </Section>
         </div>
       </div>
       <CloseDays open={closing} site={site} onClose={() => setClosing(false)} />

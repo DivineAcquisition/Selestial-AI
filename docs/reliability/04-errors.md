@@ -80,6 +80,8 @@ Added January 1, 2027. A press works, or says it didn't where it was pressed.
   that moves money or sends a message leaves it out, so an unclear result still says to look first.
 - **Something a page does when it opens, and then waits for** (services copied from Settings, the first application form, the
   client list), shows `<LoadProblem>` with Retry when it fails, never a skeleton or "now" for good.
+- **A section beside others** whose read fails says so in its own place, with Retry (`Section` in `buildings/site.tsx`). Only a
+  read the person's access refuses leaves its space empty.
 - **`quietly()`** is only for work nobody asked for.
 
 The lint rule `selestial/no-silent-failure` (`tools/eslint/no-silent-failure.mjs`) refuses the rest in `src/`: `quietly()` from a

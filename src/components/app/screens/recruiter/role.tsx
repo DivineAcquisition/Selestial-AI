@@ -14,6 +14,7 @@ import { MoreMenu } from "@/components/app/agent-operations/layout";
 import { Answer, Choice, WHITE } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { LoadProblem } from "@/components/app/load-problem";
 import { BroomIcon, CalendarIcon, CircleDollarSign, ClipboardList, Link2, ListChecks, MapPin, PauseCircleIcon, Play, SignatureIcon, Split, Users, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -269,5 +270,6 @@ function Applied({ needId, need, searchable }: { needId: Id<"hiringNeeds">; need
 
 function Recent({ needId }: { needId: Id<"hiringNeeds"> }) {
   const found = useFound({ needId, open: true }, "newest", 3);
+  if (found.failed) return <LoadProblem title="The newest applicants didn’t load." className="basis-full">Nobody was lost. Try again.</LoadProblem>;
   return <Faces names={found.rows.map((row) => row.name).filter((name): name is string => Boolean(name))} />;
 }
