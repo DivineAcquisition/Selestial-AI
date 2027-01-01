@@ -171,11 +171,23 @@ try {
 
   if (signedInBy) {
     console.log("  NOT THE WHOLE DAY: signed in by a one-time link, so the marketing site and signing up were not tried.");
-    await step("sign in by link", () => page.goto(signedInBy), page);
+    await step("sign in by link", async () => {
+      await page.goto(signedInBy);
+      await page.waitForURL((url) => url.pathname === "/app");
+      // Where "Start free trial" takes somebody who has just signed up.
+      await page.goto("/app/settings/billing");
+    }, page);
   } else await step("marketing site, start free trial, sign up", () => signUp(page), page);
-  await step("create the company", () => steps.createCompany(page, COMPANY), page);
-  await step("finish setup", () => steps.finishSetup(page), page);
+  // They asked for the trial, so the plans come first and setup after.
+  await step("create the company", async () => {
+    await steps.createCompany(page, COMPANY, "No active plan yet");
+    if (await page.locator("chat-widget").first().isVisible()) throw new Error("The marketing site's chat followed them into the app.");
+  }, page);
   await step("start the trial", () => steps.startTrial(page, () => saveCard(page)), page);
+  await step("finish setup", async () => {
+    await steps.returnToSetup(page);
+    await steps.finishSetup(page);
+  }, page);
   await step("create a service", () => steps.publishService(page), page);
   await step("add a client", () => steps.addClient(page, CLIENT), page);
   await step("take a booking", () => steps.bookVisit(page, { client: CLIENT.name, service: /Standard clean/, day: tomorrow }), page);

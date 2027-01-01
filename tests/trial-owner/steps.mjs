@@ -31,11 +31,17 @@ async function choose(page, within, label, option) {
 /** The company's date `days` from today, as a date field takes it. */
 export const dayFrom = (days, timeZone = "America/New_York") => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(Date.now() + days * 86_400_000));
 
-/** Step 1: names the company. */
-export async function createCompany(page, name) {
+/** Step 1: names the company. Somebody who pressed "Start free trial" is then shown the plans. */
+export async function createCompany(page, name, then = "What should your team help with first?") {
   await page.getByLabel("Company name").fill(name, { timeout: LONG });
   await page.getByRole("checkbox", { name: /I accept the/ }).first().click();
   await page.getByRole("button", { name: "Create company" }).click();
+  await page.getByRole("heading", { name: then }).first().waitFor({ timeout: LONG });
+}
+
+/** From the plans back to setup, by the button that is there for it. */
+export async function returnToSetup(page) {
+  await page.getByRole("link", { name: "Return to setup" }).or(page.getByRole("button", { name: "Return to setup" })).first().click({ timeout: LONG });
   await page.getByRole("heading", { name: "What should your team help with first?" }).first().waitFor({ timeout: LONG });
 }
 
