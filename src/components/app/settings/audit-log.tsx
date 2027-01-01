@@ -24,6 +24,9 @@ const ANY = "any";
 /** One download. A busy company's year is more; the dates choose which part. */
 const MOST_ROWS = 10_000;
 
+/** The same height as the choices beside them. */
+const DATE = "h-control-sm min-h-control-sm px-2.5 py-0 text-sm sm:w-36";
+
 const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
 
 /** Who changed what (convex/auditLog.ts), for the Owner: by person, by part of the business and by date, and as a file. */
@@ -64,20 +67,20 @@ export function AuditLog() {
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
         <Field label="Who">
-          <Select value={person} onValueChange={(next) => setPerson(next ?? ANY)} options={[{ value: ANY, label: "Anyone" }, ...(about?.people ?? []).map((row) => ({ value: row.id as string, label: row.left ? `${row.name} (left)` : row.name }))]} density="compact" className="min-w-40" />
+          <Select value={person} onValueChange={(next) => setPerson(next ?? ANY)} options={[{ value: ANY, label: "Anyone" }, ...(about?.people ?? []).map((row) => ({ value: row.id as string, label: row.left ? `${row.name} (left)` : row.name }))]} density="compact" className="sm:min-w-36" />
         </Field>
         <Field label="What about">
-          <Select value={area} onValueChange={(next) => setArea(next ?? ANY)} options={[{ value: ANY, label: "Anything" }, ...AUDIT_AREAS.map((id) => ({ value: id as string, label: AUDIT_AREA_NAMES[id] }))]} density="compact" className="min-w-44" />
+          <Select value={area} onValueChange={(next) => setArea(next ?? ANY)} options={[{ value: ANY, label: "Anything" }, ...AUDIT_AREAS.map((id) => ({ value: id as string, label: AUDIT_AREA_NAMES[id] }))]} density="compact" className="sm:min-w-40" />
         </Field>
         <Field label="From">
-          <TextInput type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
+          <TextInput type="date" value={from} max={to || undefined} className={DATE} onChange={(event) => setFrom(event.target.value)} />
         </Field>
         <Field label="To">
-          <TextInput type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
+          <TextInput type="date" value={to} min={from || undefined} className={DATE} onChange={(event) => setTo(event.target.value)} />
         </Field>
-        <Button size="sm" variant="outline" loading={busy} onClick={() => void download()} className="sm:ml-auto">
+        <Button size="sm" variant="outline" loading={busy} onClick={() => void download()} className="justify-self-start">
           <Download aria-hidden />
           Download
         </Button>
@@ -96,7 +99,7 @@ export function AuditLog() {
           <ul className="divide-y divide-border">
             {log.results.map((row) => (
               <li key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm sm:flex-nowrap sm:px-5">
-                <p className="min-w-0 flex-1 text-muted-foreground [overflow-wrap:anywhere]">
+                <p className="w-full min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
                   <span className="font-medium text-strong">{row.who}</span> {row.what}
                   {row.via === "chat" ? (
                     <Badge variant="outline" size="sm" className="ml-1.5 align-middle">

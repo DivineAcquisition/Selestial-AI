@@ -50,7 +50,8 @@ describe("every change leaves a line", () => {
     await s.owner.mutation(api.performance.resetView, s.c);
     expect(await s.count()).toBe(before + 1);
     const [line] = await s.lines();
-    expect(line.what).toBe("made a change in Agents");
+    expect(line.area).toBe("Agents");
+    expect(line.what).toBe("made a change");
     for (const row of await s.lines()) expect(row.what).not.toMatch(/[a-z]+:[a-z]|[a-z]_[a-z]/);
   });
 

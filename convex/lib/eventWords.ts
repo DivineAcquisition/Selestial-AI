@@ -8,6 +8,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { MemberAccess } from "./builders";
 import { isRuleKey, RULES, type RuleKey } from "./notices/catalog";
 import { qualityTaskHidden } from "./quality/cases";
+import { AGENT_NAMES } from "./texting/businessState";
 import { AGENT_PROFILES } from "./departments";
 import { actionDef } from "./permissionCatalog";
 import type { Agent } from "./statuses";
@@ -438,7 +439,7 @@ export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, 
     } else if (event.type === "agreement.accepted") {
       text = data.kind === "terms" ? "accepted the Terms of Service" : "accepted an agreement";
     } else if (subject.table === "companies") {
-      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", residential_playbook_applied: "turned on the Residential playbook for visits at homes", residential_playbook_changed: "changed the Residential playbook", residential_playbook_turned_off: "turned off the Residential playbook", field_saved: "changed the field settings", email_branding_changed: "changed how the company's email looks", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
+      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused).split(",").map((agent) => AGENT_NAMES[agent as keyof typeof AGENT_NAMES] ?? agent).join(", ")}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", residential_playbook_applied: "turned on the Residential playbook for visits at homes", residential_playbook_changed: "changed the Residential playbook", residential_playbook_turned_off: "turned off the Residential playbook", field_saved: "changed the field settings", email_branding_changed: "changed how the company's email looks", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }
 
     out.push({ id: event._id, at: event.at, type: event.type, actor, text: text ?? "made a change", described: text !== null, ref });

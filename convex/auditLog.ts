@@ -71,11 +71,10 @@ async function worded(ctx: QueryCtx & { companyId: Id<"companies">; company: Doc
   );
 }
 
-/** Words for a change that recorded nothing of its own. It says what kind of change it was and where, never a function's name. */
+/** Words for a change that recorded nothing of its own: what kind of change it was, never a function's name. Where is said beside it. */
 function plainly(entry: Entry, about: string | null): string {
   const verb = verbOf(entry.did);
-  const place = AUDIT_AREA_NAMES[entry.area];
-  const thing = verb === "changed" ? `made a change in ${place}` : `${verb} something in ${place}`;
+  const thing = verb === "changed" ? "made a change" : `${verb} something`;
   return about ? `${thing} for ${about}` : thing;
 }
 
