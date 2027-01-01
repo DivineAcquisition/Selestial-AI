@@ -98,3 +98,32 @@ it("brings older history in another round, on the clients already here, once not
   expect(kept.customers).toHaveLength(3);
   expect(new Set(kept.history.map((row) => row.customerId)).size).toBe(3);
 });
+
+it("asks once for the columns of a list that comes in parts, and leaves a part a person set differently", async () => {
+  const t = start();
+  const { as, companyId } = await company(t, "owner-parts", "Larger Cleaning");
+  await as.mutation(api.migration.open, { companyId });
+  await as.mutation(api.migration.save, { companyId, revision: 1, source: "jobber" });
+  for (const at of [1, 2, 3]) {
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob([clientsCsv(at, 4)], { type: "text/csv" })));
+    await as.mutation(api.migration.addFile, { companyId, storageId, name: `clients-${at}.csv` });
+    await settle(t);
+  }
+  const files = async () => (await as.query(api.migration.view, { companyId }))!.files;
+  const [first, second, third] = await files();
+  // The third was set by hand, without its email column.
+  const without = Object.fromEntries(Object.entries(third.mapping).filter(([key]) => key !== "email"));
+  await as.mutation(api.migration.setMapping, { companyId, fileId: third.id, mapping: without, confirm: false });
+  // The first is corrected and confirmed: the city isn't read.
+  const chosen = Object.fromEntries(Object.entries(first.mapping).filter(([key]) => key !== "city"));
+  expect(Object.keys(chosen).length).toBe(Object.keys(first.mapping).length - 1);
+  await as.mutation(api.migration.setMapping, { companyId, fileId: first.id, mapping: chosen, confirm: true });
+  await settle(t);
+  const after = await files();
+  expect(after.map((file) => file.mappingConfirmed)).toEqual([true, true, false]);
+  expect(after.find((file) => file.id === second.id)!.mapping).toEqual(chosen);
+  expect(after.find((file) => file.id === third.id)!.mapping).toEqual(without);
+  const rows = await t.run((ctx) => ctx.db.query("migrationRows").withIndex("by_file", (q) => q.eq("fileId", second.id)).collect());
+  expect(rows).toHaveLength(4);
+  expect(rows.every((row) => row.values.city === undefined && row.values.email)).toBe(true);
+});

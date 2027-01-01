@@ -280,7 +280,7 @@ describe("Meta results, read only", () => {
   it("connects only for the Owner, asks for ads_read alone, and keeps the access waiting until the Owner who started confirms", async () => {
     const s = await setup(t);
     const manager = await addMember(t, s.as, s.companyId, "manager-r", "manager");
-    expect(await refusal(s.as.mutation(api.marketingMeta.startConnect, { companyId: s.companyId }))).toMatch(/isn't available on this deployment/);
+    expect(await refusal(s.as.mutation(api.marketingMeta.startConnect, { companyId: s.companyId }))).toMatch(/^Connecting Meta isn't available yet\. Enter results by hand/);
     for (const [name, value] of Object.entries(META_ENV)) vi.stubEnv(name, value);
     await expect(manager.mutation(api.marketingMeta.startConnect, { companyId: s.companyId })).rejects.toThrow();
     const campaignId = await launched(s, "120001", "meta_to_booking");

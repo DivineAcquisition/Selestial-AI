@@ -60,7 +60,12 @@ it("every button does something, and nothing breaks", async () => {
       await still(page);
     };
     for (const { pattern, at } of (await addressesFor(j, companyId)).filter((row) => row.at && (!only || only.test(row.pattern)))) {
-      await open(at!, page);
+      // A page that doesn't settle is a finding, and the pages after it are still pressed.
+      const opened = await open(at!, page).then(() => null, (error: Error) => error.message.split("\n")[0]);
+      if (opened) {
+        report.push({ pattern, button: "(the page itself)", found: [`didn't settle: ${opened.slice(0, 200)}`] });
+        continue;
+      }
       const base = new Set((await page.evaluate(look)).found);
       const list = await page.evaluate(controls, pattern === "/app");
       pressed[pattern] = 0;

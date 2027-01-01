@@ -556,6 +556,44 @@ export const setMapping = managerMutation({
     }
     await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: args.confirm });
     await remap(ctx, file, file.kind, args.mapping);
+    // A long list comes in parts with one heading (2,000 rows each): what was confirmed for one is so for the others.
+    if (args.confirm) for (const part of await partsOf(ctx, file)) await ctx.scheduler.runAfter(0, internal.migration.confirmPart, { fileId: part._id, before: file.mapping, mapping: args.mapping });
+    await scheduleCheck(ctx, migration);
+    return null;
+  },
+});
+
+const sameMapping = (a: Record<string, number>, b: Record<string, number>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
+/**
+ * The other parts of one list: files of the same kind, under exactly the same column names, whose columns were read the same way
+ * until now. One a person already set differently is not among them.
+ */
+async function partsOf(ctx: MutationCtx, file: Doc<"migrationFiles">): Promise<Doc<"migrationFiles">[]> {
+  const files = await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", file.migrationId)).take(LIMITS.files + 20);
+  return files.filter((other) => other._id !== file._id && other.status === "ready" && other.kind === file.kind && other.header.length === file.header.length && other.header.every((name, i) => name === file.header[i]) && sameMapping(other.mapping, file.mapping));
+}
+
+/** One part takes the columns confirmed for another. In a transaction of its own: a part can hold 2,000 rows. */
+export const confirmPart = internalMutation({
+  args: { fileId: v.id("migrationFiles"), before: v.record(v.string(), v.number()), mapping: v.record(v.string(), v.number()) },
+  handler: async (ctx, args) => {
+    const file = await ctx.db.get(args.fileId);
+    const migration = file ? await ctx.db.get(file.migrationId) : null;
+    // Changed by a person, removed, or already being imported in the meantime: left as it is.
+    if (!file || !migration || file.status !== "ready" || !sameMapping(file.mapping, args.before)) return null;
+    try {
+      editable(migration);
+    } catch {
+      return null;
+    }
+    const changed = !sameMapping(file.mapping, args.mapping);
+    await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: true });
+    if (!changed) return null;
+    await remap(ctx, file, file.kind, args.mapping);
     await scheduleCheck(ctx, migration);
     return null;
   },
