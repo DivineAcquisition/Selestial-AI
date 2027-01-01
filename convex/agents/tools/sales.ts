@@ -113,7 +113,7 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   if (!opportunity) return refuse("Customer message", "There is no such opportunity.");
   if (opportunity.agent.takeover) return refuse("Customer message", "A person has taken over this conversation.");
   const customer = await ctx.db.get(opportunity.customerId);
-  if (!customer) return refuse("Customer message", "The customer record no longer exists.");
+  if (!customer) return refuse("Customer message", "The client record no longer exists.");
   const channel = opportunity.agent.channel;
   const to = channel === "sms" ? customer.phone : customer.email;
   const voice = await threadOf(ctx, opportunity);

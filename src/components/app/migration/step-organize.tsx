@@ -27,7 +27,7 @@ export function OrganizeStep() {
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">
       <StepHeading eyebrow="Step 3 of 6" title="Organize your information" lead="Confirm how Selestial reads your files. Suggestions are marked; each one shows the values it's based on." />
-      {!files.length ? <Note>Add a file with customers, properties, recurring services or bookings first.</Note> : null}
+      {!files.length ? <Note>Add a file with clients, properties, recurring services or bookings first.</Note> : null}
       {files.map((file) => (
         <MappingEditor key={`${file.id}:${file.kind}:${JSON.stringify(file.mapping)}`} file={file} />
       ))}
@@ -122,7 +122,7 @@ function MappingEditor({ file }: { file: FileView }) {
         </table>
       </div>
       {missingRequired.length ? <Note tone="warning">Choose a column for {missingRequired.map((f) => f.label.toLowerCase()).join(", ")}. If your file doesn&apos;t have it, add it to the file and upload again.</Note> : null}
-      {oneOfMissing ? <Note tone="warning">Choose a column for the customer&apos;s name, first name, or company name.</Note> : null}
+      {oneOfMissing ? <Note tone="warning">Choose a column for the client&apos;s name, first name, or company name.</Note> : null}
       {unused.length ? <p className="text-2xs text-muted-foreground">Not used: {unused.map((u) => u.h || `Column ${u.i + 1}`).join(", ")}. These stay in your original file, kept with the migration.</p> : null}
     </Section>
   );

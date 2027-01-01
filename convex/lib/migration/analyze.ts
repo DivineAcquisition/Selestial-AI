@@ -254,7 +254,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const phone = phoneKey(firstPhone(row.values.phone));
     result.parsed = { name, email: email || null, phone: firstPhone(row.values.phone) ?? null, property: addressComplete(row.values) };
     customerRowOf.set(row.id, row);
-    if (row.values.line1 && !addressComplete(row.values)) result.notes.push("The address is incomplete, so no property is added for this customer. Add the city, state and ZIP to include it.");
+    if (row.values.line1 && !addressComplete(row.values)) result.notes.push("The address is incomplete, so no property is added for this client. Add the city, state and ZIP to include it.");
 
     const group = groupOf(row);
     if (group) {
@@ -302,7 +302,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const reached = new Set<string>();
     const note = (id: string, why: string) => {
       const prev = found.get(id);
-      found.set(id, { table: "customers", id, name: existingName.get(id) ?? "A customer", why: prev ? `${prev.why} and ${why.toLowerCase()}` : why });
+      found.set(id, { table: "customers", id, name: existingName.get(id) ?? "A client", why: prev ? `${prev.why} and ${why.toLowerCase()}` : why });
     };
     for (const customer of existing.customers) {
       if (email && emailKey(customer.email) === email) note(customer.id, "Same email");
@@ -331,7 +331,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
         if (!result.matches.some((match) => match.id === same[0])) result.matches.push(found.get(same[0])!);
       }
       const onlyShared = [...found.values()].every((match) => !/name/i.test(match.why));
-      if (onlyShared) result.notes.push("A shared email, phone or address can be a household member or a separate business. Choose whether this is the same customer.");
+      if (onlyShared) result.notes.push("A shared email, phone or address can be a household member or a separate business. Choose whether this is the same client.");
     }
   }
 
@@ -353,17 +353,17 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
       // A site brought in as an address of a grouped account stands for that account.
       const priorId = prior?.table === "properties" ? existing.properties.find((property) => property.id === prior.recordId)?.customerId : prior?.recordId;
       if (priorId) return { ref: { customerId: priorId, label: existingName.get(priorId) ?? ref } };
-      if (!row.values.customerName) return { problem: `No customer with ID ${ref} is in your files or was imported before.` };
+      if (!row.values.customerName) return { problem: `No client with ID ${ref} is in your files or was imported before.` };
     }
     const wanted = nameKey(row.values.customerName);
-    if (!wanted) return { problem: "It doesn't say which customer it's for." };
+    if (!wanted) return { problem: "It doesn't say which client it's for." };
     const fileMatches = [...new Set(customers.filter((c) => nameKey(customerNameOf(c.values)) === wanted || (c.values.company && nameKey(c.values.company) === wanted)).map((c) => leaderOf(c.id)))];
     const existingMatches = existing.customers.filter((c) => nameKey(c.name) === wanted);
-    const candidates: Match[] = [...fileMatches.map((id) => ({ table: "row", id, name: customerNameOf(customerRowOf.get(id)!.values), why: `Row ${customerRowOf.get(id)!.index + 2} of your customer file` })), ...existingMatches.map((c) => ({ table: "customers", id: c.id, name: c.name, why: "Already in Selestial" }))];
+    const candidates: Match[] = [...fileMatches.map((id) => ({ table: "row", id, name: customerNameOf(customerRowOf.get(id)!.values), why: `Row ${customerRowOf.get(id)!.index + 2} of your client file` })), ...existingMatches.map((c) => ({ table: "customers", id: c.id, name: c.name, why: "Already in Selestial" }))];
     // A file customer that is a match for the existing one is the same person: prefer the file row, which knows.
     if (fileMatches.length === 1) return { ref: { rowId: fileMatches[0], label: candidates[0].name } };
     if (fileMatches.length === 0 && existingMatches.length === 1) return { ref: { customerId: existingMatches[0].id, label: existingMatches[0].name } };
-    if (!candidates.length) return { problem: `No customer named "${row.values.customerName}" is in your files or in Selestial.` };
+    if (!candidates.length) return { problem: `No client named "${row.values.customerName}" is in your files or in Selestial.` };
     return { problem: `${plural(candidates.length, "customer")} named "${row.values.customerName}" could match. Choose which one.`, review: candidates };
   }
 
@@ -408,7 +408,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const distinct = [...new Map(options.map((o) => [o.key, o])).values()];
     if (distinct.length === 1) return { ref: distinct[0] };
     if (!distinct.length) return { problem: `${customer.label} has no service address in your files or in Selestial.` };
-    return { problem: `${customer.label} has ${distinct.length} properties. Add the address or property ID to say which.`, review: distinct.map((o) => ({ table: o.propertyId ? "properties" : "row", id: o.propertyId ?? o.propertyRowId ?? customer.rowId ?? "", name: o.label, why: "One of this customer's properties" })) };
+    return { problem: `${customer.label} has ${distinct.length} properties. Add the address or property ID to say which.`, review: distinct.map((o) => ({ table: o.propertyId ? "properties" : "row", id: o.propertyId ?? o.propertyRowId ?? customer.rowId ?? "", name: o.label, why: "One of this client's properties" })) };
   }
   const propertyKey = (ref: PropertyRef, customer: CustomerRef) => ref.propertyId ?? ref.propertyRowId ?? `${customer.rowId ?? customer.customerId}:main`;
 
@@ -453,13 +453,13 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const inline = customers.find((c) => addressKey(c.values) === key && (result.parent?.rowId ? leaderOf(c.id) === result.parent.rowId : false));
     if (inline && result.state === "ready") {
       result.state = "duplicate";
-      result.matches.push({ table: "row", id: inline.id, name: inline.values.line1, why: "The customer file already has this address for the same customer" });
+      result.matches.push({ table: "row", id: inline.id, name: inline.values.line1, why: "The client file already has this address for the same client" });
       settle(row, { choice: "group" });
     }
     for (const property of existing.properties) {
       if (addressKey({ line1: property.line1, line2: property.line2 ?? "", postalCode: property.postalCode }) !== key) continue;
       if (result.state === "ready") result.state = "duplicate";
-      result.matches.push({ table: "properties", id: property.id, name: property.label || property.line1, why: `Same address as ${existingName.get(property.customerId) ?? "a customer"}'s property` });
+      result.matches.push({ table: "properties", id: property.id, name: property.label || property.line1, why: `Same address as ${existingName.get(property.customerId) ?? "a client"}'s property` });
       if (result.parent && recordOf(result.parent.rowId ? { rowId: result.parent.rowId, label: "" } : { customerId: result.parent.customerId, label: "" }) === property.customerId && !result.auto) settle(row, { choice: "group" });
     }
   }

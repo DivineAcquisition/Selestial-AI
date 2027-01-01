@@ -819,16 +819,16 @@ function Records({ outcome, view, form, records, onLeave }: { outcome: Priority;
     return (
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <Count label="Customers" value={records.customers} />
+          <Count label="Clients" value={records.customers} />
           <Count label="Visits, last 90 days" value={records.completedJobs} />
         </div>
         <p className="text-center text-sm text-muted-foreground">Retention looks through your customers and past visits for real follow-ups. You can also do this later.</p>
         <div className="flex flex-wrap justify-center gap-2">
           <HandoffButton href="/app/migration" onLeave={onLeave} variant="primary">
-            Import customers
+            Import clients
           </HandoffButton>
           <HandoffButton href="/app/clients" onLeave={onLeave}>
-            Add a customer
+            Add a client
           </HandoffButton>
         </div>
         {form.answers["customers.where"] === "software" ? <Switching onLeave={onLeave} /> : null}

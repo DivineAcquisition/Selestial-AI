@@ -396,7 +396,7 @@ describe("a residential booking with no payment", () => {
     expect(records.customers[0].phone).toBeUndefined();
     expect(records.customers[0].name).toBe("Dana Whitfield-Lee");
     expect(records.jobs[0]).toMatchObject({ customerId });
-    expect(records.jobs[0].instructions).toMatch(/Booked as Dana Whitfield, \+15125550199 \(differs from the customer record/);
+    expect(records.jobs[0].instructions).toMatch(/Booked as Dana Whitfield, \+15125550199 \(differs from the client record/);
   });
 
   it("shows only images the company itself uploaded, and never SVG", async () => {

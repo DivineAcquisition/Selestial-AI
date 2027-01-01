@@ -184,7 +184,7 @@ function instructions(session: Doc<"bookingSessions">, L: Loaded, customer: Doc<
   const contact = session.contact;
   const digits = (value: string | undefined) => (value ?? "").replace(/\D/g, "").slice(-10);
   if (customer && contact && (customer.name.trim().toLowerCase() !== customerName(session).trim().toLowerCase() || (contact.phone && digits(customer.phone) !== digits(contact.phone)))) {
-    lines.push(`Booked as ${customerName(session)}, ${contact.phone} (differs from the customer record: check before calling).`);
+    lines.push(`Booked as ${customerName(session)}, ${contact.phone} (differs from the client record: check before calling).`);
   }
   if (property && session.address && unitOf(property.address.line2) !== unitOf(session.address.line2)) {
     lines.push(`They gave the address as ${addressLine(session.address)}. The property on file says ${property.address.line2?.trim() || "no apartment or unit"}: check before the visit.`);

@@ -342,7 +342,7 @@ export const create = companyMutation({
     if (!args.email?.trim() && !args.phone?.trim() && !args.customerId) throw userError("Add an email address or a phone number so there is a way to reply.");
     if (args.customerId) {
       const customer = await ctx.db.get(args.customerId);
-      if (!customer || customer.companyId !== ctx.companyId) throw userError("That customer isn't on record.");
+      if (!customer || customer.companyId !== ctx.companyId) throw userError("That client isn't on record.");
     }
     const { opportunity, created } = await fileInquiry(ctx, ctx.company, {
       contact: { name, email: args.email, phone: args.phone },

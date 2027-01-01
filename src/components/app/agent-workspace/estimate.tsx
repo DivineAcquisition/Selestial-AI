@@ -56,7 +56,7 @@ function QuoteCard({ at, canSave, saving, onSave, ask }: { at: Standing; canSave
         Save quote{cents !== null ? " at " + money(cents) : ""}
       </Button>
     ) : (
-      <p className="text-xs text-muted-foreground">Add the customer&apos;s address in the full booking to save a quote.</p>
+      <p className="text-xs text-muted-foreground">Add the client&apos;s address in the full booking to save a quote.</p>
     );
   return (
     <section aria-label="Quote" className={cn("grid gap-2 rounded-xl border p-4", TONE[tone])} data-standing={at.state}>

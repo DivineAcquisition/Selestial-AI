@@ -105,7 +105,7 @@ export async function bookVisit(page, { client, service, day }) {
   await page.getByRole("button", { name: /^(Add|New|Create)/ }).first().click();
   await page.getByRole("menuitem", { name: /visit/i }).click();
   const form = page.getByRole("dialog", { name: "Add a visit" });
-  await choose(page, form, "Customer", client);
+  await choose(page, form, "Client", client);
   await choose(page, form, "Property", /Light St/);
   await choose(page, form, /^Service$/, service);
   for (const [room, count] of [["Bedrooms", 3], ["Full bathrooms", 2]]) for (let n = 0; n < count; n += 1) await form.getByRole("button", { name: `More: ${room}` }).click();
@@ -234,8 +234,8 @@ export async function sendInvoice(page, { client }) {
   await page.goto("/app/finance");
   await page.getByRole("button", { name: "New invoice" }).first().click({ timeout: LONG });
   const start = page.getByRole("dialog", { name: "New invoice" });
-  await start.getByRole("radio", { name: /A customer/ }).click();
-  await choose(page, start, "Customer", client);
+  await start.getByRole("radio", { name: /A client/ }).click();
+  await choose(page, start, "Client", client);
   await start.getByRole("button", { name: "Start draft" }).click();
   await page.getByRole("button", { name: "Add line" }).click({ timeout: LONG });
   const lines = page.getByRole("region", { name: "Lines" });

@@ -686,7 +686,7 @@ async function followUpPlan(env: Env): Promise<Result> {
   const before = company.retention?.followUpPlan;
   const key = inputsKeyOf("retention.follow_up_plan", s);
   const cadence = r.cadence ? CADENCE_WORDS[r.cadence] : null;
-  const counted = r.oneTimeCustomers ? `${plural(r.oneTimeCustomers, "customer")} on record had a visit in the last 90 days and ${r.oneTimeCustomers === 1 ? "has" : "have"} no recurring plan.` : "No past customers without a recurring plan are on record yet, so it lists nobody. Import customers and their visits to see who it covers.";
+  const counted = r.oneTimeCustomers ? `${plural(r.oneTimeCustomers, "customer")} on record had a visit in the last 90 days and ${r.oneTimeCustomers === 1 ? "has" : "have"} no recurring plan.` : "No past customers without a recurring plan are on record yet, so it lists nobody. Import clients and their visits to see who it covers.";
   const flags = (created: boolean) => [counted, ...(r.lapseDays === null && created ? ["60 days is a starting point: confirm it."] : []), "A private draft: nothing is sent, and Retention prepares no offers from it until you turn that on."];
   const output = (state: string, created: boolean, extra: string[] = []): Output => ({ kind: "follow_up_plan", ref: { table: "companies", id: company._id, label: "Customer follow-up plan", href: PLAN_HREF }, state, created, count: r.oneTimeCustomers, flags: [...extra, ...flags(created)] });
   if (before && (before.editedAt !== undefined || before.reviewedAt !== undefined || before.inputsKey === key)) {

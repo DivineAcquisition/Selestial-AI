@@ -108,11 +108,11 @@ export async function prefill(ctx: Ctx | ReadCtx, links: LinkInput[], withAccess
     if (link.table === "customers") {
       const id = ctx.db.normalizeId("customers", link.id);
       const row = id ? await ctx.db.get(id) : null;
-      if (!row || row.companyId !== ctx.company._id) throw userError("That customer is not in this company.");
+      if (!row || row.companyId !== ctx.company._id) throw userError("That client is not in this company.");
       terms.counterpartyName = row.name;
       terms.counterpartySigner = row.name;
-      sources.counterpartyName = `Customer record: ${row.name}`;
-      sources.counterpartySigner = `Customer record: ${row.name}`;
+      sources.counterpartyName = `Client record: ${row.name}`;
+      sources.counterpartySigner = `Client record: ${row.name}`;
       parties.push({ role: "customer", name: row.name, email: row.email, signer: true, order: 2, record: { table: "customers", id: row._id } });
       labels.push({ table: "customers", id: row._id, label: row.name });
     } else if (link.table === "properties") {

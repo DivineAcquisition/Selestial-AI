@@ -24,8 +24,8 @@ export const FILE_KINDS = [...IMPORTABLE, ...NOT_YET] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 export const KIND_LABELS: Record<FileKind, { label: string; contains: string }> = {
-  customers: { label: "Customers", contains: "People and companies you clean for, with contact details and usually an address." },
-  properties: { label: "Properties", contains: "Service addresses, each linked to a customer. Commercial accounts often have several." },
+  customers: { label: "Clients", contains: "People and companies you clean for, with contact details and usually an address." },
+  properties: { label: "Properties", contains: "Service addresses, each linked to a client. Commercial accounts often have several." },
   recurring: { label: "Recurring services", contains: "Standing schedules: how often, the next visit, and the price." },
   bookings: { label: "Upcoming bookings", contains: "Visits already on the calendar: date, time, service and price." },
   cleaners: { label: "Cleaners", contains: "Your team: contact details, employee or contractor, skills, service areas and weekly availability. Added as onboarding, with no invitation sent." },
@@ -49,13 +49,13 @@ const ADDRESS: FieldDef[] = [
 ];
 
 const CUSTOMER_REF: FieldDef[] = [
-  { key: "customerRef", label: "Customer ID in the old system", guesses: ["customer id", "client id", "j-id", "customer number", "client number", "customer_id", "client_id"], help: "Links this row to a customer exactly. Without it, Selestial matches by name and asks when unsure." },
+  { key: "customerRef", label: "Customer ID in the old system", guesses: ["customer id", "client id", "j-id", "customer number", "client number", "customer_id", "client_id"], help: "Links this row to a client exactly. Without it, Selestial matches by name and asks when unsure." },
   { key: "customerName", label: "Customer name", guesses: ["customer", "customer name", "client", "client name", "display name", "name", "company", "company name"] },
 ];
 
 export const FIELDS: Record<Importable, FieldDef[]> = {
   customers: [
-    { key: "externalId", label: "ID in the old system", guesses: ["id", "j-id", "client id", "customer id", "external id", "customer number", "client number"], help: "Lets Selestial find this customer again if the same file is uploaded twice." },
+    { key: "externalId", label: "ID in the old system", guesses: ["id", "j-id", "client id", "customer id", "external id", "customer number", "client number"], help: "Lets Selestial find this client again if the same file is uploaded twice." },
     { key: "name", label: "Customer name", required: "one_of", guesses: ["name", "client name", "customer name", "display name", "full name", "client"] },
     { key: "firstName", label: "First name", required: "one_of", guesses: ["first name", "first", "given name"] },
     { key: "lastName", label: "Last name", guesses: ["last name", "last", "surname", "family name"] },
@@ -388,7 +388,7 @@ export function suggestCategory(values: Record<string, string>, hasRecurring: bo
   if (/commercial|business|retail|medical|dental|clinic|restaurant|church|school|warehouse|gym/.test(words) || /\b(llc|inc|corp|ltd|co\.|company|group|partners)\b/i.test(name) || (values.company && !values.firstName && !values.lastName)) {
     return { category: "commercial", because: values.company ? `It has a company name, "${values.company}".` : `"${values.category ?? name}" reads as a business.` };
   }
-  return hasRecurring ? { category: "residential_recurring", because: "A recurring service in your files is for this customer." } : { category: "residential_one_time", because: "No recurring service in your files is for this customer." };
+  return hasRecurring ? { category: "residential_recurring", because: "A recurring service in your files is for this client." } : { category: "residential_one_time", because: "No recurring service in your files is for this client." };
 }
 
 export function customerNameOf(values: Record<string, string>): string {
@@ -436,13 +436,13 @@ export function addressComplete(values: Record<string, string>): boolean {
 export function requiredProblems(kind: Importable, values: Record<string, string>): string[] {
   const out: string[] = [];
   if (kind === "customers") {
-    if (!customerNameOf(values)) out.push("It has no customer or company name.");
+    if (!customerNameOf(values)) out.push("It has no client or company name.");
     const email = firstEmail(values.email);
     if (values.email && (!email || !EMAIL.test(email))) out.push("The email doesn't look like an email address.");
     if (values.phone && phoneKey(firstPhone(values.phone)).length < 7) out.push("The phone number is too short.");
   }
   if (kind === "properties" && !addressComplete(values)) out.push("The address is incomplete: it needs a street, city, state and ZIP.");
-  if ((kind === "properties" || kind === "recurring" || kind === "bookings") && !values.customerRef && !values.customerName) out.push("It doesn't say which customer it's for.");
+  if ((kind === "properties" || kind === "recurring" || kind === "bookings") && !values.customerRef && !values.customerName) out.push("It doesn't say which client it's for.");
   if ((kind === "recurring" || kind === "bookings") && !values.service) out.push("It doesn't say which service.");
   if (kind === "recurring" && !values.frequency) out.push("It doesn't say how often.");
   if (kind === "recurring" && !values.nextVisit) out.push("It doesn't give the next visit date.");
@@ -454,11 +454,11 @@ export function requiredProblems(kind: Importable, values: Record<string, string
     if (!values.engagement) out.push("Say whether this person is an employee or a contractor. Selestial doesn't guess.");
   }
   if (kind === "history") {
-    if (!values.customerRef && !values.customerName) out.push("It doesn't say which customer it's for.");
+    if (!values.customerRef && !values.customerName) out.push("It doesn't say which client it's for.");
     if (!values.date) out.push("It has no date.");
   }
   if (kind === "balances") {
-    if (!values.customerRef && !values.customerName) out.push("It doesn't say which customer owes it.");
+    if (!values.customerRef && !values.customerName) out.push("It doesn't say which client owes it.");
     if (!values.amount) out.push("It has no amount.");
     if (!values.externalId) out.push("It has no invoice number, so it could be counted twice. Add the old invoice number.");
   }

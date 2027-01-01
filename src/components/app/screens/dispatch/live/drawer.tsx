@@ -127,7 +127,7 @@ export function VisitTab({ data, timezone }: { data: VisitData; timezone: string
           <Fact label="Assignment">{ASSIGNMENT_WORDS[d.assignment] ?? d.assignment}</Fact>
           <Fact label="Execution">{EXECUTION_WORDS[d.execution]}</Fact>
           <Fact label="Quality">{QUALITY_LOOK[d.quality.state].label}</Fact>
-          <Fact label="Customer">{CUSTOMER_WORDS[d.customer] ?? d.customer}</Fact>
+          <Fact label="Client">{CUSTOMER_WORDS[d.customer] ?? d.customer}</Fact>
           {d.payment ? <Fact label="Payment">{PAYMENT_WORDS[d.payment] ?? d.payment}</Fact> : null}
           {d.cleanerPay ? <Fact label="Cleaner pay">{CLEANER_PAY_WORDS[d.cleanerPay] ?? d.cleanerPay}</Fact> : null}
         </dl>

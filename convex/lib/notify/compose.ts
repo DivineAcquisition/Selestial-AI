@@ -114,12 +114,12 @@ function securityChange(facts: NoticeFacts | undefined): SecurityChange | null {
 /** Words for what an approval is about, from the record it names. */
 async function aboutRows(ctx: MutationCtx, about: Doc<"approvals">["about"]): Promise<{ label: string; value: string | null }[]> {
   if (!about) return [];
-  if (about.table === "customers") return [{ label: "Customer", value: (await ctx.db.get(about.id))?.name ?? null }];
+  if (about.table === "customers") return [{ label: "Client", value: (await ctx.db.get(about.id))?.name ?? null }];
   if (about.table === "cleaners") return [{ label: "Cleaner", value: (await ctx.db.get(about.id))?.name ?? null }];
   if (about.table === "jobs") {
     const job = await ctx.db.get(about.id);
     const customer = job ? await ctx.db.get(job.customerId) : null;
-    return [{ label: "Visit", value: job ? (job.serviceSnapshot?.name ?? job.serviceType) : null }, { label: "Customer", value: customer?.name ?? null }];
+    return [{ label: "Visit", value: job ? (job.serviceSnapshot?.name ?? job.serviceType) : null }, { label: "Client", value: customer?.name ?? null }];
   }
   return [];
 }
@@ -224,7 +224,7 @@ async function agentWork(ctx: MutationCtx, company: Doc<"companies">, facts: Not
   const job = jobId ? await ctx.db.get(jobId) : null;
   if (job && job.companyId === company._id) {
     const customer = await ctx.db.get(job.customerId);
-    about.push({ label: "Visit", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "Customer", value: customer?.name ?? null });
+    about.push({ label: "Visit", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "Client", value: customer?.name ?? null });
     path = `/app/schedule?open=job:${job._id}`;
   }
   const cleanerId = str(facts, "cleanerId") ? ctx.db.normalizeId("cleaners", str(facts, "cleanerId")!) : null;
@@ -234,14 +234,14 @@ async function agentWork(ctx: MutationCtx, company: Doc<"companies">, facts: Not
   const opportunity = opportunityId ? await ctx.db.get(opportunityId) : null;
   if (opportunity && opportunity.companyId === company._id) {
     const customer = opportunity.customerId ? await ctx.db.get(opportunity.customerId) : null;
-    about.push({ label: "Customer", value: customer?.name ?? null });
+    about.push({ label: "Client", value: customer?.name ?? null });
     path ??= "/app/agents/sales";
   }
   const caseId = str(facts, "caseId") ? ctx.db.normalizeId("retentionCases", str(facts, "caseId")!) : null;
   const careCase = caseId ? await ctx.db.get(caseId) : null;
   if (careCase && careCase.companyId === company._id) {
     const customer = await ctx.db.get(careCase.customerId);
-    about.push({ label: "Customer", value: customer?.name ?? null }, { label: "Case", value: careCase.title });
+    about.push({ label: "Client", value: customer?.name ?? null }, { label: "Case", value: careCase.title });
     path ??= casePath(careCase);
   }
   const applicationId = str(facts, "applicationId") ? ctx.db.normalizeId("applications", str(facts, "applicationId")!) : null;
@@ -547,7 +547,7 @@ async function retentionCase(ctx: MutationCtx, company: Doc<"companies">, event:
   const customer = await ctx.db.get(row.customerId);
   const who = customer?.name ?? "A customer";
   const about = [
-    { label: "Customer", value: customer?.name ?? null },
+    { label: "Client", value: customer?.name ?? null },
     { label: "Case", value: row.title },
   ];
   const button = { label: "Open the case", path: casePath(row) };
@@ -890,7 +890,7 @@ async function bookingConfirmedOnline(ctx: MutationCtx, company: Doc<"companies"
     heading: "A booking was confirmed online",
     body: "The visit is on the schedule and Dispatch is finding its crew.",
     tone: "info",
-    facts: [{ label: "Customer", value: customer?.name ?? null }, { label: "Service", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "When", value: when(job.startsAt, c.timezone) }],
+    facts: [{ label: "Client", value: customer?.name ?? null }, { label: "Service", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "When", value: when(job.startsAt, c.timezone) }],
     button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
     because: "notices about what your agents and team did are on",
   });
@@ -981,7 +981,7 @@ async function customerPaymentFailed(ctx: MutationCtx, ref: string | undefined, 
     body: `${who}'s ${money(payment.amountCents)} card payment was declined. Nothing was charged, and the invoice is still open.`,
     tone: "warning",
     facts: [
-      { label: "Customer", value: customer?.name ?? null },
+      { label: "Client", value: customer?.name ?? null },
       { label: "Amount", value: money(payment.amountCents) },
       { label: "Invoice", value: invoice?.number ?? null },
       { label: "Reason", value: payment.problem ?? null },
@@ -1680,7 +1680,7 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
     subject: "Your Selestial founding access is confirmed",
     heading: "Welcome, founding customer",
     body: `Your first payment went through, so your founding price of ${early} a month applies until ${date}. From then Operate is ${money(EARLY_OFFER_FULL_CENTS)} a month. Sales, Recruiter, Dispatch and Retention are on your plan, and Quality is included for as long as you keep a plan.`,
-    note: "Next: setup. Tell Selestial about your services, prices and how you book, and bring over your customer records when you're ready. Nothing goes live until you release it.",
+    note: "Next: setup. Tell Selestial about your services, prices and how you book, and bring over your client records when you're ready. Nothing goes live until you release it.",
     facts: [
       { label: "Founding price", value: `${early} a month` },
       { label: "Until", value: date },

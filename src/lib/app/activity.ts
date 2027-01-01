@@ -165,7 +165,7 @@ const TITLES: Record<string, [string, ActivityArea]> = {
   "opportunity.taken_over": ["A person took over a sales conversation", "sales"],
   "opportunity.handed_back": ["Sales conversation handed back to the agent", "sales"],
   "opportunity.details_changed": ["Opportunity details corrected", "sales"],
-  "opportunity.match_resolved": ["Prospect matched to a customer record", "sales"],
+  "opportunity.match_resolved": ["Prospect matched to a client record", "sales"],
   "opportunity.booked": ["Booking confirmed from an inquiry", "sales"],
   "opportunity.unverified_email": ["Email from an unrecognised address on a sales conversation", "sales"],
   "opportunity.run_failed": ["The Sales agent could not finish a step", "sales"],

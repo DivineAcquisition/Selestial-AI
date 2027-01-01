@@ -62,7 +62,7 @@ export function MigrationWorkspace() {
   }, [allowed, view, open, companyId]);
 
   if (looks) return <Message title="Moving records in isn't part of your work here" body={LOOK_ONLY_WORDS} />;
-  if (!allowed) return <Message title="Your Owner or a Manager brings records in" body="Moving customers and schedules into Selestial changes company records, so Owners and Managers do it. You'll see the records here once they're imported." />;
+  if (!allowed) return <Message title="Your Owner or a Manager brings records in" body="Moving clients and schedules into Selestial changes company records, so Owners and Managers do it. You'll see the records here once they're imported." />;
   if (failed) return <Message title="Your migration didn't open" body="Something went wrong opening it. Reload the page to try again." />;
   if (!view) {
     return (
@@ -112,7 +112,7 @@ function Frame() {
             <Link href="/app/settings/import" className="underline-offset-2 hover:underline">Import &amp; Migration</Link>
           </nav>
           <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Move to Selestial</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Move your customers, team, and upcoming work into one place. We&apos;ll help organize your records and show you what needs attention before anything goes live.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Move your clients, team, and upcoming work into one place. We&apos;ll help organize your records and show you what needs attention before anything goes live.</p>
           <SetupHelpCard tutorialId="setup-clients" placement="migration.start" className="mt-3" />
         </div>
         <div className="flex items-center gap-2">

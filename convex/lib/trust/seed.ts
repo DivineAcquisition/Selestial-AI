@@ -152,7 +152,7 @@ const providers: TrustProviderData[] = [
     key: "xai",
     name: "xAI",
     purpose: "Searching the public web and X for a company's agents",
-    dataHandled: "The question asked, the area to search and the kinds of business the company wants to work for. Not customer records.",
+    dataHandled: "The question asked, the area to search and the kinds of business the company wants to work for. Not client records.",
     ...NOT_CHECKED,
     status: "in_use",
     reviewStatus: "needs_review",

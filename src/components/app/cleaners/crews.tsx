@@ -250,7 +250,7 @@ function JobPicker({ selected }: { selected: string | null }) {
                   {dayName(job.startsAt, timezone)} · {clock(job.startsAt, timezone)}
                 </span>
                 <span className="truncate font-medium text-strong">
-                  {job.customer ?? "Customer"} · {job.serviceType}
+                  {job.customer ?? "Client"} · {job.serviceType}
                 </span>
                 <StaffingDots required={job.requiredCrew} accepted={job.acceptedCrew} offered={job.offersOut} />
               </button>

@@ -349,7 +349,7 @@ export function InstantShinePanel() {
   );
 }
 
-const KIND_WORDS: Record<string, string> = { customers: "Customer", properties: "Address", cleaners: "Cleaner", recurring: "Recurring service", bookings: "Visit", history: "Past visit" };
+const KIND_WORDS: Record<string, string> = { customers: "Client", properties: "Address", cleaners: "Cleaner", recurring: "Recurring service", bookings: "Visit", history: "Past visit" };
 
 function DeltaList({ title, rows }: { title: string; rows: DeltaEntry[] }) {
   return (

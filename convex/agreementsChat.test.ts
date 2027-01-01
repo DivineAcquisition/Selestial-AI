@@ -101,7 +101,7 @@ describe("Agreements in Company Chat", () => {
     const [started] = await resultsOf(s, "start_agreement");
     expect(started.status).toBe("done");
     const data = started.data as { prefilledFromCompanyRecords: { key: string; source: string }[]; nextQuestions: { key: string }[] };
-    expect(data.prefilledFromCompanyRecords.map((f: { key: string; source: string }) => [f.key, f.source])).toEqual(expect.arrayContaining([["counterpartyName", "Customer record: Dana Whitfield"], ["serviceAddress", "Property record: 12 Elm St"]]));
+    expect(data.prefilledFromCompanyRecords.map((f: { key: string; source: string }) => [f.key, f.source])).toEqual(expect.arrayContaining([["counterpartyName", "Client record: Dana Whitfield"], ["serviceAddress", "Property record: 12 Elm St"]]));
     expect(data.nextQuestions.length).toBeLessThanOrEqual(3);
     expect(data.nextQuestions.map((q: { key: string }) => q.key)).not.toContain("counterpartyName");
     // The model was told how to run intake and offered the tools.

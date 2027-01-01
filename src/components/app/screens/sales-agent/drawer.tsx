@@ -605,7 +605,7 @@ function Address({ detail }: { detail: Detail }) {
     );
   }
   return (
-    <Section title="Where" hint="The address becomes a property on the customer’s record. The customer can also give it on their quote page.">
+    <Section title="Where" hint="The address becomes a property on the client’s record. The customer can also give it on their quote page.">
       <div className="grid gap-3 rounded-xl border border-border bg-background p-3.5 sm:grid-cols-2">
         <AddressField
           label="Street address"
