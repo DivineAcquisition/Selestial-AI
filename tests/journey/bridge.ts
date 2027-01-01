@@ -30,6 +30,8 @@ export type Bridge = {
   calls: { kind: string; name: string; args: unknown; by: string }[];
   /** Makes the next call to a function fail once, before or after it ran, as a dropped connection would. */
   lose: { name: string; when: "before" | "after" } | null;
+  /** Reads that fail, or are never answered, until taken out: a backend that is struggling. */
+  broken: Map<string, "fails" | "silent">;
   /** Holds every call to a function until it is released. */
   hold: Map<string, Promise<void>>;
   close: () => Promise<void>;
@@ -71,7 +73,7 @@ const failure = (error: unknown) => {
 
 export async function startBridge(t: T): Promise<Bridge> {
   const out = process.env.JOURNEY_BUNDLE!;
-  const bridge: Bridge = { url: "", t, refusals: [], calls: [], lose: null, hold: new Map(), close: async () => undefined };
+  const bridge: Bridge = { url: "", t, refusals: [], calls: [], lose: null, broken: new Map(), hold: new Map(), close: async () => undefined };
   const noted = (kind: string, name: string, error: unknown) => {
     const seen = failure(error);
     bridge.refusals.push({ kind, name, message: (seen.data as { message?: string } | undefined)?.message ?? seen.message, asked: seen.data !== undefined });
@@ -101,6 +103,11 @@ export async function startBridge(t: T): Promise<Bridge> {
         if (kind === "queries") {
           const rows = [];
           for (const row of body as { key: string; name: string; args: never }[]) {
+            const broken = bridge.broken.get(row.name);
+            if (broken) {
+              if (broken === "fails") rows.push({ key: row.key, error: { message: "The server did not answer in time." } });
+              continue;
+            }
             try {
               rows.push({ key: row.key, json: JSON.stringify(convexToJson(((await as.query(makeFunctionReference<"query">(row.name), jsonToConvex(row.args) as never)) ?? null) as never)) });
             } catch (error) {

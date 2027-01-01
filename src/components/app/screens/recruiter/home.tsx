@@ -5,15 +5,16 @@
  * a door under it, and the full list of prepared messages, follow-ups and past work stays at Operations. Each count comes from
  * the records: over everyone where the searchable list is built, otherwise over the newest 200 of each stage, which is said.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 
 import { AskAgentButton } from "@/components/app/agent-operations/ask";
 import { MoreMenu } from "@/components/app/agent-operations/layout";
 import { Answer, Choice, Line, Notice, RoundPress, Who } from "@/components/app/agreements/look";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
+import { Loading, LoadProblem } from "@/components/app/load-problem";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { BroomIcon, CalendarIcon, FileText, ListChecks, Mail, PauseCircleIcon, Search, Settings2, SirenIcon, UserPlusIcon, Users } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
 import type { ApplicantFilter } from "../../../../../convex/lib/recruiter/match/schema";
 import { useCount, useFound, type FoundRow } from "./finder";
 import { Box, Door, PeopleLine, type Stop } from "./pieces";
+import { useSearchCopy } from "./search-copy";
 import { STEPS, type ApplicationRow } from "./shared";
 
 const ROOT = "/app/agents/recruiter";
@@ -43,29 +45,25 @@ const READYING: ApplicantFilter = { open: true, stages: ["onboarding_handoff"] }
 const HOLD_LIST = filterHref(HELD, "due");
 
 type Waiting = Pick<FoundRow, "applicationId" | "name" | "role" | "stage" | "nextAction" | "waitingOnReply" | "bounced"> & Partial<Pick<FoundRow, "standing" | "pending" | "match">>;
-type People = { ready: boolean; exact: boolean; all: Counts; yours: Counts; held: number; waiting: Waiting[]; faces: Record<"applied" | "call" | "offer" | "readying", string[]> };
+type People = { /** Nothing to show without a read that failed. */ failed?: boolean; /** Shown, but somebody may be missing. */ short?: boolean; ready: boolean; exact: boolean; all: Counts; yours: Counts; held: number; waiting: Waiting[]; faces: Record<"applied" | "call" | "offer" | "readying", string[]> };
 
 const namesOf = (rows: readonly { name: string | null }[]) => rows.map((row) => row.name).filter((name): name is string => Boolean(name)).slice(0, 3);
 
 export type HomeProps = { state: ReactNode; notice?: ReactNode; unread: boolean; create: () => void; operations: string };
 
 export function RecruiterHome(props: HomeProps) {
-  const { companyId } = useCompany();
-  const search = useQuery(api.applicantSearch.state, { companyId });
-  const ensure = useMutation(api.applicantSearch.ensure);
-  const building = search?.offered === true && !search.ready;
-  useEffect(() => {
-    if (building) void ensure({ companyId }).catch(() => undefined);
-  }, [building, companyId, ensure]);
+  const { state: search, notice } = useSearchCopy();
   if (!search) return <Waiting />;
-  return search.ready ? <Counted {...props} /> : <Listed {...props} />;
+  return search.ready ? <Counted {...props} /> : <Listed {...props} notice={notice ? <>{notice}{props.notice}</> : props.notice} />;
 }
 
 const Waiting = () => (
-  <div aria-busy className="grid gap-5">
-    <Skeleton className="h-12 w-60 rounded-xl" />
-    <Skeleton className="h-64 rounded-3xl" />
-  </div>
+  <Loading title="Recruiter didn’t load.">
+    <div aria-busy className="grid gap-5">
+      <Skeleton className="h-12 w-60 rounded-xl" />
+      <Skeleton className="h-64 rounded-3xl" />
+    </div>
+  </Loading>
 );
 
 /** Over everyone: the searchable list counts. */
@@ -79,6 +77,8 @@ function Counted(props: HomeProps) {
     <Front
       {...props}
       people={{
+        failed: Boolean((all.failed && !all.ready) || (yours.failed && !yours.ready)),
+        short: [all, yours, held, waiting, applied, call, offer, readying].some((part) => part.failed),
         ready: all.ready && yours.ready && !waiting.loading,
         exact: all.exact && yours.exact,
         all: all.stages,
@@ -130,6 +130,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
   const requests = useQuery(api.recruiter.staffingRequests, { companyId });
   const rules = useQuery(api.hiringPath.company, { companyId });
   const findings = useQuery(api.recruiterFindings.list, { companyId });
+  if (people.failed) return <LoadProblem card title="Your applicants couldn’t be counted.">Nobody was lost. Try again.</LoadProblem>;
   if (!people.ready || !needs || !overview || !findings) return <Waiting />;
 
   const line = lineOf(people.all, people.yours);
@@ -185,6 +186,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
         }
       />
       {notice}
+      {people.short ? <LoadProblem title="Not everyone could be counted.">Somebody may be missing below, and a number may be too low.</LoadProblem> : null}
       {broken || !overview.inboxConnected ? (
         <Notice tone="warning">
           {broken ? "A hiring inbox can’t be read, so new mail may be missing. " : "No hiring inbox is connected, so applications sent by email aren’t seen. "}

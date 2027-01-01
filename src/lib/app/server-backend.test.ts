@@ -36,6 +36,13 @@ describe("the backend a server action may call", () => {
     expect(serverBackendUrl("http://insecure.example.test", "production")).toBeNull();
   });
 
+  it("reaches a throwaway backend on this same machine without encryption, and nothing else that way", () => {
+    expect(serverBackendUrl("http://127.0.0.1:3230", undefined)).toBe("http://127.0.0.1:3230");
+    expect(serverBackendUrl("http://localhost:3230", "")).toBe("http://localhost:3230");
+    for (const where of ["production", "preview", "development"]) expect(serverBackendUrl("http://127.0.0.1:3230", where), where).toBeNull();
+    for (const address of ["http://insecure.example.test", "http://127.0.0.1.example.test", "http://localhost.example.test:3230", "http://127.0.0.1:3230/elsewhere"]) expect(serverBackendUrl(address, undefined), address).toBeNull();
+  });
+
   it("is what every server action that calls the backend uses", () => {
     for (const file of ["src/app/actions.ts", "src/app/b/actions.ts", "src/app/n/actions.ts", "src/app/p/actions.ts", "src/app/trust-actions.ts"]) {
       const source = readFileSync(path.join(process.cwd(), file), "utf8");

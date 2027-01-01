@@ -37,6 +37,10 @@ describe("the GoHighLevel chat widget", () => {
     }
   });
 
+  it("is hidden where it doesn't belong, for somebody who came from a page that has it", () => {
+    expect(read("../../components/marketing/ghl-chat-widget.tsx")).toMatch(/if \(!ghlChatOnPage\(pathname\)\) return <style>\{"chat-widget\{display:none!important\}"\}<\/style>/);
+  });
+
   it("turns off with NEXT_PUBLIC_GHL_CHAT_WIDGET=off, and never loads on the demo or the sandbox", () => {
     expect(ghlChatWidgetEnabled({})).toBe(true);
     expect(ghlChatWidgetEnabled({ NEXT_PUBLIC_GHL_CHAT_WIDGET: "off" })).toBe(false);

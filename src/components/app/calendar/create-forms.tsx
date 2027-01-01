@@ -8,6 +8,7 @@ import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Plus, Trash2 } from "@/components/icons";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 import { zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
@@ -21,21 +22,23 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
  * An interview for an applicant who is waiting for one, through Recruiter's own scheduling step: the
  * interviewer's other interviews are checked and the applicant is sent the time, as from Interviews.
  */
-export function InterviewForm(props: { day: string | null; onDone: () => void }) {
+export function InterviewForm(props: { day: string | null; /** The one it is for, when that is already known. */ interviewId?: Id<"interviews">; onDone: () => void }) {
   // Applicants are hiring's, so someone without it isn't asked to choose one.
   return mayUse(useCompany(), "recruiting") ? <BookInterview {...props} /> : <p className="text-sm text-muted-foreground">{outsideAreaWords("recruiting")}</p>;
 }
 
-function BookInterview({ day, onDone }: { day: string | null; onDone: () => void }) {
+function BookInterview({ day, interviewId = "" as Id<"interviews">, onDone }: { day: string | null; interviewId?: Id<"interviews">; onDone: () => void }) {
   const { companyId, timezone } = useCompany();
   const board = useQuery(api.interviews.board, { companyId });
   const options = useQuery(api.calendarEvents.options, { companyId });
   const schedule = useMutation(api.interviews.schedule);
   const { busy, error, run, setError } = useRun();
-  const [form, setForm] = useState({ interviewId: "", interviewerId: "", date: day ?? "", from: "10:00", to: "10:30", how: "" });
+  const [form, setForm] = useState({ interviewId: interviewId as string, interviewerId: "", date: day ?? "", from: "10:00", to: "10:30", how: "" });
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const waiting = (board?.interviews ?? []).filter((row) => row.status === "awaiting_slots" || row.status === "proposed");
-  if (board && waiting.length === 0) return <p className="text-sm text-muted-foreground">No applicant is waiting for an interview time. An interview starts in Recruiter, when a person decides to interview an applicant.</p>;
+  // Who is waiting comes first: a form shown before that is known could be taken away while it is being filled in.
+  if (board === undefined) return <Skeleton role="status" aria-label="Looking for applicants waiting for a time" className="min-h-72 rounded-xl" />;
+  const waiting = board.interviews.filter((row) => row.status === "awaiting_slots" || row.status === "proposed");
+  if (waiting.length === 0) return <p className="text-sm text-muted-foreground">No applicant is waiting for an interview time. An interview starts in Recruiter, when a person decides to interview an applicant.</p>;
   return (
     <form
       className="grid gap-3"
