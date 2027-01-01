@@ -21,7 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Select, Switch } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -32,7 +31,6 @@ import { CopyButton } from "./share";
 const LEAD = "Build the application applicants fill in, then send it by email or put it on your website.";
 
 export function FormsHome() {
-  const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const data = useQuery(api.applicationForms.overview, { companyId });
   const ensure = useMutation(api.applicationForms.ensureStarter);

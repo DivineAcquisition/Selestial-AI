@@ -234,6 +234,8 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./staffAccess.ts:effectiveAccess");
     // Staff console: a company's Enterprise contract, read by staff and written by staff admins (convex/enterprise.ts).
     outsideWorkspace.add("./enterprise.ts:forCompany");
+    // Staff console: whether single sign-on is offered to a company (convex/singleSignOn.ts). Staff only, and recorded.
+    for (const name of ["staffStatus", "setOpen", "staffTurnOff"]) outsideWorkspace.add(`./singleSignOn.ts:${name}`);
     outsideWorkspace.add("./enterprise.ts:saveDraft");
     // Staff console: Selestial Objectives for one company, its switch (admin only, recorded) and its status (staff only) (convex/objectives.ts).
     outsideWorkspace.add("./objectives.ts:setAvailability");

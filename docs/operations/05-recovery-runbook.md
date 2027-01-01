@@ -176,6 +176,17 @@ five minutes), and settle these rows by hand whether before or after releasing:
 
 **Rehearsed on throwaway backends; not yet against a production backup.**
 
+### The weekly drill (since December 31, 2026)
+
+GitHub runs `tests/backend/restore-drill.mjs` every Tuesday, and on any pull request that changes how restoring works
+(`.github/workflows/restore-drill.yml`; "Run workflow" runs it now). It puts a large made-up company in one throwaway backend,
+backs it up with files, restores it into an empty one, and fails if anything is different.
+
+First run: 5,000 clients, 400 cleaners and 20,000 visits. **All 497 tables matched, nobody could be written to from the copy,
+and the whole restore took 3 minutes 32 seconds**, of which the import was 2 minutes 16.
+
+It proves the procedure and the tools, every week. It says nothing about production's own backups: see below.
+
 ### Throwaway rehearsal (December 6, 2026)
 
 `tests/backend/recovery-rehearsal.mjs` ran the procedure end to end between two self-hosted backends on one

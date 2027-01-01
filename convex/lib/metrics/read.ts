@@ -39,7 +39,14 @@ export class PlaceCache {
     }
     return this.map.get(id)!;
   }
+  /** Reads many together. One after another, a company with 1,500 visits a week waited seven seconds for them (docs/launch/capacity.md). */
+  async warm(ids: Iterable<Id<"properties">>): Promise<void> {
+    const missing = [...new Set(ids)].filter((id) => !this.map.has(id));
+    for (let i = 0; i < missing.length; i += AT_ONCE) await Promise.all(missing.slice(i, i + AT_ONCE).map((id) => this.get(id)));
+  }
 }
+/** Reads in flight at one time: Convex takes a thousand from one call. */
+const AT_ONCE = 500;
 
 /** Visits a Sales recurring plan made, between two days: one range per state, not one read per visit. */
 export async function salesPlanVisitJobs(ctx: QueryCtx, companyId: Id<"companies">, fromDay: string, lastDay: string): Promise<Set<string>> {
@@ -54,11 +61,12 @@ export async function salesPlanVisitJobs(ctx: QueryCtx, companyId: Id<"companies
   return out;
 }
 
-/** The fields revenue needs from each visit, with its segment and service area. */
-export async function revenueRows(jobs: readonly Doc<"jobs">[], places: PlaceCache, salesPlanJobs: Set<string>): Promise<RevenueJob[]> {
+/** The fields revenue needs from each visit, with its segment and service area. `places` null: neither is asked for, so no address is read. */
+export async function revenueRows(jobs: readonly Doc<"jobs">[], places: PlaceCache | null, salesPlanJobs: Set<string>): Promise<RevenueJob[]> {
   const out: RevenueJob[] = [];
+  await places?.warm(jobs.map((job) => job.propertyId));
   for (const job of jobs) {
-    const place = await places.get(job.propertyId);
+    const place = (await places?.get(job.propertyId)) ?? null;
     const recurring = job.planId !== undefined || salesPlanJobs.has(job._id);
     out.push({
       id: job._id,
@@ -92,12 +100,13 @@ export async function inquiriesIn(ctx: QueryCtx, companyId: Id<"companies">, win
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", window.from).lt("createdAt", window.to))
     .take(cap + 1);
   const out: InquiryRow[] = [];
+  const bookings = new Map((await Promise.all(rows.slice(0, cap).map((row) => (row.bookingId ? ctx.db.get(row.bookingId) : null)))).flatMap((row) => (row ? [[row._id as string, row] as const] : [])));
   for (const row of rows.slice(0, cap)) {
     // A deal a person started has no intake: it is in the manual pipeline, never an inquiry.
     const source = row.intake?.kind ?? "manual";
     let booking: Inquiry["booking"] = null;
     if (row.bookingId) {
-      const found = await ctx.db.get(row.bookingId);
+      const found = bookings.get(row.bookingId);
       if (found && found.companyId === companyId) booking = { confirmedAt: found.confirmedAt ?? (found.status === "confirmed" ? found.updatedAt : null), cancelled: found.status === "cancelled" };
     }
     out.push({ id: row._id, createdAt: row.createdAt, source, dedupeKey: row.dedupeKey ?? null, lostReason: row.lostReason ?? null, open: row.stage !== "won" && row.stage !== "lost", booking, customerId: row.customerId ?? null, stage: row.stage, receivedAt: row.receivedAt ?? row.createdAt, firstResponseAt: row.firstResponseAt ?? null });

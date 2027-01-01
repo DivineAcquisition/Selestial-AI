@@ -271,7 +271,11 @@ export function PrepareDirectory() {
     if (started.current) return;
     started.current = true;
     void run(async () => {
-      for (let i = 0; i < 100; i++) if ((await prepare({ companyId })).done) return;
+      let cursor: string | null = null;
+      do {
+        const batch: { cursor: string | null } = await prepare({ companyId, ...(cursor ? { cursor } : {}) });
+        cursor = batch.cursor;
+      } while (cursor);
     });
   }, [companyId, prepare, run]);
   if (error)
