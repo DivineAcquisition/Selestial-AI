@@ -93,27 +93,28 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <PaletteButton className={cn(HEADER_LINK, "max-sm:w-9 max-sm:justify-center max-sm:px-0")} />
+              <PaletteButton className={cn(HEADER_LINK, ICON_ON_PHONE)} />
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
+                <Link href={schedule} aria-label="Calendar" className={cn(HEADER_LINK, ICON_ON_PHONE, "max-[22rem]:hidden")}>
                   <ScheduleIcon className="size-4" aria-hidden />
-                  <span>Calendar</span>
+                  <span className="max-sm:hidden">Calendar</span>
                 </Link>
               ) : null}
               {approvals ? (
                 <Link
                   href={approvals}
                   aria-label={`Approvals, ${decisionCount ?? 0} waiting`}
-                  className={HEADER_LINK}
+                  className={cn(HEADER_LINK, ICON_ON_PHONE)}
                 >
                   <Hand className="size-4" aria-hidden />
-                  <span>Approvals</span>
+                  <span className="max-sm:hidden">Approvals</span>
                   <span
                     className={cn(
                       "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-meta",
-                      decisionCount ? "bg-brand-soft text-brand-pressed dark:text-brand-200" : "bg-surface-secondary text-fg-tertiary",
+                      // On a phone it sits on the icon, as the notification count does, and only when there is something to count.
+                      decisionCount ? "bg-brand-soft text-brand-pressed dark:text-brand-200 max-sm:absolute max-sm:-top-1 max-sm:-right-1 max-sm:h-4.5 max-sm:min-w-4.5 max-sm:bg-brand-500 max-sm:px-1 max-sm:text-2xs max-sm:text-white" : "bg-surface-secondary text-fg-tertiary max-sm:hidden",
                     )}
                     aria-hidden
                   >
@@ -148,6 +149,9 @@ export function AppShell({
  */
 const HEADER_LINK =
   "glass-control relative inline-flex h-9 items-center gap-1.5 px-3 type-button text-strong pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 focus-visible:outline-2 focus-visible:outline-brand-500";
+
+/** On a phone the header's links are their icons (each keeps its name for a screen reader), so the account menu at the end is never pushed off the screen. */
+const ICON_ON_PHONE = "max-sm:w-9 max-sm:justify-center max-sm:px-0";
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
