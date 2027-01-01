@@ -53,12 +53,16 @@ const list = [
     assert.equal(await page.getByText("Median time to first reply").count(), 0);
   }],
   ["pipeline: homes and commercial work each have their own stages, a toggle apart, kept in the address", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
-    const headings = () => page.locator("[data-stages] h2").evaluateAll((all) => all.map((h) => h.firstChild.textContent.trim()));
+    const row = page.getByRole("group", { name: "Stage to show" });
+    const inRow = async () => (await row.getByRole("button").allInnerTexts()).map((t) => t.trim().split(/\s*\n\s*/).join(" "));
+    const columns = async () => (await page.locator("[data-stages]").getByRole("heading").allInnerTexts()).map((t) => t.trim());
     await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
-    assert.deepEqual(await headings(), ["New", "Details", "Quote ready", "Quote sent", "Booking", "Won"]);
+    assert.deepEqual(await inRow(), ["0 New", "1 Details", "0 Quote ready", "1 Quote sent", "0 Booking", "2 Won"]);
+    assert.deepEqual(await columns(), ["Details", "Quote sent", "Won"], "a stage with no work has a column");
     await page.getByRole("group", { name: "Pipeline" }).getByText("Commercial").click();
     await page.getByRole("heading", { level: 1, name: "$4,200 waiting on a yes." }).waitFor();
-    assert.deepEqual(await headings(), ["New", "Qualify", "Walkthrough", "Bid", "Proposal sent", "Changes", "Agreement", "Start-up", "Won"]);
+    assert.deepEqual(await inRow(), ["2 New", "0 Qualify", "1 Walkthrough", "1 Bid", "1 Proposal sent", "1 Changes", "1 Agreement", "1 Start-up", "1 Won"]);
+    assert.deepEqual(await columns(), ["New", "Walkthrough", "Bid", "Proposal sent", "Changes", "Agreement", "Start-up", "Won"]);
     assert.match(page.url(), /pipeline=commercial/);
     assert.equal(await page.getByRole("button", { name: "Priya Shah", exact: true }).count(), 0, "a home on the commercial pipeline");
     // What happened to a deal is on its card, and a walkthrough or a signed agreement says what is next.
@@ -72,9 +76,15 @@ const list = [
     }
     const box = await won.boundingBox();
     assert.ok(box.x + box.width <= 1440, "the last stage is still off the page");
+    // A stage pressed is shown alone, an empty one too, with what a deal there waits for. Pressed again, the rest are back.
+    await row.getByRole("button", { name: /Qualify/ }).click();
+    assert.deepEqual(await columns(), ["Qualify"]);
+    await page.getByText("Right building, right service, who decides").waitFor();
+    await row.getByRole("button", { name: /Qualify/ }).click();
+    assert.equal((await columns()).length, 8);
   }],
   ["pipeline: no colour on it is an orange or a green, and neighbouring stages differ", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
-    const hues = await page.locator("[data-stages] > section > span:first-child").evaluateAll((caps) => caps.map((cap) => getComputedStyle(cap).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number)));
+    const hues = await page.locator("[data-stage-row] button > span:first-child").evaluateAll((caps) => caps.map((cap) => getComputedStyle(cap).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number)));
     assert.equal(hues.length, 9);
     assert.equal(new Set(hues.map(String)).size, 9);
     for (const [r, g, b] of hues) assert.ok(b >= g && b >= r * 0.6, `rgb(${r} ${g} ${b}) is not of the violet family`);
@@ -97,11 +107,14 @@ const list = [
     // Dispatch's portrait is amber.
     assert.ok(seen.dispatch[0] > 230 && seen.dispatch[2] < 140, JSON.stringify(seen));
   }],
-  ["pipeline: a deal is dropped on a slim, empty stage, and one a proposal decides offers only its end", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
-    const qualify = page.getByRole("region", { name: /^Qualify/ });
-    assert.ok((await qualify.boundingBox()).width < 60, "an empty stage takes a full column");
+  ["pipeline: a deal is dropped on an empty stage in the row, and one a proposal decides offers only its end", { screen: "pipeline", address: "/app/agents/sales/pipeline", query: "&pipeline=commercial" }, async (page) => {
+    const qualify = page.getByRole("group", { name: "Stage to show" }).getByRole("button", { name: /Qualify/ });
+    assert.equal(await page.getByRole("region", { name: /^Qualify/ }).count(), 0, "an empty stage takes a column");
     await page.locator("article", { has: page.getByRole("button", { name: "Lakeview Dental Group", exact: true }) }).dragTo(qualify);
     assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["details"]);
+    // A column takes one too.
+    await page.locator("article", { has: page.getByRole("button", { name: "Lakeview Dental Group", exact: true }) }).dragTo(page.getByRole("region", { name: /^Bid/ }));
+    assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["details", "ready"]);
     await page.getByRole("button", { name: "More for Northwind Offices" }).click();
     await page.getByRole("menuitem", { name: "Move to Lost" }).waitFor();
     assert.deepEqual((await page.getByRole("menuitem", { name: /^Move to/ }).allInnerTexts()).map((t) => t.trim()), ["Move to Won", "Move to Lost"]);

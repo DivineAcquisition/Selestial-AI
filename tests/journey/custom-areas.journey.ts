@@ -1,7 +1,7 @@
 /**
  * The areas with a way of working of their own, used for real before and after any change of look: an agreement answered one
- * question at a time while its paper fills in, a service made from a ready one, a job priced in the studio, and a workflow
- * changed on its canvas. What each is for is checked, not how it is drawn, so a restyle passes and a flattened one doesn't.
+ * question at a time while its paper fills in, a service made from a ready one, a job priced in the studio, a workflow
+ * changed on its canvas, and a deal moved along the pipeline. What each is for is checked, not how it is drawn, so a restyle passes and a flattened one doesn't.
  * docs/design-system/11-white-glass.md lists them all. Each asks again after a reload, so what was done is on the backend.
  */
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -128,5 +128,55 @@ it("a workflow is changed on its canvas, step by step, and the draft keeps it", 
   // A step goes back on from the list on the left.
   await page.getByRole("button", { name: "Add Wait" }).click();
   await expect.poll(() => steps.count()).toBe(7);
+  await page.context().close();
+}, 90_000);
+
+it("a deal is added, dropped on an empty stage, moved from a phone and lost with its reason, and the pipeline keeps it", async () => {
+  const board = "/app/agents/sales/pipeline?pipeline=residential";
+  let page = await open(SIZES[0][1], board);
+  const stage = (name: string) => page.getByRole("group", { name: "Stage to show" }).getByRole("button", { name: new RegExp(`${name}$`) });
+  const count = async (name: string) => Number((await stage(name).innerText()).match(/\d+/)![0]);
+  const column = (name: string) => page.getByRole("region", { name, exact: true });
+  const deal = () => page.getByRole("button", { name: "Maple Court, weekly", exact: true });
+
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "A deal by hand" }).click();
+  await page.getByRole("textbox", { name: "Deal" }).fill("Maple Court, weekly");
+  await page.getByRole("button", { name: "Add", exact: true }).last().click();
+  await column("New").getByRole("button", { name: "Maple Court, weekly", exact: true }).waitFor();
+
+  // A stage with nothing in it has no column, and its place in the row takes the deal.
+  const before = await count("Quote ready");
+  expect(await column("Quote ready").count()).toBe(before ? 1 : 0);
+  await page.locator("article", { has: deal() }).dragTo(stage("Quote ready"));
+  await column("Quote ready").getByRole("button", { name: "Maple Court, weekly", exact: true }).waitFor();
+  expect(await count("Quote ready")).toBe(before + 1);
+  // Pressed, a stage is shown alone; pressed again, the others are back.
+  await stage("Quote ready").click();
+  expect(await page.locator("[data-stages]").getByRole("region").count()).toBe(1);
+  await stage("Quote ready").click();
+  await shot(page, "pipeline-a computer");
+  await sound(page, "the pipeline");
+  await page.context().close();
+
+  page = await open(SIZES[1][1], board);
+  await stage("Quote ready").click();
+  await deal().waitFor();
+  await shot(page, "pipeline-a phone");
+  await sound(page, "the pipeline on a phone");
+  await page.getByRole("button", { name: "More for Maple Court, weekly" }).click();
+  await page.getByRole("menuitem", { name: "Move to Details" }).click();
+  await stage("Details").click();
+  await deal().waitFor();
+  await page.getByRole("button", { name: "More for Maple Court, weekly" }).click();
+  await page.getByRole("menuitem", { name: "Move to Lost" }).click();
+  const why = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await why.getByRole("textbox").fill("Went with a neighbor");
+  await why.getByRole("button", { name: "Mark as lost" }).click();
+  await deal().waitFor({ state: "detached" });
+  await page.reload();
+  await still(page);
+  await page.getByRole("button", { name: /^Lost/ }).click();
+  await page.getByRole("region", { name: "Lost deals" }).getByText("Maple Court, weekly").waitFor();
   await page.context().close();
 }, 90_000);

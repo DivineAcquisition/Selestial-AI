@@ -16,10 +16,11 @@ import { useNow } from "@/components/app/use-now";
 import { FormError, messageOf } from "@/components/app/form";
 import { SegmentedControl, Select } from "@/components/ui/selection";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
-import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
+import { Answer, BIG, Glass, IconTile, TRACE, Way, WHITE } from "@/components/app/white-glass";
 import { BarChart3, Search, XCircle } from "@/components/icons";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money, whenLabel } from "@/lib/app/format";
 import type { FunctionReturnType } from "convex/server";
@@ -123,7 +124,9 @@ export function PipelineScreen() {
   const lost = shown.filter((row) => row.place === "lost");
   const finding = part === "find" || narrowed;
   const stages = BOARDS[pipeline];
-  const door = (id: "find" | "month" | "lost") => ({ onPress: () => setPart((current) => (current === id ? null : id)), expanded: part === id, current: part === id });
+  const way = (id: "find" | "month" | "lost") => ({ onPress: () => setPart((current) => (current === id ? null : id)), expanded: part === id });
+  // The deal to get to next wears the outline: the one whose next step is due first.
+  const nextUp = shown.filter((row) => isGoing(row) && row.nextActionAt).reduce<Deal | null>((soonest, row) => (soonest && soonest.nextActionAt! <= row.nextActionAt! ? soonest : row), null);
 
   const card = (row: Deal) => {
     const when = due(row.nextActionAt);
@@ -159,13 +162,13 @@ export function PipelineScreen() {
           setDragging(row._id);
         }}
         onDragEnd={() => setDragging(null)}
-        className={cn("group relative min-w-0 rounded-[1.25rem] bg-card p-3 shadow-[0_0_0_1px_rgb(60_35_140/.07),0_14px_24px_-20px_rgb(43_24_102/.5)] transition-shadow hover:shadow-[0_0_0_1.5px_rgb(104_56_239/.45),0_16px_26px_-18px_rgb(43_24_102/.55)] motion-reduce:transition-none dark:shadow-[0_0_0_1px_rgb(255_255_255/.09)]", dragging === row._id && "opacity-50")}
+        className={cn("group relative min-w-0 rounded-2xl p-3 transition-colors hover:bg-white motion-reduce:transition-none dark:hover:bg-white/[.08]", WHITE, row._id === nextUp?._id && TRACE, dragging === row._id && "opacity-50")}
       >
         <div className="flex items-start gap-2.5">
           <Mark name={name} segment={row.segment} size="sm" className="@max-[13rem]/stage:hidden" />
           <div className="min-w-0 flex-1 pt-0.5">
             {/* The name presses the whole card; the menu sits above it. */}
-            <button type="button" onClick={() => open(row._id)} className="block w-full text-left text-base leading-tight font-semibold tracking-[-0.02em] text-strong after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand-500">
+            <button type="button" onClick={() => open(row._id)} className="block w-full text-left text-base leading-tight font-semibold tracking-[-0.02em] text-strong after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand-500">
               {name}
             </button>
             <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground first-letter:uppercase">{row.customer && row.title !== row.customer ? row.title.replace(`${row.customer}, `, "") : SEGMENTS[row.segment]}</p>
@@ -211,13 +214,13 @@ export function PipelineScreen() {
         }}
       />
       {data.more ? <p className="mt-3 px-1 text-sm text-muted-foreground">Showing the {data.more} deals under way that changed most recently, in both pipelines. Win or lose the ones that are over to see the rest.</p> : null}
-      <Doors label="More from the pipeline" className="mt-2 @2xl/main:grid-cols-3">
-        <Door icon={Search} title="Find a deal" detail={pipeline === "commercial" ? "By name, person, source or kind" : "By name, person or source"} {...door("find")} expanded={finding} current={finding} />
-        <Door icon={BarChart3} title="Last 30 days" detail={`Both pipelines: ${stats.quotes} quote${stats.quotes === 1 ? "" : "s"} saved, ${stats.bookingsConfirmed} booked`} {...door("month")} />
-        <Door icon={XCircle} title="Lost" detail={lost.length ? `${lost.length}, each with its reason` : "None"} {...door("lost")} />
-      </Doors>
+      <nav aria-label="More from the pipeline" className="mt-4 grid gap-2 @2xl/main:grid-cols-3">
+        <Way picture={<IconTile icon={Search} />} title="Find a deal" detail={pipeline === "commercial" ? "By name, person, source or kind" : "By name, person or source"} {...way("find")} expanded={finding} />
+        <Way picture={<IconTile icon={BarChart3} />} title="Last 30 days" detail={`Both pipelines: ${stats.quotes} quote${stats.quotes === 1 ? "" : "s"} saved, ${stats.bookingsConfirmed} booked`} {...way("month")} />
+        <Way picture={<IconTile icon={XCircle} />} title="Lost" detail={lost.length ? `${lost.length}, each with its reason` : "None"} {...way("lost")} />
+      </nav>
       {part === "month" ? (
-        <dl aria-label="Last 30 days, both pipelines" className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[1.35rem] border border-border bg-line-subtle @3xl/main:grid-cols-5">
+        <dl aria-label="Last 30 days, both pipelines" className={cn("mt-3 grid grid-cols-2 rounded-3xl p-1.5 @3xl/main:grid-cols-5", WHITE)}>
           {[
             ["Quotes saved", stats.quotes],
             ["Proposals sent", stats.proposalsSent],
@@ -225,7 +228,7 @@ export function PipelineScreen() {
             ["Bookings confirmed", stats.bookingsConfirmed],
             ["Bookings waiting", stats.bookingsWaiting],
           ].map(([label, value]) => (
-            <div key={label as string} className="min-w-0 bg-card px-5 py-4 last:col-span-2 @3xl/main:last:col-span-1">
+            <div key={label as string} className="min-w-0 px-4 py-3.5 last:col-span-2 @3xl/main:last:col-span-1">
               <dd className="font-heading text-[1.75rem] leading-none font-semibold tracking-[-0.04em] text-strong tabular-nums">{value}</dd>
               <dt className="mt-1.5 text-sm text-muted-foreground">{label}</dt>
             </div>
@@ -233,8 +236,8 @@ export function PipelineScreen() {
         </dl>
       ) : null}
       {part === "lost" ? (
-        <section aria-label="Lost deals" className="mt-3 rounded-[1.75rem] bg-muted p-3 @5xl/main:p-3.5">
-          {lost.length ? <div className="grid gap-2.5 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">{lost.map(card)}</div> : <p className="p-3 text-sm text-muted-foreground">No deal has been lost.</p>}
+        <section aria-label="Lost deals" className="mt-3">
+          {lost.length ? <div className="grid gap-2 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">{lost.map(card)}</div> : <p className="px-1 text-sm text-muted-foreground">No deal has been lost.</p>}
         </section>
       ) : null}
       <p className="mt-4 px-1 text-xs text-muted-foreground">Reminders go to your team; nothing is sent to customers on its own.</p>
@@ -245,7 +248,8 @@ export function PipelineScreen() {
     <div className="min-w-0">
       {reasons.element}
       {openId ? null : (
-        <Headline
+        <div className="mb-4">
+        <Answer
           over="Pipeline"
           title={waitingCents > 0 ? `${money(waitingCents)} waiting on a yes.` : going === 0 ? "Nothing on the go." : `${going} on the go.`}
           actions={
@@ -261,6 +265,7 @@ export function PipelineScreen() {
               options={BOARD_KINDS.map((id) => ({ id, label: PIPELINES[id], hint: String((narrowed ? matching : data.opportunities.filter(isGoing)).filter((row) => boardOf(row.segment) === id).length) }))}
             />
             <AddMenu
+              variant={adding ? "outline" : "primary"}
               actions={[
                 {
                   label: "A deal by hand",
@@ -276,10 +281,11 @@ export function PipelineScreen() {
             </>
           }
         />
+        </div>
       )}
       {adding ? (
         <form
-          className="mb-4 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[2fr_1fr_1fr_auto]"
+          className={cn("mb-4 grid gap-3 rounded-3xl p-4 sm:grid-cols-[2fr_1fr_1fr_auto]", WHITE)}
           onSubmit={(e) => {
             e.preventDefault();
             run(async () => {
@@ -390,24 +396,24 @@ function DealRecord({ deal, id, now }: { deal: Deal | null; id: string; now: num
           </p>
         </div>
       </header>
-      <VioletPanel className="p-5 @xl/record:p-7">
-        <p className="text-sm font-medium text-white/85">{over ? PIPELINES[boardOf(deal.segment)] : when ? when.words : "Next"}</p>
-        <p className="mt-1.5 font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance @3xl/record:text-[2.9rem]">{over ? `${stage.label}.` : (deal.nextAction ?? "No next step set.")}</p>
-        {deal.place === "lost" ? null : <Parts onViolet long={stages.length > 6} label="How far along" parts={stages.map((entry) => entry.label)} done={deal.place === "won" ? stages.length : at} current={over ? undefined : at} className={cn("mt-6", stages.length > 6 ? "max-w-5xl" : "max-w-2xl")} />}
-        {deal.walkthroughAt || deal.stillNeeded.length ? <p className="mt-4 text-sm font-medium text-white/85">{deal.walkthroughAt ? `Walkthrough ${whenLabel(deal.walkthroughAt, now, timezone)}.` : `Still needed: ${listed(deal.stillNeeded)}.`}</p> : null}
+      <Glass trace className="p-5 @xl/record:p-6">
+        <p className="text-sm font-medium text-muted-foreground">{over ? PIPELINES[boardOf(deal.segment)] : when ? when.words : "Next"}</p>
+        <p className={cn("mt-1", BIG)}>{over ? `${stage.label}.` : (deal.nextAction ?? "No next step set.")}</p>
+        {deal.place === "lost" ? null : <Parts long={stages.length > 6} label="How far along" parts={stages.map((entry) => entry.label)} done={deal.place === "won" ? stages.length : at} current={over ? undefined : at} className={cn("mt-6", stages.length > 6 ? "max-w-5xl" : "max-w-2xl")} />}
+        {deal.walkthroughAt || deal.stillNeeded.length ? <p className="mt-4 text-sm font-medium text-strong">{deal.walkthroughAt ? `Walkthrough ${whenLabel(deal.walkthroughAt, now, timezone)}.` : `Still needed: ${listed(deal.stillNeeded)}.`}</p> : null}
         {workspace || !over ? (
           <div className="mt-6 flex flex-wrap gap-2">
             {workspace ? (
-              <Link href={workspace} className={onViolet}>
+              <Link href={workspace} className={buttonClasses({ variant: "primary", size: "lg" })}>
                 Open workspace
               </Link>
             ) : (
               <>
-                <Link href={`/app/agents/sales/new?mode=booking&opportunity=${deal._id}&from=pipeline`} className={onViolet}>
+                <Link href={`/app/agents/sales/new?mode=booking&opportunity=${deal._id}&from=pipeline`} className={buttonClasses({ variant: "primary", size: "lg" })}>
                   Book
                 </Link>
                 {deal.segment !== "residential" ? (
-                  <Link href={`/app/agents/sales/new?mode=proposal&opportunity=${deal._id}&from=pipeline`} className={onVioletQuiet}>
+                  <Link href={`/app/agents/sales/new?mode=proposal&opportunity=${deal._id}&from=pipeline`} className={buttonClasses({ variant: "outline", size: "lg" })}>
                     Proposal
                   </Link>
                 ) : null}
@@ -415,15 +421,15 @@ function DealRecord({ deal, id, now }: { deal: Deal | null; id: string; now: num
             )}
           </div>
         ) : null}
-      </VioletPanel>
-      <dl className="grid gap-px overflow-hidden rounded-[1.35rem] border border-border bg-line-subtle text-sm @xl/record:grid-cols-2 @4xl/record:grid-cols-4">
+      </Glass>
+      <dl className={cn("grid rounded-3xl p-1.5 text-sm @xl/record:grid-cols-2 @4xl/record:grid-cols-4", WHITE)}>
         {[
           ["Responsible", deal.owner ?? "Nobody responsible"],
           ["Estimate", deal.estimateCents ? money(deal.estimateCents) : "No estimate yet"],
           ["Source", deal.source ?? "Not recorded"],
           ["Reminders", deal.followUps === "paused" ? "Paused: a person has taken over" : "On, to your team"],
         ].map(([label, value]) => (
-          <div key={label} className="bg-card px-5 py-4">
+          <div key={label} className="px-4 py-3.5">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="mt-0.5 text-base font-semibold text-strong">{value}</dd>
           </div>

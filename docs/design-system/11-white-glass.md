@@ -38,13 +38,13 @@ White Glass changes how a box looks, never how these work. Each keeps its steps,
 - **Agreements**: who it's for, what kind, then one question at a time while the paper beside it fills in; a blank on the paper opens its question.
 - **Services**: starting from your words, your price list or a ready one, and the studio that prices a job line by line.
 - **The workflow canvas**: drag and drop, and its outline.
-- **The pipeline**: dragging a job between stages, the stages' colors, and the stage and day views.
+- **The pipeline**: dragging a job between stages, the stages' colors, and the homes and commercial toggle. Every stage is in the row; only one with work has a column.
 - **The pay run**, paper by paper. **Buildings**: the site's page and its flow. **Clients**: the year line and the calendar leaves.
 - **Hiring**: the rules a role screens by, and the finder. **The Dispatch board and Live Jobs**: the map, the list and the visit.
 - **Booking forms**: the designer and its preview. **Launching ads** and the **Creative Studio**.
 - **Home's** arc of agents.
 
-`tests/journey/custom-areas.journey.ts` uses an agreement, a service, the studio and the canvas for real and reads each back after a reload.
+`tests/journey/custom-areas.journey.ts` uses an agreement, a service, the studio, the canvas and the pipeline for real and reads each back after a reload.
 Live Jobs, hiring, booking forms, launching ads and the Creative Studio have journeys of their own. A restyle that breaks one fails.
 
 ## What is still to change

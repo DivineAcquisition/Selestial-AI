@@ -25,7 +25,6 @@ const STILL = [
   "src/components/app/prospector/onboarding.tsx",
   "src/components/app/sales/internal-booking-screen.tsx",
   "src/components/app/sales/look.tsx",
-  "src/components/app/sales/pipeline-screen.tsx",
   "src/components/app/sales/scope-calendar.tsx",
   "src/components/app/screens/care/setup.tsx",
   "src/components/app/screens/dispatch/playbook.tsx",

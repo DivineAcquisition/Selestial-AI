@@ -50,10 +50,10 @@ export function Answer({ over, title, back, actions }: { over?: ReactNode; title
   );
 }
 
-/** A way in: what is behind it right now. */
-export function Way({ picture, title, detail, onPress, className }: { picture: ReactNode; title: ReactNode; detail?: ReactNode; onPress: () => void; className?: string }) {
+/** A way in: what is behind it right now. `expanded`: it opens on this page, and whether it is open. */
+export function Way({ picture, title, detail, onPress, expanded, className }: { picture: ReactNode; title: ReactNode; detail?: ReactNode; onPress: () => void; expanded?: boolean; className?: string }) {
   return (
-    <OpenButton onClick={onPress} className={cn("flex min-h-18 w-full min-w-0 items-center gap-3 rounded-2xl px-3.5 py-3 text-left", PRESS, className)}>
+    <OpenButton onClick={onPress} aria-expanded={expanded} className={cn("flex min-h-18 w-full min-w-0 items-center gap-3 rounded-2xl px-3.5 py-3 text-left", PRESS, className)}>
       {picture}
       <span className="min-w-0">
         <span className="block text-[0.95rem] leading-tight font-semibold tracking-[-0.02em] text-strong">{title}</span>
