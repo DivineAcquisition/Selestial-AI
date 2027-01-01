@@ -501,7 +501,7 @@ async function permissionFor(ctx: ToolCtx, args: Record<string, unknown>): Promi
 }
 
 function hoursArgs(ctx: ToolCtx, hours: { weekday: number; startMinute: number; endMinute: number }[]): ScreenArgs<"settings.saveBusiness"> {
-  return { expectedRevision: revisionOf(ctx.company), name: ctx.company.name, timezone: ctx.company.timezone, hours, services: businessSettingsOf(ctx.company).services };
+  return { expectedRevision: revisionOf(ctx.company), name: ctx.company.name, timezone: ctx.company.timezone, hours };
 }
 
 async function interviewArgs(ctx: ToolCtx, args: Record<string, unknown>) {

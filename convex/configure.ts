@@ -286,10 +286,10 @@ export const saveAvailability = ownerMutation({
       const both = wanted.filter((code) => current.excludedAreas.includes(code));
       if (both.length) throw userError(`${both.slice(0, 5).join(", ")} ${both.length === 1 ? "is" : "are"} on your list of ZIP codes you never serve. Remove ${both.length === 1 ? "it" : "them"} there first, in Company profile.`);
     }
-    const next = normalizeBusiness({ serviceAreas: args.serviceAreas, hours: args.hours, services: current.services }, current);
+    const next = normalizeBusiness({ serviceAreas: args.serviceAreas, hours: args.hours }, current);
     if (canonical(next) === canonical(current)) return { changed: false, serviceAreas: next.serviceAreas };
     const revision = revisionOf(ctx.company);
-    await ctx.db.patch(ctx.companyId, { businessSettings: next, settingsRevision: revision + 1 });
+    await ctx.db.patch(ctx.companyId, { businessSettings: { ...ctx.company.businessSettings, ...next }, settingsRevision: revision + 1 });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.business_settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { sections: "areas, hours", revision: revision + 1, via: "business_setup" } });
     await requeueChanged(ctx);
     return { changed: true, serviceAreas: next.serviceAreas };

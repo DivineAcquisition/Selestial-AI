@@ -1,7 +1,6 @@
 /**
- * The company's own rules for taking work: where it works, when appointments may be, and the services
- * it sells. Pure functions, so the same checks run when settings are saved, when a visit is made or
- * moved, and in tests.
+ * The company's own rules for taking work: where it works and when appointments may be. Pure functions,
+ * so the same checks run when settings are saved, when a visit is made or moved, and in tests.
  *
  * Empty hours and empty areas mean "no company-wide restriction", never "closed". Hours are appointment
  * operating windows. They are not a cleaner's availability and not communication quiet hours.
@@ -12,7 +11,6 @@ import type { Doc } from "../../_generated/dataModel";
 import { isTimezone, localParts, type Span, type WeeklyWindow } from "../availability";
 import { COVERAGE_LIMITS, coverageWords, evaluateCoverage, normalizePostalCode as normalizeZip, radiusValidator, type Coverage, type CoverageConfig, type Radius } from "../coverage";
 import { userError } from "../errors";
-import { tags, text } from "../text";
 
 export const serviceStatusValidator = v.union(v.literal("active"), v.literal("archived"));
 
@@ -40,6 +38,7 @@ export const businessSettingsValidator = v.object({
   radii: v.optional(v.array(radiusValidator)),
   /** Appointment operating windows. Empty or absent means any time. */
   hours: v.optional(v.array(hoursWindowValidator)),
+  /** Where services were kept until November 16, 2026. Copied into Services once (lib/services/fromSettings.ts) and left as a record. */
   services: v.optional(v.array(serviceValidator)),
 });
 
@@ -61,16 +60,11 @@ export const serviceSnapshotValidator = v.object({
   priceSource: v.optional(v.union(v.literal("quote"), v.literal("manual"), v.literal("plan"), v.literal("none"))),
 });
 
-export type Service = typeof serviceValidator.type;
-export type BusinessSettings = { serviceAreas: string[]; excludedAreas: string[]; radii: Radius[]; hours: WeeklyWindow[]; services: Service[] };
+export type BusinessSettings = { serviceAreas: string[]; excludedAreas: string[]; radii: Radius[]; hours: WeeklyWindow[] };
 
 export const LIMITS = {
   areas: COVERAGE_LIMITS.areas,
   windows: 28,
-  services: 100,
-  duration: { min: 15, max: 24 * 60 },
-  crew: { min: 1, max: 12 },
-  priceCents: 100_000_00,
 } as const;
 
 /** A postal code on one spelling: upper case, no spaces or dashes beyond ZIP+4 collapsing to five digits. */
@@ -80,14 +74,12 @@ const POSTAL = /^[A-Z0-9][A-Z0-9 -]{1,9}[A-Z0-9]$/;
 
 export function businessSettingsOf(company: Pick<Doc<"companies">, "businessSettings">): BusinessSettings {
   const own = company.businessSettings ?? {};
-  return { serviceAreas: own.serviceAreas ?? [], excludedAreas: own.excludedAreas ?? [], radii: own.radii ?? [], hours: own.hours ?? [], services: own.services ?? [] };
+  return { serviceAreas: own.serviceAreas ?? [], excludedAreas: own.excludedAreas ?? [], radii: own.radii ?? [], hours: own.hours ?? [] };
 }
 
 export function revisionOf(company: Pick<Doc<"companies">, "settingsRevision">): number {
   return company.settingsRevision ?? 0;
 }
-
-const SERVICE_ID = /^[a-z0-9][a-z0-9-]{2,47}$/;
 
 export function normalizeAreas(input: string[]): string[] {
   const out = [...new Set(input.map(normalizePostalCode).filter(Boolean))];
@@ -114,57 +106,15 @@ export function normalizeHours(input: WeeklyWindow[]): WeeklyWindow[] {
   return sorted;
 }
 
-function normalizeService(input: Service): Service {
-  const id = input.id.trim();
-  if (!SERVICE_ID.test(id)) throw userError("A service needs a stable id of 3 to 48 lower-case letters, numbers or dashes.");
-  const duration = input.durationMinutes;
-  if (!Number.isInteger(duration) || duration < LIMITS.duration.min || duration > LIMITS.duration.max) throw userError(`A service's duration must be a whole number of minutes from ${LIMITS.duration.min} to ${LIMITS.duration.max}.`);
-  const crew = input.defaultCrew;
-  if (!Number.isInteger(crew) || crew < LIMITS.crew.min || crew > LIMITS.crew.max) throw userError(`A service's default crew must be a whole number from ${LIMITS.crew.min} to ${LIMITS.crew.max}.`);
-  if (input.startingPriceCents !== undefined && (!Number.isSafeInteger(input.startingPriceCents) || input.startingPriceCents < 0 || input.startingPriceCents > LIMITS.priceCents)) {
-    throw userError("A starting price must be a whole number of cents, zero or more, and no more than $100,000.");
-  }
-  return {
-    id,
-    name: text(input.name, "A service name", 80),
-    scope: text(input.scope, "A service's scope", 2000),
-    durationMinutes: duration,
-    defaultCrew: crew,
-    skills: tags(input.skills, "A service's skills", 20),
-    ...(input.startingPriceCents !== undefined ? { startingPriceCents: input.startingPriceCents } : {}),
-    status: input.status,
-  };
-}
-
-/**
- * Checks and tidies the whole draft. Nothing is written until every part is valid. A saved service can
- * be archived but never dropped, because jobs name it.
- */
-export function normalizeBusiness(input: { serviceAreas?: string[]; hours: WeeklyWindow[]; services: Service[] }, current: BusinessSettings): BusinessSettings {
-  if (input.services.length > LIMITS.services) throw userError(`A company can keep up to ${LIMITS.services} services.`);
-  const services = input.services.map(normalizeService);
-  const ids = new Set<string>();
-  for (const service of services) {
-    if (ids.has(service.id)) throw userError("Two services share an id.");
-    ids.add(service.id);
-  }
-  const names = services.filter((service) => service.status === "active").map((service) => service.name.toLowerCase());
-  if (new Set(names).size !== names.length) throw userError("Two active services have the same name.");
-  for (const saved of current.services) {
-    if (!ids.has(saved.id)) throw userError(`"${saved.name}" cannot be removed. Archive it instead, so earlier visits keep their record.`);
-  }
+/** Checks and tidies the whole draft. Nothing is written until every part is valid. */
+export function normalizeBusiness(input: { serviceAreas?: string[]; hours: WeeklyWindow[] }, current: BusinessSettings): BusinessSettings {
   // Coverage has its own editor (convex/coverage.ts). A save that leaves the list out keeps it as it is.
-  return { serviceAreas: input.serviceAreas === undefined ? current.serviceAreas : normalizeAreas(input.serviceAreas), excludedAreas: current.excludedAreas, radii: current.radii, hours: normalizeHours(input.hours), services };
+  return { serviceAreas: input.serviceAreas === undefined ? current.serviceAreas : normalizeAreas(input.serviceAreas), excludedAreas: current.excludedAreas, radii: current.radii, hours: normalizeHours(input.hours) };
 }
 
 /** Hours on one spelling, whatever order a stored object's keys come back in. */
 export function hoursKey(hours: WeeklyWindow[]): string {
   return JSON.stringify(hours.map((w) => [w.weekday, w.startMinute, w.endMinute]));
-}
-
-/** A service list on one spelling, so two lists that mean the same thing compare equal. */
-export function servicesKey(services: Service[]): string {
-  return JSON.stringify(services.map((s) => [s.id, s.name, s.scope, s.durationMinutes, s.defaultCrew, s.skills, s.startingPriceCents ?? null, s.status]));
 }
 
 export function validTimezone(value: string): string {
@@ -214,8 +164,4 @@ export function checkHours(settings: BusinessSettings, span: Span, timezone: str
   const end = localParts(span.endsAt, timezone);
   const fits = start.day === end.day && settings.hours.some((w) => w.weekday === start.weekday && w.startMinute <= start.minute && end.minute <= w.endMinute);
   if (!fits) throw userError("That time is outside the company's operating hours. A visit must fit inside one window, and overnight visits are not supported.");
-}
-
-export function findService(settings: BusinessSettings, serviceId: string): Service | null {
-  return settings.services.find((service) => service.id === serviceId) ?? null;
 }

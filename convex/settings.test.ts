@@ -12,23 +12,12 @@ import { STALE } from "./settings";
 const TUESDAY = 2;
 const WEEKDAY_HOURS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 17 * 60 }));
 
-const clean = {
-  id: "standard-clean",
-  name: "Standard clean",
-  scope: "Kitchen, baths, floors and dusting",
-  durationMinutes: 120,
-  defaultCrew: 1,
-  skills: ["Standard"],
-  startingPriceCents: 15000,
-  status: "active" as const,
-};
-
 async function setup() {
   const t = start();
   const { as, companyId } = await company(t, "owner", "Elm Cleaning");
   const manager = await addMember(t, as, companyId, "manager", "manager");
   const office = await addMember(t, as, companyId, "office", "office");
-  const draft = (over: Record<string, unknown> = {}) => ({ companyId, expectedRevision: 0, name: "Elm Cleaning", timezone: "America/Chicago", serviceAreas: [], hours: [], services: [], ...over });
+  const draft = (over: Record<string, unknown> = {}) => ({ companyId, expectedRevision: 0, name: "Elm Cleaning", timezone: "America/Chicago", serviceAreas: [], hours: [], ...over });
   const read = () => as.query(api.settings.business, { companyId });
   const save = (over: Record<string, unknown> = {}) => as.mutation(api.settings.saveBusiness, draft(over) as never);
   const events = (type: string) => t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === type));
@@ -77,10 +66,10 @@ describe("saving", () => {
     // Nothing configured yet: an empty draft is not a save.
     expect(await s.save()).toEqual({ revision: 0, changed: false });
     expect((await s.read()).configured).toBe(false);
-    await s.save({ serviceAreas: ["78702", "78701"], hours: WEEKDAY_HOURS, services: [clean] });
+    await s.save({ serviceAreas: ["78702", "78701"], hours: WEEKDAY_HOURS });
     expect(await s.events("company.business_settings_changed")).toHaveLength(1);
     // The same content spelled differently normalizes to what is saved.
-    expect(await s.save({ expectedRevision: 1, serviceAreas: [" 78701 ", "78702-1234", "78701"], hours: [...WEEKDAY_HOURS].reverse(), services: [{ ...clean, name: "  Standard clean " }] })).toEqual({ revision: 1, changed: false });
+    expect(await s.save({ expectedRevision: 1, serviceAreas: [" 78701 ", "78702-1234", "78701"], hours: [...WEEKDAY_HOURS].reverse() })).toEqual({ revision: 1, changed: false });
     expect(await s.events("company.business_settings_changed")).toHaveLength(1);
     expect((await s.read()).revision).toBe(1);
   });
@@ -95,26 +84,23 @@ describe("saving", () => {
       { serviceAreas: ["78701", "not a code!"] },
       { timezone: "Mars/Olympus" },
       { name: "   " },
-      { services: [{ ...clean, durationMinutes: 5 }] },
-      { services: [{ ...clean, defaultCrew: 0 }] },
-      { services: [{ ...clean, startingPriceCents: -1 }] },
-      { services: [{ ...clean, id: "Bad Id" }] },
-      { services: [clean, { ...clean, id: "another-one" }] },
     ];
     for (const over of bad) {
       // Each draft also carries a valid rename. None of it may be kept.
       await expect(s.save({ expectedRevision: 1, name: "Renamed", ...over })).rejects.toThrow();
     }
-    expect(await s.read()).toMatchObject({ revision: 1, name: "Elm Cleaning", timezone: "America/Chicago", serviceAreas: ["78701"], hours: [], services: [] });
+    expect(await s.read()).toMatchObject({ revision: 1, name: "Elm Cleaning", timezone: "America/Chicago", serviceAreas: ["78701"], hours: [] });
     expect(await s.events("company.business_settings_changed")).toHaveLength(1);
   });
 
-  it("keeps a saved service: it can be archived, not dropped", async () => {
+  it("leaves the old services list as it was, and takes none from a tab opened before they moved", async () => {
     const s = await setup();
-    await s.save({ services: [clean] });
-    expect(await refusal(s.save({ expectedRevision: 1, services: [] }))).toMatch(/Archive it instead/);
-    await s.save({ expectedRevision: 1, services: [{ ...clean, status: "archived" }] });
-    expect((await s.read()).services[0].status).toBe("archived");
+    const old = [{ id: "deep-clean", name: "Deep clean", scope: "Top to bottom", durationMinutes: 180, defaultCrew: 2, skills: [], status: "active" as const }];
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { businessSettings: { services: old } }));
+    await s.save({ serviceAreas: ["78701"], services: [] });
+    await s.as.mutation(api.configure.saveAvailability, { companyId: s.companyId, hours: WEEKDAY_HOURS });
+    expect((await s.t.run((ctx) => ctx.db.get(s.companyId)))!.businessSettings).toMatchObject({ serviceAreas: ["78701"], services: old });
+    expect((await s.read()).services).toEqual([]);
   });
 
   it("records who changed what, in the same step, and the plain company edit moves the revision too", async () => {
@@ -160,33 +146,6 @@ describe("operating area and hours", () => {
     const after = await s.as.query(api.jobs.get, { companyId: s.companyId, jobId });
     expect(after.job).toEqual(before.job);
     expect(after.assignments).toEqual(before.assignments);
-  });
-});
-
-describe("the service catalog", () => {
-  it("makes visits from an active template, and keeps each visit's snapshot when the template changes", async () => {
-    const s = await setup();
-    await s.save({ services: [clean] });
-    const place = await s.place();
-    const jobId = await s.as.mutation(api.jobs.create, { companyId: s.companyId, ...place, serviceId: clean.id, startsAt: JOB_START, endsAt: JOB_END });
-    const job = (await s.as.query(api.jobs.get, { companyId: s.companyId, jobId })).job;
-    expect(job).toMatchObject({ serviceType: "Standard clean", scope: clean.scope, requiredSkills: ["standard"], priceCents: 15000, serviceSnapshot: { serviceId: clean.id, name: "Standard clean", durationMinutes: 120, startingPriceCents: 15000 } });
-
-    await s.save({ expectedRevision: 1, services: [{ ...clean, name: "Basic clean", scope: "Changed", startingPriceCents: 20000, status: "archived" }] });
-    const later = (await s.as.query(api.jobs.get, { companyId: s.companyId, jobId })).job;
-    expect(later.serviceSnapshot).toEqual(job.serviceSnapshot);
-    expect(later.priceCents).toBe(15000);
-  });
-
-  it("refuses an archived or unknown service for a new visit", async () => {
-    const s = await setup();
-    await s.save({ services: [{ ...clean, status: "archived" }] });
-    const place = await s.place();
-    const make = (serviceId: string) => s.as.mutation(api.jobs.create, { companyId: s.companyId, ...place, serviceId, startsAt: JOB_START, endsAt: JOB_END });
-    expect(await refusal(make(clean.id))).toMatch(/archived/);
-    expect(await refusal(make("nothing-here"))).toMatch(/not in the company's catalog/);
-    // Without a template, the type and scope are still required.
-    expect(await refusal(s.as.mutation(api.jobs.create, { companyId: s.companyId, ...place, startsAt: JOB_START, endsAt: JOB_END }))).toMatch(/Choose a service/);
   });
 });
 

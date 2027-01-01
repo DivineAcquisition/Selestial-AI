@@ -636,7 +636,7 @@ export default defineSchema({
     setupReviewHiddenAt: v.optional(v.number()),
     /**
      * When the services listed under businessSettings were copied into Services (the one catalog
-     * since November 16, 2026). After it, businessSettings.services is a record of what was there, not read.
+     * since November 16, 2026), by lib/services/fromSettings.ts. Nothing else reads businessSettings.services.
      */
     servicesMigratedAt: v.optional(v.number()),
     /** The sign-in subject of whoever created the company. */
@@ -727,6 +727,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_creator_setupKey", ["createdBy", "setupKey"])
+    .index("by_services_moved", ["servicesMigratedAt"])
     .index("by_budget_root", ["budgetRootId"]),
 
   /**
