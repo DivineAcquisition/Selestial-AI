@@ -80,20 +80,25 @@ export function TextingWorkspace({ help }: { help?: React.ReactNode }) {
     );
   }, [role, view, open, companyId]);
 
+  // Help is there in every state, most of all while the setup hasn't opened.
+  const helpBelow = help ? <div className="mt-6">{help}</div> : null;
   if (role !== "owner") {
-    return <><Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />{help}</>;
+    return <><Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />{helpBelow}</>;
   }
-  if (failed) return <><Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />{help}</>;
+  if (failed) return <><Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />{helpBelow}</>;
   if (!view) {
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
-        <Skeleton className="h-16 w-full max-w-xl" />
-        <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
-          <Skeleton className="h-[28rem] rounded-2xl" />
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+      <>
+        <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
+          <Skeleton className="h-16 w-full max-w-xl" />
+          <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+            <Skeleton className="h-[28rem] rounded-2xl" />
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+          </div>
         </div>
-      </div>
+        {helpBelow}
+      </>
     );
   }
   const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
