@@ -11,8 +11,10 @@ import { INTEGRATIONS } from "@/lib/app/integrations";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-const overview = {
+const overview: { publicApi: null; quickbooksCopies: boolean; jobber: string | null; live: object; requested: { integrationId: string; requestedAt: number }[] } = {
   publicApi: null,
+  quickbooksCopies: false,
+  jobber: null,
   live: { highlevel: { state: "ready", detail: null }, quo: { state: "connected", detail: "+15125550100" } },
   requested: [],
 };
@@ -32,11 +34,43 @@ describe("Integrations page", () => {
   it("shows condensed cards: a brief line each, the full description only once opened", () => {
     const html = render("owner", <IntegrationsScreen embedded />);
     for (const integration of INTEGRATIONS) {
-      expect(html, integration.id).toContain(integration.brief.replace(/'/g, "&#x27;"));
+      if (integration.id !== "quickbooks-online") expect(html, integration.id).toContain(integration.brief.replace(/'/g, "&#x27;"));
       expect(html, integration.id).not.toContain(integration.does.replace(/'/g, "&#x27;"));
     }
     expect(html).toContain("HighLevel");
-    expect(html).not.toContain("Request early access");
+  });
+
+  it("keeps what isn't built out of the tools that work, in one list an Owner can ask from", () => {
+    const html = render("owner", <IntegrationsScreen embedded />);
+    const [working, asked] = html.split("Request an integration");
+    for (const integration of INTEGRATIONS) {
+      const row = `>${integration.name}<`;
+      const planned = integration.status.kind === "planned";
+      expect(working!.includes(row), integration.name).toBe(!planned);
+      expect(asked!.includes(row), integration.name).toBe(planned);
+    }
+    expect(html).not.toMatch(/coming soon|early access/i);
+    expect(html).toContain(`${INTEGRATIONS.filter((row) => row.status.kind !== "planned").length} tools your team can use.`);
+    // Meta is asked for nowhere: it has its own place in Marketing. Everything else has one Request button.
+    expect(asked!.match(/>Request</g)).toHaveLength(INTEGRATIONS.filter((row) => row.status.kind === "planned").length - 1);
+    expect(render("office", <IntegrationsScreen embedded />)).not.toContain(">Request<");
+  });
+
+  it("says QuickBooks only connects until copying is open, on its card and once opened", () => {
+    const quickbooks = INTEGRATIONS.find((row) => row.id === "quickbooks-online")!;
+    const detail = (copies: boolean) => render("owner", <IntegrationDetail integration={quickbooks} overview={{ ...overview, quickbooksCopies: copies } as never} onManage={() => undefined} />);
+    expect(render("owner", <IntegrationsScreen embedded />)).toContain("Connection only.");
+    expect(detail(false)).toContain("Connection only.");
+    expect(detail(true)).not.toContain("Connection only.");
+  });
+
+  it("shows Jobber, with where it stands, only to a company that has it", () => {
+    expect(render("owner", <IntegrationsScreen embedded />)).not.toContain("Jobber");
+    overview.jobber = "reconnect_required";
+    const html = render("owner", <IntegrationsScreen embedded />);
+    overview.jobber = null;
+    expect(html).toContain('href="/app/settings/jobber"');
+    expect(html).toContain("Reconnect required");
   });
 
   it("opens to the full detail and the way to connect, here HighLevel", () => {

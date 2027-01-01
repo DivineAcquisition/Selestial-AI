@@ -108,7 +108,7 @@ export function QuickBooksSetupScreen() {
       <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
-      <PageHeader title="QuickBooks Online" lead="Connect your QuickBooks Online company. Selestial keeps the connection working, and copies your invoices, payments and refunds into it once you turn that on. Nothing in QuickBooks changes Selestial." />
+      <PageHeader title="QuickBooks Online" lead={`Connect your QuickBooks Online company. ${view?.copies ? "Selestial copies your invoices, payments and refunds into it once you turn that on. " : ""}Nothing in QuickBooks changes Selestial.`} />
 
       {pendingToken ? <ConfirmPending token={pendingToken} onDone={setAnswered} /> : null}
 
@@ -128,6 +128,7 @@ export function QuickBooksSetupScreen() {
         <Panel title="Connect QuickBooks">
           <div className="grid gap-3 text-sm">
             <p className="text-muted-foreground">You&apos;ll sign in to Intuit, choose your QuickBooks company, and allow Selestial to use its accounting records. You come straight back here.</p>
+            {view.copies ? null : <p className="rounded-lg bg-warning/10 p-3 font-medium text-strong">For now this only connects. Invoices, payments and refunds aren&apos;t copied to QuickBooks yet, so keep entering them there.</p>}
             {view.environment === "sandbox" ? <p className="text-xs text-muted-foreground">This connects to a QuickBooks sandbox (test) company.</p> : null}
             {view.canManage ? (
               <div>
