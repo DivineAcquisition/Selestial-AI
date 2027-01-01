@@ -175,7 +175,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
                         ) : (
                           <>
                             No outreach mailbox yet. Research and preparation go ahead; emails wait until you connect one, because Prospector never sends from a shared Selestial address.{" "}
-                            <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/integrations">
+                            <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/connected-apps">
                               Connect a mailbox
                             </Link>
                           </>

@@ -33,7 +33,7 @@ export async function moveOldList(ctx: MutationCtx, company: Doc<"companies">, a
     });
     const status = old.status === "archived" ? "archived" : "active";
     const serviceId = await ctx.db.insert("services", { companyId: company._id, key: old.id, name: spec.name, category: spec.category, status, latestVersion: 1, origin: "settings", createdBy: actor, createdAt: now, updatedAt: now });
-    const versionId = await ctx.db.insert("serviceVersions", { companyId: company._id, serviceId, version: 1, spec, hash: specHash(spec), source: "settings", note: "Copied from Settings › Services & pricing", author: actor, createdAt: now });
+    const versionId = await ctx.db.insert("serviceVersions", { companyId: company._id, serviceId, version: 1, spec, hash: specHash(spec), source: "settings", note: "Copied from your first service list", author: actor, createdAt: now });
     await ctx.db.patch(serviceId, { publishedVersion: 1, publishedVersionId: versionId, publishedAt: now });
     moved += 1;
   }

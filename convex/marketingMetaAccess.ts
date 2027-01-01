@@ -407,8 +407,8 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
     asset: page ? { name: new URL(page).pathname, id: null } : null,
     checkedAt: null,
     dataAt: lastVisit,
-    blocker: !page ? "You have no published booking page yet." : !followed.length ? "No campaign that goes to your booking page is followed yet." : lastVisit === null ? "Nobody has arrived through a tracked link yet. Open the link once yourself to check it." : null,
-    next: !page ? { label: "Publish a booking page", action: "open", href: "/app/agents/sales/booking-forms" } : { label: followed.length ? "Get the tracked link" : "Choose a campaign", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" },
+    blocker: !page ? "You have no published booking form yet." : !followed.length ? "No campaign that goes to your booking page is followed yet." : lastVisit === null ? "Nobody has arrived through a tracked link yet. Open the link once yourself to check it." : null,
+    next: !page ? { label: "Publish a booking form", action: "open", href: "/app/agents/sales/booking-forms" } : { label: followed.length ? "Get the tracked link" : "Choose a campaign", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" },
     person: null,
     simulated: false,
   });

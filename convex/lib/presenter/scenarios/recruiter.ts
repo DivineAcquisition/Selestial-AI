@@ -294,7 +294,7 @@ export const recruiterScenario: Scenario = {
       key: "drafted",
       title: "You draft the offer and ask for approval",
       who: "presenter",
-      explain: "In Recruiter › Offers & Agreements, click Draft the offer: pay and worker type come from the role's approved terms. Add start conditions and expectations, save, then click Ask for approval to send.",
+      explain: "In Recruiter › Applicants, click Draft the offer: pay and worker type come from the role's approved terms. Add start conditions and expectations, save, then click Ask for approval to send.",
       open: () => "/app/agents/recruiter/offers-agreements",
       done: async (kit) => {
         const status = (await progress(kit))?.offer?.status;

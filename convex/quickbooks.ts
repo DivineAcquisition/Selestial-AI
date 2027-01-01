@@ -61,7 +61,7 @@ export function logQuickBooksError(context: { companyId?: string; connectionId?:
 
 /** Where the Owner lands after Intuit, with what happened. */
 export function afterQuickBooks(outcome: string, origin?: string | null): string {
-  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations/quickbooks?result=${encodeURIComponent(outcome)}`;
+  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/connected-apps/quickbooks?result=${encodeURIComponent(outcome)}`;
 }
 
 async function connectionOf(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">) {

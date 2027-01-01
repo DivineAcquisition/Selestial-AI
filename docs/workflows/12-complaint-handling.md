@@ -2,7 +2,7 @@
 
 Care's first workflow, and the first one after the canvas redo (see [11-builder-canvas.md](11-builder-canvas.md)). It
 is built on the canvas in Care Setup's **Workflows** section
-(`/app/agents/customer-care/care-setup#workflows`). Like the others, it changes nothing until staff turn on
+(`/app/agents/customer-care/playbook#workflows`). Like the others, it changes nothing until staff turn on
 Workflows for the company and the Owner publishes.
 
 ## What Care already did, and what is now the Owner's to set

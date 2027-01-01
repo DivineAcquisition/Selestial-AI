@@ -73,7 +73,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   );
 }
 
-/** Settings › Integrations › HighLevel: connect, confirm the sub-account, choose, review and turn on. Only the Owner changes it. */
+/** Settings › Connected apps › HighLevel: connect, confirm the sub-account, choose, review and turn on. Only the Owner changes it. */
 export function HighLevelSetupScreen() {
   const { companyId, role } = useCompany();
   const view = useQuery(api.highlevel.overview, { companyId });
@@ -93,7 +93,7 @@ export function HighLevelSetupScreen() {
 
   return (
     <div className="grid gap-5">
-      <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
+      <Link href="/app/settings/connected-apps" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
       <PageHeader title="HighLevel" lead="Connect your own HighLevel sub-account so Selestial's agents understand your texts, emails and call transcriptions. HighLevel stays your inbox: nothing here replaces it." />
@@ -185,7 +185,7 @@ function ConfirmInstall({ claim }: { claim: string }) {
               onClick={() =>
                 void run(async () => {
                   const outcome = await confirm({ companyId, claim });
-                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                  router.replace(`/app/settings/connected-apps/highlevel?highlevel=${encodeURIComponent(outcome)}`);
                 })
               }
             >
@@ -249,7 +249,7 @@ function ChooseLocation({ claim }: { claim: string }) {
               onClick={() =>
                 void run(async () => {
                   const outcome = await choose({ companyId, claim, locationId: selected });
-                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                  router.replace(`/app/settings/connected-apps/highlevel?highlevel=${encodeURIComponent(outcome)}`);
                 })
               }
             >

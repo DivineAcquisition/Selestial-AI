@@ -5,5 +5,5 @@ import { forward, type PageQuery } from "@/lib/app/forward";
  * keeping their query, so a Gmail connection that began before the move still finishes (?mailbox=…).
  */
 export default function Page({ searchParams }: { searchParams: PageQuery }) {
-  return forward("/app/agents/recruiter/hiring-setup", searchParams);
+  return forward("/app/agents/recruiter/playbook", searchParams);
 }

@@ -134,7 +134,7 @@ export async function startTrial(page, saveCard) {
 
 /** Step 7: opens a role to hire for, with its pay. */
 export async function postJob(page, { title }) {
-  await page.goto("/app/agents/recruiter/hiring-setup#roles");
+  await page.goto("/app/agents/recruiter/playbook#roles");
   await page.getByRole("button", { name: "New role", exact: true }).click({ timeout: LONG });
   await page.getByLabel("Role title").fill(title);
   await page.getByRole("textbox", { name: "Where" }).fill("Baltimore, MD");
@@ -149,7 +149,7 @@ export async function postJob(page, { title }) {
 
 /** Gives a role its own page, and answers with the page's address. */
 export async function publishJob(page, { title }) {
-  await page.goto("/app/agents/recruiter/hiring-setup#roles");
+  await page.goto("/app/agents/recruiter/playbook#roles");
   await page.getByRole("link", { name: `Open ${title}`, exact: true }).click({ timeout: LONG });
   await page.getByRole("button", { name: `More for ${title}` }).click({ timeout: LONG });
   await page.getByRole("menuitem", { name: /^Give it a public page/ }).click();

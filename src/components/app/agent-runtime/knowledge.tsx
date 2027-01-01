@@ -78,7 +78,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
           {data ? (
             <div>
               <h3 className="text-xs font-medium text-muted-foreground">Remembered for the whole business</h3>
-              {data.memories.length === 0 ? <p className="mt-1.5 text-muted-foreground">Nothing yet. Tell {name} in chat, or add it in Settings › Agents.</p> : null}
+              {data.memories.length === 0 ? <p className="mt-1.5 text-muted-foreground">Nothing yet. Tell {name} in chat, or add it in Settings › Agent permissions.</p> : null}
               <ul className="mt-1.5 grid gap-1.5">
                 {data.memories.map((memory) => (
                   <li key={memory.memoryId} className="flex items-start gap-2">
@@ -94,7 +94,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
               <p className="mt-2 text-xs text-muted-foreground">
                 Current records (prices, services and your permission levels) always win over anything remembered. Edit memory in{" "}
                 <Link href="/app/settings/agents" className="font-medium text-brand-600 dark:text-brand-300 hover:underline">
-                  Settings › Agents
+                  Settings › Agent permissions
                 </Link>
                 .
               </p>

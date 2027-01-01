@@ -11,7 +11,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/integrations/quo", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/connected-apps/quo", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
 
 const { QuoSetupScreen } = await import("./quo-setup");
 

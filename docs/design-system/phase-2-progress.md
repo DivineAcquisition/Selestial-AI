@@ -106,7 +106,7 @@ changed so far, not a measured comparison.
 | `/app` | Home | OverviewScreen | visual | Visually verified (redesigned: decisions and today lead; briefing and agent activity beside) |
 | `/app/agents/chat` | Agent: chat | AgentChatScreen | - | Awaiting inspection |
 | `/app/agents/customer-care` | Agent: customer-care | CareOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
-| `/app/agents/customer-care/care-setup` | Agent: customer-care | CareSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
+| `/app/agents/customer-care/playbook` | Agent: customer-care | CareSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/customer-care/follow-ups` | Agent: customer-care | CareFollowUpsScreen | visual | Visually verified (columns aligned; reason wraps) |
 | `/app/agents/customer-care/requests` | Agent: customer-care | CareRequestsScreen | visual | Visually verified (fourth pass: tray views, quieter attention edge) |
 | `/app/agents/dispatch` | Agent: dispatch | DispatchOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
@@ -125,12 +125,12 @@ changed so far, not a measured comparison.
 | `/app/agents/marketing/playbook` | Agent: marketing | redirect | - | Redirect (no screen) |
 | `/app/agents/marketing/promotions` | Agent: marketing | redirect | - | Redirect (no screen) |
 | `/app/agents/marketing/results` | Agent: marketing | ResultsScreen | - | Awaiting inspection |
-| `/app/agents/marketing/setup` | Agent: marketing | MarketingSetupScreen | interaction | Inspected at 1366 and 390 |
+| `/app/agents/marketing/playbook` | Agent: marketing | MarketingSetupScreen | interaction | Inspected at 1366 and 390 |
 | `/app/agents/prospector` | Agent: prospector | ProspectorOverviewScreen | - | Awaiting inspection |
 | `/app/agents/prospector/accounts` | Agent: prospector | ProspectorAccountsScreen | - | Awaiting inspection |
 | `/app/agents/prospector/activity` | Agent: prospector | ProspectorActivityScreen | - | Awaiting inspection |
 | `/app/agents/prospector/conversations` | Agent: prospector | ProspectorConversationsScreen | - | Awaiting inspection |
-| `/app/agents/prospector/strategy` | Agent: prospector | ProspectorStrategyScreen | - | Awaiting inspection |
+| `/app/agents/prospector/playbook` | Agent: prospector | ProspectorStrategyScreen | - | Awaiting inspection |
 | `/app/agents/quality` | Agent: quality | QualityOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/quality/cases` | Agent: quality | QualityCasesScreen | visual | Inspected (no change needed) |
 | `/app/agents/quality/corrections` | Agent: quality | QualityCorrectionsScreen | visual | Inspected (no change needed) |
@@ -143,7 +143,7 @@ changed so far, not a measured comparison.
 | `/app/agents/recruiter/forms` | Agent: recruiter | FormsHome | - | Awaiting inspection |
 | `/app/agents/recruiter/forms/[id]` | Agent: recruiter | FormBuilder | - | Awaiting inspection |
 | `/app/agents/recruiter/hiring-needs` | Agent: recruiter | redirect | - | Redirect (no screen) |
-| `/app/agents/recruiter/hiring-setup` | Agent: recruiter | HiringSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
+| `/app/agents/recruiter/playbook` | Agent: recruiter | HiringSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/recruiter/interviews` | Agent: recruiter | InterviewsScreen | visual | Visually verified (fourth pass: lanes, plain open-time rows) |
 | `/app/agents/recruiter/offers-agreements` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/onboarding-readiness` | Agent: recruiter | redirect | - | Redirect (no screen) |
@@ -162,7 +162,7 @@ changed so far, not a measured comparison.
 | `/app/agents/sales/book/[draftId]` | Agent: sales | SalesWorkspace | - | Awaiting inspection |
 | `/app/agents/sales/booking-forms` | Agent: sales | BookingFormsHome | - | Awaiting inspection |
 | `/app/agents/sales/booking-forms/[id]` | Agent: sales | ExperienceBuilder | - | Awaiting inspection |
-| `/app/agents/sales/calls-messages` | Agent: sales | SalesConversationsScreen | - | Awaiting inspection |
+| `/app/agents/sales/conversations` | Agent: sales | SalesConversationsScreen | - | Awaiting inspection |
 | `/app/agents/sales/follow-ups` | Agent: sales | SalesFollowUpsScreen | - | Awaiting inspection |
 | `/app/agents/sales/internal-booking` | Agent: sales | InternalBookingScreen | - | Awaiting inspection |
 | `/app/agents/sales/new` | Agent: sales | StartDraft | - | Awaiting inspection |
@@ -251,11 +251,11 @@ changed so far, not a measured comparison.
 | `/app/settings/developers/usage` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/developers/webhooks` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/dispatch` | Settings | redirect | - | Redirect (no screen) |
-| `/app/settings/integrations` | Settings | SectionPage | visual | Visually verified (header redesigned: status summary, filter chips) |
-| `/app/settings/integrations/google-sheets` | Settings | Skeleton | - | Awaiting inspection |
-| `/app/settings/integrations/highlevel` | Settings | Skeleton | - | Awaiting inspection |
-| `/app/settings/integrations/quickbooks` | Settings | Skeleton | - | Awaiting inspection |
-| `/app/settings/integrations/quo` | Settings | QuoSetupScreen | - | Awaiting inspection |
+| `/app/settings/connected-apps` | Settings | SectionPage | visual | Visually verified (header redesigned: status summary, filter chips) |
+| `/app/settings/connected-apps/google-sheets` | Settings | Skeleton | - | Awaiting inspection |
+| `/app/settings/connected-apps/highlevel` | Settings | Skeleton | - | Awaiting inspection |
+| `/app/settings/connected-apps/quickbooks` | Settings | Skeleton | - | Awaiting inspection |
+| `/app/settings/connected-apps/quo` | Settings | QuoSetupScreen | - | Awaiting inspection |
 | `/app/settings/jobber` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/messaging` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/notifications` | Settings | SectionPage | visual | Visually verified (notice subjects wrap on phones) |

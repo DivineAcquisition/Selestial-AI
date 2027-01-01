@@ -262,7 +262,7 @@ export const MODE_WORDS: Record<Mode, { label: string; summary: string }> = {
   broader: { label: "Broader outreach", summary: "More accounts with lighter research. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went." },
 };
 
-/** Decision 4 ("careful start"). All adjustable under Adjust strategy, within the ceilings below. */
+/** Decision 4 ("careful start"). All adjustable in Prospector's Playbook, within the ceilings below. */
 export const DEFAULTS = {
   monthlyCreditCap: 1000,
   firstBatch: 50,

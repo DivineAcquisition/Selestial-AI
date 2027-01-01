@@ -14,7 +14,7 @@ const base = (over: Partial<Facts> = {}): Facts => ({
   name: "Recruiter",
   plan: "included",
   planLabel: "Included",
-  setup: { done: true, words: "Hiring setup is finished.", href: "/app/agents/recruiter/hiring-setup" },
+  setup: { done: true, words: "Hiring setup is finished.", href: "/app/agents/recruiter/playbook" },
   connections: [
     { key: "form", ok: true, okWords: "Your application link is ready to share.", missingWords: "Publish your application form to get a link to share.", href: "/f", blocks: false },
     { key: "inbox", ok: true, okWords: "Recruiter reads your hiring inbox for new applications.", missingWords: "Connect your hiring inbox to find existing applications.", href: "/i", blocks: false },

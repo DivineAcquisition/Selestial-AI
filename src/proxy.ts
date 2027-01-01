@@ -30,7 +30,7 @@ const withSession = clerkMiddleware(
     if (signedInPage(pathname) && !userId) {
       return NextResponse.redirect(new URL(withNext(AUTH.login, `${pathname}${search}`), request.url));
     }
-    // Chat's old addresses are sent on here, before a page is opened.
+    // Chat's old addresses, and pages whose address changed, are sent on here, before a page is opened.
     const moved = movedAddress(pathname, searchParams);
     if (moved) return NextResponse.redirect(new URL(moved, request.url));
     // Approving an assistant needs the person's own sign-in. Coming back goes through the sign-in service again, so the

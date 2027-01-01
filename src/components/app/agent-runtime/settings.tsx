@@ -257,7 +257,7 @@ function Routines({ agent }: { agent?: string } = {}) {
 /**
  * One agent's runtime, inside its Controls (agent-operations/controls.tsx): whether it works on its own, its daily
  * model budget, send cap and tone, and its repeating tasks. Owners change it; Managers read it; Office doesn't see it.
- * The team-wide stop stays on Settings › Agents, apart from any one agent's Pause.
+ * The team-wide stop stays on Settings › Agent permissions, apart from any one agent's Pause.
  */
 export function AgentRuntimeFor({ agent }: { agent: string }) {
   const { companyId, role } = useCompany();
@@ -267,7 +267,7 @@ export function AgentRuntimeFor({ agent }: { agent: string }) {
   const row = overview.agents.find((item) => item.agent === agent);
   return (
     <div className="grid gap-4">
-      {overview.killed ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">Every agent is stopped by the team-wide stop in Settings › Agents. Pausing or resuming one agent doesn&apos;t lift it.</p> : null}
+      {overview.killed ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">Every agent is stopped by the team-wide stop in Settings › Agent permissions. Pausing or resuming one agent doesn&apos;t lift it.</p> : null}
       {row ? (
         <ul className="grid">
           <AgentCard row={row} owner={role === "owner"} />
@@ -281,7 +281,7 @@ export function AgentRuntimeFor({ agent }: { agent: string }) {
 }
 
 /**
- * The team-wide part of agent runtime, for Settings › Agents: the Owner's emergency stop for every agent (which is
+ * The team-wide part of agent runtime, for Settings › Agent permissions: the Owner's emergency stop for every agent (which is
  * not Pause), routines across agents, usage and company memory. Each agent's own card is in its Controls
  * (AgentRuntimeFor), so no agent's details are repeated here.
  */

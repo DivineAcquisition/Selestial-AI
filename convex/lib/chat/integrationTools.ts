@@ -1,6 +1,6 @@
 /**
  * Chat's tools for what the company has connected: payments, texting, inboxes, Google, HighLevel, Quo and the books. It reads
- * what Settings › Integrations reads (lib/integrationState.ts), so both say the same. Signing in to another service is the
+ * what Settings › Connected apps reads (lib/integrationState.ts), so both say the same. Signing in to another service is the
  * Owner's own step in that service's window, so chat says what is missing and gives the button that opens it.
  */
 import type { Reason } from "../integrationHealth";
@@ -11,7 +11,7 @@ import { choice } from "./recordTools";
 import { attempt, perform } from "./screens";
 import type { ChatTool, Outcome } from "./tools";
 
-const ALL_APPS = { href: "/app/settings/integrations", label: "Connected apps" };
+const ALL_APPS = { href: "/app/settings/connected-apps", label: "Connected apps" };
 
 /** What is left to do for one that isn't working, and the button that does it. */
 const NEXT: Record<Exclude<Reason, "connected">, { step: string; button: (name: string) => string }> = {

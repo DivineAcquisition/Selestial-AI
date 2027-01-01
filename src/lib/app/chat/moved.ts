@@ -2,6 +2,7 @@
  * Where an address Chat had before it was one place goes now. Pure, so the server can send the person on before anything is
  * drawn: a page that only says "Opening Chat…" is a page that can get stuck.
  */
+import { movedPage } from "../moved-pages";
 import { chatLink, isRecipient, returnPath, SELESTIAL } from "./links";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -29,11 +30,11 @@ export function movedChat(query: Query): string {
 }
 
 /**
- * Where a request for one of them is sent, or null for any other address. The proxy asks (src/proxy.ts), because a page's own
+ * Where a request for one of them, or for a page whose address changed (../moved-pages.ts), is sent. Null for any other address. The proxy asks (src/proxy.ts), because a page's own
  * `redirect()` under a layout that streams is carried out by the browser. The pages keep it for moves made inside the app.
  */
 export function movedAddress(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "");
-  const to = path === "/app/chats" ? movedHistory : path === "/app/agents/chat" ? movedChat : null;
-  return to && to(Object.fromEntries([...new Set(search.keys())].map((key) => [key, search.getAll(key).length > 1 ? search.getAll(key) : search.get(key)!])));
+  const query = Object.fromEntries([...new Set(search.keys())].map((key) => [key, search.getAll(key).length > 1 ? search.getAll(key) : search.get(key)!]));
+  return path === "/app/chats" ? movedHistory(query) : path === "/app/agents/chat" ? movedChat(query) : movedPage(path, query);
 }

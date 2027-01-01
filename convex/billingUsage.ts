@@ -1,5 +1,5 @@
 /**
- * Settings → Plan & Usage → Usage: how much was used, what used it, what it delivered, and what happens
+ * Settings → Plan & usage → Usage: how much was used, what used it, what it delivered, and what happens
  * at zero. Balances come from Autumn (the copy billing sync keeps); the work behind each charge comes from
  * Selestial's execution records. The Owner only: these are company-wide spending details.
  *

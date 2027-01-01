@@ -57,7 +57,7 @@ export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messag
     }
     return { ok: false, retryable: true, problem: "HighLevel couldn't be reached to send this, so it is tried again." };
   }
-  if (!access || !app) return { ok: false, retryable: false, problem: "The HighLevel connection isn't available. The Owner can reconnect it in Settings › Integrations › HighLevel." };
+  if (!access || !app) return { ok: false, retryable: false, problem: "The HighLevel connection isn't available. The Owner can reconnect it in Settings › Connected apps › HighLevel." };
   const api = highLevelClient(access.token, app.version);
 
   if (claim.agentWritten && !claim.operational && claim.conversationId) {

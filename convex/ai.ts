@@ -1,5 +1,5 @@
 /**
- * What a company sees and decides about AI (Settings › AI & usage). Everyone reads; only the Owner
+ * What a company sees and decides about AI (Settings › Plan & usage). Everyone reads; only the Owner
  * switches features off and on. Provider keys and model choices are Selestial's, never a company's.
  */
 import { v } from "convex/values";

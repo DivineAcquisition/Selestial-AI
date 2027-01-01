@@ -26,9 +26,9 @@ export async function activeConnections(ctx: Ctx, companyId: Id<"companies">): P
 export async function requireFeature(ctx: Ctx, companyId: Id<"companies">, feature: Feature): Promise<Doc<"googleConnections">> {
   const label = FEATURE_INFO[feature].label;
   const connection = await activeConnection(ctx, companyId, feature);
-  if (!connection) throw userError(`${label} is not connected for this company. The Owner connects it under Settings › Integrations.`);
+  if (!connection) throw userError(`${label} is not connected for this company. The Owner connects it under Settings › Connected apps.`);
   if (connection.status === "expired") throw userError(`${label}'s Google authorization for ${connection.email} has ended. The Owner needs to reconnect it.`);
-  if (!enabledFeatures(connection.grantedScopes).includes(feature)) throw userError(`Google did not grant everything ${label} needs. The Owner can reconnect it under Settings › Integrations.`);
+  if (!enabledFeatures(connection.grantedScopes).includes(feature)) throw userError(`Google did not grant everything ${label} needs. The Owner can reconnect it under Settings › Connected apps.`);
   return connection;
 }
 

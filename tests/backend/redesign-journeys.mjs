@@ -121,7 +121,7 @@ async function main() {
     // No hiring inbox is connected in this company: the plan names it, with the step to connect it, and the
     // rest of the build still ran (the missing connection blocks nothing else).
     const inbox = plan.needs.find((row) => row.title === "Hiring inbox");
-    expect(inbox?.action?.href === "/app/agents/recruiter/hiring-setup#inbox", `the missing hiring inbox is not named with its next step: ${JSON.stringify(plan.needs)}`);
+    expect(inbox?.action?.href === "/app/agents/recruiter/playbook#inbox", `the missing hiring inbox is not named with its next step: ${JSON.stringify(plan.needs)}`);
     expect(plan.forReview.length + plan.working.length > 0, "the missing inbox stopped the rest of the build");
     return { counts: status.counts, plan, allowance: status.allowance };
   });

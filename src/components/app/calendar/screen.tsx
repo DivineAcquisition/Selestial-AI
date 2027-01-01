@@ -325,7 +325,7 @@ function Attention({ items, waiting, manager, timezone, now, onOpen, onMove, onB
               </p>
               <div>
                 <Button size="xs" variant="outline" asChild>
-                  <Link href="/app/settings/integrations">Review in Google Calendar settings</Link>
+                  <Link href="/app/settings/connected-apps">Review in Google Calendar settings</Link>
                 </Button>
               </div>
             </li>
@@ -556,7 +556,7 @@ export function CalendarScreen() {
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {data.external.state === "reconnect" ? `Google Calendar for ${data.external.email ?? "the company"} needs to be reconnected, so its events are not shown. Calendar works without it.` : `${unread!.label} can’t be read: ${unread!.problem}`}
           {manager ? (
-            <Link href="/app/settings/integrations" className="shrink-0 font-medium text-brand-300 underline-offset-4 hover:underline">
+            <Link href="/app/settings/connected-apps" className="shrink-0 font-medium text-brand-300 underline-offset-4 hover:underline">
               Connected apps
             </Link>
           ) : null}
@@ -629,11 +629,11 @@ export function CalendarScreen() {
         </span>
         {beyond ? <span>Google events are read for the last month and the next three.</span> : null}
         {manager && google?.state === "connected" && google.calendars.length === 0 ? (
-          <Link href="/app/settings/integrations?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+          <Link href="/app/settings/connected-apps?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
             Choose Google calendars to show
           </Link>
         ) : manager && google?.state === "not_connected" ? (
-          <Link href="/app/settings/integrations?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+          <Link href="/app/settings/connected-apps?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
             Connect Google Calendar
           </Link>
         ) : null}

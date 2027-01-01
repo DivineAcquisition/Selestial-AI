@@ -26,7 +26,7 @@ import { TeamPay } from "./team-pay";
 
 /**
  * Company → Finance. The cleaning company's own money: invoices, payments, balances, team pay and
- * expenses now; profitability as it is built. Not Selestial's subscription (Settings › Plan & Usage).
+ * expenses now; profitability as it is built. Not Selestial's subscription (Settings › Plan & usage).
  *
  * Which tab, filter and drawer are open lives in the address, so a link reopens the same view and the
  * browser's back button closes a drawer.

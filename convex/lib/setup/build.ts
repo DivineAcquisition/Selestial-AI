@@ -292,7 +292,7 @@ export function missingConnections(outcome: string, secondary: readonly string[]
     {
       title: "Hiring inbox",
       words: hiringInbox === "broken" ? "Recruiter can't read your hiring inbox right now, so it won't see new applications until it is reconnected." : "No hiring inbox is connected, so Recruiter won't see applications that arrive by email. Everything else above still runs.",
-      action: { label: hiringInbox === "broken" ? "Reconnect it" : "Connect one", href: "/app/agents/recruiter/hiring-setup#inbox" },
+      action: { label: hiringInbox === "broken" ? "Reconnect it" : "Connect one", href: "/app/agents/recruiter/playbook#inbox" },
     },
   ];
 }

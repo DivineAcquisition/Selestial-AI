@@ -53,11 +53,11 @@ export function blockersOf(input: StateInput): Blocker[] {
   const out: Blocker[] = [];
   if (input.company.suspendedAt !== undefined) out.push({ key: "suspended", words: "Selestial suspended sending for your company. Nothing is sent until Selestial lifts it.", action: { label: "Contact support", href: "mailto:support@selestial.io" }, severity: "blocks" });
   if (input.company.messagingPause) out.push({ key: "paused", words: "You paused all texting. Messages are waiting and go out when you resume.", action: null, severity: "blocks" });
-  if (input.carries === "highlevel" && input.highlevel?.problem) out.push({ key: "highlevel", words: input.highlevel.problem, action: { label: "Open HighLevel settings", href: "/app/settings/integrations/highlevel" }, severity: "blocks" });
+  if (input.carries === "highlevel" && input.highlevel?.problem) out.push({ key: "highlevel", words: input.highlevel.problem, action: { label: "Open HighLevel settings", href: "/app/settings/connected-apps/highlevel" }, severity: "blocks" });
   // Texts through the company's own Quo or HighLevel account are paid for there, not from this balance.
   if (input.outOfFunds && (input.carries === undefined || input.carries === "native")) out.push({ key: "funds", words: "Your messaging balance is empty. Texts wait with their words kept until you add funds.", action: { label: "Add funds to continue", href: "/app/settings/billing?tab=messaging" }, severity: "blocks" });
   if (input.request?.status === "interrupted") out.push({ key: "interrupted", words: "The carriers paused your registration. Texts from your number wait until it's resolved.", action: { label: "See what's happening", href: SETUP_HREF }, severity: "blocks" });
-  if (input.quo && input.quo.useForNew && input.quo.status !== "ready" && input.quo.status !== "disconnected") out.push({ key: "quo", words: "Your Quo connection has a problem, so texts through it wait.", action: { label: "Open Quo settings", href: "/app/settings/integrations/quo" }, severity: nativeReady(input) ? "partial" : "blocks" });
+  if (input.quo && input.quo.useForNew && input.quo.status !== "ready" && input.quo.status !== "disconnected") out.push({ key: "quo", words: "Your Quo connection has a problem, so texts through it wait.", action: { label: "Open Quo settings", href: "/app/settings/connected-apps/quo" }, severity: nativeReady(input) ? "partial" : "blocks" });
   // Marketing and Prospector never text, so their pauses say nothing about texting.
   const texting = AGENTS.filter((agent) => agent !== "marketing" && agent !== "prospector");
   const paused = texting.filter((agent) => input.company.pausedAgents.includes(agent));

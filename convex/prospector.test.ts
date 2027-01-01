@@ -898,7 +898,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(maple.messages[0]!.state).toBe("queued");
     expect(maple.org.nextAction).toMatch(/No outreach mailbox/);
     const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
-    expect(overview.started && overview.blockers.find((b) => b.key === "mailbox")).toMatchObject({ href: "/app/settings/integrations" });
+    expect(overview.started && overview.blockers.find((b) => b.key === "mailbox")).toMatchObject({ href: "/app/settings/connected-apps" });
 
     // A mailbox that needs reconnecting is no better.
     const connectionId = await connectOutreach(s, "expired");

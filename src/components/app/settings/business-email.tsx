@@ -121,7 +121,7 @@ function Identity({ view }: { view: Overview }) {
       ) : (
         <p className="text-xs text-muted-foreground">
           Prefer to send from your own Gmail?{" "}
-          <Link href="/app/settings/integrations" className="font-medium text-strong underline-offset-2 hover:underline">
+          <Link href="/app/settings/connected-apps" className="font-medium text-strong underline-offset-2 hover:underline">
             Connect Gmail instead
           </Link>
           .
@@ -569,7 +569,7 @@ function Options({ view }: { view: Overview }) {
       body: "Connect your existing inbox so agents can work with conversations already in it.",
       state: gmail.length ? `Connected: ${gmail.map((row) => row.address).join(", ")}` : "Not connected",
       tone: gmail.length ? ("success" as const) : ("outline" as const),
-      href: "/app/settings/integrations",
+      href: "/app/settings/connected-apps",
     },
   ];
   return (
@@ -760,7 +760,7 @@ export function HiringEmailCard() {
           Customize
         </Button>
         {card.isOwner ? (
-          <Button size="sm" variant="ghost" render={<Link href="/app/settings/integrations" />}>
+          <Button size="sm" variant="ghost" render={<Link href="/app/settings/connected-apps" />}>
             <IntegrationMark id="gmail" size="xs" /> Connect Gmail instead
           </Button>
         ) : null}

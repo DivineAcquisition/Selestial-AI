@@ -45,7 +45,7 @@ type Connection = Doc<"highlevelConnections">;
 
 /** Where the Owner lands after HighLevel's page, with what happened in words the page explains. */
 export function afterInstall(outcome: string, origin?: string | null): string {
-  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`;
+  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/connected-apps/highlevel?highlevel=${encodeURIComponent(outcome)}`;
 }
 
 export async function liveConnection(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">): Promise<Connection | null> {

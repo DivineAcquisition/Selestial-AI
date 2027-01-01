@@ -138,8 +138,8 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       "No requirement may concern a protected characteristic.",
       "Years of experience must be between 0 and 50.",
     ],
-    sources: IN_PRODUCT("Recruiter's Playbook", "/app/agents/recruiter/hiring-setup"),
-    action: { kind: "open", label: "Open Recruiter's Playbook", href: "/app/agents/recruiter/hiring-setup" },
+    sources: IN_PRODUCT("Recruiter's Playbook", "/app/agents/recruiter/playbook"),
+    action: { kind: "open", label: "Open Recruiter's Playbook", href: "/app/agents/recruiter/playbook" },
     errors: [
       { problem: "“No pay approved yet.”", fix: "Approve pay for the role. Until then no offer can be made." },
       { problem: "“This changed while you were editing.”", fix: "Choose Keep mine to save your version, or Use the current one to start from what's saved." },
@@ -149,7 +149,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       audience: ["owner"],
       related: [
         { label: "Share your recruiting application link", href: "tutorial:help-share-application-link" },
-        { label: "Recruiter's Playbook", href: "/app/agents/recruiter/hiring-setup" },
+        { label: "Recruiter's Playbook", href: "/app/agents/recruiter/playbook" },
       ],
       reviewedOn: REVIEWED,
     },
@@ -176,8 +176,8 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       "Microsoft Outlook and 365 are coming soon; they can't be connected yet.",
       "For a hiring inbox, you can also use a Gmail label, or have Recruiter find hiring emails in your business inbox, from Recruiter's Playbook.",
     ],
-    sources: IN_PRODUCT("Connected apps", "/app/settings/integrations"),
-    action: { kind: "open", label: "Open Connected apps", href: "/app/settings/integrations?tool=gmail" },
+    sources: IN_PRODUCT("Connected apps", "/app/settings/connected-apps"),
+    action: { kind: "open", label: "Open Connected apps", href: "/app/settings/connected-apps?tool=gmail" },
     errors: [
       { problem: "“The inbox wasn't connected. Google didn't finish, or the permission to read mail wasn't given.”", fix: "Start again and allow reading mail when Google asks. Nothing was stored." },
       { problem: "“That took too long, so nothing was connected.”", fix: "Start again." },
@@ -187,7 +187,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       audience: ["owner"],
       related: [
         { label: "Resolve common connection problems", href: "tutorial:help-connection-problems" },
-        { label: "Connected apps", href: "/app/settings/integrations" },
+        { label: "Connected apps", href: "/app/settings/connected-apps" },
       ],
       reviewedOn: REVIEWED,
     },
@@ -437,8 +437,8 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       "If the carriers pause a registration, texts from your number wait until it's resolved.",
       "Outlook can't be connected yet.",
     ],
-    sources: IN_PRODUCT("Connected apps", "/app/settings/integrations"),
-    action: { kind: "open", label: "Open Connected apps", href: "/app/settings/integrations" },
+    sources: IN_PRODUCT("Connected apps", "/app/settings/connected-apps"),
+    action: { kind: "open", label: "Open Connected apps", href: "/app/settings/connected-apps" },
     errors: [
       { problem: "“You declined at Google. Nothing was connected.”", fix: "Start again and allow access." },
       { problem: "“You signed in with a different Google account than the one this tool uses.”", fix: "Sign in with the account the tool uses, or choose Use a different Google account." },

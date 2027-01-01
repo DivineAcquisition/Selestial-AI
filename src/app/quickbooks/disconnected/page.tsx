@@ -31,7 +31,7 @@ export default async function Page() {
           <p className={cn(marketingLead, "mt-4")}>Selestial can no longer reach your QuickBooks company. Nothing in QuickBooks was changed, and nothing in Selestial was deleted.</p>
           <p className={cn(marketingLead, "mt-4")}>
             To connect again, open{" "}
-            <Link href="/app/settings/integrations/quickbooks" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+            <Link href="/app/settings/connected-apps/quickbooks" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
               Settings › Connected apps › QuickBooks
             </Link>{" "}
             in Selestial and choose Connect QuickBooks.

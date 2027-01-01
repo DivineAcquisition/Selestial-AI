@@ -3,7 +3,7 @@
  *
  *   COLLABORATION_STOPPED=1   the deployment's stop, for every company
  *   enabled                   on for every company with no row; Selestial staff can switch one company off
- *   stopped                   the Owner's own off switch, in Settings › Agents
+ *   stopped                   the Owner's own off switch, in Settings › Agent permissions
  *
  * Off means nothing new is asked, resumed or passed on. Nothing is deleted: open questions keep their place and say why
  * they wait, approvals already waiting are decided as before, and everything else agents do is unchanged.

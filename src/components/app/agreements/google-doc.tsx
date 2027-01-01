@@ -24,7 +24,7 @@ export function GoogleDocExport({ agreementId, version }: { agreementId: string;
   const save = useMutation(api.googleDrive.exportAgreement);
   const { busy, error, run } = useRun();
   if (!ready?.connected) return null;
-  if (!ready.folder) return <span className="self-center text-xs text-muted-foreground">To save Google Docs, the Owner chooses a Drive folder for agreements under Integrations › Google Drive.</span>;
+  if (!ready.folder) return <span className="self-center text-xs text-muted-foreground">To save Google Docs, the Owner chooses a Drive folder for agreements under Settings › Connected apps › Google Drive.</span>;
   const mine = exports?.find((row) => row.version === version) ?? null;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

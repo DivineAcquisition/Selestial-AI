@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Settings › Agents › Agents working together: whether agents may ask each other and wait for the answer, what one piece of
+ * Settings › Agent permissions › Agents working together: whether agents may ask each other and wait for the answer, what one piece of
  * shared work may cost, and what the person hears about. It is only here once the company has it. Each agent's own
  * permissions and approvals stay as they are: nothing here lets an agent do more.
  */

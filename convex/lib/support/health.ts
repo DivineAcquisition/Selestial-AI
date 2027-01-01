@@ -177,7 +177,7 @@ async function email(ctx: Ctx, companyId: Id<"companies">, now: number): Promise
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .take(20);
   const inboxes = all.filter((inbox) => inbox.provider !== "mock" && inbox.status !== "disconnected");
-  const fix = { label: "Open email connections", href: "/app/settings/integrations?tool=gmail" };
+  const fix = { label: "Open email connections", href: "/app/settings/connected-apps?tool=gmail" };
   if (!inboxes.length) return row("email", { tone: "neutral", summary: "No inbox is connected.", fix: { label: "Connect email", href: fix.href }, noCheck: "Connect an inbox first." });
   let tone: Tone = "good";
   const details: string[] = [];
@@ -283,7 +283,7 @@ async function apps(ctx: Ctx, companyId: Id<"companies">, now: number): Promise<
     tone = worse(tone, connection.status === "ready" ? "good" : connection.status === "degraded" ? "problem" : "attention");
     canCheck = true;
   }
-  if (!details.length) return row("apps", { tone: "neutral", summary: "No other apps are connected.", fix: { label: "Open connected apps", href: "/app/settings/integrations" }, noCheck: "Nothing to check." });
+  if (!details.length) return row("apps", { tone: "neutral", summary: "No other apps are connected.", fix: { label: "Open connected apps", href: "/app/settings/connected-apps" }, noCheck: "Nothing to check." });
   const checkedAt = latest(checked);
   return row("apps", {
     tone,
@@ -292,7 +292,7 @@ async function apps(ctx: Ctx, companyId: Id<"companies">, now: number): Promise<
     details,
     checkedAt,
     stale: checkedAt !== null && now - checkedAt > STALE_AFTER.apps,
-    fix: { label: "Open connected apps", href: "/app/settings/integrations" },
+    fix: { label: "Open connected apps", href: "/app/settings/connected-apps" },
     canCheck,
     noCheck: canCheck ? null : "Google and Jobber or Housecall Pro are checked each time Selestial uses them.",
   });

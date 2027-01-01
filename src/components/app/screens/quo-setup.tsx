@@ -31,13 +31,13 @@ const STATE: Record<View["state"], { label: string; variant: "outline" | "info" 
 const AGENT_NAMES = { dispatch: "Dispatch", sales: "Sales", recruiter: "Recruiter", retention: "Retention", quality: "Quality" } as const;
 type AgentId = keyof typeof AGENT_NAMES;
 
-/** Settings › Integrations › Quo: connecting the company's own Quo (formerly OpenPhone) account, step by step. */
+/** Settings › Connected apps › Quo: connecting the company's own Quo (formerly OpenPhone) account, step by step. */
 export function QuoSetupScreen() {
   const { companyId } = useCompany();
   const view = useQuery(api.quo.connection, { companyId });
   return (
     <div className="grid gap-5">
-      <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
+      <Link href="/app/settings/connected-apps" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
       <PageHeader title="Quo" lead="Already text your customers and cleaners from Quo (formerly OpenPhone)? Connect it, and Selestial's agents can text through your own numbers. Replies and delivery updates come back to Selestial, and every conversation stays in Quo too." />

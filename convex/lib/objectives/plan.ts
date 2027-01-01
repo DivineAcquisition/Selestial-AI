@@ -779,7 +779,7 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
     .withIndex("by_company", (q) => q.eq("companyId", company._id))
     .first();
   const gate = outreachGate(settings, now);
-  if (gate) needs.push({ kind: "setup", words: gate, href: "/app/agents/prospector/strategy" });
+  if (gate) needs.push({ kind: "setup", words: gate, href: "/app/agents/prospector/playbook" });
   const recent = await walkthroughsSince(ctx, company._id, now - 90 * DAY_MS);
   const approvals = await approvalsFor(ctx, company._id, PROSPECTOR_ACTIONS, now);
   const maxRuns = 30;

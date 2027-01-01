@@ -238,7 +238,7 @@ function ScopedControls({ agent, name }: { agent: Agent; name: string }) {
         <p className="text-sm text-muted-foreground">
           Managing the whole team, the team-wide stop and the rules every agent shares are in{" "}
           <Link href={SETTINGS_AGENTS} className={link}>
-            Settings › Agents
+            Settings › Agent permissions
           </Link>
           .
         </p>

@@ -102,7 +102,7 @@ const AGENT_PAGES: DocPage[] = [
     next: { label: "Share your recruiting application link", href: "doc:help-share-application-link" },
     related: [{ label: "Set hiring requirements", href: "doc:help-hiring-requirements" }, AGENT_PERMISSIONS],
     feature: "agent-recruiter",
-    routes: ["/app/agents/recruiter", "/app/agents/recruiter/applicants", "/app/agents/recruiter/interviews", "/app/agents/recruiter/staffing", "/app/agents/recruiter/forms", "/app/agents/recruiter/hiring-setup", "/app/agents/recruiter/setup"],
+    routes: ["/app/agents/recruiter", "/app/agents/recruiter/applicants", "/app/agents/recruiter/interviews", "/app/agents/recruiter/staffing", "/app/agents/recruiter/forms", "/app/agents/recruiter/playbook", "/app/agents/recruiter/setup"],
     keywords: ["hiring", "applicants", "interviews", "cleaners", "job application", "onboarding"],
   },
   {
@@ -211,7 +211,7 @@ const AGENT_PAGES: DocPage[] = [
     next: null,
     related: [AGENT_PERMISSIONS],
     feature: "agent-marketing",
-    routes: ["/app/agents/marketing", "/app/agents/marketing/campaigns", "/app/agents/marketing/results", "/app/agents/marketing/setup"],
+    routes: ["/app/agents/marketing", "/app/agents/marketing/campaigns", "/app/agents/marketing/results", "/app/agents/marketing/playbook"],
     keywords: ["ads", "campaigns", "social media", "facebook", "google ads", "content"],
   },
   {
@@ -227,7 +227,7 @@ const AGENT_PAGES: DocPage[] = [
     availability: { status: "available" },
     plans: plansWith("prospector"),
     who: "The Owner confirms Prospector's strategy, its permission to write and its monthly credit limit. Owners and Managers can narrow the strategy; only the Owner can widen it.",
-    prerequisites: ["A service area in Settings › Business.", "At least one published commercial service.", "Your business name and postal address, carried in every prospecting email.", "A company Gmail connected with permission to send, before any email is sent. One your other agents already use works: approving a campaign turns on Outreach for it. Research works without one."],
+    prerequisites: ["A service area in Settings › Company profile.", "At least one published commercial service.", "Your business name and postal address, carried in every prospecting email.", "A company Gmail connected with permission to send, before any email is sent. One your other agents already use works: approving a campaign turns on Outreach for it. Research works without one."],
     visual: { kind: "workflow", agent: "prospector" },
     steps: [
       "Open Prospector. Its onboarding is filled in from your records: check the industries, the services it may offer and who signs the emails.",
@@ -255,7 +255,7 @@ const AGENT_PAGES: DocPage[] = [
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },
     related: [AGENT_PERMISSIONS],
     feature: "agent-prospector",
-    routes: ["/app/agents/prospector", "/app/agents/prospector/accounts", "/app/agents/prospector/strategy"],
+    routes: ["/app/agents/prospector", "/app/agents/prospector/accounts", "/app/agents/prospector/playbook"],
     keywords: ["prospecting", "commercial", "outreach", "cold email", "leads", "b2b", "walkthrough", "cold call", "call list", "visit", "route", "new businesses", "bids", "rfp", "twitter"],
   },
   {
@@ -318,7 +318,7 @@ const AGENT_PAGES: DocPage[] = [
     next: null,
     related: [AGENT_PERMISSIONS],
     feature: "agent-care",
-    routes: ["/app/agents/customer-care", "/app/agents/customer-care/requests", "/app/agents/customer-care/follow-ups", "/app/agents/customer-care/care-setup"],
+    routes: ["/app/agents/customer-care", "/app/agents/customer-care/requests", "/app/agents/customer-care/follow-ups", "/app/agents/customer-care/playbook"],
     keywords: ["customer service", "client requests", "reschedule", "texts", "questions"],
   },
 ];

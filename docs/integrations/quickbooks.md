@@ -1,7 +1,7 @@
 # QuickBooks Online
 
 The Owner connects the company's QuickBooks Online company from **Settings › Connected apps › QuickBooks**
-(`/app/settings/integrations/quickbooks`). The connection is made, checked (the company's name is read back) and kept working.
+(`/app/settings/connected-apps/quickbooks`). The connection is made, checked (the company's name is read back) and kept working.
 Once the Owner turns it on, invoices, payments and refunds are copied into QuickBooks: see "Copying" below.
 
 Code: `convex/quickbooks.ts` (functions), `convex/lib/quickbooks/oauth.ts` (configuration, discovery, token
@@ -74,7 +74,7 @@ isn't open yet.
    (passed straight through to the backend by `next.config.ts`), or the backend's own
    `https://<deployment>.convex.site/oauth/quickbooks/callback`.
 3. Disconnect URL: `https://www.selestial.io/quickbooks/disconnected`. Launch URL / Connect URL:
-   `https://app.selestial.io/app/settings/integrations/quickbooks`. Privacy policy:
+   `https://app.selestial.io/app/settings/connected-apps/quickbooks`. Privacy policy:
    `https://www.selestial.io/privacy`. EULA: `https://www.selestial.io/eula`.
 4. On the Convex deployment (`npx convex env set`):
 

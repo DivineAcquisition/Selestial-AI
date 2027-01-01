@@ -51,7 +51,7 @@ export const COVERAGE: CoverageRow[] = [
   row("approvals", "Approvals", "docs-approvals", "Permission levels explained", "/app/approvals"),
   row("cleaner-links", "Cleaner job links and field evidence", "docs-cleaner-links", "Click-through: a fictional cleaner's offer and job link", "/app/agents/dispatch/action-links"),
   row("recruiting-link", "Recruiting application link", "help-share-application-link", null, "/app/agents/recruiter/setup"),
-  row("hiring-requirements", "Hiring requirements", "help-hiring-requirements", null, "/app/agents/recruiter/hiring-setup"),
+  row("hiring-requirements", "Hiring requirements", "help-hiring-requirements", null, "/app/agents/recruiter/playbook"),
   row("email", "Email connection", "help-connect-email", null, "/app/integrations"),
   row("texting", "Business texting", "help-phone-messaging", null, "/app/texting"),
   row("credits", "Credits and communication charges", "help-credits-charges", null, "/app/settings/billing"),

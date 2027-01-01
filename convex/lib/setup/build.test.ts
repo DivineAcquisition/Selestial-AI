@@ -49,7 +49,7 @@ describe("One honest picture of Build", () => {
     expect(missingConnections("sales", [], "none")).toEqual([]);
     expect(missingConnections("recruiter", [], "connected")).toEqual([]);
     const [none] = missingConnections("sales", ["recruiter"], "none");
-    expect(none).toMatchObject({ title: "Hiring inbox", action: { label: "Connect one", href: "/app/agents/recruiter/hiring-setup#inbox" } });
+    expect(none).toMatchObject({ title: "Hiring inbox", action: { label: "Connect one", href: "/app/agents/recruiter/playbook#inbox" } });
     expect(missingConnections("recruiter", [], "broken")[0].action!.label).toBe("Reconnect it");
     expect(planSummary([], [none]).needs).toEqual([none]);
   });

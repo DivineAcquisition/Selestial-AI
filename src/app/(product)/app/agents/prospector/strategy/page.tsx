@@ -1,15 +1,6 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
+import { forward, type PageQuery } from "@/lib/app/forward";
 
-import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
-
-export const metadata: Metadata = { title: "Adjust strategy · Prospector" };
-
-/** Prospector is released (docs/prospector/04-launch.md). */
-export default function Page() {
-  return (
-    <Suspense>
-      <ProspectorStrategyScreen />
-    </Suspense>
-  );
+/** Prospector's Playbook has an address that matches its name now (docs/glossary.md). The proxy sends old links on first. */
+export default function Page({ searchParams }: { searchParams: PageQuery }) {
+  return forward("/app/agents/prospector/playbook", searchParams);
 }

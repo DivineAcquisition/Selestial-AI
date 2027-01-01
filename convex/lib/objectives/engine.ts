@@ -298,7 +298,7 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
     if (started) {
       await logEvent(ctx, objective, { type: "dispatched", words: started.outcome === "merged" ? "Added the latest to work already under way." : `${AGENT_PROFILES[step.agent].name} picked up the next round of work.`, actor: { kind: "agent", agent: step.agent }, ref: { table: "agentRuns", id: started.runId }, dedupKey: key });
     } else {
-      await ctx.db.patch(objective._id, { blocker: { words: `${AGENT_PROFILES[step.agent].name} can't take work right now. Check Settings → Agents.`, href: "/app/settings/agents" } });
+      await ctx.db.patch(objective._id, { blocker: { words: `${AGENT_PROFILES[step.agent].name} can't take work right now. Check Settings → Agent permissions.`, href: "/app/settings/agents" } });
     }
   }
 }
@@ -558,7 +558,7 @@ async function reconcileProspector(ctx: MutationCtx, objective: Doc<"objectives"
     .withIndex("by_company", (q) => q.eq("companyId", objective.companyId))
     .first();
   const gate = outreachGate(settings, now);
-  return { actual, partial: read.partial, blocker: gate ? { words: gate, href: "/app/agents/prospector/strategy" } : undefined };
+  return { actual, partial: read.partial, blocker: gate ? { words: gate, href: "/app/agents/prospector/playbook" } : undefined };
 }
 
 /** An amount on the objective's own unit, for people. */

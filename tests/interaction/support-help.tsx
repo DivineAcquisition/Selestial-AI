@@ -10,7 +10,7 @@ import { useState } from "react";
 
 import BillingPage from "@/app/(product)/app/settings/billing/page";
 import FirstWorkPage from "@/app/(product)/app/first-work/page";
-import IntegrationsPage from "@/app/(product)/app/settings/integrations/page";
+import IntegrationsPage from "@/app/(product)/app/settings/connected-apps/page";
 import MigrationPage from "@/app/(product)/app/migration/page";
 import TextingPage from "@/app/(product)/app/texting/page";
 import { CompanyProvider, type Company } from "@/components/app/company";
@@ -30,7 +30,7 @@ const issue = {
   title: "Your inbox needs reconnecting",
   affected: "Agents can't read new mail in this inbox. Everything already read is saved.",
   done: "Selestial saved everything so far and paused this step until you act.",
-  action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/integrations?tool=gmail" },
+  action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/connected-apps?tool=gmail" },
   places: ["home", "integrations"],
   tone: "action",
   since: NOW - HOUR,
@@ -45,7 +45,7 @@ const CASES: Record<string, () => { rows: unknown[]; open?: unknown[] }> = {
   healthy: () => ({ rows: healthy() }),
   rejected: () => ({ rows: rowsWith("texting", { tone: "problem", finding: "texting_rejected", summary: "Registration wasn't approved.", details: ["No reason was recorded."], fix: { label: "Open texting", href: "/app/texting" } }) }),
   pending: () => ({ rows: rowsWith("texting", { tone: "working", summary: "Registration is in progress.", details: ["The carriers are reviewing it."] }) }),
-  expired: () => ({ rows: rowsWith("email", { tone: "problem", finding: "email_reconnect", summary: "An inbox needs reconnecting. Agents can't read new mail there.", details: ["Gmail · hiring@alpha.example: Reconnect needed"], fix: { label: "Reconnect", href: "/app/settings/integrations?tool=gmail" } }) }),
+  expired: () => ({ rows: rowsWith("email", { tone: "problem", finding: "email_reconnect", summary: "An inbox needs reconnecting. Agents can't read new mail there.", details: ["Gmail · hiring@alpha.example: Reconnect needed"], fix: { label: "Reconnect", href: "/app/settings/connected-apps?tool=gmail" } }) }),
   "expired-card": () => ({ rows: rowsWith("email", { tone: "problem", finding: "email_reconnect", summary: "An inbox needs reconnecting.", issues: [{ title: issue.title, affected: issue.affected, href: null, state: issue.done }] }), open: [issue] }),
   import: () => ({ rows: rowsWith("imports", { tone: "problem", finding: "import_stopped", summary: "The last import run stopped before it finished." }) }),
   billing: () => ({ rows: rowsWith("billing", { tone: "problem", finding: "payment_failed", summary: "A payment failed. Update the payment method to keep the plan." }) }),

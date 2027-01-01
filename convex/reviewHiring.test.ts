@@ -20,7 +20,7 @@ async function ownerId(s: Setup): Promise<Id<"members">> {
   return (await s.as.query(api.members.list, { companyId: s.companyId }))[0].id as Id<"members">;
 }
 
-/** The company's own quiet hours for messages to people outside it (Settings › Messaging). */
+/** The company's own quiet hours for messages to people outside it (Settings › Email & texting). */
 async function quietHours(s: Setup, startAt: string, end: string) {
   await s.t.run(async (ctx) => {
     const profile = await readProfile(ctx, s.companyId);

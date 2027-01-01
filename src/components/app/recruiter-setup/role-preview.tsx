@@ -230,7 +230,7 @@ export function RolePreview({ setup, owner, ask }: { setup: Setup; owner: boolea
         <Button size="sm" variant="outline" onClick={() => ask("Revise the hiring role: ")}>
           <Sparkles aria-hidden /> Ask Recruiter to revise
         </Button>
-        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/hiring-setup#roles" />}>
+        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/playbook#roles" />}>
           Open in Recruiter&apos;s Playbook <ExternalLink aria-hidden />
         </Button>
       </div>

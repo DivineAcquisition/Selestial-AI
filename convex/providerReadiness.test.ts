@@ -53,7 +53,7 @@ describe("provider readiness", () => {
     const s = await setup();
     process.env.GOOGLE_CLIENT_ID = "test-client";
     process.env.GOOGLE_CLIENT_SECRET = "test-secret";
-    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/integrations?tool=gmail" } });
+    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/connected-apps?tool=gmail" } });
     const id = await inbox(s.t, s.companyId, { status: "connected", canSend: true });
     expect((await s.report()).gmail_outreach.state).toBe("successful");
     await s.t.run((ctx) => ctx.db.patch(id, { canSend: false }));
@@ -105,7 +105,7 @@ describe("provider readiness", () => {
       ["report", "internalQuery"],
       ["vendorApplications", "internalQuery"],
     ]);
-    const page = readFileSync("src/app/(product)/app/settings/integrations/page.tsx", "utf8");
+    const page = readFileSync("src/app/(product)/app/settings/connected-apps/page.tsx", "utf8");
     expect(page).not.toMatch(/readiness/i);
   });
 

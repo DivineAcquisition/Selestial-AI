@@ -326,11 +326,11 @@ describe("Build my workspace", () => {
     // Handoffs: only pages setup allows, never another site.
     for (const href of ["https://evil.example/app/setup", "//evil.example", "/app/settings/../../evil", "/app/chat", "/\\evil.example"]) expect(await refusal(as.mutation(api.setup.handoff, { companyId, href, phase: "started" }))).toContain("isn't part of setup");
     await as.mutation(api.setup.handoff, { companyId, href: "/app/agents/recruiter/applicants", phase: "started" });
-    await as.mutation(api.setup.handoff, { companyId, href: "/app/settings/integrations?tool=gmail&result=failed", phase: "failed" });
+    await as.mutation(api.setup.handoff, { companyId, href: "/app/settings/connected-apps?tool=gmail&result=failed", phase: "failed" });
     const setup = await t.run(async (ctx) => of(await ctx.db.query("companySetups").collect(), companyId)[0]);
     expect(setup.handoff).toMatchObject({ kind: "inbox", href: "/app/agents/recruiter/applicants", step: "result", outcome: "failed" });
     // A connection that really lands closes the handoff as completed, once; a page visit alone never does.
-    await as.mutation(api.setup.handoff, { companyId, href: "/app/settings/integrations", phase: "started" });
+    await as.mutation(api.setup.handoff, { companyId, href: "/app/settings/connected-apps", phase: "started" });
     for (let i = 0; i < 2; i += 1) await t.run((ctx) => recordEvent(ctx, { companyId, type: "google.connected", actor: { kind: "system" }, subject: { table: "companies", id: companyId } }));
     expect((await t.run(async (ctx) => of(await ctx.db.query("companySetups").collect(), companyId)[0])).handoff).toMatchObject({ kind: "integration", outcome: "completed" });
     const types = await t.run(async (ctx) => of(await ctx.db.query("events").collect(), companyId).map((row) => row.type));

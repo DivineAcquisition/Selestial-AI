@@ -65,7 +65,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.messages.ready,
         title: checklist.messages.ready ? "Hiring messages prepared" : "Hiring messages not prepared yet",
         detail: checklist.messages.ready ? "Invitation, reminder and interview invite. Recruiter asks you before sending unless you chose otherwise." : checklist.messages.words,
-        action: { label: "Preview", href: "/app/agents/recruiter/hiring-setup" },
+        action: { label: "Preview", href: "/app/agents/recruiter/playbook" },
         icon: EnvelopeSimple,
       },
       {
@@ -73,7 +73,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.inbox.connected,
         title: checklist.inbox.connected ? "Gmail connected" : checklist.inbox.attention ? "Gmail needs reconnecting" : "Gmail not connected",
         detail: checklist.inbox.connected ? (checklist.inbox.address ?? "") : "Collect applicants who contact you by email.",
-        action: checklist.inbox.connected || !state.owner ? null : { label: "Connect inbox", href: "/app/agents/recruiter/hiring-setup#inbox" },
+        action: checklist.inbox.connected || !state.owner ? null : { label: "Connect inbox", href: "/app/agents/recruiter/playbook#inbox" },
         icon: EnvelopeSimple,
       },
       {
@@ -81,7 +81,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.decisions.length === 0,
         title: checklist.decisions.length ? "Remaining decisions" : "No decisions waiting",
         detail: checklist.decisions.length ? checklist.decisions.join(" ") : "Everything setup asked is answered.",
-        action: checklist.decisions.length && state.owner ? { label: "Finish setup", href: "/app/agents/recruiter/hiring-setup" } : null,
+        action: checklist.decisions.length && state.owner ? { label: "Finish setup", href: "/app/agents/recruiter/playbook" } : null,
         icon: CheckCircle,
       },
     ],

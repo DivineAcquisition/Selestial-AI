@@ -188,7 +188,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
             <Button size="sm" variant="primary" disabled={!canActivate || busy} onClick={() => setReviewed(setup.revision)}>
               <Rocket aria-hidden /> Publish application
             </Button>
-            <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
+            <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/playbook#inbox" />}>
               <IntegrationMark id="gmail" size="xs" /> Connect Gmail
             </Button>
             <Button size="sm" variant="outline" onClick={() => goTab("controls")}>

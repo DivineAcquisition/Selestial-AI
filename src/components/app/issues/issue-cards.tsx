@@ -25,7 +25,7 @@ type Card = Issues["open"][number];
 export type IssuePlace = "home" | "integrations" | "texting" | "first-work" | "notifications";
 
 /** The page each place is on: what a question asked from its card says it was asked from. */
-const PAGE: Record<IssuePlace, string> = { home: "/app", integrations: "/app/settings/integrations", texting: "/app/texting", "first-work": "/app/first-work", notifications: "/app/settings/notifications" };
+const PAGE: Record<IssuePlace, string> = { home: "/app", integrations: "/app/settings/connected-apps", texting: "/app/texting", "first-work": "/app/first-work", notifications: "/app/settings/notifications" };
 
 const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
 

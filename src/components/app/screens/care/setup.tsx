@@ -301,7 +301,7 @@ export function CareSetupScreen() {
               Business texting
             </Link>{" "}
             ·{" "}
-            <Link href="/app/settings/integrations?tool=gmail" className="font-medium text-brand-300 hover:underline">
+            <Link href="/app/settings/connected-apps?tool=gmail" className="font-medium text-brand-300 hover:underline">
               Connected inbox
             </Link>
           </p>

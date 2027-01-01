@@ -484,7 +484,7 @@ export const tick = internalMutation({
 function workingLine(template: TemplateId): string {
   const lines: Record<TemplateId, string> = {
     "sales.service_draft": "Preparing your service draft.",
-    "sales.booking_page": "Preparing your booking page.",
+    "sales.booking_page": "Preparing your booking form.",
     "sales.agreement_draft": "Preparing your agreement draft.",
     "sales.faq_answers": "Writing proposed answers from your confirmed details.",
     "sales.inquiry_follow_through": "Reviewing imported inquiries.",

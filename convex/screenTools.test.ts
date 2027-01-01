@@ -93,8 +93,8 @@ describe("What the screens do, asked for in chat", () => {
     const told = data(whole) as { needsAttention: { id: string; next: string; meanwhile: string }[]; notBuiltYet: { id: string }[] };
     expect(told.needsAttention).toMatchObject([{ id: "gmail", account: "Reconnect needed", next: expect.stringContaining("reconnects it"), meanwhile: expect.stringContaining("Inbox monitoring") }]);
     expect(told.notBuiltYet.map((row) => row.id)).toContain("xero");
-    expect(await s.ask("list_integrations", { app: "gmail" })).toMatchObject({ status: "done", link: { href: "/app/settings/integrations?tool=gmail", label: "Reconnect Gmail" } });
-    expect(await s.ask("list_integrations", { app: "quo" })).toMatchObject({ link: { href: "/app/settings/integrations/quo", label: "Connect Quo (formerly OpenPhone)" } });
+    expect(await s.ask("list_integrations", { app: "gmail" })).toMatchObject({ status: "done", link: { href: "/app/settings/connected-apps?tool=gmail", label: "Reconnect Gmail" } });
+    expect(await s.ask("list_integrations", { app: "quo" })).toMatchObject({ link: { href: "/app/settings/connected-apps/quo", label: "Connect Quo (formerly OpenPhone)" } });
     // One Selestial doesn't offer yet can be asked for, once.
     expect(data(await s.ask("request_integration", { app: "xero" }))).toMatchObject({ alreadyAsked: false });
     expect(data(await s.ask("list_integrations", { app: "xero" }))).toMatchObject({ standing: "not_built", next: expect.stringContaining("already asked") });

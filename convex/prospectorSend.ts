@@ -57,7 +57,7 @@ const MAX_ATTEMPTS = 3;
 const BATCH = 50;
 const AGENT = PROSPECTOR;
 
-const REFUSED = (address: string) => `${address} no longer lets Selestial send. Emails wait until it's reconnected in Settings › Integrations.`;
+const REFUSED = (address: string) => `${address} no longer lets Selestial send. Emails wait until it's reconnected in Settings › Connected apps.`;
 
 // ── Finding what is due ───────────────────────────────────────────────────────────────────────────────
 

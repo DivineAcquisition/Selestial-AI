@@ -12,7 +12,7 @@ import type { LiveRow } from "./health";
 export type HelpPlace = "texting" | "integrations" | "migration" | "billing" | "first-work";
 export const PLACES: Record<HelpPlace, { page: string; keys: readonly HealthKey[]; ownerOnly?: true }> = {
   texting: { page: "/app/texting", keys: ["texting"] },
-  integrations: { page: "/app/settings/integrations", keys: ["email", "apps"] },
+  integrations: { page: "/app/settings/connected-apps", keys: ["email", "apps"] },
   migration: { page: "/app/migration", keys: ["imports"] },
   billing: { page: "/app/settings/billing", keys: ["billing"], ownerOnly: true },
   // Failed or blocked work and paused agents. Approvals waiting for a decision are the page's own list, not a problem.

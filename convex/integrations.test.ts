@@ -1,5 +1,5 @@
 /**
- * Settings › Integrations: every card has something to do. Built integrations report their live state and
+ * Settings › Connected apps: every card has something to do. Built integrations report their live state and
  * link to where they are set up; planned ones can be requested by the Owner, once, for this company only.
  *
  * @vitest-environment edge-runtime
@@ -28,7 +28,7 @@ describe("Integrations", () => {
     for (const { id, name, status } of INTEGRATIONS) {
       const place = INTEGRATION_PLACES[id as keyof typeof INTEGRATION_PLACES];
       expect(place.name, id).toBe(name);
-      if (status.kind === "available") expect(place.href, id).toBe(status.href === "#google" ? `/app/settings/integrations?tool=${TOOL[id]}` : status.href);
+      if (status.kind === "available") expect(place.href, id).toBe(status.href === "#google" ? `/app/settings/connected-apps?tool=${TOOL[id]}` : status.href);
     }
   });
 

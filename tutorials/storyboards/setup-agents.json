@@ -157,7 +157,7 @@
           },
           {
             "do": "click",
-            "target": "a[href*='hiring-setup']:has-text('Open') >> nth=0"
+            "target": "a[href*='recruiter/playbook']:has-text('Open') >> nth=0"
           },
           {
             "do": "waitFor",

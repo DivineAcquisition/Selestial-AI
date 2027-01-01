@@ -84,7 +84,7 @@ function Sources({ data, canWork }: { data: ResearchList; canWork: boolean }) {
             Read my records
           </Button>
         </Source>
-        <Source title="Your Google reviews" body={data.reviewCount ? `${plural(data.reviewCount, "review")} read from Google Business Profile. Customers' own words are kept as written.` : "No reviews read yet. Connect Google Business Profile under Settings › Integrations."}>
+        <Source title="Your Google reviews" body={data.reviewCount ? `${plural(data.reviewCount, "review")} read from Google Business Profile. Customers' own words are kept as written.` : "No reviews read yet. Connect Google Business Profile under Settings › Connected apps."}>
           <Button size="sm" variant="outline" disabled={!canWork || !data.reviewCount} loading={busy} onClick={() => void run(() => reviews({ companyId }))}>
             Read my reviews
           </Button>

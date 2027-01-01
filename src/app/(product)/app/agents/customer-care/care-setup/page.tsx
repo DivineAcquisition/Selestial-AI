@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { forward, type PageQuery } from "@/lib/app/forward";
 
-import { CareSetupScreen } from "@/components/app/screens/care/setup";
-
-export const metadata: Metadata = { title: "Playbook · Care" };
-
-export default function Page() {
-  return <CareSetupScreen />;
+/** Care's Playbook has an address that matches its name now (docs/glossary.md). The proxy sends old links on first. */
+export default function Page({ searchParams }: { searchParams: PageQuery }) {
+  return forward("/app/agents/customer-care/playbook", searchParams);
 }

@@ -2942,7 +2942,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=ads",
+      "href": "/app/settings/connected-apps?tool=ads",
       "label": "Connect Google Ads"
      },
      "reason": "Blocked: Google Ads isn't connected.",
@@ -3429,7 +3429,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=business_profile",
+      "href": "/app/settings/connected-apps?tool=business_profile",
       "label": "Connect Google Business Profile"
      },
      "reason": "Blocked: Google Business Profile isn't connected.",

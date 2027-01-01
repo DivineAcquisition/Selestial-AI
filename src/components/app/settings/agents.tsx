@@ -56,7 +56,7 @@ function ComingSoon() {
 }
 
 /**
- * Settings › Agents. Without `?agent=`: every agent in one compact list (state, what it may do without asking,
+ * Settings › Agent permissions. Without `?agent=`: every agent in one compact list (state, what it may do without asking,
  * Manage) and, apart from it, what applies to the whole team. With `?agent=<id>`: that agent's own Controls, the same
  * editor its operations page shows, with a way back to the list.
  */

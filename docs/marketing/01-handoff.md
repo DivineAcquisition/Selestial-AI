@@ -37,7 +37,7 @@ anything builds a Meta campaign or budget.
 | `/app/agents/marketing/campaigns/[campaignId]` | The builder. `?stage=` takes `goal`, `audience`, `offer`, `channel`, `creative`, `tracking`, `review`, `launch`, `results` or `versions` |
 | `/app/agents/marketing/content-creative` | Creative Studio: assets, generation, the content plan |
 | `/app/agents/marketing/results` | Campaign results; `?view=sources` (where customers come from); `?view=connections` (Google Ads, Meta, lead import) |
-| `/app/agents/marketing/setup` | Marketing Setup, claims, research, the starting playbook |
+| `/app/agents/marketing/playbook` | Marketing Setup, claims, research, the starting playbook |
 | `/app/agents/marketing/promotions` | Redirects to `campaigns?view=offers` |
 | `/app/agents/marketing/lead-sources` | Redirects to `results?view=sources` |
 | `/app/agents/marketing/playbook` | Redirects to `setup` |

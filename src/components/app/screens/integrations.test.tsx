@@ -1,5 +1,5 @@
 /**
- * Settings › Integrations, rendered with made-up data. Mocked: no Convex. Cards are condensed (a few words
+ * Settings › Connected apps, rendered with made-up data. Mocked: no Convex. Cards are condensed (a few words
  * each); the full detail and the way to connect are in the sheet a card opens.
  */
 import { getFunctionName } from "convex/server";
@@ -22,7 +22,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0]) => (getFunctionName(ref) === "integrations:overview" ? overview : undefined),
   useMutation: () => vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/integrations", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/connected-apps", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const { IntegrationsScreen, IntegrationDetail } = await import("./integrations");
 
@@ -77,7 +77,7 @@ describe("Integrations page", () => {
     const html = render("owner", <IntegrationDetail integration={highLevel} overview={overview as never} onManage={() => undefined} />);
     expect(html).toContain("HighLevel stays your inbox");
     expect(html).toContain("reply in HighLevel");
-    expect(html).toContain('href="/app/settings/integrations/highlevel"');
+    expect(html).toContain('href="/app/settings/connected-apps/highlevel"');
     expect(html).toContain("Connect HighLevel");
     expect(html).toContain("Used by");
   });
