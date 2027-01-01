@@ -5,9 +5,11 @@ import { useState } from "react";
 
 import { inBatches } from "@/components/app/approvals/review-all-dialog";
 import { useCompany } from "@/components/app/company";
+import { TRACE, WHITE } from "@/components/app/glass";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -54,12 +56,12 @@ export function BulkBar({ selected, onClear }: { selected: Decision[]; onClear: 
   if (selected.length === 0) {
     if (!outcome) return null;
     return (
-      <div role="status" className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+      <div role="status" className={cn("mb-4 rounded-2xl px-4 py-3 text-sm", WHITE)}>
         <p className="text-strong">
           {verb} {outcome.done} {outcome.done === 1 ? "proposal" : "proposals"}.{outcome.failed.length ? ` ${outcome.failed.length} did not go through:` : ""}
         </p>
         {outcome.failed.length ? (
-          <ul className="mt-1 grid gap-0.5 text-xs text-destructive-foreground">
+          <ul className="mt-1 grid gap-0.5 text-sm text-destructive-foreground">
             {outcome.failed.map((row) => (
               <li key={row.title}>
                 {row.title}: {row.message}
@@ -75,7 +77,7 @@ export function BulkBar({ selected, onClear }: { selected: Decision[]; onClear: 
   }
   const count = selected.length;
   return (
-    <div role="region" aria-label="Decide the selected proposals" className="sticky top-2 z-10 mb-4 flex flex-wrap items-start gap-2 rounded-xl border border-brand-500/40 bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+    <div role="region" aria-label="Decide the selected proposals" className={cn("sticky top-app-sticky z-10 mb-4 flex flex-wrap items-start gap-2 rounded-2xl px-4 py-3", WHITE, TRACE, "bg-white/95 dark:bg-card/95")}>
       <p className="mr-2 self-center text-sm font-medium text-strong">{count} selected</p>
       <HoldButton label={`Hold to approve ${count - oneByOne}`} holdingLabel="Keep holding" busy={busy} disabled={count === oneByOne} onConfirm={() => void each("approved")} />
       <ReasonPicker
@@ -90,7 +92,7 @@ export function BulkBar({ selected, onClear }: { selected: Decision[]; onClear: 
         Clear selection
       </Button>
       {oneByOne > 0 ? (
-        <p className="basis-full text-xs text-muted-foreground">
+        <p className="basis-full text-sm text-muted-foreground">
           {oneByOne} selected {oneByOne === 1 ? "is a price, refund or hiring decision" : "are price, refund or hiring decisions"}, approved one at a time from its card. Skipping includes {oneByOne === 1 ? "it" : "them"}.
         </p>
       ) : null}

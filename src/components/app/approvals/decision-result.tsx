@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 
+import { WHITE } from "@/components/app/glass";
 import { CheckCircle2, CircleAlertIcon, Hourglass, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -28,9 +29,9 @@ export function refusedResult(decision: { id: string; title: string }, message: 
 }
 
 const LOOK = {
-  done: { Icon: CheckCircle2, tone: "text-brand-500 dark:text-brand-300", edge: "border-brand-500/30" },
-  pending: { Icon: Hourglass, tone: "text-muted-foreground", edge: "border-(--panel-border)" },
-  failed: { Icon: CircleAlertIcon, tone: "text-destructive-foreground", edge: "border-destructive/35" },
+  done: { Icon: CheckCircle2, tone: "text-brand-500 dark:text-brand-300" },
+  pending: { Icon: Hourglass, tone: "text-muted-foreground" },
+  failed: { Icon: CircleAlertIcon, tone: "text-destructive-foreground" },
 } as const;
 
 /** The latest results. `shown` are the decisions still in view: a refusal their own card already explains isn't repeated. */
@@ -39,9 +40,9 @@ export function DecisionResults({ results, shown, onDismiss }: { results: readon
   return (
     <div role="status" className="grid gap-2 empty:hidden not-empty:mb-3" data-decision-results>
       {rows.map((row) => {
-        const { Icon, tone, edge } = LOOK[row.tone];
+        const { Icon, tone } = LOOK[row.tone];
         return (
-          <div key={row.id} data-decision-result={row.tone} className={cn("flex items-start gap-2.5 rounded-2xl border bg-card py-2.5 pr-1.5 pl-3.5 text-sm shadow-(--elevation-xs)", edge)}>
+          <div key={row.id} data-decision-result={row.tone} className={cn("flex items-start gap-2.5 rounded-2xl py-2.5 pr-1.5 pl-3.5 text-sm", WHITE)}>
             <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
             <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="font-semibold text-strong">{row.title}</p>

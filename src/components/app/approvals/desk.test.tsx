@@ -11,8 +11,8 @@ const NOW = Date.UTC(2026, 11, 28, 16);
 const HOUR = 3_600_000;
 const decision = (shows: DeskItem | null, over: Partial<Decision> = {}) =>
   ({ ref: { kind: "approval", id: "a1" }, agent: "sales", agentName: "Sales", department: "Growth", title: "Reply to Maria", situation: "Maria asked this morning.", recommended: "Reply to Maria", authorizes: "Sending this text once.", ifWaiting: "Nothing is sent.", deadline: NOW + 2 * HOUR, context: [], objective: null, canDecide: true, carriesOut: true, run: [], reasons: { skip: [{ code: "not_now", label: "Not now" }], change: [] }, oneByOne: false, shows, ...over }) as unknown as Decision;
-const draw = (item: Decision) =>
-  renderToStaticMarkup(<DeskCard decision={item} index={0} now={NOW} timezone="America/Chicago" onApprove={() => undefined} onSkip={async () => undefined} onOpen={() => undefined} selected={false} onSelect={() => undefined} focused={false} />);
+const draw = (item: Decision, { next = true, filled = true } = {}) =>
+  renderToStaticMarkup(<DeskCard decision={item} next={next} filled={filled} now={NOW} timezone="America/Chicago" onApprove={() => undefined} onSkip={async () => undefined} onOpen={() => undefined} selected={false} onSelect={() => undefined} />);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("a decision on the desk", () => {
@@ -44,6 +44,15 @@ describe("a decision on the desk", () => {
     expect(words(html)).toContain("Decide");
     expect(words(html)).toContain("Maria asked this morning.");
     expect(html).not.toMatch(/Hold to|>Skip<|checkbox/);
+  });
+
+  it("outlines the next decision and fills its button; every other is the same held press without the fill", () => {
+    const [next, other] = [draw(decision(null)), draw(decision(null), { next: false, filled: false })];
+    expect(next).toContain('aria-current="true"');
+    expect(next).toContain("ui-btn-primary");
+    expect(other).not.toMatch(/aria-current|ui-btn-primary/);
+    expect(words(other)).toContain("Hold to approve");
+    expect(other).toContain('title="Press and hold"');
   });
 
   it("keeps customer text as text", () => {

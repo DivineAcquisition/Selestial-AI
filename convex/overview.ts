@@ -27,6 +27,7 @@ import { addLocalDays, atLocalMinute, clock, startOfLocalDay, when } from "./lib
 import { localParts } from "./lib/availability";
 import { memberMayUse } from "./lib/areas";
 import { holds } from "./lib/finance/authority";
+import { keptCents } from "./lib/finance/invoiceState";
 import { definitionOf } from "./lib/metrics/contract";
 import { cohortOf } from "./lib/metrics/conversion";
 import { inquiriesIn, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
@@ -639,7 +640,7 @@ export const week = companyQuery({
     } else {
       const payments = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", lastWeek.from).lt("succeededAt", thisWeek.to)).take(READ_CAP + 1);
       const refunds = await ctx.db.query("refunds").withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", lastWeek.from).lt("settledAt", thisWeek.to)).take(READ_CAP + 1);
-      const pay = payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: p.amountCents, status: p.status, succeededAt: p.succeededAt ?? null }));
+      const pay = payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: keptCents(p), status: p.status, succeededAt: p.succeededAt ?? null }));
       const ref = refunds.slice(0, READ_CAP).map((r) => ({ id: r._id, amountCents: r.amountCents, status: r.status, settledAt: r.settledAt ?? null }));
       const stripe = await ctx.db.query("stripeAccounts").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
       const square = await ctx.db.query("squareConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();

@@ -133,7 +133,7 @@ const SUMMARY: Record<CareCategory, string> = {
   billing: "Asked about an invoice or payment",
   extra: "Asked for an extra service",
   new_service: "Asked about new service",
-  general: "Sent a message",
+  general: "The client wrote",
 };
 
 const OUTCOME: Record<CareCategory, string> = {
@@ -278,7 +278,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       const request = await moveRequest(ctx, await received(waiting, message.text), { status: "in_progress", material: true });
       touched.set(request._id, { request, text: message.text, answer: false });
     } else {
-      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: `Sent a message: "${message.text.replace(/\s+/g, " ").slice(0, 140)}"`, requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
+      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: `The client wrote: "${message.text.replace(/\s+/g, " ").slice(0, 140)}"`, requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
       await addEntry(ctx, request, { kind: "received", text: `${authority.name} wrote: "${message.text.slice(0, 400)}"`, source: { table: "careMessages", id: message._id, label: message.channel === "sms" ? "Text" : "Email" }, at: message.receivedAt });
       touched.set(request._id, { request, text: message.text, answer: false });
     }

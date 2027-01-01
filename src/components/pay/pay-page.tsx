@@ -514,6 +514,12 @@ function Details({ view }: { view: View }) {
             <dd className="text-right tabular-nums">{usd(view.refundedCents)}</dd>
           </>
         ) : null}
+        {view.takenBackCents ? (
+          <>
+            <dt className="text-muted-foreground">Returned to you by your bank</dt>
+            <dd className="text-right tabular-nums">{usd(view.takenBackCents)}</dd>
+          </>
+        ) : null}
         <dt className="mt-1 border-t border-border pt-2 font-medium text-strong">Balance</dt>
         <dd className="mt-1 border-t border-border pt-2 text-right font-semibold tabular-nums text-strong">{usd(Math.max(0, view.totals.balanceCents))}</dd>
       </dl>

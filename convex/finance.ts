@@ -24,7 +24,7 @@ import { capabilityOn } from "./lib/booking/capabilities";
 import { settingsRow as bookingSettingsRow } from "./lib/booking/settings";
 import { holdForInvoice, holdsReady, look } from "./lib/finance/holds";
 import { HOLD_HISTORY, invoiceHold } from "./lib/finance/holdStaff";
-import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, keptCents, STATE_WORDS } from "./lib/finance/invoiceState";
 import { releaseForInvoice } from "./lib/booking/credit";
 import { sharesOf } from "./lib/booking/purchase";
 import { savedCardView } from "./lib/finance/savedCard";
@@ -326,7 +326,7 @@ export const overview = booksQuery({
     const trend = weeks.map((week) => ({
       from: week.from,
       label: new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(week.from)),
-      collectedCents: arrived.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
+      collectedCents: arrived.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + keptCents(p), 0),
       invoicedCents: issued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
     }));
 
@@ -356,6 +356,8 @@ export const overview = booksQuery({
     const troubled = [
       ...recent.filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId)),
       ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "open"),
+      // A lost one until its invoice is paid another way, credited or voided.
+      ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "lost" && open.some((invoice) => invoice._id === p.invoiceId)),
       ...arrived.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem) && !p.dispute && p.succeededAt! >= now - 30 * DAY),
     ];
     // A failed attempt that was followed by a successful one is not a problem any more.
@@ -428,7 +430,7 @@ export const overview = booksQuery({
     return {
       period: { id: args.period, label: range.label, from: range.from, to: range.to },
       metrics: {
-        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length, complete: arrived.length < PAYMENTS_ADDED_UP || arrived[arrived.length - 1]!.succeededAt! < range.from },
+        collected: { cents: counted.reduce((s, p) => s + keptCents(p), 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length, complete: arrived.length < PAYMENTS_ADDED_UP || arrived[arrived.length - 1]!.succeededAt! < range.from },
         refunded: { cents: refunded.reduce((s, r) => s + r.amountCents, 0), count: refunded.length },
         invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length, complete: issued.length < INVOICES_ADDED_UP || issued[issued.length - 1]!.issuedAt! < range.from },
         outstanding: { cents: outstanding.reduce((s, invoice) => s + invoice.totals.balanceCents, 0), count: outstanding.length, processingCents: open.reduce((s, invoice) => s + invoice.totals.processingCents, 0) },
@@ -733,7 +735,7 @@ export const statement = booksQuery({
         .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
         .take(500)
     ).filter((invoice) => invoice.status !== "draft");
-    type Entry = { at: number; kind: "charge" | "payment" | "refund" | "credit" | "void"; label: string; invoiceId: Id<"invoices">; chargeCents: number; paidCents: number; pending: boolean };
+    type Entry = { at: number; kind: "charge" | "payment" | "refund" | "dispute" | "credit" | "void"; label: string; invoiceId: Id<"invoices">; chargeCents: number; paidCents: number; pending: boolean };
     const entries: Entry[] = [];
     for (const invoice of invoices) {
       const number = invoice.number ?? "Invoice";
@@ -746,6 +748,7 @@ export const statement = booksQuery({
       if (invoice.voided) entries.push({ at: invoice.voided.at, kind: "void", label: `${number} voided`, invoiceId: invoice._id, chargeCents: -(charged - credited), paidCents: 0, pending: false });
       for (const p of rows.payments) {
         if (p.status === "succeeded") entries.push({ at: p.succeededAt ?? p.createdAt, kind: "payment", label: `Payment · ${p.stripe?.methodLabel ?? p.square?.methodLabel ?? METHOD_WORDS[p.method]} · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: p.amountCents, pending: false });
+        if (p.status === "succeeded" && disputeState(p) === "lost") entries.push({ at: p.dispute!.at, kind: "dispute", label: `Dispute lost, taken back by the bank · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: keptCents(p) - p.amountCents, pending: false });
         if (p.status === "processing") entries.push({ at: p.createdAt, kind: "payment", label: `Payment processing · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: 0, pending: true });
       }
       for (const r of rows.refunds) {
@@ -757,7 +760,7 @@ export const statement = booksQuery({
       }
     }
     // Oldest first; on the same moment a charge comes before what paid it.
-    const order = { charge: 0, payment: 1, credit: 2, refund: 3, void: 4 } as const;
+    const order = { charge: 0, payment: 1, credit: 2, refund: 3, dispute: 4, void: 5 } as const;
     entries.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
     let balance = 0;
     const lines = entries.map((entry) => {
