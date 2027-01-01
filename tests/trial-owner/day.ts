@@ -141,9 +141,9 @@ async function saveCard(page: Page) {
   await page.goto((asked!.body as { success_url: string }).success_url);
 }
 
-/** Answers the first asking of each of these reads the way the backend does when it is too busy. */
+/** Answers the first asking of each of these reads the way the backend does when it is too busy. Gives back those that haven't been asked again and answered since. */
 async function tooBusyAtFirst(page: Page, reads: string[]) {
-  const left = new Set(reads);
+  const [first, left] = [new Set(reads), new Set(reads)];
   await page.routeWebSocket(/\/api\/[^/]+\/sync$/, (socket) => {
     const backend = socket.connectToServer();
     const asked = new Map<number, string>();
@@ -156,7 +156,9 @@ async function tooBusyAtFirst(page: Page, reads: string[]) {
       if (said.type !== "Transition") return socket.send(text);
       const modifications = said.modifications!.map((change) => {
         const name = asked.get(change.queryId) ?? "";
-        return change.type === "QueryUpdated" && left.delete(name) ? { type: "QueryFailed", queryId: change.queryId, errorMessage: `[Request ID: 0] Server Error\n${TOO_BUSY} (maximum duration: 1s)`, logLines: [], journal: change.journal ?? null } : change;
+        const fails = change.type === "QueryUpdated" && first.delete(name);
+        if (change.type === "QueryUpdated" && !fails) left.delete(name);
+        return fails ? { type: "QueryFailed", queryId: change.queryId, errorMessage: `[Request ID: 0] Server Error\n${TOO_BUSY} (maximum duration: 1s)`, logLines: [], journal: change.journal ?? null } : change;
       });
       socket.send(JSON.stringify({ ...said, modifications }));
     });
@@ -259,12 +261,14 @@ try {
   }, page);
   await step("a busy moment at the backend passes by itself", async () => {
     const again = await context.newPage();
-    const left = await tooBusyAtFirst(again, ["billing:entitlements", "agentChat:unread"]);
+    // One of the page's own, which the page says; and two of the workspace's around it, which only go missing until they are asked again.
+    const left = await tooBusyAtFirst(again, ["billing:planAndUsage", "billing:entitlements", "agentChat:unread"]);
     await again.goto("/app/settings/billing");
     await again.getByText("This is taking longer than usual").waitFor();
     await again.getByRole("button", { name: "Cancel subscription" }).waitFor();
     await again.getByRole("link", { name: "Open Chat" }).waitFor();
-    if (left.size) throw new Error(`These were never asked for, so nothing was tried: ${[...left].join(", ")}`);
+    for (let tries = 0; left.size && tries < 50; tries += 1) await again.waitForTimeout(200);
+    if (left.size) throw new Error(`These stayed missing: ${[...left].join(", ")}`);
   });
 } finally {
   await browser.close();

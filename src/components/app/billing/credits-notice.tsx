@@ -5,7 +5,6 @@
  * (creditIndicator holds no prices); only the Owner is offered a way to add credits. A low-balance note can be put away
  * for this tab's session; "used up" stays until credits come back, because new AI work is paused.
  */
-import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -14,6 +13,7 @@ import { useRun } from "@/components/app/form";
 
 import { AURA_BUTTON, AuraStrip } from "@/components/app/billing/paywall-art";
 import { useCompany } from "@/components/app/company";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -29,7 +29,7 @@ function dismissed(companyId: string): boolean {
 
 export function CreditsNotice({ pathname }: { pathname: string }) {
   const { companyId, role } = useCompany();
-  const credits = useQuery(api.billing.creditIndicator, { companyId });
+  const credits = useFrameRead(api.billing.creditIndicator, { companyId });
   const [hidden, setHidden] = useState(() => typeof window !== "undefined" && dismissed(companyId));
   // The Owner buys credits right here and stays on this page (components/app/billing/checkout).
   const checkout = useCreditCheckout();

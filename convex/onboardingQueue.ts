@@ -154,7 +154,7 @@ export const invitePreview = managerQuery({
   handler: async (ctx, args) => {
     const settings = cleanersSettings(ctx.company);
     const missing: string[] = [];
-    if (!portalLinksConfigured()) missing.push("Portal links aren't set up on this deployment (ACTION_LINK_SECRET), so there is no link to send.");
+    if (!portalLinksConfigured()) missing.push("Selestial hasn't turned on portal links yet, so there is no link to send.");
     if (args.cleanerId) {
       const cleaner = await owned(ctx, args.cleanerId);
       if (cleaner.status === "ended") missing.push("This engagement has ended. Engage them again before inviting.");

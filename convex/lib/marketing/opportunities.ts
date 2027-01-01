@@ -6,7 +6,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { nearbyDays } from "../sales/capacity";
+import { nearbyDays, type CapacityAnswer } from "../sales/capacity";
 import { startOfLocalDay } from "../time";
 import type { Finding, Goal, ServiceKind } from "./spec";
 import type { ServiceFact } from "./records";
@@ -28,11 +28,22 @@ export type Opportunity = {
 /** `ahead` is each day that was asked about, in order, for a screen that draws them. */
 export type CapacityRead = { days: number; fits: number; tight: number; full: number; ahead?: { at: number; room: "fits" | "tight" | "full" }[] };
 
-/** Ten days ahead at 10:00 on the company's clock, for a three-hour visit by one cleaner. */
-export async function capacityAhead(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<CapacityRead> {
+/** Ten days ahead at 10:00 on the company's clock, for a three-hour visit by one cleaner. Null when nothing can be said. */
+export async function capacityAhead(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<CapacityRead | null> {
+  // Until a cleaner has said when they work, nobody is free and nobody is busy: that is not a full schedule.
+  const hours = await ctx.db.query("availabilityWindows").withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id)).first();
+  if (!hours) return null;
   const tomorrow10 = startOfLocalDay(now, company.timezone) + 10 * 60 * 60 * 1000;
-  const days = await nearbyDays(ctx, company, tomorrow10, 180, 1, 10);
-  return { days: days.length, fits: days.filter((d) => d.state === "fits").length, tight: days.filter((d) => d.state === "tight").length, full: days.filter((d) => d.state === "full" || d.state === "closed").length, ahead: days.map((d) => ({ at: d.startsAt, room: d.state === "fits" || d.state === "tight" ? d.state : ("full" as const) })) };
+  return readCapacity(await nearbyDays(ctx, company, tomorrow10, 180, 1, 10));
+}
+
+/** A day the check can't judge is left out of the count. */
+export function readCapacity(asked: { startsAt: number; state: CapacityAnswer["state"] }[]): CapacityRead | null {
+  const days = asked.filter((d) => d.state !== "unknown");
+  // Only the days the company is closed are known: that says nothing about its crews.
+  if (days.length < asked.length && days.every((d) => d.state === "closed")) return null;
+  const count = (...states: CapacityAnswer["state"][]) => days.filter((d) => states.includes(d.state)).length;
+  return { days: days.length, fits: count("fits"), tight: count("tight"), full: count("full", "closed"), ahead: days.map((d) => ({ at: d.startsAt, room: d.state === "fits" || d.state === "tight" ? d.state : ("full" as const) })) };
 }
 
 export type JobFacts = { completed: number; recurring: number; revenueCents: number; byService: Map<string, { count: number; revenueCents: number }>; byZip: Map<string, number> };

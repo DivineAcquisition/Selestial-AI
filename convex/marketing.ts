@@ -304,7 +304,7 @@ export const overview = companyQuery({
     if (!services.length) missing.push("No published services yet. Publish your services so campaigns can name real prices.");
     if (!businessSettingsOf(ctx.company).serviceAreas.length && !setupRow?.postalCodes.length) missing.push("No service area yet. Add the ZIP codes you serve so ads reach only people you can clean for.");
     if (jobs.completed < 10) missing.push(`${jobs.completed} completed visit${jobs.completed === 1 ? "" : "s"} in the last 90 days. With 10 or more, Marketing can say which services and areas earn most.`);
-    if (!capacity) missing.push("Capacity could not be read, so no card says whether the schedule has room.");
+    if (!capacity) missing.push("No cleaner has said when they work yet. Add their hours in Cleaners, and Marketing can say which days have room.");
     const reviews = await ctx.db
       .query("marketingReviews")
       .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "open"))

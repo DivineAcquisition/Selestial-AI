@@ -373,7 +373,7 @@ export const forCleaner = managerQuery({
         ? {
             status: g.tax?.status ?? (g.taxPlan.form === "w9" ? "awaiting_information" : "not_applicable"),
             words: TAX_STATE_WORDS[g.tax?.status ?? (g.taxPlan.form === "w9" ? "awaiting_information" : "not_applicable")],
-            reason: g.taxPlan.form === "none" ? g.taxPlan.reason : g.taxKeyReady ? null : "Secure tax collection is not set up yet (TAX_ID_KEY), so nothing is asked of the worker yet.",
+            reason: g.taxPlan.form === "none" ? g.taxPlan.reason : g.taxKeyReady ? null : "Selestial hasn't turned on secure tax collection yet, so nothing is asked of the worker yet.",
             problem: owner ? (g.tax?.problem ?? null) : null,
             legalName: owner ? (g.tax?.legalName ?? null) : null,
             tinLast4: owner ? (g.tax?.tinLast4 ?? null) : null,

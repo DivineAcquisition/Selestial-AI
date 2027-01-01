@@ -80,7 +80,7 @@ export function AccountHealth({ companyId, role, onReport, compact = false, part
   useEffect(() => {
     if (ready && part) wanted.current?.scrollIntoView({ block: "start" });
   }, [ready, part]);
-  if (health === undefined) return <p className="text-sm text-muted-foreground">Reading your account…</p>;
+  if (health === undefined) return <p data-loading className="text-sm text-muted-foreground">Reading your account…</p>;
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">

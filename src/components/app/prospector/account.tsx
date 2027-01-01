@@ -8,8 +8,9 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { Component, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { RecordGuard } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
@@ -29,24 +30,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { BuildingThumb, wayPaint, wayPress } from "./look";
 import { callHref, doorHref, dateLabel, safeLink, StageBadge, type Account } from "./shared";
 
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    if (this.state.failed) {
-      return (
-        <div className="p-6">
-          <p className="text-base font-semibold text-strong">This account can&apos;t be opened</p>
-          <p className="mt-1 text-sm text-muted-foreground">It may have been removed, or the link is incomplete. Close this and choose one from the list.</p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 export function AccountDrawer({ organizationId, onClose }: { organizationId: string | null; onClose: () => void }) {
   return (
     <Sheet open={organizationId !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -54,9 +37,9 @@ export function AccountDrawer({ organizationId, onClose }: { organizationId: str
         <SheetTitle className="sr-only">Account</SheetTitle>
         <ScrollArea className="min-h-0 flex-1">
           {organizationId ? (
-            <Boundary key={organizationId}>
+            <RecordGuard key={organizationId}>
               <AccountBody organizationId={organizationId as Id<"prospectorOrganizations">} />
-            </Boundary>
+            </RecordGuard>
           ) : null}
         </ScrollArea>
       </SheetPopup>

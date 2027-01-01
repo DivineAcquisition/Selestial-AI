@@ -15,6 +15,7 @@ import { Logo } from "@/components/brand/logo";
 import { CalendarIcon, Check, CheckCircle2, Lock, PauseCircleIcon, RefreshCw, ShieldCheck, Wallet, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { useFrameRead } from "@/lib/app/frame-read";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -313,7 +314,7 @@ export function LockedGate({ companyId, businesses, onSwitch, fallback }: { comp
  * the amount, the next try and the one thing to do. Nobody else sees it.
  */
 export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
-  const status = useQuery(api.billingLock.status, { companyId });
+  const status = useFrameRead(api.billingLock.status, { companyId });
   const card = useCardUpdate(companyId);
   const { busy, error, run, again } = useRun({ repeatable: true });
   const warning = status?.warning;

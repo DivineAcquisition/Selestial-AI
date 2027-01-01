@@ -21,6 +21,14 @@ vi.mock("convex/react", () => ({
     calls.push({ name, args });
     return args === "skip" ? undefined : data[name];
   },
+  useQueries: (reads: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) =>
+    Object.fromEntries(
+      Object.entries(reads).map(([key, { query, args }]) => {
+        const name = getFunctionName(query);
+        calls.push({ name, args });
+        return [key, data[name]];
+      }),
+    ),
   usePaginatedQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
     calls.push({ name: getFunctionName(ref), args });
     return { results: [], status: args === "skip" ? "LoadingFirstPage" : "Exhausted", loadMore: () => undefined };

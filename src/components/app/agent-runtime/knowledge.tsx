@@ -40,7 +40,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
       </button>
       {open ? (
         <div id={id} className="mt-4 grid gap-4 border-t border-border pt-3 text-sm">
-          {!data ? <p className="text-muted-foreground">Loading…</p> : null}
+          {!data ? <p data-loading className="text-muted-foreground">Loading…</p> : null}
           {data?.sections.map((section) => (
             <div key={section.section}>
               <h3 className="text-xs font-medium text-muted-foreground">{section.label}</h3>

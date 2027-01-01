@@ -811,6 +811,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
 function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand" | "recruiter" }) {
   const { companyId } = useCompany();
   const effects = useQuery(api.billing.planChangeEffects, { companyId, plan });
+  if (effects === undefined) return <Skeleton className="h-16 rounded-lg" />;
   if (!effects || (effects.lines.length === 0 && !effects.givesUpEarlyPrice)) return null;
   return (
     <div className="grid gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-plan-change-effects>
@@ -872,7 +873,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
     quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };
-  if (intent === undefined) return null;
+  if (intent === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (intent === null) return null;
   // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
   if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;

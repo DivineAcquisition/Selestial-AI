@@ -62,7 +62,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
 
   const content = doc?.version?.content ?? "";
   const lines = useMemo(() => (older?.version && doc?.version ? diffLines(older.version.content, doc.version.content) : []), [older, doc]);
-  if (doc === undefined) return <div className="p-6 text-sm text-muted-foreground">Opening the draft…</div>;
+  if (doc === undefined) return <div data-loading className="p-6 text-sm text-muted-foreground">Opening the draft…</div>;
   const latest = doc.version?.version === doc.currentVersion;
   const unresolved = doc.version?.unresolved ?? [];
   const next = doc.state === "signed" ? null : NEXT_STATE[doc.state];

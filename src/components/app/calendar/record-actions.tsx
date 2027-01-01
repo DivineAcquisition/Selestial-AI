@@ -12,6 +12,7 @@ import { useNow } from "@/components/app/use-now";
 import { Check, Lock, X } from "@/components/icons";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ago, localDate, localTime, whenLabel, zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
@@ -52,7 +53,7 @@ function EventActions({ eventId, timezone }: { eventId: Id<"calendarEvents">; ti
   const event = useQuery(api.calendarEvents.get, { companyId, eventId });
   const now = useNow();
   const [editing, setEditing] = useState(false);
-  if (event === undefined) return null;
+  if (event === undefined) return <Skeleton className="h-32 rounded-xl" />;
   if (!event.visible) {
     return (
       <p className="flex items-start gap-2 border-t border-border pt-4 text-sm text-muted-foreground">

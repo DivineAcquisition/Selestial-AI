@@ -65,10 +65,10 @@ if (typeof window !== "undefined") {
   (window as unknown as { __entries: () => string[] }).__entries = () => [...entries.entries()].filter(([, entry]) => entry.users > 0 && entry.json === null).map(([key, entry]) => `${key} ${entry.error?.message ?? "waiting"}`);
 }
 
-/** As with Convex, an answer nobody is watching is forgotten: coming back asks again. */
+/** As with Convex, an answer nobody is watching is forgotten: coming back asks again. A failed one goes at once. */
 function watch(key: string, entry: Entry, by: 1 | -1) {
   entry.users += by;
-  if (entry.users === 0) setTimeout(() => entry.users === 0 && entries.get(key) === entry && entries.delete(key), 5_000);
+  if (entry.users === 0) setTimeout(() => entry.users === 0 && entries.get(key) === entry && entries.delete(key), entry.error ? 0 : 5_000);
 }
 const encode = (args: unknown) => convexToJson((args ?? {}) as never);
 function useEntry(ref: Ref, args: unknown): Entry | null {

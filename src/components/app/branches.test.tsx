@@ -21,7 +21,7 @@ const answer = (ref: Ref, args?: unknown) => {
   asked.add(getFunctionName(ref));
   return data[getFunctionName(ref)];
 };
-vi.mock("convex/react", () => ({ useQuery: (ref: Ref, args?: unknown) => answer(ref, args), useMutation: () => vi.fn(), useAction: () => vi.fn(), useConvex: () => ({}), ConvexProvider: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("convex/react", () => ({ useQuery: (ref: Ref, args?: unknown) => answer(ref, args), useQueries: (reads: Record<string, { query: Ref; args: unknown }>) => Object.fromEntries(Object.entries(reads).map(([key, { query, args }]) => [key, answer(query, args)])), useMutation: () => vi.fn(), useAction: () => vi.fn(), useConvex: () => ({}), ConvexProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/lib/app/stable-query", () => ({ useStableQuery: (ref: Ref, args?: unknown) => answer(ref, args) }));
 vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams(search) }));
 vi.mock("@/components/app/use-now", () => ({ useNow: () => recorded.recordedAt }));

@@ -581,7 +581,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
         </button>
       </div>
       {assist.state === "running" ? (
-        <div className="grid gap-1.5" aria-label="Writing">
+        <div className="grid gap-1.5" aria-label="Writing" data-working>
           <span className="h-3 w-11/12 animate-pulse rounded bg-brand-500/15" />
           <span className="h-3 w-8/12 animate-pulse rounded bg-brand-500/15" />
         </div>

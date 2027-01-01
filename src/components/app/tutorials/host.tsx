@@ -8,7 +8,7 @@
  * Focus returns to the control that opened it, except when the owner picks "Upload": then focus moves to
  * the upload control the screen gave. No action here imports, approves or starts anything.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, Dial
 import { useQuietly } from "@/lib/app/report-failure";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { cn } from "@/lib/utils";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
@@ -106,7 +107,7 @@ export function formatDay(day: string): string {
 export function TutorialHost({ children, welcome = false }: { children: React.ReactNode; welcome?: boolean }) {
   const quietly = useQuietly();
   const { companyId } = useCompany();
-  const published = useQuery(api.tutorials.published, { companyId }) as PublishedTutorial[] | undefined;
+  const published = useFrameRead(api.tutorials.published, { companyId }) as PublishedTutorial[] | undefined;
   const send = useMutation(api.tutorials.track);
   const [current, setCurrent] = useState<{ tutorialId: string; placement: Placement; options: OpenOptions } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -209,7 +210,7 @@ function WelcomeOnce() {
   const { published, open } = useTutorials();
   const quietly = useQuietly();
   const onHome = usePathname() === LANDING_PATH;
-  const due = useQuery(api.tutorials.welcome, role === "owner" && onHome ? { companyId } : "skip");
+  const due = useFrameRead(api.tutorials.welcome, role === "owner" && onHome ? { companyId } : "skip");
   const shown = useMutation(api.tutorials.welcomeShown);
   const ready = due === true && onHome && Boolean(published?.some((row) => row.id === WELCOME_ID && row.media));
   useEffect(() => {
@@ -492,7 +493,7 @@ function TutorialBody({
 function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
   const { busy, error, run, again } = useRun({ repeatable: true });
   const { companyId } = useCompany();
-  const progress = useQuery(api.tutorials.progress, { companyId });
+  const progress = useFrameRead(api.tutorials.progress, { companyId });
   const mark = useMutation(api.tutorials.markStep);
   const done = new Set(progress?.find((row) => row.tutorialId === tutorial.id)?.done ?? []);
   const next = tutorial.steps.findIndex((_, index) => !done.has(index));

@@ -13,6 +13,10 @@ vi.mock("convex/react", () => ({
     asked.push(getFunctionName(ref));
     return args === "skip" ? undefined : scope;
   },
+  // Nothing is asked when there is nothing to ask for.
+  useQueries: (reads: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) =>
+    Object.fromEntries(Object.entries(reads).map(([key, { query }]) => (asked.push(getFunctionName(query)), [key, scope]))),
+  useMutation: () => async () => undefined,
 }));
 
 const { onFullPlanPage, PlanScopeNotice } = await import("@/components/app/billing/plan-scope");

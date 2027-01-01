@@ -203,7 +203,22 @@ describe("Marketing content, assets and results", () => {
     expect((await s.as.query(api.marketing.campaign, { companyId: s.companyId, campaignId })).ad).toMatchObject(face);
     const overview = await s.as.query(api.marketing.overview, { companyId: s.companyId });
     expect(overview.campaigns[0]!.ad).toMatchObject(face);
-    expect(overview.ahead).toHaveLength(10);
+  });
+
+  it("never calls the schedule full before a cleaner has said when they work, and reads it once one has", async () => {
+    const s = await setup(t);
+    const read = () => s.as.query(api.marketing.overview, { companyId: s.companyId });
+    const said = (overview: Awaited<ReturnType<typeof read>>) => overview.missing.some((line) => line.startsWith("No cleaner has said when they work yet."));
+    const first = await read();
+    expect([first.ahead, first.opportunities.map((card) => card.id), said(first)]).toEqual([null, [], true]);
+    // On the team, but with no hours: still nothing to go on.
+    const cleanerId = await t.run((ctx) => ctx.db.insert("cleaners", { companyId: s.companyId, name: "Rosa", engagement: "contractor", status: "ready", skills: [], serviceAreas: [], createdAt: Date.now() }));
+    expect((await read()).ahead).toBeNull();
+    await t.run(async (ctx) => {
+      for (let weekday = 0; weekday < 7; weekday += 1) await ctx.db.insert("availabilityWindows", { companyId: s.companyId, cleanerId, weekday, startMinute: 0, endMinute: 1_440 });
+    });
+    const now = await read();
+    expect([now.ahead?.length, said(now)]).toEqual([10, false]);
   });
 });
 

@@ -175,4 +175,58 @@ describe("setup keeps its word", () => {
     expect((await tasksOf(j.t, owner.companyId)).length).toBe(before);
     expect(j.problems).toEqual([]);
   });
+
+  it("a read that is never answered is said, and the notice goes when the answer comes; one that fails is said too", async () => {
+    const owner = await newOwner(j.t, { plan: "operate" });
+    await owner.as.mutation(api.setup.enter, { companyId: owner.companyId });
+    const { page } = await j.open("owner-a");
+    const notice = page.getByText("Part of this page didn’t load.");
+    // The list of clients, and Help's own "Loading…" in words.
+    for (const [path, read, answered] of [["/app/clients", "clients:needYou", "No clients yet"], ["/app/help", "supportAssistant:availability", "Common questions"]] as const) {
+      j.bridge.broken.set(read, "silent");
+      await page.goto(path);
+      await notice.waitFor({ timeout: 25_000 });
+      await page.getByRole("button", { name: "Retry" }).waitFor();
+      if (path === "/app/clients") await shot(page, "55-never-answered", false);
+      j.bridge.broken.delete(read);
+      await page.getByText(answered).first().waitFor({ timeout: 15_000 });
+      await notice.waitFor({ state: "hidden" });
+    }
+    // A pulsing dot, a hidden shape and an agent that is still writing are not a page that didn't load.
+    await page.evaluate(() => document.querySelector("main")!.insertAdjacentHTML("beforeend", '<div id="extra"><span class="animate-pulse" style="display:block;width:6px;height:6px"></span><div hidden><div data-slot="skeleton" style="height:40px"></div></div><div data-working><div data-slot="skeleton" style="height:40px"></div></div></div>'));
+    await page.waitForTimeout(10_500);
+    expect(await notice.count()).toBe(0);
+    await page.evaluate(() => document.getElementById("extra")!.insertAdjacentHTML("beforeend", '<div data-slot="skeleton" style="height:40px"></div>'));
+    await notice.waitFor({ timeout: 15_000 });
+    expect(j.problems).toEqual([]);
+    j.bridge.broken.set("clients:needYou", "fails");
+    await page.goto("/app/clients");
+    await page.getByRole("region", { name: "Page recovery" }).waitFor({ timeout: 25_000 });
+    await shot(page, "56-read-failed", false);
+    // The workspace around it still works.
+    await page.getByRole("link", { name: "Calendar" }).first().waitFor();
+  });
+
+  it("one section of a page that was too busy for a moment comes back by itself, and one that stays broken has Retry", async () => {
+    await newOwner(j.t, { plan: "operate" });
+    const { page } = await j.open("owner-a");
+    const gone = page.getByText("This section couldn't load right now");
+    j.bridge.broken.set("billing:planAndUsage", "busy once");
+    // And two of the workspace's own around it, which only go missing until they are answered.
+    for (const read of ["agentChat:unread", "billing:entitlements"]) j.bridge.broken.set(read, "busy once");
+    await page.goto("/app/settings/billing");
+    await page.getByText("This is taking longer than usual").waitFor({ timeout: 20_000 });
+    expect(await gone.count(), "nothing for the person to do yet").toBe(0);
+    await page.getByText("Active plan").first().waitFor({ timeout: 15_000 });
+    expect(await gone.count()).toBe(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __entries: () => string[] }).__entries()), { timeout: 15_000 }).toEqual([]);
+    expect([...j.bridge.broken.keys()], "each was asked for, and was busy").toEqual([]);
+
+    j.bridge.broken.set("billing:planAndUsage", "fails");
+    await page.reload();
+    await gone.waitFor({ timeout: 20_000 });
+    j.bridge.broken.delete("billing:planAndUsage");
+    await page.getByRole("button", { name: "Retry this section" }).click();
+    await page.getByText("Active plan").first().waitFor({ timeout: 15_000 });
+  });
 });

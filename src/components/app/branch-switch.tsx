@@ -12,6 +12,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips, Select } from "@/components/ui/selection";
 import { branchClient, chooseBranch, onBranchChange, readBranch } from "@/lib/app/branch-view";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -22,7 +23,7 @@ const useChosen = (companyId: string) => useSyncExternalStore(onBranchChange, ()
 export function BranchView({ companyId, children }: { companyId: string; children: React.ReactNode }) {
   const client = useConvex();
   const chosen = useChosen(companyId);
-  const list = useQuery(api.branches.list, chosen ? { companyId: companyId as Id<"companies"> } : "skip");
+  const list = useFrameRead(api.branches.list, chosen ? { companyId: companyId as Id<"companies"> } : "skip");
   // A branch that was closed, or is no longer theirs, falls back to everything.
   const branch = chosen && (list === undefined || list.branches.some((row) => row.id === chosen)) ? chosen : null;
   const bound = useMemo(() => (branch ? branchClient(client, branch) : client), [client, branch]);
@@ -36,7 +37,7 @@ export function BranchView({ companyId, children }: { companyId: string; childre
 /** Under the company's name in the sidebar. */
 export function BranchSwitch() {
   const { companyId } = useCompany();
-  const data = useQuery(api.branches.list, { companyId });
+  const data = useFrameRead(api.branches.list, { companyId });
   const chosen = useChosen(companyId);
   if (!data || (data.branches.length < 2 && !data.limited)) return null;
   const names = [...data.branches.map((row) => row.name), ...data.sites.map((row) => row.name)];

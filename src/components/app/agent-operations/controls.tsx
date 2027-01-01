@@ -20,6 +20,8 @@ import { KnowledgeCard } from "@/components/app/agent-runtime/knowledge";
 import { ReadinessView } from "@/components/app/agent-runtime/readiness";
 import { AgentRuntimeFor } from "@/components/app/agent-runtime/settings";
 import { canManage, useCompany } from "@/components/app/company";
+import { LoadProblem } from "@/components/app/load-problem";
+import { isUnavailable } from "@/components/app/recovery";
 import { FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { ActionHistory, ControlHistory } from "@/components/app/screens/agent-controls";
@@ -40,14 +42,20 @@ const link = "font-medium text-brand-600 underline-offset-2 hover:underline dark
 const MODES: AgentMode[] = ["ask_first", "act_and_notify", "automatic"];
 const LEVEL_LABEL = Object.fromEntries(LEVELS.map((level) => [level.id, level.label])) as Record<string, string>;
 
-/** A read this person's access refuses stays inside Controls, said plainly, instead of taking down the page. */
-class ControlsBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+/** A read that is refused, or fails, stays inside Controls and says which it was, instead of taking down the page. */
+class ControlsBoundary extends Component<{ children: React.ReactNode }, { failed: "refused" | "broken" | null }> {
+  state = { failed: null as "refused" | "broken" | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: isUnavailable(error) ? "refused" : "broken" };
   }
   render() {
     if (!this.state.failed) return this.props.children;
+    if (this.state.failed === "broken")
+      return (
+        <LoadProblem title="Agent Controls didn’t load." onRetry={() => this.setState({ failed: null })}>
+          Check your connection and try again.
+        </LoadProblem>
+      );
     return (
       <p role="alert" className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
         Your access doesn&apos;t include Agent Controls. Ask your company&apos;s Owner.

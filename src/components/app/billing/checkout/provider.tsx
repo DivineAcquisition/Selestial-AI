@@ -15,6 +15,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { useQuietly } from "@/lib/app/report-failure";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -54,7 +55,7 @@ export function CheckoutProvider({ children }: { children: React.ReactNode }) {
     const id = new URLSearchParams(window.location.search).get(CHECKOUT_PARAM);
     return id && /^[a-z0-9]{10,64}$/.test(id) ? (id as Id<"billingIntents">) : null;
   });
-  const open = useQuery(api.billing.openPurchases, owner ? { companyId } : "skip");
+  const open = useFrameRead(api.billing.openPurchases, owner ? { companyId } : "skip");
   const start = useMutation(api.billing.startTopUp);
   const show = useCallback((id: Id<"billingIntents">) => {
     setIntentId(id);

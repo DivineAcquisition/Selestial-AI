@@ -62,7 +62,7 @@ function CopyRecordLink() {
 }
 
 /** A record that does not open says so plainly, and never takes the list down with it. */
-export class RecordGuard extends Component<{ children: ReactNode; onClose: () => void }, { failed: boolean; gone: boolean }> {
+export class RecordGuard extends Component<{ children: ReactNode; /** Left out where what it stands in has its own way to close. */ onClose?: () => void }, { failed: boolean; gone: boolean }> {
   state = { failed: false, gone: true };
   static getDerivedStateFromError(error: unknown) {
     return { failed: true, gone: isUnavailable(error) };
@@ -81,9 +81,11 @@ export class RecordGuard extends Component<{ children: ReactNode; onClose: () =>
               Try again
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={this.props.onClose}>
-            Close
-          </Button>
+          {this.props.onClose ? (
+            <Button variant="outline" size="sm" onClick={this.props.onClose}>
+              Close
+            </Button>
+          ) : null}
         </div>
       </div>
     );

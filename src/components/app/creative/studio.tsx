@@ -618,7 +618,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const byId = useMemo(() => new Map(assets.map((asset) => [asset.assetId, asset])), [assets]);
-  if (!jobs) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!jobs) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
   if (jobs.length === 0) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
   const run = (work: Promise<unknown>) => {
     setBusy(true);

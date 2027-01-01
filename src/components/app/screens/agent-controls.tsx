@@ -279,7 +279,7 @@ export function RoutingEditor({ action, revision }: { action: Action; revision?:
   const [choice, setChoice] = useState<string | null>(null);
   const [backup, setBackup] = useState<string | null>(null);
   if (action.ownerDecides) return <p className="mt-1">Only an Owner decides this, always. That can&rsquo;t be changed.</p>;
-  if (!members) return null;
+  if (!members) return <Skeleton className="mt-2 h-10 rounded-lg" />;
   const deciders = members.filter((m) => m.status === "active" && (m.role === "owner" || m.role === "manager"));
   const options = [{ value: "any", label: "Any Owner or Manager" }, { value: "owner", label: "Owners only" }, ...deciders.map((m) => ({ value: m.id, label: `${m.name} (${m.role === "owner" ? "Owner" : "Manager"}), with any Owner` }))];
   const person = choice && choice !== "any" && choice !== "owner";

@@ -86,7 +86,7 @@ function ConfirmAccount({ token, onDone }: { token: string; onDone: () => void }
     return <div className="grid gap-4"><Notice tone="success" title="Stripe is connected">New customer payments go to this account.</Notice>{done}</div>;
   }
   if (result) return <div className="grid gap-4"><Notice tone="warning" title={REFUSED[result].title}>{REFUSED[result].body}</Notice>{done}</div>;
-  if (pending === undefined) return <p className="text-sm text-muted-foreground">Reading what Stripe answered…</p>;
+  if (pending === undefined) return <p data-loading className="text-sm text-muted-foreground">Reading what Stripe answered…</p>;
   if (pending === null) return <div className="grid gap-4"><Notice tone="warning" title="This sign-in isn’t waiting any more">Start again. Nothing was connected.</Notice>{done}</div>;
   const held = !pending.same && pending.held > 0;
   return (

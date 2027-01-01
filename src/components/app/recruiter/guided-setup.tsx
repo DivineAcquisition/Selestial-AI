@@ -855,7 +855,7 @@ function ReviewScreen({ state, details, kept, revise }: { state: Live; details: 
             </Button>
           </div>
         ) : current?.tone === "working" ? (
-          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton data-working className="h-40 rounded-xl" />
         ) : current?.key === "application" && application ? (
           <div className="grid gap-4">
             <p className="text-sm text-muted-foreground">{application.intro}</p>

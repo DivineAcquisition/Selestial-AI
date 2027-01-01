@@ -11,6 +11,7 @@ import { Field, FormError, TextArea, TextInput } from "@/components/app/form";
 import { ArrowRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -199,7 +200,7 @@ export function WhatScreen({ launch, editing, onStep }: { launch: Launch; editin
 function PhotoPicker({ channel, editing }: { channel: LaunchChannel; editing: Editing }) {
   const { companyId } = useCompany();
   const photos = useQuery(api.marketingLaunches.photos, { companyId });
-  if (!photos) return null;
+  if (!photos) return <Skeleton className="h-28 rounded-xl" />;
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium text-strong">Photo</p>

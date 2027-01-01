@@ -7,8 +7,9 @@
  * condition, the sending policy, and the booking checks.
  */
 import { useMutation, useQuery } from "convex/react";
-import { Component, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { RecordGuard } from "@/components/app/agentic/record-split";
 import { BrandMark } from "@/components/app/integration-mark";
 import { eyebrow } from "@/components/app/agent";
 import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context";
@@ -50,24 +51,6 @@ const STAGE_CHOICES: { stage: Stage; label: string }[] = [
   { stage: "deferred", label: "Deferred" },
   { stage: "closed_lost", label: "Closed lost" },
 ];
-
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    if (this.state.failed) {
-      return (
-        <div className="p-6">
-          <p className="text-base font-semibold text-strong">This opportunity can’t be opened</p>
-          <p className="mt-1 text-sm text-muted-foreground">It may have been removed, or the link is incomplete. Close this and choose one from the pipeline.</p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 function Section({ title, hint, children, action }: { title: string; hint?: string; children: ReactNode; action?: ReactNode }) {
   return (
@@ -991,9 +974,9 @@ function nextPress(detail: Detail): { label: string; tab: TabId } | null {
 /** One opportunity drawn in place, for a list that opens it beside itself (Sales › Pipeline). */
 export function OpportunityRecord({ opportunityId, now, road }: { opportunityId: string; now: number; road?: Road }) {
   return (
-    <Boundary key={opportunityId}>
+    <RecordGuard key={opportunityId}>
       <Body opportunityId={opportunityId} now={now} road={road} />
-    </Boundary>
+    </RecordGuard>
   );
 }
 
@@ -1004,11 +987,11 @@ export function OpportunityDrawer({ opportunityId, now, onClose, tab }: { opport
         <SheetTitle className="sr-only">Opportunity</SheetTitle>
         <ScrollArea className="min-h-0 flex-1">
           {opportunityId ? (
-            <Boundary key={opportunityId}>
+            <RecordGuard key={opportunityId}>
               <div className="@container/record p-4 sm:p-5">
                 <Body opportunityId={opportunityId} now={now} initial={tab} />
               </div>
-            </Boundary>
+            </RecordGuard>
           ) : null}
         </ScrollArea>
       </SheetPopup>

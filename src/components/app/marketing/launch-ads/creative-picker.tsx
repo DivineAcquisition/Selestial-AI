@@ -14,6 +14,7 @@ import { FormError } from "@/components/app/form";
 import { AlertTriangle, CheckCircle2, Download } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -29,6 +30,7 @@ export function CreativePicker({ launch, editing, can }: { launch: Launch; editi
   const state = useQuery(api.marketingCreativeSets.forLaunch, { companyId, launchId: launch.id });
   const [changing, setChanging] = useState(false);
   const meta = launch.channels.some((c) => isMeta(c.channel));
+  if (state === undefined) return <Skeleton className="h-48 rounded-2xl" />;
   if (!state) return null;
   const { set, pick, others } = state;
   const studio = (id?: string, step?: string) => `${STUDIO}${id ? `&set=${id}` : ""}${step ? `&step=${step}` : ""}&launch=${launch.id}`;

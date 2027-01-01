@@ -39,7 +39,7 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
     moveFocus.current = false;
     title.current?.focus();
   }, [open, applied]);
-  if (preview === undefined) return <div className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Checking this fix…</div>;
+  if (preview === undefined) return <div data-loading className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Checking this fix…</div>;
   if (!open && !applied) {
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">

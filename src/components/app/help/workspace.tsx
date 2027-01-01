@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { ArrowLeft, Info } from "@/components/icons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -156,6 +157,7 @@ export function HelpRequestPage({ requestId }: { requestId: string }) {
 
 function SentWith({ companyId, requestId }: { companyId: Id<"companies">; requestId: Id<"supportRequests"> }) {
   const data = useQuery(api.supportRequests.get, { companyId, requestId });
+  if (data === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (!data) return null;
   const { request } = data;
   const rows: [string, string | null][] = [

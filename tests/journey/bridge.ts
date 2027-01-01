@@ -31,7 +31,9 @@ export type Bridge = {
   /** Makes the next call to a function fail once, before or after it ran, as a dropped connection would. */
   lose: { name: string; when: "before" | "after" } | null;
   /** Reads that fail, or are never answered, until taken out: a backend that is struggling. */
-  broken: Map<string, "fails" | "silent">;
+  broken: Map<string, "fails" | "silent" | "busy once">;
+  /** Every read asked for since this was last emptied. */
+  asked: Set<string>;
   /** Holds every call to a function until it is released. */
   hold: Map<string, Promise<void>>;
   close: () => Promise<void>;
@@ -73,7 +75,7 @@ const failure = (error: unknown) => {
 
 export async function startBridge(t: T): Promise<Bridge> {
   const out = process.env.JOURNEY_BUNDLE!;
-  const bridge: Bridge = { url: "", t, refusals: [], calls: [], lose: null, broken: new Map(), hold: new Map(), close: async () => undefined };
+  const bridge: Bridge = { url: "", t, refusals: [], calls: [], lose: null, broken: new Map(), asked: new Set(), hold: new Map(), close: async () => undefined };
   const noted = (kind: string, name: string, error: unknown) => {
     const seen = failure(error);
     bridge.refusals.push({ kind, name, message: (seen.data as { message?: string } | undefined)?.message ?? seen.message, asked: seen.data !== undefined });
@@ -103,8 +105,14 @@ export async function startBridge(t: T): Promise<Bridge> {
         if (kind === "queries") {
           const rows = [];
           for (const row of body as { key: string; name: string; args: never }[]) {
+            bridge.asked.add(row.name);
             const broken = bridge.broken.get(row.name);
             if (broken) {
+              // As Convex says it when a read took too long: the next asking is answered.
+              if (broken === "busy once") {
+                bridge.broken.delete(row.name);
+                rows.push({ key: row.key, error: { message: `[CONVEX Q(${row.name})] [Request ID: 1] Server Error\nFunction execution timed out (maximum duration: 1s)` } });
+              }
               if (broken === "fails") rows.push({ key: row.key, error: { message: "The server did not answer in time." } });
               continue;
             }

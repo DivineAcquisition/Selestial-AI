@@ -543,7 +543,7 @@ export const prepareTaxDocument = internalAction({
     if (!data) return null;
     const tin = data.doc.tinSealed ? await unsealTin(data.doc.tinSealed, data.doc.cleanerId) : null;
     if (!tin || !data.doc.certification || !data.doc.address || !data.doc.tinType) {
-      await ctx.runMutation(internal.cleanerOnboarding.taxPrepared, { docId: args.docId, problem: tin ? "Details are missing from the form." : "The taxpayer number could not be read with the current TAX_ID_KEY." });
+      await ctx.runMutation(internal.cleanerOnboarding.taxPrepared, { docId: args.docId, problem: tin ? "Details are missing from the form." : "The taxpayer number could not be read. Ask for it again." });
       return null;
     }
     const bytes = markdownToPdf(w9Markdown({ company: data.company, doc: data.doc, tin, timezone: data.timezone }), { title: "Substitute Form W-9", footer: `${data.company} · confidential` });

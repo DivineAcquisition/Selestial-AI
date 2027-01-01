@@ -581,6 +581,7 @@ function ActivityAndHistory({ data, filters, onFilters }: { data: Usage; filters
 function ExecutionDetail({ executionId, onClose }: { executionId: Id<"aiExecutions">; onClose: () => void }) {
   const { companyId } = useCompany();
   const row = useQuery(api.billingUsage.execution, { companyId, executionId });
+  if (row === undefined) return <Skeleton className="mt-4 h-40 rounded-2xl" />;
   if (!row) return null;
   return (
     <div role="dialog" aria-label={`${row.agent}: ${row.action}`} className="mt-4 rounded-2xl border border-brand-500/40 bg-card p-4 text-sm">
@@ -683,6 +684,7 @@ function CreditAutoTopUp() {
   const [below, setBelow] = useState("");
   const [max, setMax] = useState("1");
   const [agreed, setAgreed] = useState(false);
+  if (data === undefined) return <Skeleton className="h-32 rounded-2xl" />;
   if (!data) return null;
   const pack = data.packs.find((row) => row.credits === (credits ?? data.credits ?? data.packs[0]?.credits)) ?? null;
   const belowValue = Number((below || String(data.belowCredits ?? "")).replace(/,/g, ""));
