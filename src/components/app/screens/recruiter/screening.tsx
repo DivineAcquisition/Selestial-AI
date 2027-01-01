@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
+import { Loading, LoadProblem } from "@/components/app/load-problem";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Sparkles } from "@/components/icons";
@@ -39,13 +40,14 @@ export function ScreeningScreen({ embedded = false, search, everyone = false }: 
     return (
       <>
         {embedded ? null : <PageHeader title="Screening" lead="Recruiter reads each submitted application against the role. A person decides." />}
-        <Skeleton className="h-96 rounded-2xl" />
+        {pages.failed ? <LoadProblem card title="The people waiting for a decision didn’t load.">Try again.</LoadProblem> : <Loading title="The people waiting for a decision didn’t load."><Skeleton className="h-96 rounded-2xl" /></Loading>}
       </>
     );
   }
   return (
     <>
       {embedded ? null : <PageHeader title="Screening" lead="Recruiter reads each submitted application against the role. A person decides." />}
+      {pages.failed ? <LoadProblem title="Part of the list didn’t load." className="mb-4">Somebody waiting for you may be missing from it.</LoadProblem> : null}
       {queue.length === 0 ? (
         <Panel>
           <p className="py-8 text-center text-sm text-muted-foreground">{all && all.length > 0 ? "Nobody waiting for a decision matches." : "No submitted applications are waiting. They appear here as applicants finish the form."}</p>
@@ -64,13 +66,14 @@ export function ScreeningScreen({ embedded = false, search, everyone = false }: 
 
 type ReviewRow = Pick<FunctionReturnType<typeof api.applications.screeningQueue>[number], "applicationId" | "name" | "role" | "stage" | "screening"> & { match?: { low: number; high: number } | null; standing?: Standing };
 
-function useReviewPages(on: boolean, stops: string[]): { rows: ReviewRow[] | undefined; next: string | null } {
+function useReviewPages(on: boolean, stops: string[]): { rows: ReviewRow[] | undefined; next: string | null; failed: boolean } {
   const { companyId } = useCompany();
   const queries = useMemo(() => (on ? Object.fromEntries([null, ...stops].map((after, index) => [String(index), { query: api.applicantSearch.review, args: { companyId, after, ...(stops[index] !== undefined ? { through: stops[index] } : {}) } }])) : {}), [companyId, on, stops]);
   const got = useQueries(queries) as Record<string, FunctionReturnType<typeof api.applicantSearch.review> | Error | undefined>;
   const pages = [null, ...stops].map((_, index) => got[String(index)]).filter((page): page is FunctionReturnType<typeof api.applicantSearch.review> => page !== undefined && !(page instanceof Error));
-  if (!on || !pages.length) return { rows: undefined, next: null };
-  return { rows: pages.flatMap((page) => page.rows), next: pages.length === stops.length + 1 ? pages[pages.length - 1].next : null };
+  const failed = on && Object.values(got).some((page) => page instanceof Error);
+  if (!on || !pages.length) return { rows: undefined, next: null, failed };
+  return { rows: pages.flatMap((page) => page.rows), next: pages.length === stops.length + 1 ? pages[pages.length - 1].next : null, failed };
 }
 
 function ScreeningCard({ row }: { row: ReviewRow }) {

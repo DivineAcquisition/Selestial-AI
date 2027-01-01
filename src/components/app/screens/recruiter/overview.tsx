@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
 import { QuestionHeading } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
+import { Loading } from "@/components/app/load-problem";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { TextInput } from "@/components/app/form";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
@@ -114,10 +115,12 @@ export function RecruiterOverviewScreen() {
   );
   if (!overview || !applications || !findings) {
     return page(
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <Skeleton className="h-40 rounded-2xl" />
-        <Skeleton className="h-72 rounded-2xl" />
-      </div>,
+      <Loading title="Recruiter’s work didn’t load.">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+          <Skeleton className="h-40 rounded-2xl" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
+      </Loading>,
       overview ? (overview.paused ? { label: "Paused", tone: "attention" } : { label: "On", tone: "done" }) : null,
     );
   }

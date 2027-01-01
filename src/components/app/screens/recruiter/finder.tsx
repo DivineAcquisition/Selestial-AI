@@ -107,7 +107,8 @@ export function useCount(filter: ApplicantFilter) {
     for (const part of good) for (const [name, count] of Object.entries(pick(part))) out[name] = (out[name] ?? 0) + (count ?? 0);
     return out;
   };
-  return { ready: good.length > 0, matched: good.reduce((total, part) => total + part.matched, 0), unresolved: good.reduce((total, part) => total + part.unresolved, 0), exact, stages: sum((part) => part.stages), standings: sum((part) => part.standings) };
+  const failed = got.find((part): part is Error => part instanceof Error) ?? null;
+  return { ready: good.length > 0, failed, matched: good.reduce((total, part) => total + part.matched, 0), unresolved: good.reduce((total, part) => total + part.unresolved, 0), exact, stages: sum((part) => part.stages), standings: sum((part) => part.standings) };
 }
 
 const n = (value: number) => value.toLocaleString("en-US");
