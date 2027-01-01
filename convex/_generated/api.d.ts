@@ -1585,6 +1585,7 @@ import type * as staffAlerts from "../staffAlerts.js";
 import type * as staffFinance from "../staffFinance.js";
 import type * as standingGrants from "../standingGrants.js";
 import type * as statement from "../statement.js";
+import type * as stripeSignIn from "../stripeSignIn.js";
 import type * as stuckWork from "../stuckWork.js";
 import type * as subcontractors from "../subcontractors.js";
 import type * as subscriptions from "../subscriptions.js";
@@ -3215,6 +3216,7 @@ declare const fullApi: ApiFromModules<{
   staffFinance: typeof staffFinance;
   standingGrants: typeof standingGrants;
   statement: typeof statement;
+  stripeSignIn: typeof stripeSignIn;
   stuckWork: typeof stuckWork;
   subcontractors: typeof subcontractors;
   subscriptions: typeof subscriptions;

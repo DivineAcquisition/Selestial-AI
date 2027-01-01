@@ -404,6 +404,9 @@ export type RawAccount = {
   business_profile?: { name?: string | null } | null;
   settings?: { dashboard?: { display_name?: string | null } } | null;
   requirements?: { currently_due?: string[] | null; past_due?: string[] | null; disabled_reason?: string | null } | null;
+  country?: string | null;
+  /** Who controls it: `application` is the platform that opened it, `account` is the business itself. */
+  controller?: { type?: string | null; is_controller?: boolean | null } | null;
 };
 
 export type RawPaymentIntent = {
@@ -461,6 +464,51 @@ export function createAccountLink(input: { accountId: string; refreshUrl: string
     type: "account_onboarding",
     collection_options: { fields: "eventually_due" },
   });
+}
+
+// ── A company signing in with the Stripe account it already has (convex/stripeSignIn.ts) ──────────────
+
+/** Where Stripe sends the Owner back. Registered with Stripe under Connect, Onboarding options, OAuth. */
+export const STRIPE_CALLBACK_PATH = "/oauth/stripe/callback";
+const SIGN_IN = "https://connect.stripe.com/oauth";
+
+/** Selestial's Connect client ID in the key's own mode (STRIPE_CONNECT_CLIENT_ID). It is public. Null: signing in is off here. */
+export function signInConfig(): (StripeConfig & { clientId: string; redirectUri: string }) | null {
+  const config = stripeConfig();
+  const clientId = process.env.STRIPE_CONNECT_CLIENT_ID?.trim() ?? "";
+  const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ?? "";
+  return config && /^ca_[A-Za-z0-9]{10,}$/.test(clientId) && /^https:\/\//.test(site) ? { ...config, clientId, redirectUri: `${site}${STRIPE_CALLBACK_PATH}` } : null;
+}
+
+/** No email is filled in: the one they use here may not be the one they use at Stripe, and a wrong one starts a second account. */
+export function signInUrl(config: NonNullable<ReturnType<typeof signInConfig>>, input: { state: string; businessName: string }): string {
+  const params = new URLSearchParams({ response_type: "code", client_id: config.clientId, scope: "read_write", redirect_uri: config.redirectUri, state: input.state, "stripe_user[country]": "US", "stripe_user[business_name]": input.businessName });
+  return `${SIGN_IN}/authorize?${params.toString()}`;
+}
+
+/** Asks Stripe's sign-in service. Its answers hold tokens Selestial doesn't need, so only the fields named here ever leave this file. */
+async function signIn(path: "token" | "deauthorize", params: Params, secretKey: string): Promise<Record<string, unknown> | null> {
+  try {
+    const response = await (transport ?? fetch)(`${SIGN_IN}/${path}`, { method: "POST", redirect: "error", headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/x-www-form-urlencoded" }, body: formEncode(params).join("&"), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return response.ok ? ((await response.json()) as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turns the one-time code into the account that signed in. Asked once: Stripe ends the connection if a code is used twice. The
+ * tokens in the answer are dropped, because every call names the account beside Selestial's own key.
+ */
+export async function signedInAccount(config: StripeConfig, code: string): Promise<string | null> {
+  const answer = await signIn("token", { grant_type: "authorization_code", code }, config.secretKey);
+  const id = answer?.stripe_user_id;
+  return typeof id === "string" && /^acct_[A-Za-z0-9]+$/.test(id) && answer?.scope === "read_write" && answer.livemode === config.livemode ? id : null;
+}
+
+/** Ends Selestial's access to an account that signed in and isn't used. */
+export async function endAccess(config: NonNullable<ReturnType<typeof signInConfig>>, accountId: string): Promise<boolean> {
+  return (await signIn("deauthorize", { client_id: config.clientId, stripe_user_id: accountId }, config.secretKey)) !== null;
 }
 
 /**
@@ -705,6 +753,15 @@ export function accountFacts(account: RawAccount) {
     businessName: account.settings?.dashboard?.display_name ?? account.business_profile?.name ?? undefined,
     status: (chargesEnabled ? (due.size > 0 && reason ? "restricted" : "active") : detailsSubmitted ? "restricted" : "onboarding") as "active" | "restricted" | "onboarding",
   };
+}
+
+/**
+ * Whether a platform controls this account, which is so for every account Selestial opened. Stripe lets such an account take
+ * payments, and doesn't let it use Connect to pay other people. Absent when Stripe doesn't say.
+ */
+export function accountControl(account: RawAccount): { controlled?: boolean } {
+  const type = account.controller?.type;
+  return type === "application" || type === "account" ? { controlled: type === "application" } : {};
 }
 
 const BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay" };

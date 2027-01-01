@@ -90,6 +90,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   payTexts: "finance",
   connectPay: "finance",
   ownStripe: "finance",
+  stripeSignIn: "finance",
   payAch: "finance",
   payAutopay: "finance",
   cleanerPay: "finance",

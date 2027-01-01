@@ -56,7 +56,9 @@ export type Loss = { path: RegExp; when: "before" | "after"; times?: number };
  */
 export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
   const state = {
-    accounts: new Map<string, { id: string; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean; currently_due: string[]; disabled_reason: string | null; name: string }>(),
+    accounts: new Map<string, { id: string; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean; currently_due: string[]; disabled_reason: string | null; name: string; /** Who controls it, as Stripe says, and where it is. */ controller?: "application" | "account"; country?: string }>(),
+    /** Signing in with an account a business already has (OAuth): codes Stripe gave, accounts Selestial can no longer reach, and how many times each code was used. */
+    oauth: { codes: new Map<string, { account: string; uses: number; livemode: boolean; scope: string }>(), revoked: new Set<string>() },
     intents: new Map<string, Intent>(),
     refunds: new Map<string, Refund>(),
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
@@ -389,13 +391,31 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
 
   function handle(method: string, path: string, form: URLSearchParams, account: string | null): { status: number; body: unknown } {
     let match: RegExpMatchArray | null;
+    if (method === "POST" && path === "/oauth/token") {
+      const code = state.oauth.codes.get(form.get("code") ?? "");
+      if (!code || form.get("grant_type") !== "authorization_code") return { status: 400, body: { error: "invalid_grant", error_description: "Authorization code does not exist" } };
+      code.uses += 1;
+      // As Stripe does: a code used twice ends the connection it made.
+      if (code.uses > 1) {
+        state.oauth.revoked.add(code.account);
+        return { status: 400, body: { error: "invalid_grant", error_description: "Authorization code already used" } };
+      }
+      state.oauth.revoked.delete(code.account);
+      return { status: 200, body: { access_token: "sk_test_never_kept", refresh_token: "rt_never_kept", token_type: "bearer", stripe_publishable_key: "pk_test_never_kept", stripe_user_id: code.account, scope: code.scope, livemode: code.livemode } };
+    }
+    if (method === "POST" && path === "/oauth/deauthorize") {
+      const id = form.get("stripe_user_id") ?? "";
+      if (!state.accounts.has(id) || state.oauth.revoked.has(id)) return { status: 401, body: { error: "invalid_client", error_description: "This application is not connected to that account" } };
+      state.oauth.revoked.add(id);
+      return { status: 200, body: { stripe_user_id: id } };
+    }
     if (!account) {
       const platform = handlePlatform(method, path, form);
       if (platform) return platform;
     }
     if (method === "POST" && path === "/v1/accounts") {
       const id = next("acct");
-      state.accounts.set(id, { id, charges_enabled: false, payouts_enabled: false, details_submitted: false, currently_due: ["external_account"], disabled_reason: null, name: form.get("business_profile[name]") ?? "" });
+      state.accounts.set(id, { id, charges_enabled: false, payouts_enabled: false, details_submitted: false, currently_due: ["external_account"], disabled_reason: null, name: form.get("business_profile[name]") ?? "", controller: "application" });
       return { status: 200, body: accountBody(id) };
     }
     if (method === "POST" && path === "/v1/customers" && account) {
@@ -405,7 +425,7 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
     }
     if (method === "POST" && path === "/v1/account_links") return { status: 200, body: { url: `https://connect.stripe.com/setup/s/${next("link")}`, expires_at: Math.floor(Date.now() / 1000) + 300 } };
     if (method === "GET" && (match = path.match(/^\/v1\/accounts\/(acct_\w+)$/))) {
-      return state.accounts.has(match[1]) ? { status: 200, body: accountBody(match[1]) } : { status: 403, body: { error: { message: "No access" } } };
+      return state.accounts.has(match[1]) && !state.oauth.revoked.has(match[1]) ? { status: 200, body: accountBody(match[1]) } : { status: 403, body: { error: { message: "No access" } } };
     }
     if (method === "GET" && (match = path.match(/^\/v1\/invoices\/(in_\w+)$/))) {
       const invoice = state.invoices.get(match[1]);
@@ -535,7 +555,7 @@ export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
 
   function accountBody(id: string) {
     const a = state.accounts.get(id)!;
-    return { id, object: "account", charges_enabled: a.charges_enabled, payouts_enabled: a.payouts_enabled, details_submitted: a.details_submitted, business_profile: { name: a.name }, requirements: { currently_due: a.currently_due, past_due: [], disabled_reason: a.disabled_reason } };
+    return { id, object: "account", charges_enabled: a.charges_enabled, payouts_enabled: a.payouts_enabled, details_submitted: a.details_submitted, ...(a.controller ? { controller: a.controller === "application" ? { type: "application", is_controller: true } : { type: "account" } } : {}), country: a.country ?? "US", business_profile: { name: a.name }, requirements: { currently_due: a.currently_due, past_due: [], disabled_reason: a.disabled_reason } };
   }
 
   const fetch: typeof globalThis.fetch = async (input, init) => {

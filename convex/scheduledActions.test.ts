@@ -161,6 +161,7 @@ const KNOWN: Record<string, string> = {
   supportMail: "helpAnswer sendStaffAlerts",
   supportRequests: "inspect",
   teamSetup: "tellStaff",
+  stripeSignIn: "letGo",
   telnyxCheck: "execute",
   texting: "checkActive checkCode offboard provision runSearch",
   textingCase: "inspect",

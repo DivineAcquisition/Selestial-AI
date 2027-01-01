@@ -34,6 +34,7 @@ import * as stripe from "./lib/finance/stripeConnectPay";
 import { appOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
 import { askAboutOwn, saveFunds } from "./ownStripe";
+import { currentStripeAccount } from "./lib/finance/stripeState";
 import { approvalProblem, notePartial, owedProblem, settleNotPaid, stopRun, undoUnsent, withState } from "./payRelease";
 
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
@@ -56,6 +57,7 @@ export const setup = ownerQuery({
     // Its own account may still be to connect, or need something in Stripe: the page is where that is put right.
     if (!payOpenTo(ctx.companyId) || (!own && !found.ok)) return { open: false as const, words: placeWords(found.ok ? "not_open" : found.problem) };
     const account = own ? await ownRow(ctx, ctx.companyId) : null;
+    const cards = own ? await currentStripeAccount(ctx, ctx.companyId) : null;
     const place = found.ok ? found.platform : { own, mode: modeHere(), account: account?.account ?? "", maxRunCents: 0 };
     const { mode, maxRunCents } = place;
     const row = own ? null : await bankRow(ctx, ctx.companyId);
@@ -75,7 +77,7 @@ export const setup = ownerQuery({
       sandbox: mode === "test",
       sending: paySending(place),
       /** The company's own Stripe account, where that is what pays. `bank` then says whether it can be used, in the same words. */
-      own: own ? { connected: account !== null, hint: account?.hint ?? null, connectedAt: account?.connectedAt ?? null, checking: account?.status === "checking", availableCents: found.ok ? account!.availableCents ?? null : null, checkedAt: account?.checkedAt ?? null } : null,
+      own: own ? { /** The company's own account its customers pay into, when that is one it opened itself: the same one can pay contractors. */ cards: cards?.controlled === false && cards.status !== "disconnected" ? cards.businessName ?? "your Stripe account" : null, connected: account !== null, hint: account?.hint ?? null, connectedAt: account?.connectedAt ?? null, checking: account?.status === "checking", availableCents: found.ok ? account!.availableCents ?? null : null, checkedAt: account?.checkedAt ?? null } : null,
       ready: bank.ok && contractors.some((c) => c.ready),
       bank: bank.ok ? { ok: true as const, name: bank.bank.name, last4: bank.bank.last4, addedAt: bank.bank.addedAt } : { ok: false as const, code: bank.code, ...(own ? placeWords(bank.code) : bankWords(bank.code)), owedCents: row?.owedCents ?? null },
       feesDueCents: row?.mode === mode ? row.feesDueCents ?? 0 : 0,
