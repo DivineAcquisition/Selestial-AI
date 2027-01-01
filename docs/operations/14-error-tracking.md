@@ -39,6 +39,8 @@ sent, because the page goes as `/c/pay/:id`.
 
 **One limit, in the workspace.** An error's words are cleaned by pattern. A name written into an error message without quotes would get
 through. Selestial's own errors don't put names in messages, and refusals written for a person are not sent at all.
+Ids and tokens of 16 characters or more are removed. One with no digit that happens to read like words could be missed, about
+1 in 600 random ones.
 
 ## Switching it on
 
