@@ -2,6 +2,19 @@
 
 **An owner moving from other software or a spreadsheet chooses where their data is now and what to bring, follows that platform's export guide, uploads the files (or adds a Google Sheets worksheet), reviews every record, imports in the background, verifies the result, and releases the imported schedule when ready.**
 
+## December 31, 2026: larger companies
+
+- **Several files of one kind.** A long export is split into parts of 2,000 rows, so one kind of record often comes in several files. Rows
+  are taken by their place in their own file, and a batch that ended between two rows at the same place passed over the other one: 7 of
+  186 clients in three files stayed "Not imported yet". A run now also keeps which of them it did last (`migrationRuns.cursorAt`,
+  `convex/migrationLarge.test.ts`). An import done before this can be finished with Import again: what is already written is left alone.
+- **Columns once.** Confirming the columns of one part confirms the other parts of the same list: same kind, same column names, read the same
+  way until then. A part someone set differently is left alone (`migration.confirmPart`).
+- **Another round.** One round still takes 5,000 rows. When it is imported and nothing of it is held, "Start another round" on Verify opens
+  the next one with the same source, timezone and service names (`migration.another`). Clients are found again by their number in the old
+  system, so years of service history can follow the clients. Everything that asks for "the migration" gets the latest; an undo covers the
+  latest round only, and the screen says so.
+
 ## December 11, 2026: migration hub
 
 - **Where it lives.** Company › Move to Selestial (`/app/migration`, Owners and Managers). Linked from onboarding

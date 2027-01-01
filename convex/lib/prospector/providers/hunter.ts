@@ -34,7 +34,7 @@ export type HunterStatus = { state: ProviderState; words: string };
 export function hunterStatus(): HunterStatus {
   // The presenter demo calls no provider: its answers are simulated from fictional businesses (lib/presenter/prospectorDemo.ts).
   if (presenterEnvironment().state === "demo") return { state: "available", words: "Simulated on the presenter demo: fictional businesses on .example domains. Hunter is never called." };
-  if (!process.env.HUNTER_API_KEY?.trim()) return { state: "not_configured", words: "Selestial's Hunter account isn't set up on this deployment." };
+  if (!process.env.HUNTER_API_KEY?.trim()) return { state: "not_configured", words: "Selestial's Hunter account isn't set up yet." };
   if (process.env.HUNTER_PLATFORM_USE?.trim() !== "approved") return { state: "awaiting_access", words: "Waiting for Hunter's written confirmation that Selestial may use it inside its product. Uploaded lists work meanwhile." };
   return { state: "available", words: "Business discovery, contact finding and email verification through Selestial's Hunter account, inside your Prospector limit." };
 }
@@ -247,7 +247,7 @@ export type HunterAccount = { kind: "ok"; plan: string; resetDate: string | null
  * before Hunter's platform-use confirmation, because it reads Selestial's own account and touches nobody's data.
  */
 export async function hunterAccount(apiKey = process.env.HUNTER_API_KEY?.trim()): Promise<HunterAccount> {
-  if (!apiKey) return { kind: "failure", state: "not_configured", words: "Selestial's Hunter account isn't set up on this deployment.", retry: false };
+  if (!apiKey) return { kind: "failure", state: "not_configured", words: "Selestial's Hunter account isn't set up yet.", retry: false };
   let response: Response;
   try {
     response = await providerFetch(`${BASE}/account`, { method: "GET", headers: { "X-API-KEY": apiKey, Accept: "application/json" } });

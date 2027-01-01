@@ -7,6 +7,7 @@ import { Field, FormError, TextArea, TextInput } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
+import { calendarDate } from "@/lib/app/finance";
 
 import { GOAL_WORDS, GOALS } from "../../../../../convex/lib/marketing/spec";
 import { card, type Changing, type CreativeSet } from "./shared";
@@ -25,7 +26,7 @@ export function BriefCard({ set, changing }: { set: CreativeSet; changing: Chang
   const facts = [
     { label: "Selling", value: service?.name ?? "Not chosen" },
     { label: "Where", value: brief.place || "Not said" },
-    { label: "Offer", value: brief.offer.text ? `${brief.offer.text}${brief.offer.endsOn ? `, until ${brief.offer.endsOn}` : ""}` : "None" },
+    { label: "Offer", value: brief.offer.text ? `${brief.offer.text}${brief.offer.endsOn ? `, until ${calendarDate(brief.offer.endsOn)}` : ""}` : "None" },
     { label: "People go to", value: brief.destination.label },
   ];
   return (

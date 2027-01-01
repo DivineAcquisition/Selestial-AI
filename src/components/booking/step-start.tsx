@@ -12,6 +12,7 @@ import { SIZE_SUBTITLE } from "../../../convex/lib/booking/definition";
 import { copyOf, sectionOn, useBooking } from "./context";
 import { BottomBar, Editable, Field, focusField, HomeSizePlan, Notice, Pill, SelectedMark, StepHeading } from "./parts";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
+import { phoneWords } from "@/lib/app/client-words";
 
 /**
  * A US number as it is typed. A phone's autofill gives "+1 (512) 555-0199": the country code comes off, instead of
@@ -200,7 +201,7 @@ export function LocationStep() {
                 Ask about future service
               </button>
             ) : outOfArea && !requestOpen ? (
-              <p className="text-sm text-[color:var(--bk-muted-text)]">{company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to ask about service in your area.</p>
+              <p className="text-sm text-[color:var(--bk-muted-text)]">{company.phone ? `Call ${phoneWords(company.phone)}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to ask about service in your area.</p>
             ) : (
               <>
                 {requestOpen ? (

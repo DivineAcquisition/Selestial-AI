@@ -880,7 +880,7 @@ export const mirror = internalMutation({
 export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "messages" | "texts" | "recorded" }> = {
   sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "messages" },
   dispatch: { name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "texts" },
-  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "messages" },
+  "customer-care": { name: "Care", gets: "Questions and requests from existing clients.", today: "messages" },
   quality: { name: "Quality", gets: "Complaints and evidence about visits, including call transcriptions.", today: "acts" },
   retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "messages" },
   recruiter: { name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },

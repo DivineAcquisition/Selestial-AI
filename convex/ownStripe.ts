@@ -74,7 +74,7 @@ export const saveKey = ownerMutation({
     // Its contractors' payout accounts are still needed where that money is.
     if (await collecting(ctx, ctx.companyId)) throw userError("A pay run that charged your bank isn't finished. Connect your Stripe account once it is.");
     const sealedKey = await seal(key, sealedTo(ctx.companyId, account));
-    if (!sealedKey) throw userError("Selestial can't store keys safely on this backend yet, so nothing was saved.");
+    if (!sealedKey) throw userError("Selestial can't store keys safely yet, so nothing was saved.");
     const now = Date.now();
     const fields = { companyId: ctx.companyId, mode: modeHere(), account, sealedKey, hint: key.slice(-4), status: "checking" as const, attempt: (row?.attempt ?? 0) + 1, connectedBy: ctx.member._id, connectedAt: row?.account === account ? row.connectedAt : now, updatedAt: now };
     if (row) await ctx.db.replace(row._id, fields);

@@ -59,7 +59,8 @@ export function stepDone(view: View, id: StepId): boolean {
   }
 }
 
-export function TextingWorkspace() {
+/** `help` stands at the end of the page, above the bar with the step's actions: after it, it would be under the bar for good. */
+export function TextingWorkspace({ help }: { help?: React.ReactNode }) {
   const { companyId, role } = useCompany();
   const open = useMutation(api.textingSetup.open);
   const view = useQuery(api.textingSetup.view, role === "owner" ? { companyId } : "skip");
@@ -79,27 +80,32 @@ export function TextingWorkspace() {
     );
   }, [role, view, open, companyId]);
 
+  // Help is there in every state, most of all while the setup hasn't opened.
+  const helpBelow = help ? <div className="mt-6">{help}</div> : null;
   if (role !== "owner") {
-    return <Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />;
+    return <><Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />{helpBelow}</>;
   }
-  if (failed) return <Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />;
+  if (failed) return <><Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />{helpBelow}</>;
   if (!view) {
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
-        <Skeleton className="h-16 w-full max-w-xl" />
-        <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
-          <Skeleton className="h-[28rem] rounded-2xl" />
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+      <>
+        <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
+          <Skeleton className="h-16 w-full max-w-xl" />
+          <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+            <Skeleton className="h-[28rem] rounded-2xl" />
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+          </div>
         </div>
-      </div>
+        {helpBelow}
+      </>
     );
   }
   const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
   const initial = (STEPS.some((step) => step.id === asked) ? asked : view.setup.step) as StepId;
   return (
     <SetupProvider key={generation} view={view} companyId={companyId} initialStep={initial} onConflict={() => setGeneration((n) => n + 1)}>
-      <TextingFrame />
+      <TextingFrame help={help} />
     </SetupProvider>
   );
 }
@@ -113,7 +119,7 @@ function Message({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function TextingFrame() {
+export function TextingFrame({ help }: { help?: React.ReactNode }) {
   const { view, step, go, saving, error, locked } = useSetup();
   const router = useRouter();
   const index = STEPS.findIndex((row) => row.id === step);
@@ -239,6 +245,8 @@ export function TextingFrame() {
           </div>
         </aside>
       </div>
+
+      {help}
 
       {/* The step's actions stay in reach at the bottom; the agent chat button rises above them instead of covering Continue. */}
       <footer ref={footer} className="sticky bottom-0 z-sticky -mx-app-gutter -mb-(--app-dock-clearance) border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">

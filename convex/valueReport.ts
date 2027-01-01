@@ -89,7 +89,7 @@ async function countWork(ctx: QueryCtx & MemberAccess, from: number, to: number)
 
 async function costs(ctx: QueryCtx & MemberAccess, from: number, to: number) {
   const state = billingState();
-  if (!state.connected) return { available: false as const, why: "Billing isn't connected on this deployment, so what you paid can't be shown." };
+  if (!state.connected) return { available: false as const, why: "Billing isn't connected right now, so what you paid can't be shown." };
   const account = await accountFor(ctx, ctx.companyId, state.env);
   if (!account) return { available: false as const, why: "Your billing record hasn't been read yet. It appears once billing syncs." };
   const paid = paidInPeriod(account.invoices, from, to);

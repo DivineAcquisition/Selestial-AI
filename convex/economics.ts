@@ -295,7 +295,7 @@ export const overview = staffQuery({
     requireAdmin(ctx);
     if (!MONTH_RE.test(args.month)) throw userError("Choose a month.");
     const env = envNow();
-    if (!env) return { available: false as const, why: "Billing isn't connected on this deployment, so there is no revenue to measure against." };
+    if (!env) return { available: false as const, why: "Billing isn't connected right now, so there is no revenue to measure against." };
     const { from, to } = monthRange(args.month);
     const rows = await ctx.db
       .query("economicsMonthly")
@@ -350,7 +350,7 @@ export const company = staffQuery({
     const env = envNow();
     const company = await ctx.db.get(args.companyId);
     if (!company) throw userError("That company doesn't exist.");
-    if (!env) return { available: false as const, name: company.name, why: "Billing isn't connected on this deployment." };
+    if (!env) return { available: false as const, name: company.name, why: "Billing isn't connected right now." };
     const months = await ctx.db
       .query("economicsMonthly")
       .withIndex("by_company_env_month", (q) => q.eq("companyId", args.companyId).eq("env", env))
@@ -410,7 +410,7 @@ export const addAllocation = staffMutation({
   adminOnly: true,
   handler: async (ctx, args) => {
     const env = envNow();
-    if (!env) throw userError("Billing isn't connected on this deployment.");
+    if (!env) throw userError("Billing isn't connected right now.");
     const category = args.category.trim().slice(0, 80);
     if (!category) throw userError("Name the shared cost.");
     if (!Number.isInteger(args.monthlyCents) || args.monthlyCents <= 0 || args.monthlyCents > 100_000_000) throw userError("Enter a monthly amount from $0.01 to $1,000,000.");

@@ -50,7 +50,7 @@ const siteNow = () => process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ??
 
 /** Whether this deployment can offer a capability now, and what is missing when it can't. In words for the Owner; never a setting's value. */
 export function offeredHere(capability: GrantCapability): { ok: true } | { ok: false; why: string } {
-  if (!metaApp() || !metaRedirectUri()) return { ok: false, why: "Selestial's Meta app isn't set up on this deployment yet." };
+  if (!metaApp() || !metaRedirectUri()) return { ok: false, why: "Selestial's Meta app isn't set up yet." };
   if (!switchedOnHere(capability)) return { ok: false, why: capability === "ads" ? "Selestial doesn't run Meta campaigns yet. Set them up yourself from the campaign's launch package." : capability === "leads" ? "Automatic lead delivery isn't switched on yet. Import the leads file from Meta until it is." : "Conversion feedback isn't switched on yet." };
   if (capability === "leads" && !process.env[WEBHOOK_TOKEN]?.trim()) return { ok: false, why: "Automatic lead delivery isn't finished on Selestial's side yet. Import the leads file from Meta until it is." };
   return { ok: true };
@@ -68,7 +68,7 @@ export const startConnect = ownerMutation({
     if (!offered.ok) throw userError(offered.why);
     const app = metaApp();
     const redirectUri = metaRedirectUri();
-    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available on this deployment yet.");
+    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available yet.");
     const state = await randomToken();
     const now = Date.now();
     const origin = returnOrigin(args.returnTo);
@@ -359,7 +359,7 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
       asset: reporting?.accountId ? { name: account?.name || "Ad account", id: partialId(reporting.accountId) } : null,
       checkedAt: max(reporting?.syncedAt, reporting?.lastReadAt),
       dataAt: max(reporting?.syncedAt, reporting?.lastReadAt),
-      blocker: reportingState === "unavailable" ? "Selestial's Meta app isn't set up on this deployment. Enter results by hand or import a file." : reportingState === "active" || reportingState === "configured" ? null : (reporting?.problem ?? reporting?.syncProblem ?? (reportingState === "awaiting_test" ? "The first read is still running." : reportingState === "delayed" ? "The last two reads didn't finish. What you see is the last good one." : null)),
+      blocker: reportingState === "unavailable" ? "Selestial's Meta app isn't set up yet. Enter results by hand or import a file." : reportingState === "active" || reportingState === "configured" ? null : (reporting?.problem ?? reporting?.syncProblem ?? (reportingState === "awaiting_test" ? "The first read is still running." : reportingState === "delayed" ? "The last two reads didn't finish. What you see is the last good one." : null)),
       next: reportingState === "configured" || reportingState === "disconnected" ? { label: "Connect an ad account", action: "connect" } : reportingState === "revoked" ? { label: "Reconnect", action: "reconnect" } : reportingState === "active" ? { label: "Open campaigns", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" } : { label: "Read now", action: "open", href: RESULTS },
       person: reporting?.metaUser?.name ?? null,
       simulated: pretend,
@@ -464,7 +464,7 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
     asset: organicPage ? { name: organicPage.name, id: partialId(organicPage.id) } : null,
     checkedAt: posted,
     dataAt: posted,
-    blocker: organicState === "unavailable" ? "Selestial's Meta app isn't set up on this deployment." : (organic?.status === "connected" || organic?.status === "needs_attention" ? (organic.problem ?? null) : null),
+    blocker: organicState === "unavailable" ? "Selestial's Meta app isn't set up yet." : (organic?.status === "connected" || organic?.status === "needs_attention" ? (organic.problem ?? null) : null),
     next: { label: organicPage ? "Open posts" : "Connect in Creative Studio", action: "open", href: "/app/agents/marketing/content-creative?view=publishing" },
     person: organicPage ? (organic?.metaUser?.name ?? null) : null,
     simulated: false,

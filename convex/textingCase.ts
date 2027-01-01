@@ -217,7 +217,7 @@ export const fileLink = companyQuery({
     const row = await evidenceOf(ctx, args.evidenceId, staff);
     if (row.kind !== "file" || !row.file) throw userError("This item has no file.");
     const signed = await signedEvidenceUrl(row._id, Date.now());
-    if (!signed) throw userError("Files can't be opened on this deployment yet: secure links aren't configured.");
+    if (!signed) throw userError("Files can't be opened yet: secure links aren't configured.");
     return { ...signed, name: row.file.name, contentType: row.file.contentType };
   },
 });

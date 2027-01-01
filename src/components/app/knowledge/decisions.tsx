@@ -20,6 +20,7 @@ import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KNOWLEDGE_ROOT } from "@/lib/app/knowledge";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { HISTORY_ENTITIES, HISTORY_FIELDS, suggestMapping, type HistoryEntity } from "../../../../convex/lib/learning/history";
@@ -50,7 +51,7 @@ export function DecisionReview() {
   return (
     <div className="grid gap-5">
       <Notice>
-        Used only to review this company&apos;s own decisions. Model training on company records is off: {report.dataUse.fitting.why} Privacy notice {report.dataUse.privacy.versionId}.
+        This page only reviews your company&apos;s own decisions. Model training on company records is off.
       </Notice>
       <Measures report={report} />
       <Decisions />
@@ -89,7 +90,7 @@ function Measures({ report }: { report: Report }) {
         </div>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[34rem] text-left text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
               <th className="py-1 pr-3 font-medium">Agent</th>
@@ -102,7 +103,7 @@ function Measures({ report }: { report: Report }) {
             {report.agents.map((area) => (
               <tr key={area.key} className="border-t border-border/60">
                 <td className="py-1.5 pr-3 font-medium text-strong">{area.label}</td>
-                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not instrumented"}</td>
+                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not measured yet"}</td>
                 <td className="py-1.5 pr-3">{area.verifiedRate === null ? <span className="text-muted-foreground">{area.withheld}</span> : `${Math.round(area.verifiedRate * 100)}% (${area.verified} of ${area.decided})`}</td>
                 <td className="py-1.5">{area.decided}</td>
               </tr>
@@ -383,7 +384,7 @@ function PreviewView({ importId }: { importId: string }) {
         {p.ready} ready of {p.rows} · {p.duplicates.inFile} repeated in the file · {p.duplicates.alreadyImported} already imported · {p.missingIds} without an ID · {p.invalid.count} with values that can&apos;t be read · {p.excluded} empty
       </p>
       <p>
-        Dates {p.dateSpan ? `${p.dateSpan.from} to ${p.dateSpan.to}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
+        Dates {p.dateSpan ? `${calendarDate(p.dateSpan.from)} to ${calendarDate(p.dateSpan.to)}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
       </p>
       <p>Mapped: {p.mapped.map((m) => `${m.label} ← ${m.column ?? "not mapped"}`).join(" · ")}</p>
       {p.invalid.byField.length ? <p>Problems by field: {p.invalid.byField.map((f) => `${f.field} ${f.count}`).join(", ")}</p> : null}

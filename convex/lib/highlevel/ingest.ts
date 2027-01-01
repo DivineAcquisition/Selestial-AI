@@ -31,6 +31,7 @@ import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { conversationAt, ensureConversation, highlevelEmailRoute, salesStepsBack } from "../quo/route";
 import { readProfile } from "../compliance/profile";
 import { queueMissedCallReply } from "../messaging/outbox";
+import { knownFirstName } from "../greeting";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 
@@ -559,7 +560,7 @@ async function textBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   if (!(await allow(ctx, `highlevel-call-text:${row.companyId}:${counterpart}`, 1, 12 * HOUR))) return null;
   if (!existing) await ensureConversation(ctx, row.companyId, counterpart, { provider: "highlevel", sender: connection.locationPhone, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
   const record = row.customerId ? await ctx.db.get(row.customerId) : row.applicantId ? await ctx.db.get(row.applicantId) : await ctx.db.get(row.cleanerId!);
-  const first = record?.name?.trim().split(/\s+/)[0];
+  const first = knownFirstName(record?.name);
   const sender = (await readProfile(ctx, row.companyId)).messaging.senderName ?? company.name ?? "the team";
   await queueMissedCallReply(ctx, {
     companyId: row.companyId,

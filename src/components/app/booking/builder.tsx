@@ -214,10 +214,12 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     <div className="grid gap-4">
       {/* Top bar */}
       <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
           <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
+          {/* The name is a field here, so the page's heading is said only to a screen reader. */}
+          <h1 className="sr-only">{data.experience.name}</h1>
           <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.experience.publishedVersion ? (

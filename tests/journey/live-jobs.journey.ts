@@ -475,7 +475,7 @@ describe("a visit open over the day it belongs to", () => {
 
   it("works by keyboard alone, and without a map", async () => {
     const page = await open("", { map: false });
-    await page.getByText("The map is not set up on this site").waitFor();
+    await page.getByText("The map isn't available right now").waitFor();
     // The keyboard goes to the visit it opens, stays in it, and comes back to the same card.
     await card(page, v.brandt).focus();
     await page.keyboard.press("Enter");

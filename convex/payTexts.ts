@@ -49,7 +49,7 @@ async function plan(ctx: Ctx, to: About): Promise<{ cleaner: Doc<"cleaners">; pa
     const row = await payeeRow(ctx, ctx.companyId, cleaner._id);
     // One made in another Stripe account can't be paid from here, so they set it up again.
     const theirs = row && place.ok && livesHere(row, place.platform) ? row : null;
-    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !payOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : !place.ok ? `${placeWords(place.problem).words} ${placeWords(place.problem).next}` : theirs?.status === "ready" ? `${first} has already set up their bank.` : !payeeCanFinish(theirs?.code) ? `${payeeWords(theirs!.code!).words} ${payeeWords(theirs!.code!).next ?? ""}`.trim() : !portalLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
+    const problem = cleaner.status === "ended" ? "This engagement has ended." : cleaner.engagement !== "contractor" ? "Only a contractor sets up a bank for bank transfers." : !payOpenTo(ctx.companyId) ? "Bank transfers aren't open to your company yet." : !place.ok ? `${placeWords(place.problem).words} ${placeWords(place.problem).next}` : theirs?.status === "ready" ? `${first} has already set up their bank.` : !payeeCanFinish(theirs?.code) ? `${payeeWords(theirs!.code!).words} ${payeeWords(theirs!.code!).next ?? ""}`.trim() : !portalLinksConfigured() ? "Private links aren't switched on yet." : null;
     return {
       cleaner, payment: null, problem,
       sms: `${company}: Hi ${first}, we can pay you straight to your bank. Add it here, under Pay: {link} Stripe keeps the number private. We never see it. Reply STOP to stop texts.`,
@@ -61,7 +61,7 @@ async function plan(ctx: Ctx, to: About): Promise<{ cleaner: Doc<"cleaners">; pa
   const first = cleaner.name.trim().split(/\s+/)[0];
   // The day the money went to them. A run is approved a week or more before that.
   const words = `${money(payment.amountCents)} on ${dayWords(localDateKey(payment.provider?.submittedAt ?? payment.startedAt, ctx.company.timezone))}`;
-  const problem = payment.status === "paid" ? "You've already confirmed this one arrived." : payment.status === "canceled" ? "This payment was canceled, so there is nothing to ask about." : payment.provider && !["submitted", "arrived"].includes(payment.provider.state) ? "It hasn't been sent yet, so there is nothing to ask about." : !statementLinksConfigured() ? "Private links aren't switched on for this deployment yet." : null;
+  const problem = payment.status === "paid" ? "You've already confirmed this one arrived." : payment.status === "canceled" ? "This payment was canceled, so there is nothing to ask about." : payment.provider && !["submitted", "arrived"].includes(payment.provider.state) ? "It hasn't been sent yet, so there is nothing to ask about." : !statementLinksConfigured() ? "Private links aren't switched on yet." : null;
   return {
     cleaner, payment, problem,
     sms: `${company}: Hi ${first}, we sent you ${words}. Did it reach you? Your pay and payments are here: {link} Reply STOP to stop texts.`,

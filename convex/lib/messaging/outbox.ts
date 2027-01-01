@@ -15,6 +15,7 @@ import { isCustomerNotification } from "./identity";
 import { checkSend, type PolicyCode } from "./policy";
 import { sendablePhone } from "./provider";
 import { startingState } from "./planning";
+import { oneStop } from "../text";
 
 export type MessagePurpose = Doc<"messages">["purpose"];
 
@@ -104,7 +105,7 @@ async function plan(ctx: MutationCtx, input: Plan): Promise<Doc<"messages">> {
     linkId: input.link?._id,
     linkPath: input.linkPath,
     to: input.to ?? undefined,
-    body: input.body,
+    body: oneStop(input.body),
     dedupeKey: input.dedupeKey,
     ...(input.authorId ? { authorId: input.authorId, draftedBy: "person" as const } : {}),
     status,

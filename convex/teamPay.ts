@@ -748,7 +748,7 @@ export const issueStatement = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
     const cleaner = await owned(ctx, args.cleanerId);
-    if (!statementLinksConfigured()) throw userError("Private links aren't switched on for this deployment yet.");
+    if (!statementLinksConfigured()) throw userError("Private links aren't switched on yet.");
     const link = await issueStatementLink(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, by: ctx.member._id });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "statement.issued", actor: byMember(ctx), subject: { table: "statementLinks", id: link._id }, data: { cleanerId: cleaner._id } });
     return { url: statementUrl((await statementToken(link))!) };
@@ -782,7 +782,7 @@ export const sendStatement = ownerMutation({
     const cleaner = await owned(ctx, args.cleanerId);
     const check = await canSendTo(ctx, ctx.companyId, cleaner, args.channel);
     await requireSame(args.bindsTo, "send_statement", { cleaner: cleaner._id, channel: args.channel, to: check.address, ok: check.ok });
-    if (!statementLinksConfigured()) throw userError("Private links aren't switched on for this deployment yet.");
+    if (!statementLinksConfigured()) throw userError("Private links aren't switched on yet.");
     const link = (await liveStatementLink(ctx, ctx.companyId, cleaner._id)) ?? (await issueStatementLink(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, by: ctx.member._id }));
     const words = statementText(ctx.company.name, cleaner.name, args.channel);
     const message = await queueCleanerStatement(ctx, { company: ctx.company, cleaner, channel: args.channel, subject: words.subject, body: words.body, replyTo: ctx.member.email, dedupeKey: `statement:${link._id}:${args.channel}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });

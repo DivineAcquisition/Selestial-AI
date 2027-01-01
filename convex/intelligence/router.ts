@@ -181,7 +181,7 @@ export async function mayRun(ctx: QueryCtx | MutationCtx, companyId: Id<"compani
   const internalTest = production && (await isInternalCompany(ctx, companyId));
   if (!state.connected) {
     if (internalTest) return { ok: true, checked: "unchecked", why: INTERNAL_TEST_WHY };
-    return production ? { ok: false, why: "Agent work is paused: billing is not connected, so it can't be metered." } : { ok: true, checked: "unchecked", why: "Billing is not connected on this deployment, so credits were not checked." };
+    return production ? { ok: false, why: "Agent work is paused: billing is not connected, so it can't be metered." } : { ok: true, checked: "unchecked", why: "Billing is not connected right now, so credits were not checked." };
   }
   if (production) {
     const price = pricing("agent_run", 1);

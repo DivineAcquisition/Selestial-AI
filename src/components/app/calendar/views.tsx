@@ -171,7 +171,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
                 {hours.slice(1).map((minute) => (
                   <span key={minute} aria-hidden className="absolute inset-x-0 border-t border-border/50" style={{ top: y(minute) }} />
                 ))}
-                {placedByDay[index].back.map((row) => (
+                {placedByDay[index].back.map((row, at, all) => (
                   <button
                     key={row.item.key}
                     type="button"
@@ -180,8 +180,13 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
                     className={cn("absolute inset-x-0 flex flex-col justify-start overflow-hidden border-y border-border/40 px-1 text-left text-2xs text-strong/70 focus-visible:outline-2 focus-visible:outline-brand-500", HATCH)}
                     style={{ top: y(row.top), height: Math.max(y(row.bottom) - y(row.top), 12) }}
                   >
-                    <span className="block truncate">{row.item.title}</span>
+                    {/* Free times one after another are one stretch: its name is written once, where it starts. */}
+                    {all[at - 1]?.item.title === row.item.title && all[at - 1].bottom >= row.top ? null : <span className="block truncate">{row.item.title}</span>}
                   </button>
+                ))}
+                {/* A visit's tint lets what is behind it through. Over free time or time off, it gets a ground of its own, so its words can be read. */}
+                {placedByDay[index].front.filter((row) => drag?.key !== row.item.key && placedByDay[index].back.some((under) => under.top < row.bottom && under.bottom > row.top)).map((row) => (
+                  <span key={`${row.item.key}:ground`} aria-hidden className="absolute rounded-md bg-card" style={{ top: y(row.top) + 1, height: Math.max(y(row.bottom) - y(row.top) - 2, 18), left: `calc(${(row.column * 100) / row.columns}% + 2px)`, width: `calc(${100 / row.columns}% - 4px)` }} />
                 ))}
                 {placedByDay[index].front.map((row) => {
                   const item = row.item;

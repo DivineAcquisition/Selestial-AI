@@ -21,6 +21,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { creditAutoTopUpWording } from "../../../../convex/lib/billing/autoTopUp";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { ListInput, NumberField } from "@/components/ui/fields";
+import { calendarDate } from "@/lib/app/finance";
 
 type Usage = Extract<NonNullable<ReturnType<typeof useQuery<typeof api.billingUsage.usage>>>, { connected: true }>;
 
@@ -387,7 +388,7 @@ function UsageTable({ data, keys, group, compare }: { data: Usage; keys: Key[]; 
         <tbody>
           {data.series.map((day, i) => (
             <tr key={day.day} className="border-t border-border">
-              <td className="py-1 text-strong">{day.day}</td>
+              <td className="py-1 text-strong">{calendarDate(day.day)}</td>
               {keys.map((key) => (
                 <td key={key.key} className="py-1 text-right tabular-nums text-muted-foreground">
                   {n(((group === "agent" ? day.byAgent : day.byTask) as Record<string, number>)[key.key] ?? 0)}

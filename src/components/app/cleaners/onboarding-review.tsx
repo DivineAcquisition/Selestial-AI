@@ -224,7 +224,7 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
         ) : null}
       </header>
       <div className="grid gap-3 p-4 sm:p-5">
-        {!data.configured ? <p className="text-sm text-muted-foreground">Portal links are not set up on this deployment yet, so nothing can be sent or opened.</p> : null}
+        {!data.configured ? <p className="text-sm text-muted-foreground">Portal links are not set up yet, so nothing can be sent or opened.</p> : null}
         {data.channels.length === 0 ? <p className="text-sm text-muted-foreground">There is no mobile number or email on file, so nothing can be sent to them.</p> : null}
         {result ? (
           <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-strong" role="status">

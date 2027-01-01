@@ -157,7 +157,7 @@ export async function runScreening(ctx: MutationCtx, applicationId: Id<"applicat
   await askPerson(ctx, staged, {
     what: "review",
     title: `Review ${who} for ${need.title}`,
-    question: `${matched.ok ? matched.evaluation.nextStep : result.summary.suggestedNextStep} Experience: ${result.summary.experience} Availability: ${result.summary.availability} Met: ${result.summary.met.join("; ") || "none checked"}. Concerns: ${result.summary.concerns.join("; ") || "none found"}.`,
+    question: `${matched.ok ? matched.evaluation.nextStep : result.summary.suggestedNextStep} Experience: ${result.summary.experience} Availability: ${result.summary.availability} Met: ${result.summary.met.map((row) => row.replace(/\.+$/, "")).join("; ") || "none checked"}. Concerns: ${result.summary.concerns.map((row) => row.replace(/\.+$/, "")).join("; ") || "none found"}.`,
     dueAt,
     completionCondition: "A person decided to interview, hold, offer or turn down this applicant",
   });

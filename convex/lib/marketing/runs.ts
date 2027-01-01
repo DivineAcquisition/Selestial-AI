@@ -25,7 +25,7 @@ export const PLAN_STEPS = ["Read your records and setup", "Plan the month's post
 
 export const CREATIVE_STEPS = ["Read the brief and your records", "Write the openings and words", "Check claims, offer and openings", "Save a new version of each ad"] as const;
 
-export const NO_WRITER = "Marketing's writer isn't connected on this deployment, so it can't draft. You can still fill in every stage yourself. Nothing was charged.";
+export const NO_WRITER = "Marketing's writer isn't connected right now, so it can't draft. You can still fill in every stage yourself. Nothing was charged.";
 
 export const waitingSteps = (labels: readonly string[], at: number): Step[] => labels.map((label) => ({ label, state: "waiting" as const, at }));
 

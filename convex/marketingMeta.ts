@@ -46,7 +46,7 @@ export const startConnect = ownerMutation({
     if (ctx.support) throw userError("Only the Owner can connect Meta.");
     const app = metaApp();
     const redirectUri = metaRedirectUri();
-    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available on this deployment yet. Enter results by hand or import a CSV from Ads Manager.");
+    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available yet. Enter results by hand or import a CSV from Ads Manager.");
     const state = await randomToken();
     const now = Date.now();
     const connectionId = await ctx.db.insert("marketingConnections", { companyId: ctx.companyId, provider: "meta", status: "connecting", stateHash: await hashToken(state), stateExpiresAt: now + STATE_LIFE, ...(returnOrigin(args.returnTo) ? { returnOrigin: returnOrigin(args.returnTo)! } : {}), appId: app.appId, site: siteNow(), scopes: [], adAccounts: [], connectedBy: ctx.member._id, createdAt: now, updatedAt: now });
@@ -246,7 +246,7 @@ export const read = internalAction({
       await ctx.runMutation(internal.marketingResults.readFailed, { companyId: args.companyId, source: "meta", campaignIds: ids, why: problem, lost });
       return { problem };
     };
-    if (!app) return fail("Meta reading isn't set up on this deployment.", false);
+    if (!app) return fail("Meta reading isn't set up yet.", false);
     if (!access || access.companyId !== args.companyId) return { problem: "Meta isn't connected." };
     if (access.expiresAt !== null && access.expiresAt <= Date.now()) return fail("Meta's access expired. The Owner reconnects Meta to keep reading results.", true);
     const token = await unseal(access.sealedToken, binding(args.connectionId));

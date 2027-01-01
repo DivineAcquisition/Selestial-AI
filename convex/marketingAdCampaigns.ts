@@ -74,7 +74,7 @@ export const sync = internalAction({
     const done = (problem: string | null, lost: boolean, proven: boolean) => ctx.runMutation(internal.marketingAdCampaigns.syncDone, { connectionId: args.connectionId, accountId: claim.accountId, problem, lost, proven });
     const token = app ? await unseal(claim.sealedToken, `marketing-meta:${args.connectionId}`) : null;
     if (!app || !token || (claim.expiresAt !== null && claim.expiresAt <= Date.now())) {
-      const problem = !app ? "Meta reading isn't set up on this deployment." : token ? "Meta's access expired. The Owner reconnects Meta to keep reading results." : "The stored Meta access can't be opened on this deployment. Reconnect Meta.";
+      const problem = !app ? "Meta reading isn't set up yet." : token ? "Meta's access expired. The Owner reconnects Meta to keep reading results." : "The stored Meta access can't be opened on this deployment. Reconnect Meta.";
       await done(problem, Boolean(app), false);
       return { campaigns: 0, rows: 0, problem };
     }

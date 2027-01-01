@@ -9,6 +9,7 @@ import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { convexUrl } from "@/lib/app/config";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import { bookingPostalCode } from "../../../convex/lib/booking/area";
@@ -248,7 +249,7 @@ function forgetPayment() {
  * private link, and it must not look as if nothing happened. Nobody is invited to pay again.
  */
 function Returned({ company }: { company: { name: string; phone: string | null; email: string | null } }) {
-  const contact = company.phone ? `call ${company.phone}` : company.email ? `email ${company.email}` : `contact ${company.name}`;
+  const contact = company.phone ? `call ${phoneWords(company.phone)}` : company.email ? `email ${company.email}` : `contact ${company.name}`;
   return (
     <main className="grid min-h-screen place-items-center bg-white px-4 text-center">
       <div className="max-w-md space-y-4">

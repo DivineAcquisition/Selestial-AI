@@ -320,7 +320,7 @@ export function LookPanel({ def, change, catalog, brandColor }: { def: FormDefin
         <Field label="Accent color">
           <span className="flex items-center gap-2">
             <input type="color" aria-label="Accent color" value={def.theme.accentColor} onChange={(event) => change((draft) => void (draft.theme.accentColor = event.target.value))} className="h-9 w-12 cursor-pointer rounded border border-border bg-transparent" />
-            <TextInput value={def.theme.accentColor} onChange={(event) => change((draft) => void (draft.theme.accentColor = event.target.value))} />
+            <TextInput aria-label="Accent color, as a code" value={def.theme.accentColor} onChange={(event) => change((draft) => void (draft.theme.accentColor = event.target.value))} />
           </span>
         </Field>
       )}

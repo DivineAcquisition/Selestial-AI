@@ -26,6 +26,7 @@ import { ServiceStep } from "./step-service";
 import { LocationStep, SizeStep } from "./step-start";
 import { resolveTheme } from "./theme";
 import { useStill } from "@/components/still";
+import { phoneWords } from "@/lib/app/client-words";
 
 export function words(error: unknown): string {
   return messageOf(error, "This booking is unavailable. Check your link or contact the company.");
@@ -311,7 +312,7 @@ export function BookingSurface({ def, company, heroUrl, token, view, actions, pr
             {view?.status === "active" && view.eligible?.ok === false && active !== "checkout" ? (
               <div className="mx-auto w-full max-w-xl px-4 pt-6">
                 <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."}>
-                  {company.phone ? `Call ${company.phone} to book.` : company.email ? `Email ${company.email} to book.` : `Contact ${company.name} to book.`}
+                  {company.phone ? `Call ${phoneWords(company.phone)} to book.` : company.email ? `Email ${company.email} to book.` : `Contact ${company.name} to book.`}
                 </Notice>
               </div>
             ) : null}

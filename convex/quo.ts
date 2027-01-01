@@ -154,7 +154,7 @@ export const connect = ownerMutation({
       });
     }
     const sealed = await seal(key, id);
-    if (!sealed) throw userError("Selestial can't store keys safely on this backend yet, so nothing was saved.");
+    if (!sealed) throw userError("Selestial can't store keys safely yet, so nothing was saved.");
     const secret = await ctx.db
       .query("quoSecrets")
       .withIndex("by_connection", (q) => q.eq("connectionId", id))
@@ -176,7 +176,7 @@ export const rotateKey = ownerMutation({
     const c = await quoConnectionOf(ctx, ctx.companyId);
     if (!c || c.status === "disconnected") throw userError("Connect Quo first.");
     const sealed = await seal(key, `${c._id}:pending`);
-    if (!sealed) throw userError("Selestial can't store keys safely on this backend yet, so nothing was saved.");
+    if (!sealed) throw userError("Selestial can't store keys safely yet, so nothing was saved.");
     await ctx.scheduler.runAfter(0, internal.quo.checkRotation, { connectionId: c._id, sealedPending: sealed, hint: hintOf(key), memberId: ctx.member._id });
     return null;
   },
