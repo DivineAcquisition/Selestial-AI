@@ -393,6 +393,8 @@ describe("Care: a change is made only when it is asked for", () => {
     expect(job.status).toBe("scheduled");
     expect(requests).toMatchObject([{ category: "general", status: "waiting_owner" }]);
     expect(await s.pending()).toEqual([]);
+    // Called the client's own words wherever it is listed, Approvals included: Care sent nothing.
+    expect((await s.as.query(api.overview.decisions, { companyId: s.companyId, asOf: Date.now() })).map((row) => row.title)).toContain(`The client wrote: "${text}"`);
   });
 
   it.each(["Please cancel Wednesday", "I need to cancel", "I can't make Wednesday, please cancel", "I'd like Wednesday cancelled please", "Is it possible to cancel Wednesday?", "If you could cancel Wednesday that would be great", "Skip this week please"])("still cancels the visit for \"%s\"", async (text) => {

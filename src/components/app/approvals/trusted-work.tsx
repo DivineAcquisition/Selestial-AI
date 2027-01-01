@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
+import { Line } from "@/components/app/agreements/look";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 
@@ -22,28 +23,24 @@ export function TrustedWork() {
   if (!rows || rows.length === 0) return null;
   const owner = role === "owner";
   return (
-    <section aria-labelledby="trusted-work" className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <h2 id="trusted-work" className="text-sm font-semibold text-strong">
+    <section aria-labelledby="trusted-work" className="mb-6">
+      <h2 id="trusted-work" className="text-base font-semibold text-strong">
         Ready to work without asking
       </h2>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        You keep approving these as written. {owner ? "Let the agent go ahead, and you get one recap a day instead." : "The Owner can let the agent go ahead without asking."}
+      <p className="mt-0.5 text-sm text-muted-foreground">
+        {owner ? "Let the agent go ahead, and you get one recap a day instead." : "The Owner can let the agent go ahead without asking."}
       </p>
       <FormError message={error} />
       <ul className="mt-3 grid gap-2">
         {rows.map((row) => (
-          <li key={row.action} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2.5">
-            <span className="min-w-0 flex-1 basis-60">
-              <span className="block text-sm font-medium text-strong">
-                {row.agentName}: {row.label}
-              </span>
-              <span className="block text-xs text-muted-foreground">Last {row.approvedInARow} approved with no changes</span>
-            </span>
-            {owner ? (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => set({ companyId, action: row.action, level: "execute_and_report" }))}>
-                Let {row.agentName} do this
-              </Button>
-            ) : null}
+          <li key={row.action}>
+            <Line title={`${row.agentName}: ${row.label}`} detail={`Last ${row.approvedInARow} approved with no changes`}>
+              {owner ? (
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(() => set({ companyId, action: row.action, level: "execute_and_report" }))}>
+                  Let {row.agentName} do this
+                </Button>
+              ) : null}
+            </Line>
           </li>
         ))}
       </ul>
