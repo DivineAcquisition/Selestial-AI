@@ -97,7 +97,8 @@ describe("what customers, contractors and the office are told", () => {
   it("Settings: each audience's notices, one opened, worded, captured, published and taken back", async () => {
     const page = await open(SETTINGS);
     await page.getByRole("tab", { name: "My notifications" }).waitFor();
-    await page.getByRole("heading", { name: "Email me about" }).waitFor();
+    // The first page this file opens, on a machine running other browsers too.
+    await page.getByRole("heading", { name: "Email me about" }).waitFor({ timeout: 20_000 });
     await page.getByRole("tab", { name: "Customers" }).click();
     await page.getByRole("heading", { name: "How customers see you" }).waitFor();
     expect(new URL(page.url()).searchParams.get("for")).toBe("customers");

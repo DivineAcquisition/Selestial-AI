@@ -9,6 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { Fragment, useState } from "react";
 
+import { FormError, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,11 +38,13 @@ export function when(at: number | null, timeZone: string | null): string {
 export function DemoBookingsPanel() {
   const data = useQuery(api.demoBookings.staffList, {});
   const mark = useMutation(api.demoBookings.markAttended);
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const [open, setOpen] = useState<string | null>(null);
   if (data === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   return (
     <>
       <Panel title="Calls">
+        <FormError message={error} onRetry={again} busy={busy} />
         {data.rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No calls booked in the last 60 days. A booking appears once Cal.com’s message about it is accepted.</p>
         ) : (
@@ -101,11 +104,11 @@ export function DemoBookingsPanel() {
                       <td className="py-2">
                         {row.status === "accepted" && row.past ? (
                           <span className="flex flex-wrap gap-1">
-                            <Button size="xs" variant={row.attended === true ? "secondary" : "ghost"} onClick={() => void mark({ bookingId: row.id, attended: true })}>
+                            <Button size="xs" variant={row.attended === true ? "secondary" : "ghost"} disabled={busy} onClick={() => void run(() => mark({ bookingId: row.id, attended: true }))}>
                               Attended
                             </Button>
                             {(["attendee", "host", "unknown"] as const).map((absence) => (
-                              <Button key={absence} size="xs" variant={row.attended === false && (row.absence ?? "unknown") === absence ? "secondary" : "ghost"} onClick={() => void mark({ bookingId: row.id, attended: false, absence })}>
+                              <Button key={absence} size="xs" variant={row.attended === false && (row.absence ?? "unknown") === absence ? "secondary" : "ghost"} disabled={busy} onClick={() => void run(() => mark({ bookingId: row.id, attended: false, absence }))}>
                                 {ABSENCE[absence]}
                               </Button>
                             ))}

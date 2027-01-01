@@ -232,7 +232,7 @@ export function Onboarding() {
             await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) }).catch((caught: unknown) => {
               // There is no workspace to report from yet, so this failure has its own way to staff: its kind, and nothing typed here.
               const failure = failureReport(caught, "signup.company", "/app", Date.now());
-              if (failure) void reportSignup({ kind: failure.kind, ...(failure.code ? { code: failure.code } : {}) }).catch(() => undefined);
+              if (failure) void reportSignup({ kind: failure.kind, ...(failure.code ? { code: failure.code } : {}) }).catch(() => { /* Reporting must never become a failure of its own; the form shows the real one. */ });
               throw caught;
             });
             clearSetupKey();

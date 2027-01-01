@@ -30,7 +30,7 @@ export function SignPage({ token }: { token: string }) {
   useEffect(() => {
     if (!view || view.state !== "open" || noted.current) return;
     noted.current = true;
-    void opened({ token }).catch(() => undefined);
+    void opened({ token }).catch(() => { /* An "opened" mark for the company; nothing for the signer to do. */ });
   }, [view, opened, token]);
 
   if (view === undefined) return <Loading what="the document" />;

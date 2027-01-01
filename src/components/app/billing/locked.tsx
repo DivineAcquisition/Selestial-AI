@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { CardForm } from "@/components/app/billing/card-form";
-import { useRun } from "@/components/app/form";
+import { FormError, useRun } from "@/components/app/form";
 import { LockedHelp } from "@/components/app/help/locked";
 import { useNow } from "@/components/app/use-now";
 import { UserMenu, useSignOut } from "@/components/auth/user-menu";
@@ -315,7 +315,7 @@ export function LockedGate({ companyId, businesses, onSwitch, fallback }: { comp
 export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
   const status = useQuery(api.billingLock.status, { companyId });
   const card = useCardUpdate(companyId);
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const warning = status?.warning;
   // A bank payment still settling: open (provisionally, if it was locked), never called paid, nothing to pay again.
   if (status?.owner && status.processing && !status.locked) {
@@ -351,6 +351,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
           Update card
         </Button>
       </span>
+      {error || card.problem ? <FormError message={error ?? card.problem} onRetry={error ? again : () => void run(card.start)} busy={busy || card.waiting} className="basis-full" /> : null}
       {card.form ? <div className="basis-full">{card.form}</div> : null}
     </div>
   );

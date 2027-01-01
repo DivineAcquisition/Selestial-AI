@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ArrowUpRight } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { formatShipped } from "@/lib/app/shipped-day";
 
 import { api } from "../../../../convex/_generated/api";
@@ -35,13 +36,14 @@ function useNews(companyId: Id<"companies">): NewsFeed | "loading" | "failed" {
 export function useNewsMark(companyId: Id<"companies">): boolean {
   const news = useNews(companyId);
   const begin = useMutation(api.releaseFeed.begin);
+  const quietly = useQuietly();
   const asked = useRef<string | null>(null);
   const first = typeof news === "object" && news.reading === "not_started";
   useEffect(() => {
     if (!first || asked.current === companyId) return;
     asked.current = companyId;
-    void begin({ companyId }).catch(() => undefined);
-  }, [first, begin, companyId]);
+    quietly(begin({ companyId }), "help.news.begin");
+  }, [first, begin, companyId, quietly]);
   return typeof news === "object" && news.unread > 0;
 }
 
@@ -53,13 +55,14 @@ export function WhatsNew({ companyId }: { companyId: Id<"companies"> }) {
 function Notes({ companyId }: { companyId: Id<"companies"> }) {
   const news = useNews(companyId);
   const seen = useMutation(api.releaseFeed.seen);
+  const quietly = useQuietly();
   // The list as it was when opened. Marking it seen changes what the query answers, and the page shouldn't move while it is read.
   const [opened, setOpened] = useState<NewsFeed | null>(null);
   if (opened === null && typeof news === "object") setOpened(news);
   useEffect(() => {
     if (!opened || opened.reading === "off" || !opened.items.length) return;
-    void seen({ companyId, ids: opened.items.map((item) => item.id) }).catch(() => undefined);
-  }, [opened, seen, companyId]);
+    quietly(seen({ companyId, ids: opened.items.map((item) => item.id) }), "help.news.seen");
+  }, [opened, seen, companyId, quietly]);
   if (opened === null) return news === "failed" ? <NewsList feed={null} /> : <Skeleton className="h-40" />;
   return <NewsList feed={opened} />;
 }

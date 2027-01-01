@@ -179,7 +179,7 @@ export function Conversation({ conversationId, prospectId, className }: { conver
     end.current?.scrollIntoView({ block: "nearest" });
   }, [count]);
   useEffect(() => {
-    if (convId) void markRead({ conversationId: convId }).catch(() => undefined);
+    if (convId) void markRead({ conversationId: convId }).catch(() => { /* A read marker on a staff screen: it stays unread and is marked the next time. */ });
   }, [convId, count, markRead]);
   const latestDraft = data?.aiRuns.find((r) => r.draft)?.draft ?? null;
   // Until someone picks, texts are the default, or email when only email can go.

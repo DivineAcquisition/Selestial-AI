@@ -347,7 +347,7 @@ function First({ catalog, start, prep }: { catalog: Catalog; start: Start | null
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Answer over="Services" title="What do you sell?" actions={catalog.counts.archived ? <More catalog={catalog} /> : undefined} />
       <TutorialCard placement="services.home" platform={null} title="See how to build a service and check its price" />
-      {catalog.legacyWaiting ? <Line icon={BuildingsIcon} title={`${catalog.legacyWaiting} ${catalog.legacyWaiting === 1 ? "service is" : "services are"} in Settings`} detail={catalog.canPublish ? "Bringing them here now" : "They come here when the Owner opens this page"} /> : null}
+      {catalog.legacyWaiting ? <Line icon={BuildingsIcon} title={`${catalog.legacyWaiting} ${catalog.legacyWaiting === 1 ? "service is" : "services are"} in Settings`} detail={catalog.canPublish ? "They move here when you open this page" : "They come here when the Owner opens this page"} /> : null}
       <Box trace label="Selestial" className="grid justify-items-center gap-4 py-9 text-center @2xl/main:py-11">
         <Sel className="size-14" />
         <div>

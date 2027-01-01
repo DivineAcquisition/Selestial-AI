@@ -77,7 +77,7 @@ export function useMaker() {
       } catch (caught) {
         const stopped = caught instanceof Stopped || control.signal.aborted;
         const words = messageOf(caught);
-        await report({ companyId, renderId, token, state: stopped ? "cancelled" : "failed", ...(stopped ? {} : { problem: words }) }).catch(() => undefined);
+        await report({ companyId, renderId, token, state: stopped ? "cancelled" : "failed", ...(stopped ? {} : { problem: words }) }).catch(() => { /* The render already says it failed; the server gives up on it by itself. */ });
       } finally {
         clearInterval(beat);
       }

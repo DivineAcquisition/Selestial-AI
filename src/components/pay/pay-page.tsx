@@ -35,7 +35,7 @@ export function PayPage({ token }: { token: string }) {
   useEffect(() => {
     if (!paymentId || typeof window === "undefined") return;
     const search = new URLSearchParams(window.location.search);
-    if (search.get("redirect_status") || search.get("square") === paymentId) void returned({ token, paymentId }).catch(() => undefined);
+    if (search.get("redirect_status") || search.get("square") === paymentId) void returned({ token, paymentId }).catch(() => { /* The provider's own notice brings the same answer a little later. */ });
   }, [paymentId, returned, token]);
 
   if (view === undefined) {
