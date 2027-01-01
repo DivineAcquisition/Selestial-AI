@@ -83,7 +83,7 @@ describe("journey evidence: the reports", () => {
 
   it("fails a partial run: not finished, or fewer checks than the script defines", () => {
     expect(verify("journeys", report("journeys", { complete: false })).reason).toMatch(/did not finish/);
-    expect(verify("journeys", report("journeys", { results: passing(MIN_CHECKS.journeys - 1) })).reason).toMatch(/only 13 of at least 14/);
+    expect(verify("journeys", report("journeys", { results: passing(MIN_CHECKS.journeys - 1) })).reason).toMatch(/only 14 of at least 15/);
     expect(verify("journeys", report("journeys", { results: [] })).reason).toMatch(/only 0/);
   });
 

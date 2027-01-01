@@ -21,6 +21,7 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { loadSupply } from "./lib/booking/capacity";
 import { userError } from "./lib/errors";
 import { holds } from "./lib/finance/authority";
+import { keptCents } from "./lib/finance/invoiceState";
 import { localDateKey } from "./lib/finance/settings";
 import { maySee } from "./lib/quality/cases";
 import { isManager } from "./lib/roles";
@@ -297,7 +298,7 @@ export const cash = companyQuery({
       const payments = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", w.from).lt("succeededAt", w.to)).take(READ_CAP + 1);
       const refunds = await ctx.db.query("refunds").withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", w.from).lt("settledAt", w.to)).take(READ_CAP + 1);
       const complete = payments.length <= READ_CAP && refunds.length <= READ_CAP;
-      return { complete, cash: cashBetween(payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: p.amountCents, status: p.status, succeededAt: p.succeededAt ?? null })), refunds.slice(0, READ_CAP).map((r) => ({ id: r._id, amountCents: r.amountCents, status: r.status, settledAt: r.settledAt ?? null })), w.from, w.to) };
+      return { complete, cash: cashBetween(payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: keptCents(p), status: p.status, succeededAt: p.succeededAt ?? null })), refunds.slice(0, READ_CAP).map((r) => ({ id: r._id, amountCents: r.amountCents, status: r.status, settledAt: r.settledAt ?? null })), w.from, w.to) };
     };
     const cur = await read(s.window);
     const prev = s.previous ? await read(s.previous) : null;

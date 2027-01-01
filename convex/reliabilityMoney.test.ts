@@ -358,8 +358,25 @@ describe("a dispute that is over", () => {
     await dispute("charge.dispute.closed", "lost");
     expect(await asked()).toBe(false);
     expect(await shown()).toBe("lost");
-    expect((await refund()).blocked).toContain("already took this payment back");
-    await expect(s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo: plan.bindsTo, clientKey: "refund-after-0002" })).rejects.toThrow("already took this payment back");
+    const after = await refund();
+    expect(after.blocked).toContain("already took this payment back");
+    // Neither one confirmed before the loss, whose amounts have changed since, nor one confirmed after it.
+    const ask = (bindsTo: string) => s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: false, bindsTo, clientKey: "refund-after-0002" });
+    await expect(ask(plan.bindsTo)).rejects.toThrow("Something changed since you reviewed this");
+    await expect(ask(after.bindsTo)).rejects.toThrow("already took this payment back");
+  });
+
+  it("takes off only what the bank took back, never money already refunded, and puts it back if the loss is overturned", async () => {
+    const { s, invoiceId, paymentId, dispute } = await disputed();
+    const plan = await s.as.query(api.finance.refundPreview, { companyId: s.companyId, paymentId, amountCents: 5000, alsoCredit: true });
+    await s.as.mutation(api.finance.requestRefund, { companyId: s.companyId, paymentId, amountCents: 5000, reason: "Goodwill.", alsoCredit: true, bindsTo: plan.bindsTo, clientKey: "refund-before-002" });
+    await soon(s.t);
+    const totals = async () => (await s.as.query(api.finance.invoice, { companyId: s.companyId, invoiceId })).totals;
+    expect(await totals()).toMatchObject({ paidCents: 24000, refundedCents: 5000, balanceCents: 0 });
+    await dispute("charge.dispute.closed", "lost");
+    expect(await totals()).toMatchObject({ paidCents: 5000, refundedCents: 5000, balanceCents: 19000 });
+    await dispute("charge.dispute.closed", "won");
+    expect(await totals()).toMatchObject({ paidCents: 24000, refundedCents: 5000, balanceCents: 0 });
   });
 });
 

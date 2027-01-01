@@ -27,6 +27,7 @@ import { ConvexHttpClient } from "convex/browser";
 
 import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
+import { lostDispute } from "./lost-dispute.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 const ADMIN_KEY = process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim() ?? "";
@@ -203,6 +204,37 @@ async function main() {
     expect(/^not found\.?$/i.test((await refused(as(outsider).query("members:list", { companyId }))).trim()), "an outsider read the member list");
   });
 
+  await check("the crew builder finds the one job without a cleaner behind more than 200 that have one, and says all are staffed only once every page is read", async () => {
+    const DAY = 86_400_000;
+    const busy = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Busy Cleaning", timezone: "America/Chicago" });
+    const from = Math.floor(Date.now() / DAY) * DAY;
+    const range = { companyId: busy, from, to: from + 15 * DAY };
+    const places = await admin().mutation("capacitySeed:customers", { companyId: busy, offset: 0, count: 10 });
+    await admin().mutation("capacitySeed:cleaners", { companyId: busy, offset: 0, count: 25 });
+    await admin().mutation("capacitySeed:jobs", { companyId: busy, places, offset: 0, count: 240, from: from + DAY, days: 12, held: true });
+    /** Every page the picker reads, as it reads them (src/components/app/cleaners/crews.tsx). */
+    const read = async () => {
+      const pages = [];
+      for (let cursor = null; ; cursor = pages.at(-1).continueCursor) {
+        pages.push(await as(owner).query("crews:jobsToStaff", { ...range, paginationOpts: { numItems: 100, cursor } }));
+        if (pages.at(-1).isDone) return pages;
+        expect(pages.length < 10, "the pages never ended");
+      }
+    };
+    const open = (pages) => pages.flatMap((one) => one.page).filter((job) => job.openPlaces > 0);
+    const staffed = await read();
+    expect(staffed.flatMap((one) => one.page).length === 240 && open(staffed).length === 0, `240 staffed jobs read as ${staffed.flatMap((one) => one.page).length}, ${open(staffed).length} of them open`);
+
+    // One more, after all of those, with nobody on it.
+    await admin().mutation("capacitySeed:jobs", { companyId: busy, places, offset: 0, count: 1, from: from + 13 * DAY, days: 1 });
+    const pages = await read();
+    const jobs = pages.flatMap((one) => one.page);
+    expect(new Set(jobs.map((job) => job.jobId)).size === 241 && jobs.length === 241, `241 jobs read as ${jobs.length}`);
+    expect(open(pages).length === 1 && jobs.at(-1).openPlaces === 1, `${open(pages).length} open jobs were found, not the one`);
+    expect(open(pages.slice(0, -1)).length === 0 && pages.slice(0, -1).every((one) => one.isDone === false), "a page before the last said it was the whole range");
+    return { jobs: jobs.length, pages: pages.length };
+  });
+
   await check("a role change takes effect on the very next call", async () => {
     const list = await as(owner).query("members:list", { companyId });
     const officeRow = list.find((row) => row.email === office.email);
@@ -277,6 +309,8 @@ async function main() {
     }
     return answers;
   });
+
+  await check("a lost card dispute stops counting as paid: the invoice is owed again and the Owner is told until it is settled", () => lostDispute({ owner: as(owner), admin: admin(), companyId }));
 }
 
 let complete = false;

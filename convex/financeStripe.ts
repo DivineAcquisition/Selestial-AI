@@ -889,6 +889,8 @@ export const webhookReceived = internalMutation({
       const next = event.disputeStatus ?? "needs_response";
       const settled = payment.dispute && FINAL_DISPUTES.has(payment.dispute.status);
       if (!settled || FINAL_DISPUTES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
+      // Lost, the bank gave the money back: the invoice is owed again.
+      await recompute(ctx, payment.invoiceId);
       if (event.type === "charge.dispute.created") await recordEvent(ctx, { companyId: payment.companyId, type: "payment.disputed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: event.amount ?? payment.amountCents } });
       return { handled: true };
     }
