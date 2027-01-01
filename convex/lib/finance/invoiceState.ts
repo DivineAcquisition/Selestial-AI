@@ -54,6 +54,16 @@ export function disputeState(payment: Pick<Doc<"payments">, "dispute">): "none" 
   return status === undefined ? "none" : status === "lost" || status === "prevented" ? status : FINAL_DISPUTES.has(status) ? "kept" : "open";
 }
 
+/**
+ * What is left of a received payment once a lost dispute is taken off: the bank gave that money back to the customer. Every
+ * sum of money received counts this, never `amountCents`. A dispute can cover less than the payment, or a tip on top of it,
+ * and money already refunded is taken off as a refund, not twice.
+ */
+export function keptCents(payment: Pick<Doc<"payments">, "amountCents" | "refundedCents" | "dispute">): number {
+  if (disputeState(payment) !== "lost") return payment.amountCents;
+  return payment.amountCents - Math.max(0, Math.min(payment.dispute!.amountCents, payment.amountCents - payment.refundedCents));
+}
+
 /** Why a dispute stops a refund, in words. Null when it doesn't: there was none, or it closed and the company kept the money. */
 export function disputeStopsRefund(payment: Pick<Doc<"payments">, "dispute">): string | null {
   const state = disputeState(payment);

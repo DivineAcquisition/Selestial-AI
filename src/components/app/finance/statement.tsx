@@ -31,7 +31,7 @@ export function StatementSheet({ customerId, onClose, onOpenInvoice }: { custome
   );
 }
 
-const KIND_WORD = { charge: "Charge", payment: "Payment", refund: "Refund", credit: "Credit", void: "Void" } as const;
+const KIND_WORD = { charge: "Charge", payment: "Payment", refund: "Refund", dispute: "Dispute", credit: "Credit", void: "Void" } as const;
 
 function Body({ customerId, onOpenInvoice }: { customerId: Id<"customers">; onOpenInvoice: (id: Id<"invoices">) => void }) {
   const { companyId } = useCompany();
