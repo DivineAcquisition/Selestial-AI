@@ -232,6 +232,12 @@ describe("who may", () => {
     expect(textOf('"selestial-" "sign-in=abc"')).toBe("selestial-sign-in=abc");
   });
 
+  it("takes Selestial's one test address only on a backend that isn't production", () => {
+    const on = (backend: string | undefined, typed = "sso-test.selestial.io") => (vi.stubEnv("CONVEX_CLOUD_URL", backend), domainFrom(typed).ok);
+    expect([on(undefined), on("https://stoic-gazelle-731.convex.cloud"), on("https://api.selestial.io"), on("https://some-test-backend.convex.cloud")]).toEqual([false, false, false, true]);
+    expect([on("https://some-test-backend.convex.cloud", "selestial.io"), on("https://some-test-backend.convex.cloud", "a.sso-test.selestial.io")]).toEqual([false, false]);
+  });
+
   it("never uses a live key off production", async () => {
     const s = await setUp();
     await proved(s);
