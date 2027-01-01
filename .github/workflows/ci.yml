@@ -583,12 +583,10 @@ jobs:
       # here can be one no customer meets. Reads the settings each publishes; changes nothing.
       - name: Sign-up asks the same questions here as live
         run: node scripts/sign-in-parity.mjs
-      # Billing and Stripe are answered on this machine under their own names, which means port 443.
-      - name: Chrome, the backend's image, and port 443
+      - name: Chrome and the backend's image
         run: |
           google-chrome --version
           docker pull "$CONVEX_BACKEND_IMAGE"
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
       - name: The whole day
         run: FIRST_DAY_REPORT=first-day.json node tests/trial-owner/stack.mjs
         env:
