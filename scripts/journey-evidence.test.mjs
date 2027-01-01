@@ -98,6 +98,9 @@ describe("journey evidence: the reports", () => {
       const defined = (readFileSync(file, "utf8").match(/await check\(/g) ?? []).length;
       expect(MIN_CHECKS[kind], kind).toBe(defined);
     }
+    // A check named with the kind of link runs once for each of the four.
+    const links = readFileSync("tests/backend/customer-links.mjs", "utf8");
+    expect(MIN_CHECKS["customer-links"]).toBe((links.match(/await check\("/g) ?? []).length + 4 * (links.match(/await check\(`\$\{kind\}/g) ?? []).length);
     // Signing in by a link stands in for signing up on a machine without the key. Such a run writes no report.
     const day = readFileSync("tests/trial-owner/day.ts", "utf8");
     expect(MIN_CHECKS["first-day"]).toBe((day.match(/await step\("(?!sign in by link")/g) ?? []).length);
@@ -134,8 +137,9 @@ describe("the CI workflow", () => {
   it("runs both journey scripts with their reports, then proves they ran on this commit", () => {
     expect(journeys).toContain("BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure");
     expect(journeys).toContain("REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs");
+    expect(journeys).toContain("CUSTOMER_LINKS_REPORT=customer-links.json node tests/backend/customer-links.mjs");
     expect(journeys).toContain("node scripts/journey-evidence.mjs preflight");
-    expect(journeys).toContain("node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json");
+    expect(journeys).toContain("node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json customer-links.json");
     expect(journeys).not.toMatch(/backend journeys did not run/);
   });
 

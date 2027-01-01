@@ -7,12 +7,13 @@ type Monitor = typeof import("./browser");
 
 let monitor: Promise<Monitor | null> | null = null;
 
-export function startMonitor() {
+/** `area` only on a page opened by a private link (./links.ts), where less is sent. */
+export function startMonitor(area?: string) {
   if (!DSN || typeof window === "undefined") return;
   // A blocker may refuse it. The product goes on without it, and its own reports (../app/report-failure.ts) still go.
   monitor ??= import("./browser").then(
     (loaded) => {
-      loaded.start(DSN, process.env.NEXT_PUBLIC_RELEASE);
+      loaded.start(DSN, process.env.NEXT_PUBLIC_RELEASE, area);
       return loaded;
     },
     () => null,

@@ -20,7 +20,7 @@ Every job runs in parallel (timings and caches: `docs/foundation/10-delivery-pip
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`). Fails if fewer checks ran than the file defines; the fixture probe is refused in CI |
 | Browser journeys (owner, 1/4) … (booking, 2/2) | The owner’s journeys and a customer’s booking in a real browser, over the app’s own server functions with stand-in providers (below, "Browser journeys") |
 | Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |
-| Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job (`ghcr.io/convex/convex-backend`, pinned to a commit SHA), this commit deployed to it without regenerating API types (the backend type check is the job above), `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, then `journey-evidence.mjs verify` (both reports exist, name this commit, are fresh, finished, and every check the scripts define passed) |
+| Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job (`ghcr.io/convex/convex-backend`, pinned to a commit SHA), this commit deployed to it without regenerating API types (the backend type check is the job above), `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, `customer-links.mjs` in a real browser (below), then `journey-evidence.mjs verify` (every report exists, name this commit, are fresh, finished, and every check the scripts define passed) |
 | A new owner's first day (real app, sign-up and backend) | The whole trial, from the marketing site to an invoice sent (below). Starts and fails closed as the backend journeys do, on the same key |
 | Release readiness | The one aggregate check, and the only one the release gate requires. Runs last, whatever the others did (`scripts/release-readiness.mjs`). Writes a table to the run's summary: each job passed, failed, did not run, was not needed for this change, or is missing configuration, plus what no machine can check (pending manual verification). Fails on a required job that failed, was cancelled, was skipped, or skipped its checks without a planned reason; on journeys that ran and failed; and on journeys missing their key once `REQUIRE_BACKEND_JOURNEYS` is `true`. On pull requests it is named **Pull request readiness** |
 
@@ -76,6 +76,10 @@ on a backend that is not production by name, so it sends to nobody:
 - the team two-step rule's Owner precondition holds;
 - staff factor evidence is accepted only from a verified token of the same session;
 - unsigned webhooks get a 4xx.
+
+`tests/backend/customer-links.mjs` then opens a quote, pay, sign and portal link in a real browser on the built site and breaks
+each one inside Convex. The customer sees what happened and can Retry, one report is sent, and it holds no name, contact detail,
+typed words or part of the link. Stripe's script is blocked, not answered, so no card is ever entered.
 
 Last local run: 13 of 13 passed on December 6, 2026, against a self-hosted backend on the session machine.
 

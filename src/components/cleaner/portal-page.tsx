@@ -22,7 +22,7 @@ import { cleanerTextWording } from "../../../convex/lib/texting/wording";
 import { ContactPortal } from "./contact-portal";
 import { GuidedOnboarding } from "./guided-onboarding";
 import { MyPay } from "./my-pay";
-import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row } from "./shell";
+import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row, sendFile } from "./shell";
 import { fmt, useMinute, zoned } from "./time";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
 
@@ -480,10 +480,7 @@ function StepCard({ step, view, token, onTab }: { step: Step; view: View; token:
             onPress={() =>
               run(async () => {
                 const storageIds: Id<"_storage">[] = [];
-                for (const file of files) {
-                  const response = await fetch(await uploadUrl({ token }), { method: "POST", headers: { "Content-Type": file.type }, body: file });
-                  storageIds.push(((await response.json()) as { storageId: Id<"_storage"> }).storageId);
-                }
+                for (const file of files) storageIds.push(await sendFile(await uploadUrl({ token }), file));
                 await submit({ token, key: step.key, text: note || undefined, storageIds });
                 return "Sent. The office will check it; nothing counts until they do.";
               })

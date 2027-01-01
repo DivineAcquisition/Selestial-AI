@@ -10,9 +10,9 @@
  *     Fails unless CLERK_SECRET_KEY is set and is a DEVELOPMENT key (sk_test_…). Prints neither the key nor any
  *     part of it. A production key (sk_live_…) is refused: the journeys create and delete people.
  *
- *   node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json
- *     Fails unless both reports exist, parse, name this exact commit (GITHUB_SHA), were written in the last few
- *     hours, finished (complete: true), hold at least every check the script defines, and every check passed.
+ *   node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json customer-links.json
+ *     Fails unless every report exists, parses, names this exact commit (GITHUB_SHA), was written in the last few
+ *     hours, finished (complete: true), holds at least every check the script defines, and every check passed.
  *
  *   node scripts/journey-evidence.mjs state
  *     Run by "Backend journeys: configuration" before the journeys job: says whether the job will run (ready),
@@ -29,7 +29,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 /** The checks each script defines (`await check(` in its source, `await step(` in tests/trial-owner/day.ts); scripts/journey-evidence.test.mjs keeps these in step. */
-export const MIN_CHECKS = { journeys: 16, "redesign-journeys": 9, "first-day": 19 };
+export const MIN_CHECKS = { journeys: 16, "redesign-journeys": 9, "customer-links": 13, "first-day": 19 };
 /** A report older than this is not evidence for this run. */
 export const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -127,7 +127,7 @@ if (isMain) {
   } else if (command === "verify") {
     const sha = process.env.GITHUB_SHA?.trim();
     let bad = 0;
-    for (const path of paths.length ? paths : ["journeys.json", "redesign-journeys.json"]) {
+    for (const path of paths.length ? paths : ["journeys.json", "redesign-journeys.json", "customer-links.json"]) {
       // A report is named after what it proves. One whose name says nothing known is never enough.
       const kind = path.split("/").pop().replace(/\.json$/, "");
       const report = readReport(path);
