@@ -1,7 +1,7 @@
 /**
  * What a new owner does on their first day, one function to a step, on whatever page they are given. Written once and run
  * twice: over the app's server functions with stand-in providers (tests/journey/trial-owner.journey.ts), and on the real
- * built app with real sign-in and a real throwaway Convex backend (tests/e2e/trial-owner.mjs).
+ * built app with real sign-in and a real throwaway Convex backend (tests/trial-owner/stack.mjs).
  *
  * Every step uses what a person sees: names of buttons and fields. None reads or writes the database.
  */
@@ -31,11 +31,17 @@ async function choose(page, within, label, option) {
 /** The company's date `days` from today, as a date field takes it. */
 export const dayFrom = (days, timeZone = "America/New_York") => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(Date.now() + days * 86_400_000));
 
-/** Step 1: names the company. */
-export async function createCompany(page, name) {
+/** Step 1: names the company. Somebody who pressed "Start free trial" is then shown the plans. */
+export async function createCompany(page, name, then = "What should your team help with first?") {
   await page.getByLabel("Company name").fill(name, { timeout: LONG });
   await page.getByRole("checkbox", { name: /I accept the/ }).first().click();
   await page.getByRole("button", { name: "Create company" }).click();
+  await page.getByRole("heading", { name: then }).first().waitFor({ timeout: LONG });
+}
+
+/** From the plans back to setup, by the button that is there for it. */
+export async function returnToSetup(page) {
+  await page.getByRole("link", { name: "Return to setup" }).or(page.getByRole("button", { name: "Return to setup" })).first().click({ timeout: LONG });
   await page.getByRole("heading", { name: "What should your team help with first?" }).first().waitFor({ timeout: LONG });
 }
 
@@ -145,7 +151,11 @@ export async function publishJob(page, { title }) {
   return page.getByRole("link", { name: "See the page" }).getAttribute("href", { timeout: LONG });
 }
 
-/** Step 8: a cleaner finds the job's page and applies. `page` is theirs, with nobody signed in. */
+/**
+ * Step 8: a cleaner finds the job's page and applies. `page` is theirs, with nobody signed in.
+ * @param {import("playwright").Page} page
+ * @param {{ url: string; name: string; email: string; seen?: (page: import("playwright").Page, name: string) => Promise<void> }} who
+ */
 export async function applyForJob(page, { url, name, email, seen }) {
   await page.goto(url);
   const [first, last] = name.split(" ");
@@ -165,15 +175,13 @@ export async function openApplicant(page, { name }) {
   await page.getByTestId("your-turn").waitFor({ timeout: LONG });
 }
 
-/** Step 9: decides to interview them, and books the time from the Calendar. */
+/** Step 9: decides to interview them, and books the time where the decision was made. */
 export async function bookInterview(page, { name, day }) {
   await page.getByTestId("your-turn").getByRole("button", { name: "Interview", exact: true }).click();
-  await page.getByTestId("your-turn").getByRole("button", { name: "Interview", exact: true }).waitFor({ state: "hidden", timeout: LONG });
-  await page.goto("/app/calendar");
-  await page.getByRole("button", { name: "Create", exact: true }).click({ timeout: LONG });
-  await page.getByRole("menuitem", { name: /interview/i }).click();
+  await page.getByTestId("your-turn").getByRole("button", { name: "Book the interview" }).click({ timeout: LONG });
   const form = page.getByRole("dialog", { name: "Book an interview" });
-  await choose(page, form, "Applicant", name);
+  // They are already chosen: this is about the person on the page.
+  await form.getByLabel("Applicant").filter({ hasText: name }).waitFor({ timeout: LONG });
   await choose(page, form, "Interviewer", /./);
   await form.getByLabel("Day").fill(day);
   await form.getByLabel("How to join").fill("We will call you");

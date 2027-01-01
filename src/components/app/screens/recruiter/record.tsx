@@ -214,7 +214,7 @@ function Told({ detail, onOpen }: { detail: ApplicationDetail; onOpen: () => voi
     : detail.facts.filter((fact) => fact.field !== "name").slice(0, 5).map((fact) => `${FACT_WORDS[fact.field] ?? fact.field.replace(/_/g, " ")}: ${fact.value}`);
   return (
     <Box over={detail.screening ? "Recruiter’s reading" : "What they told you"} className="@3xl/main:col-span-2" label="What they told you" testId="told">
-      {detail.screening ? <h2 className="mt-2.5 text-xl leading-tight font-semibold tracking-[-0.035em] text-strong">{RECOMMENDATION[detail.screening.recommendation].label}</h2> : null}
+      {detail.screening ? <h2 className="mt-2.5 text-xl leading-tight font-semibold tracking-[-0.035em] text-strong">{/* Once somebody has decided, it is what Recruiter thought then. */}{RECOMMENDATION[detail.screening.recommendation].label.replace("suggests", detail.stage === "screening" ? "suggests" : "suggested")}</h2> : null}
       <ul className="mt-4 grid gap-2 text-[0.95rem] leading-snug text-strong">
         {lines.map((line) => (
           <li key={line}>{line}</li>

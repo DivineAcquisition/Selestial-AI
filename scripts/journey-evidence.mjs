@@ -19,6 +19,8 @@
  *     has no key (missing_configuration) or is a fork's pull request (untrusted). Only "ready" starts the job, so
  *     a run without its key shows as skipped, never as a pass, and "Release readiness" names the missing setting.
  *
+ * "A new owner's first day" (tests/trial-owner/stack.mjs) follows the same rules with a report of its own, first-day.json.
+ *
  * When the job runs, it runs preflight and verify, so "Backend journeys" is green only when the journeys ran and
  * passed on this revision. "Release readiness" (scripts/release-readiness.mjs), which the release gate requires,
  * fails if they ran and failed; it fails on a missing key too once the repository variable
@@ -26,8 +28,8 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
-/** The checks each script defines (`await check(` in its source); scripts/journey-evidence.test.mjs keeps these in step. */
-export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9 };
+/** The checks each script defines (`await check(` in its source, `await step(` in tests/trial-owner/day.ts); scripts/journey-evidence.test.mjs keeps these in step. */
+export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9, "first-day": 18 };
 /** A report older than this is not evidence for this run. */
 export const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -63,6 +65,7 @@ export function journeyState({ hasKey, event, headRepo, repo }) {
 export function verifyReport(kind, report, { sha, now = Date.now(), maxAgeMs = MAX_AGE_MS, minChecks = MIN_CHECKS[kind] } = {}) {
   const no = (reason) => ({ ok: false, reason: `${kind}: ${reason}` });
   if (!sha || !/^[0-9a-f]{40}$/i.test(sha)) return no("the commit under test is unknown (GITHUB_SHA).");
+  if (!minChecks) return no("nothing is known of a run by this name.");
   if (report === undefined || report === null) return no("no report was written.");
   if (typeof report !== "object" || Array.isArray(report)) return no("the report is not in the expected form (an older script, or a partial write).");
   if (report.kind !== kind) return no(`the report is for "${report.kind ?? "nothing"}", not ${kind}.`);
@@ -73,7 +76,7 @@ export function verifyReport(kind, report, { sha, now = Date.now(), maxAgeMs = M
   if (now - at > maxAgeMs) return no(`the report is stale (written ${Math.round((now - at) / 60_000)} minutes ago).`);
   if (report.complete !== true) return no("the run did not finish (setup failed or it was interrupted).");
   const results = Array.isArray(report.results) ? report.results : [];
-  if (results.length < (minChecks ?? 1)) return no(`only ${results.length} of at least ${minChecks} checks ran.`);
+  if (results.length < minChecks) return no(`only ${results.length} of at least ${minChecks} checks ran.`);
   const failed = results.filter((row) => row?.ok !== true);
   if (failed.length) return no(`${failed.length} check(s) failed: ${failed.map((row) => row?.name ?? "unnamed").slice(0, 5).join("; ")}.`);
   return { ok: true, checks: results.length };
@@ -123,10 +126,10 @@ if (isMain) {
     console.log("A development sign-in key is set.");
   } else if (command === "verify") {
     const sha = process.env.GITHUB_SHA?.trim();
-    const kinds = { "journeys.json": "journeys", "redesign-journeys.json": "redesign-journeys" };
     let bad = 0;
-    for (const path of paths.length ? paths : Object.keys(kinds)) {
-      const kind = kinds[path.split("/").pop()] ?? path;
+    for (const path of paths.length ? paths : ["journeys.json", "redesign-journeys.json"]) {
+      // A report is named after what it proves. One whose name says nothing known is never enough.
+      const kind = path.split("/").pop().replace(/\.json$/, "");
       const report = readReport(path);
       const result = verifyReport(kind, report === "unparseable" ? "unparseable" : report, { sha });
       if (result.ok) console.log(`${kind}: ${result.checks} checks passed on ${sha.slice(0, 7)}.`);

@@ -74,6 +74,7 @@ export const CI_REQUIRED_JOBS = [
   "Backend journeys: configuration",
   // Skipped (no key) is not a failure here; the aggregate decides whether that is allowed.
   "Backend journeys (real sign-in, throwaway backend)",
+  "A new owner's first day (real app, sign-up and backend)",
 ];
 
 export const DEFAULT_REQUIRED_CHECKS = [AGGREGATE_CHECK];
