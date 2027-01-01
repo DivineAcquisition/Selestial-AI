@@ -31,6 +31,13 @@ async function choose(page, within, label, option) {
 /** The company's date `days` from today, as a date field takes it. */
 export const dayFrom = (days, timeZone = "America/New_York") => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(Date.now() + days * 86_400_000));
 
+/** Half an hour that starts in `hours` hours, to the hour, by the clock on the company's wall. */
+export function slotIn(hours, timeZone = "America/New_York") {
+  const at = new Date(Date.now() + hours * 3_600_000);
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(at);
+  return { day: new Intl.DateTimeFormat("en-CA", { timeZone }).format(at), from: `${hour}:00`, to: `${hour}:30` };
+}
+
 /** Step 1: names the company. Somebody who pressed "Start free trial" is then shown the plans. */
 export async function createCompany(page, name, then = "What should your team help with first?") {
   await page.getByLabel("Company name").fill(name, { timeout: LONG });
@@ -175,8 +182,12 @@ export async function openApplicant(page, { name }) {
   await page.getByTestId("your-turn").waitFor({ timeout: LONG });
 }
 
-/** Step 9: decides to interview them, and books the time where the decision was made. */
-export async function bookInterview(page, { name, day }) {
+/**
+ * Step 9: decides to interview them, and books the time where the decision was made.
+ * @param {import("playwright").Page} page
+ * @param {{ name: string; day: string; from?: string; to?: string }} when
+ */
+export async function bookInterview(page, { name, day, from, to }) {
   await page.getByTestId("your-turn").getByRole("button", { name: "Interview", exact: true }).click();
   await page.getByTestId("your-turn").getByRole("button", { name: "Book the interview" }).click({ timeout: LONG });
   const form = page.getByRole("dialog", { name: "Book an interview" });
@@ -184,17 +195,25 @@ export async function bookInterview(page, { name, day }) {
   await form.getByLabel("Applicant").filter({ hasText: name }).waitFor({ timeout: LONG });
   await choose(page, form, "Interviewer", /./);
   await form.getByLabel("Day").fill(day);
+  if (from) await form.getByLabel("Starts").fill(from);
+  if (to) await form.getByLabel("Ends").fill(to);
   await form.getByLabel("How to join").fill("We will call you");
   await form.getByRole("button", { name: "Book the interview" }).click();
   await form.waitFor({ state: "hidden", timeout: LONG });
 }
 
-/** Step 10: offers them the role. It reaches them when the button is let go. */
-export async function makeOffer(page, { name }) {
+/**
+ * Step 10: offers them the role. It reaches them when the button is let go. Recruiter reminds them a day before their
+ * interview. Within that day (`reminder: "due"`) the reminder is ready and is dealt with first. Before it ("planned") the
+ * page says when it goes, and the decision is there to be made.
+ * @param {import("playwright").Page} page
+ * @param {{ name: string; reminder: "due" | "planned" }} who
+ */
+export async function makeOffer(page, { name, reminder }) {
   await openApplicant(page, { name });
   const turn = page.getByTestId("your-turn");
-  // Recruiter has the interview's reminder ready. The decision is asked for once that is dealt with.
-  await turn.getByRole("button", { name: "Send interview reminder" }).click({ timeout: LONG });
+  if (reminder === "due") await turn.getByRole("button", { name: "Send interview reminder" }).click({ timeout: LONG });
+  else await turn.getByText(`Recruiter reminds ${name.split(" ")[0]}`).waitFor({ timeout: LONG });
   await turn.getByRole("button", { name: "Change the words" }).click({ timeout: LONG });
   await turn.getByLabel("When they start").fill("Monday week, after a paid trial shift.");
   await turn.getByLabel("What you expect").fill("Weekdays, 8am to 4pm, to our checklist.");
