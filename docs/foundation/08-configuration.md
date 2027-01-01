@@ -226,6 +226,7 @@ the code has a safe default.
 | `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google Drive picker app id | Vercel | Public | Prod |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |
+| `NEXT_PUBLIC_SENTRY_DSN` | Where the signed-in product reports what broke. Unset: nothing is loaded or sent. Do the steps in docs/operations/14-error-tracking.md first | Vercel | Public | **Prod only**, not set |
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
 | `NEXT_PUBLIC_GHL_CHAT_WIDGET` | The public marketing chat widget. On unless set to `off` (`src/lib/marketing/ghl-chat.ts`) | Vercel | Public | Optional; unset means on |
 | `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
