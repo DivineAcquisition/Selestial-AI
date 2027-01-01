@@ -47,7 +47,9 @@ White Glass changes how a box looks, never how these work. Each keeps its steps,
 `tests/journey/custom-areas.journey.ts` uses an agreement, a service, the studio, the canvas and the pipeline for real and reads each back after a reload.
 Live Jobs, hiring, booking forms, launching ads and the Creative Studio have journeys of their own. A restyle that breaks one fails.
 
-## What is still to change
+## What may not come back
 
-`src/components/app/white-glass.test.ts` lists the files still drawn with the two older looks: the violet panel (`VioletPanel`, 09) and the
-clear violet sheet (`GLASS`, 10). The list only gets shorter.
+`src/components/app/white-glass.test.ts` fails when a screen is drawn with an older look: the violet panel, or a box painted with a gradient.
+Two pictures are named there, because they are drawings and not boxes. The violet panel and the clear violet sheet are deleted.
+
+Still to change: boxes drawn by hand with a gray border instead of `WHITE`, and the orange notices.

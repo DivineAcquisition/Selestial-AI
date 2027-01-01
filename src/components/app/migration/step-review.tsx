@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -94,7 +95,7 @@ export function ReviewStep() {
         </div>
       ) : null}
       {pending.map((group) => (
-        <div key={group.key} className="grid gap-3 rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.07] to-transparent p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+        <div key={group.key} className={cn("grid gap-3 rounded-2xl p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center", WHITE)}>
           <span className="grid size-9 place-items-center rounded-lg bg-brand-500/15 text-brand-300">
             <Building2 className="size-4" aria-hidden />
           </span>

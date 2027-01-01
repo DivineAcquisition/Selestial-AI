@@ -22,6 +22,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { calendarDate } from "@/lib/app/finance";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -64,7 +66,7 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <IntegrationMark id="meta" size="sm" /> Meta, through Selestial{preview.simulated ? " (simulated)" : ""}
         </p>
-        <h2 id="run-meta" className="mt-1 font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.5rem]">
+        <h2 id="run-meta" className={cn(BIG, "mt-1")}>
           {title}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">

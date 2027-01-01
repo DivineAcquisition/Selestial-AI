@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
-import { onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { HouseIcon, MapPin, Plus, RefreshCw, Search, User } from "@/components/icons";
 import { EmptyState } from "@/components/app/agentic";
@@ -24,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/app/format";
 import { QUOTES_PATH, workspaceHref } from "@/lib/app/sales-workspace";
 import { cn } from "@/lib/utils";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -95,24 +95,24 @@ export function InternalBookingScreen() {
 
   return (
     <div className="min-w-0">
-      <VioletPanel className="p-6 sm:p-8 @3xl/main:p-11">
-        <p className="text-sm font-medium text-white/85">Internal Booking</p>
-        <h1 className="mt-1 font-heading text-[2.4rem] leading-[1.02] font-semibold tracking-[-0.05em] @3xl/main:text-[3.75rem]">Who’s calling?</h1>
-        <div className="mt-5 max-w-2xl @3xl/main:mt-7">
+      <Glass trace className="p-5 sm:p-6">
+        <p className="text-sm font-medium text-muted-foreground">Internal Booking</p>
+        <h1 className={cn("mt-1", BIG)}>Who’s calling?</h1>
+        <div className="mt-4 max-w-2xl">
           <label className="relative block">
             <span className="sr-only">Find the client by name, number or address</span>
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 text-brand-500 dark:text-brand-300" />
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-brand-500 dark:text-brand-300" />
             <input
               type="search"
               value={caller}
               maxLength={100}
               onChange={(event) => setCaller(event.target.value)}
               placeholder="Name, number or address"
-              className="h-16 w-full rounded-[1.4rem] bg-card pr-5 pl-14 text-lg text-strong placeholder:text-muted-foreground focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="h-14 w-full rounded-2xl border border-control bg-card pr-4 pl-12 text-lg text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
             />
           </label>
           {searching ? (
-            <div className="mt-2 rounded-[1.4rem] bg-card p-2 text-strong" aria-live="polite">
+            <div className="mt-2 text-strong" aria-live="polite">
               {found === undefined ? (
                 <p className="px-3 py-3 text-sm text-muted-foreground">Looking…</p>
               ) : found.length === 0 ? (
@@ -145,14 +145,14 @@ export function InternalBookingScreen() {
           ) : null}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className={onVioletQuiet} disabled={busy !== null} aria-busy={busy === "one_time" || undefined} onClick={() => create("one_time")}>
+          <Button size="lg" variant="outline" disabled={busy !== null} aria-busy={busy === "one_time" || undefined} onClick={() => create("one_time")}>
             <Plus aria-hidden className="size-4" /> New booking
-          </button>
-          <button type="button" className={onVioletQuiet} disabled={busy !== null} aria-busy={busy === "recurring" || undefined} onClick={() => create("recurring", { recurring: true })}>
+          </Button>
+          <Button size="lg" variant="outline" disabled={busy !== null} aria-busy={busy === "recurring" || undefined} onClick={() => create("recurring", { recurring: true })}>
             <RefreshCw aria-hidden className="size-4" /> New recurring booking
-          </button>
+          </Button>
         </div>
-      </VioletPanel>
+      </Glass>
       <FormError message={error} />
 
       <section aria-labelledby="drafts-heading" className="mt-8 grid gap-4">

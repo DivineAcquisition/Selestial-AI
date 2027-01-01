@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { Checkbox } from "@/components/ui/selection";
+import { BIG } from "@/components/app/white-glass";
 
 export function ComingSoonAgentPage({ agent }: { agent: ComingSoonAgent }) {
   return (
@@ -75,7 +76,7 @@ function Hero({ agent }: { agent: ComingSoonAgent }) {
             <Sparkles aria-hidden className="size-3.5" />
             {agent.department} · Coming soon
           </p>
-          <h1 className="mt-1 font-heading text-3xl tracking-tight text-strong sm:text-4xl">{agent.name}</h1>
+          <h1 className={cn(BIG, "mt-1")}>{agent.name}</h1>
           <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base md:mx-0">{agent.pitch}</p>
           <p className="mt-2 text-xs text-muted-foreground">{agent.plan}</p>
         </div>

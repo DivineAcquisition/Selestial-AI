@@ -12,8 +12,9 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
-import { Door, Doors, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
+import { BIG, Glass, IconTile, TRACE, WHITE } from "@/components/app/white-glass";
 import { ArrowLeft, CalendarIcon, ChevronDown, FileText, HistoryIcon, Phone, Sparkles, ThumbsUp, TriangleAlert, User, Wallet, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,9 @@ export function standing(profile: Profile): string {
   return profile.status === "onboarding" ? "Almost there." : "Can’t work yet.";
 }
 
+/** Their own next step is the press to make: someone who is ready to start, or back from a break. Otherwise what needs fixing comes first. */
+const leads = (profile: Profile) => profile.viewer.manager && (profile.status === "paused" || (profile.status === "onboarding" && profile.readiness.blockers.length === 0));
+
 function Hero({ profile, compact, onSection }: { profile: Profile; compact: boolean; onSection: (section: SectionId) => void }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
@@ -58,48 +62,48 @@ function Hero({ profile, compact, onSection }: { profile: Profile; compact: bool
   const make = (status: "ready" | "paused") => void run(() => setStatus({ companyId, cleanerId: profile.cleanerId, status }));
   const manager = profile.viewer.manager;
   return (
-    <VioletPanel label={profile.name}>
-      <div className={cn("grid gap-5 p-5", !compact && "@2xl/main:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/main:items-center @2xl/main:gap-7 @2xl/main:p-8")}>
-        <Avatar name={profile.name} initials={profile.initials} photoUrl={profile.photoUrl} size="xl" className={cn("ring-4 ring-white", !compact && "@2xl/main:size-28 @2xl/main:text-3xl")} />
+    <Glass label={profile.name} trace={leads(profile)}>
+      <div className={cn("grid gap-5 p-5", !compact && "@2xl/main:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/main:items-center @2xl/main:gap-6 @2xl/main:p-6")}>
+        <Avatar name={profile.name} initials={profile.initials} photoUrl={profile.photoUrl} size="xl" className={cn(!compact && "@2xl/main:size-24 @2xl/main:text-3xl")} />
         <div className="min-w-0">
-          <p className="text-base font-medium">
-            {profile.name} <span className="text-white/85">· {ENGAGEMENT_WORDS[profile.engagement]}{profile.subcontractor ? `, ${profile.subcontractor.name}` : ""}</span>
+          <p className="text-sm font-medium text-strong">
+            {profile.name} <span className="text-muted-foreground">· {ENGAGEMENT_WORDS[profile.engagement]}{profile.subcontractor ? `, ${profile.subcontractor.name}` : ""}</span>
           </p>
-          <h1 className={cn("mt-1 font-heading text-[2.25rem] leading-[1.02] font-semibold tracking-[-0.045em] text-balance", !compact && "@2xl/main:text-[3.25rem]")}>
+          <h1 className={cn("mt-1", BIG)}>
             <span className="sr-only">{profile.name}: </span>
             {standing(profile)}
           </h1>
-          <p className="mt-2 text-base leading-snug">{line}</p>
+          <p className="mt-1.5 text-base leading-snug text-muted-foreground">{line}</p>
           {profile.rehireRestricted ? <Badge variant="warning" className="mt-2">Rehire restricted</Badge> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           {manager && profile.status === "onboarding" && missing.length === 0 ? (
-            <button type="button" disabled={busy} onClick={() => make("ready")} className={onViolet}>
+            <Button size="lg" variant="primary" disabled={busy} onClick={() => make("ready")}>
               Make active
-            </button>
+            </Button>
           ) : missing.length > 0 && profile.status !== "ended" ? (
-            <button type="button" onClick={() => onSection("onboarding")} className={onViolet}>
+            <Button size="lg" variant={profile.attention.length ? "outline" : "primary"} onClick={() => onSection("onboarding")}>
               See what’s missing
-            </button>
+            </Button>
           ) : null}
           {manager && profile.status === "paused" ? (
-            <button type="button" disabled={busy} onClick={() => make("ready")} className={onViolet}>
+            <Button size="lg" variant="primary" disabled={busy} onClick={() => make("ready")}>
               Bring them back
-            </button>
+            </Button>
           ) : null}
           {profile.phone ? (
-              <a href={`tel:${profile.phone.replace(/[^\d+]/g, "")}`} className={missing.length > 0 || profile.status !== "ready" ? onVioletQuiet : onViolet}>
+              <Button size="lg" variant={missing.length > 0 || profile.status !== "ready" || profile.attention.length ? "outline" : "primary"} render={<a href={`tel:${profile.phone.replace(/[^\d+]/g, "")}`} />}>
                 <Phone className="size-4" aria-hidden /> Call {firstName(profile.name)}
-              </a>
+              </Button>
           ) : null}
         </div>
       </div>
       {error ? (
-        <div className="px-5 pb-5 @2xl/main:px-8">
+        <div className="px-5 pb-5 @2xl/main:px-6">
           <FormError message={error} />
         </div>
       ) : null}
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -113,15 +117,13 @@ function FixFirst({ profile, onSection }: { profile: Profile; onSection: (sectio
   const urgent = first.severity === "urgent" || Boolean(job);
   return (
     <section aria-label="Needs you" className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-[1.35rem] border border-border bg-card p-3.5 shadow-(--elevation-xs) sm:p-4">
-        <span className={cn("grid size-11 shrink-0 place-items-center rounded-2xl text-white", urgent ? "bg-[linear-gradient(180deg,#f4767c,#d6373f)]" : "bg-[linear-gradient(180deg,#8e6df6,#5a2bdc)]")}>
-          <TriangleAlert className="size-5" aria-hidden />
-        </span>
+      <div className={cn("flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-2xl px-4 py-3.5", WHITE, !leads(profile) && TRACE)}>
+        <IconTile icon={TriangleAlert} className={urgent ? "bg-destructive/10 text-destructive-foreground dark:bg-destructive/15" : undefined} />
         <div className="min-w-0 flex-1 basis-52">
           <h2 className="text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{first.title}</h2>
           <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{first.detail}</p>
         </div>
-        <Button variant="primary" size="sm" className="max-sm:order-last max-sm:h-11 max-sm:w-full" onClick={() => (job ? openJob({ kind: "job", id: job as Id<"jobs"> }) : onSection(first.section === "overview" ? "onboarding" : (first.section as SectionId)))}>
+        <Button variant={leads(profile) ? "outline" : "primary"} size="sm" className="max-sm:order-last max-sm:h-11 max-sm:w-full" onClick={() => (job ? openJob({ kind: "job", id: job as Id<"jobs"> }) : onSection(first.section === "overview" ? "onboarding" : (first.section as SectionId)))}>
           Fix it
         </Button>
         {others.length > 0 || first.selestial ? (
@@ -212,7 +214,7 @@ export function PersonSection({ profile, section, onBack }: { profile: Profile; 
             {back}
           </button>
         )}
-        <h1 className="mt-1.5 font-heading text-[2rem] leading-tight font-semibold tracking-[-0.045em] text-strong @2xl/main:text-[2.5rem]">{title}</h1>
+        <h1 className={cn(BIG, "mt-1.5")}>{title}</h1>
       </div>
       <SectionBody section={section} profile={profile} />
     </div>

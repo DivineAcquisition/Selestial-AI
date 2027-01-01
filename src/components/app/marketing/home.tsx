@@ -15,7 +15,7 @@ import { BrandMark } from "@/components/app/integration-mark";
 import { WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, CalendarIcon, ChevronRight, CheckCircle2, Lightbulb, Megaphone, Palette, Rocket, Sparkles, Users } from "@/components/icons";
@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { longDay, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, FIGURE, Glass, PRESS, WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Goal, ServiceKind } from "../../../../convex/lib/marketing/spec";
@@ -56,12 +57,12 @@ function Week({ days, timezone }: { days: Day[]; timezone: string }) {
         <li
           key={day.at}
           className={cn(
-            "flex h-32 min-w-0 flex-col items-center rounded-2xl py-3 @3xl/main:h-44 @3xl/main:rounded-[1.35rem] @3xl/main:py-4",
-            day.room === "fits" ? "bg-[linear-gradient(180deg,#ffe28a,#ffc545)] text-[#4e3500]" : "bg-white/15 text-white ring-1 ring-white/20 ring-inset",
+            "flex h-28 min-w-0 flex-col items-center rounded-2xl py-3 @3xl/main:h-32",
+            day.room === "fits" ? "bg-brand-soft text-state-selected-ink ring-[1.5px] ring-brand-500/45 ring-inset" : "text-muted-foreground ring-1 ring-border ring-inset",
           )}
         >
           <span className="text-xs font-medium @3xl/main:text-sm">{part(day.at, { weekday: "short" })}</span>
-          <span className="mt-0.5 font-heading text-2xl leading-tight font-semibold tracking-[-0.05em] tabular-nums @3xl/main:text-[2.1rem]">{part(day.at, { day: "numeric" })}</span>
+          <span className="mt-0.5 font-heading text-2xl leading-tight font-semibold tracking-[-0.05em] tabular-nums ">{part(day.at, { day: "numeric" })}</span>
           <span className="mt-auto text-xs font-semibold @3xl/main:text-sm">{ROOM_WORDS[day.room]}</span>
         </li>
       ))}
@@ -81,34 +82,34 @@ function Lead({ overview, canWork, launching, busy, start, onWhy }: { overview: 
   const ask = room > 0 ? "Want an ad that fills them?" : caution ? caution.title : card ? card.title : "Build the first ad.";
   const why = room > 0 ? (card?.why ?? "Crews are free on those days.") : (caution?.why ?? card?.why ?? "Say what you want more of. Marketing writes the ad and you decide what happens to it.");
   return (
-    <VioletPanel label="What to advertise" className="grid items-center gap-8 p-5 @md/main:p-7 @4xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @4xl/main:gap-10 @4xl/main:p-9">
+    <Glass trace label="What to advertise" className="grid items-center gap-7 p-5 sm:p-6 @4xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @4xl/main:gap-10">
       <div className="min-w-0">
         {week.length ? <Week days={week} timezone={timezone} /> : null}
-        <h2 className={cn("font-heading text-[1.7rem] leading-[1.08] font-semibold tracking-[-0.04em] text-balance @2xl/main:text-[2.3rem]", week.length && "mt-7")}>{ask}</h2>
-        <p className="mt-2.5 max-w-xl text-base leading-relaxed text-white/88">{why}</p>
+        <h2 className={cn(BIG, week.length && "mt-6")}>{ask}</h2>
+        <p className="mt-2.5 max-w-xl text-base leading-relaxed text-muted-foreground">{why}</p>
         <div className="mt-5 flex flex-wrap gap-2">
           {canWork && launching && !(caution && room === 0) ? (
-            <Link href={`${MARKETING_PATH}/launch`} className={onViolet}>
+            <Button size="lg" variant="primary" render={<Link href={`${MARKETING_PATH}/launch`} />}>
               Launch ads
-            </Link>
+            </Button>
           ) : null}
           {canWork && !(caution && room === 0) ? (
-            <button type="button" disabled={busy} onClick={() => void start(card?.start ?? {})} className={launching ? onVioletQuiet : onViolet}>
+            <Button size="lg" variant={launching ? "outline" : "primary"} disabled={busy} onClick={() => void start(card?.start ?? {})}>
               Make the ad
-            </button>
+            </Button>
           ) : null}
           {overview.opportunities.length || overview.missing.length ? (
-            <button type="button" onClick={onWhy} className={onVioletQuiet}>
+            <Button size="lg" variant="outline" onClick={onWhy}>
               {overview.opportunities.length ? "See why" : "What it needs"}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
       <div className="mx-auto w-full max-w-xs @4xl/main:max-w-sm">
         <AdPreview channel={own?.channel ?? "meta_to_booking"} ad={own?.ad ?? EXAMPLE} room={own ? roomOfGoal(own.channel, own.goal) : kind} caption={false} />
-        <p className="mt-3 text-center text-sm text-white/88">{own ? `Yours: ${own.name}` : "An example. Yours uses your own words and photos."}</p>
+        <p className="mt-3 text-center text-sm text-muted-foreground">{own ? `Yours: ${own.name}` : "An example. Yours uses your own words and photos."}</p>
       </div>
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -116,22 +117,22 @@ function Lead({ overview, canWork, launching, busy, start, onWhy }: { overview: 
 export function MoneyToJobs({ totals, showMoney }: { totals: Totals; showMoney: boolean }) {
   const { timezone } = useCompany();
   const steps = [
-    ...(showMoney ? [{ label: "Spent on ads", value: totals.spendCents === null ? "Not known" : dollars(totals.spendCents), hint: totals.spendCents === null ? "No spend reported yet" : "What the platforms reported", tone: "bg-[linear-gradient(155deg,#8258f2,#4c20c6)]" }] : []),
-    { label: "Jobs booked", value: String(totals.booked), hint: "Matched in your records", tone: "bg-[linear-gradient(155deg,#3b82e6,#1d56b0)]" },
-    ...(showMoney ? [{ label: "Earned so far", value: dollars(totals.revenueCents), hint: `${plural(totals.completed, "job")} finished`, tone: "bg-[linear-gradient(155deg,#1c9f79,#0c6e52)]" }] : []),
+    ...(showMoney ? [{ label: "Spent on ads", value: totals.spendCents === null ? "Not known" : dollars(totals.spendCents), hint: totals.spendCents === null ? "No spend reported yet" : "What the platforms reported" }] : []),
+    { label: "Jobs booked", value: String(totals.booked), hint: "Matched in your records" },
+    ...(showMoney ? [{ label: "Earned so far", value: dollars(totals.revenueCents), hint: `${plural(totals.completed, "job")} finished` }] : []),
   ];
   return (
     <section aria-label="What your launched ads led to">
-      <Link href={`${MARKETING_PATH}/results`} className="group block rounded-[1.75rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
-        <dl className="grid gap-2 overflow-hidden rounded-[1.75rem] text-white @2xl/main:auto-cols-fr @2xl/main:grid-flow-col @2xl/main:gap-0">
+      <Link href={`${MARKETING_PATH}/results`} className={cn("block rounded-3xl px-5 py-4 @2xl/main:py-5", PRESS)}>
+        <dl className="grid gap-4 @2xl/main:auto-cols-fr @2xl/main:grid-flow-col @2xl/main:gap-0">
           {steps.map((step, index) => (
-            <div key={step.label} className={cn("relative flex flex-col rounded-[1.35rem] px-5 py-4 @2xl/main:rounded-none @2xl/main:py-6", index ? "@2xl/main:pl-11" : "@2xl/main:pl-7", step.tone)}>
-              <dt className="text-base font-medium">{step.label}</dt>
-              <dd className="mt-2 font-heading text-[2.6rem] leading-none font-semibold tracking-[-0.055em] tabular-nums @4xl/main:text-[3.6rem]">{step.value}</dd>
-              <dd className="mt-2.5 text-sm text-white/90">{step.hint}</dd>
+            <div key={step.label} className={cn("relative flex flex-col", index && "@2xl/main:pl-9")}>
+              <dt className="text-base font-medium text-strong">{step.label}</dt>
+              <dd className={cn(FIGURE, "mt-2 text-4xl")}>{step.value}</dd>
+              <dd className="mt-2 text-sm text-muted-foreground">{step.hint}</dd>
               {index ? (
-                <span aria-hidden className="absolute top-1/2 -left-5 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-white text-[#4f26c6] shadow-[0_10px_20px_-10px_rgb(20_8_60/.7)] @2xl/main:grid">
-                  <ChevronRight className="size-5" />
+                <span aria-hidden className="absolute top-1/2 left-0 hidden -translate-y-1/2 text-later @2xl/main:block">
+                  <ChevronRight className="size-6" />
                 </span>
               ) : null}
             </div>
@@ -188,7 +189,7 @@ function NeedsYou({ overview, canWork }: { overview: MarketingOverview; canWork:
       <h2 id="marketing-needs" className="font-heading type-section text-strong">
         {headline}
       </h2>
-      <div className="rounded-[1.75rem] border border-border bg-card p-1.5 shadow-(--elevation-xs) sm:p-2">
+      <Glass className="p-1.5 sm:p-2">
         <ul className="grid gap-0.5">
           {[...waiting, ...ready, ...drafts].map((row) => (
             <li key={row.id} data-attention={row.state}>
@@ -197,7 +198,7 @@ function NeedsYou({ overview, canWork }: { overview: MarketingOverview; canWork:
           ))}
           {notes.map((note) => (
             <li key={note.id} data-attention={note.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-2xl p-2 sm:flex-nowrap sm:p-2.5">
-              <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-warning/12 text-warning-foreground">
+              <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20">
                 <AlertTriangle className="size-5" />
               </span>
               <span className="min-w-0 flex-1 basis-48">
@@ -212,7 +213,7 @@ function NeedsYou({ overview, canWork }: { overview: MarketingOverview; canWork:
             </li>
           ))}
         </ul>
-      </div>
+      </Glass>
       {hidden > 0 ? <OpenLink href={`${MARKETING_PATH}/campaigns`}>{`${hidden} more in Campaigns`}</OpenLink> : null}
       {ready.length ? <p className="text-sm text-muted-foreground">You launch it. An ad runs only from an ad account you connected, inside an ad-spend authorization from the Owner and its daily limit.</p> : null}
     </section>
@@ -225,9 +226,9 @@ function Idea({ card, canWork, busy, start, run }: { card: Opportunity; canWork:
   const [asked, setAsked] = useState(false);
   const Icon = card.tone === "caution" ? AlertTriangle : Lightbulb;
   return (
-    <li className="grid content-start gap-2.5 rounded-[1.35rem] border border-border bg-card p-4">
+    <li className={cn("grid content-start gap-2.5 rounded-2xl p-4", WHITE)}>
       <h3 className="flex items-start gap-2.5 text-base leading-snug font-semibold tracking-[-0.015em] text-strong">
-        <Icon aria-hidden className={cn("mt-0.5 size-4.5 shrink-0", card.tone === "caution" ? "text-warning-foreground" : "text-brand-300")} />
+        <Icon aria-hidden className="mt-0.5 size-4.5 shrink-0 text-brand-300" />
         {card.title}
       </h3>
       <p className="text-sm text-foreground">{card.why}</p>

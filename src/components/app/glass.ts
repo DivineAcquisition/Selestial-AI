@@ -43,8 +43,3 @@ export const SQUARES = [
   "bg-[linear-gradient(145deg,#7d5cf0,#3d1aa8)]",
   "bg-[linear-gradient(145deg,#8a72ea,#5438b8)]",
 ] as const;
-
-/** The clear violet sheet Approvals wore before White Glass. Going: nothing new may use it (white-glass.test.ts). */
-export const GLASS =
-  "border border-white/80 bg-[radial-gradient(75%_90%_at_100%_0%,rgb(140_104_250/.24),transparent_70%),linear-gradient(155deg,rgb(255_255_255/.94),rgb(238_232_255/.8))] shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(104_56_239/.13),0_22px_34px_-26px_rgb(74_32_200/.5)] backdrop-blur-xl dark:border-white/10 dark:bg-[radial-gradient(75%_90%_at_100%_0%,rgb(140_104_250/.3),transparent_70%),linear-gradient(155deg,rgb(34_29_52/.96),rgb(26_21_44/.94))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/.14)]";
-export const PLATE = "rounded-2xl bg-white/75 ring-1 ring-brand-500/12 dark:bg-white/8 dark:ring-white/10";

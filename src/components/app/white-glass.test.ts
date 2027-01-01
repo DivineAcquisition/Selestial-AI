@@ -1,37 +1,26 @@
 /**
- * One look (docs/design-system/11-white-glass.md). These files are still drawn with an older one: the dark violet panel or the
- * clear violet sheet. The list only gets shorter: a file that changes over is taken off it, and no file is added.
+ * One look (docs/design-system/11-white-glass.md). Every screen has changed over to it, so neither of the two older looks may come
+ * back: the dark violet panel and the clear violet sheet, by name or painted by hand.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-const OLDER = /\b(VioletPanel|onViolet|onVioletQuiet)\b|import \{[^}]*\b(GLASS|PLATE)\b[^}]*\} from "@\/components\/app\/glass"/;
-const STILL = [
-  "src/components/app/cleaners/person.tsx",
-  "src/components/app/cleaners/shelves.tsx",
-  "src/components/app/marketing/builder.tsx",
-  "src/components/app/marketing/campaign-results.tsx",
-  "src/components/app/marketing/execution.tsx",
-  "src/components/app/marketing/home.tsx",
-  "src/components/app/marketing/launch-ads/live.tsx",
-  "src/components/app/marketing/meta-campaigns.tsx",
-  "src/components/app/marketing/meta-card.tsx",
-  "src/components/app/marketing/results.tsx",
-  "src/components/app/one-answer.tsx",
-  "src/components/app/prospector/activity.tsx",
-  "src/components/app/prospector/campaign.tsx",
-  "src/components/app/sales/internal-booking-screen.tsx",
-  "src/components/app/sales/look.tsx",
-  "src/components/app/sales/scope-calendar.tsx",
-  "src/components/app/screens/sales-agent/drawer.tsx",
-  "src/components/app/screens/sales-agent/home.tsx",
-];
+const screens = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src/components/app"], { encoding: "utf8" })
+  .split("\n")
+  .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"));
+const using = (look: RegExp) => screens.filter((file) => look.test(readFileSync(file, "utf8")));
 
-it("no new screen is drawn with an older look, and one that changed over is off the list", () => {
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src/components", "src/app"], { encoding: "utf8" })
-    .split("\n")
-    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
-  expect(files.length).toBeGreaterThan(500);
-  expect(files.filter((file) => OLDER.test(readFileSync(file, "utf8"))).sort()).toEqual([...STILL].sort());
+it("no screen is drawn with an older look", () => {
+  expect(screens.length).toBeGreaterThan(400);
+  expect(using(/\b(VioletPanel|onViolet|onVioletQuiet)\b/)).toEqual([]);
+});
+
+/** A whole box painted with a gradient. A face, a bar or a drawing is not a box. */
+const PAINTED = /["`][^"`]*\brounded-(?:2xl|3xl|\[(?:1\.[1-9]\d*|2)rem\])[^"`]*\bbg-(?:\[(?:repeating-)?(?:linear|radial)-gradient|gradient-to)[^"`]*["`]/;
+/** The street outside a door, and the picture of the app on the page that sells a plan. */
+const PICTURES = ["src/components/app/billing/paywall-art.tsx", "src/components/app/prospector/look.tsx"];
+
+it("no box is painted: every box is the same white one", () => {
+  expect(using(PAINTED)).toEqual(PICTURES);
 });

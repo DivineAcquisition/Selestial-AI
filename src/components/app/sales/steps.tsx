@@ -70,7 +70,7 @@ export function Stepper({ label, steps, ready = true, children }: { label: strin
               aria-current={on ? "step" : undefined}
               className={cn(
                 "min-w-16 flex-1 rounded-2xl px-2 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @2xl/main:px-4 @2xl/main:py-3 @2xl/main:text-left",
-                on ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white" : done ? "bg-success/12 text-success-foreground hover:bg-success/18" : "bg-brand-500/8 text-muted-foreground hover:bg-brand-500/14 hover:text-strong",
+                on ? "bg-brand-500 text-white" : done ? "bg-brand-500/8 text-strong hover:bg-brand-500/14" : "bg-brand-500/8 text-muted-foreground hover:bg-brand-500/14 hover:text-strong",
               )}
             >
               <span className="flex items-center justify-center gap-1 text-sm font-semibold @2xl/main:justify-start @2xl/main:text-base">

@@ -34,6 +34,7 @@ import { StepPhone } from "./step-phone";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
 import { SaveIndicator } from "@/components/app/save-indicator";
 import { openInNewTab } from "@/lib/app/new-tab";
+import { WHITE } from "@/components/app/white-glass";
 
 const ROOT = "/app/agents/sales/booking-forms";
 const STATUS_WORDS: Record<string, { label: string; variant: "success" | "outline" | "warning" | "info" }> = {
@@ -298,7 +299,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
       />
 
       {/* The steps, each as its own small phone with the words it has now. Pressing one opens its words and shows it. */}
-      <nav aria-label="Steps" className={cn("overflow-x-auto rounded-[1.75rem] border border-border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-brand-500)_9%,var(--card)),var(--card))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", pane === "preview" && "@max-5xl/main:hidden")}>
+      <nav aria-label="Steps" className={cn(WHITE, "overflow-x-auto rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", pane === "preview" && "@max-5xl/main:hidden")}>
         <ol className="flex min-w-max justify-between gap-4 px-5 pt-5 pb-3.5 @3xl/main:px-7">
           {draft.steps.map((step) => {
             const on = selected === `copy:${step.id}`;

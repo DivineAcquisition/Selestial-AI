@@ -27,7 +27,7 @@ import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { BuildingThumb, wayPaint, wayPress } from "./look";
+import { BuildingThumb } from "./look";
 import { callHref, doorHref, dateLabel, safeLink, StageBadge, type Account } from "./shared";
 
 export function AccountDrawer({ organizationId, onClose }: { organizationId: string | null; onClose: () => void }) {
@@ -125,14 +125,14 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
       {record.canCall || record.canVisit ? (
         <div className="flex flex-wrap gap-2">
           {record.canCall ? (
-            <Link href={callHref(record.id)} className={cn(wayPress, "text-sm")} style={wayPaint("call")}>
-              <Phone className="size-4.5" aria-hidden /> Call them
-            </Link>
+            <Button size="lg" variant="primary" render={<Link href={callHref(record.id)} />}>
+              <Phone aria-hidden /> Call them
+            </Button>
           ) : null}
           {record.canVisit ? (
-            <Link href={doorHref(record.id)} className={cn(wayPress, "text-sm")} style={wayPaint("visit")}>
-              <MapPin className="size-4.5" aria-hidden /> Stop by
-            </Link>
+            <Button size="lg" variant={record.canCall ? "outline" : "primary"} render={<Link href={doorHref(record.id)} />}>
+              <MapPin aria-hidden /> Stop by
+            </Button>
           ) : null}
         </div>
       ) : null}

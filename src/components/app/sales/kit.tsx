@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { StepFoot, useStepped } from "./steps";
 import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface } from "@/components/ui/selection/tokens";
+import { BIG } from "@/components/app/white-glass";
 
 /**
  * Building blocks of the booking and proposal workspace: numbered sections, selectable cards, summary
@@ -33,7 +34,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n: 
       <section id={id} hidden={stepped.active !== id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-48">
         <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={`${id}-title`} className="font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance text-strong @3xl/main:text-[2.6rem]">
+            <h2 id={`${id}-title`} className={BIG}>
               <span className="sr-only">Step {n}: </span>
               {stepped.questionOf(id) ?? title}
               {done ? <span className="sr-only"> (complete)</span> : null}

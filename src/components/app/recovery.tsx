@@ -6,6 +6,8 @@ import { useTransition } from "react";
 
 import { useAskAgain } from "@/lib/app/ask-again";
 import { failureReference } from "@/lib/app/failure-reference";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 type Props = { error?: unknown; retry: () => void; workspace?: boolean };
 
@@ -78,7 +80,7 @@ export function Recovery({ error, retry, workspace = false }: Props) {
     return (
       <Frame art={<MissingArt />} eyebrow="Link out of date">
         <div role="alert">
-          <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-strong">This isn’t available</h1>
+          <h1 className={cn(BIG, "sm:text-[2rem]")}>This isn’t available</h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">It may have been removed, or the link is out of date or belongs to another workspace.</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -93,7 +95,7 @@ export function Recovery({ error, retry, workspace = false }: Props) {
   return (
     <Frame art={<OfflineArt />} eyebrow="Something went wrong">
       <div role="alert">
-        <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-strong">This page couldn’t load</h1>
+        <h1 className={cn(BIG, "sm:text-[2rem]")}>This page couldn’t load</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
           Check your connection and try loading the page again. If you just submitted something, check its status before submitting again.
         </p>

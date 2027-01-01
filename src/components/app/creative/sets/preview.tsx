@@ -9,6 +9,7 @@ import { useId, useMemo, useState } from "react";
 
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { PRESS, WHITE } from "@/components/app/white-glass";
 
 import { brandOf, buildManifest } from "../../../../../convex/lib/creative/manifest";
 import { pictureNodes, wordNodes, type Focus, type Node } from "../../../../../convex/lib/creative/scene";
@@ -87,14 +88,14 @@ export function PreviewStage(props: { format: Format; content: ItemContent; bran
   const parts = format === "before_after" ? 1 : content.shots.length;
   const at = Math.min(frame, parts - 1);
   const seconds = isVideoFormat(format) ? content.shots[at]?.seconds : null;
-  const step = "grid size-11 place-items-center rounded-xl bg-white/85 text-[#2a1a55] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-45 dark:bg-white/15 dark:text-white dark:hover:bg-white/25 sm:size-9";
+  const step = cn("grid size-11 place-items-center rounded-xl text-strong disabled:opacity-45 sm:size-9", PRESS);
   return (
-    <div className="grid gap-3 rounded-[1.5rem] bg-[linear-gradient(160deg,#efe8ff,#c9b5ff)] p-4 dark:bg-[linear-gradient(160deg,#392a6b,#231a45)]">
+    <div className={cn("grid gap-3 rounded-3xl p-4", WHITE)}>
       <div className={cn("mx-auto w-full", ratio === "9:16" ? "max-w-[12.5rem]" : ratio === "4:5" ? "max-w-[16rem]" : "max-w-[18rem]")}>
         <AdPreview {...props} ratio={ratio} frame={at} className="shadow-[0_24px_40px_-24px_rgb(43_20_120/.7)]" />
       </div>
       {parts > 1 ? (
-        <div className="flex items-center justify-center gap-3 text-sm font-medium text-[#2a1a55] dark:text-white">
+        <div className="flex items-center justify-center gap-3 text-sm font-medium text-strong">
           <button type="button" className={step} disabled={at === 0} onClick={() => setFrame(at - 1)} aria-label="Previous part">
             <ChevronLeft className="size-4" aria-hidden />
           </button>
@@ -110,7 +111,7 @@ export function PreviewStage(props: { format: Format; content: ItemContent; bran
       {content.ratios.length > 1 ? (
         <div role="group" aria-label="Shape shown" className="flex justify-center gap-1.5">
           {content.ratios.map((option) => (
-            <button key={option} type="button" aria-pressed={option === ratio} onClick={() => setShape(option)} className={cn("inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:min-h-8", option === ratio ? "bg-[#2a1a55] text-white dark:bg-white dark:text-[#2a1a55]" : "text-[#2a1a55] hover:bg-white/50 dark:text-white dark:hover:bg-white/10")}>
+            <button key={option} type="button" aria-pressed={option === ratio} onClick={() => setShape(option)} className={cn("inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:min-h-8", option === ratio ? "bg-brand-500 text-white" : "text-strong hover:bg-state-hover")}>
               {DIMENSIONS[option].label}
             </button>
           ))}

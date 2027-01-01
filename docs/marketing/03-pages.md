@@ -38,7 +38,7 @@ The ad because what an ad needs depends on where it runs. `limit` is the Owner's
   (`public/art/rooms`) are never shown as the company's work. AI pictures say so wherever they appear.
 - **Reported and matched stay apart.** Every bar, card and column says which it is. Spend that nobody reported is "Not known", never $0. Home shows
   spend and earnings side by side and never one taken from the other, and only to Owners and Managers.
-- **A billboard is lit only when the ad platform says the ad is on.** "Launched by you" is a person's record.
+- **A launched ad's picture is in full color only when the ad platform says the ad is on.** "Launched by you" is a person's record.
 - **A best ad is named only when it is clearly ahead** by jobs booked in the company's records.
 - **Approving says it launches and spends nothing.** Allowing spending is a separate page: the Owner reads the exact terms and holds the button.
   The server refuses terms that changed since. Stop advertising is on Home whenever anything can spend.

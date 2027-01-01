@@ -13,6 +13,7 @@ import { Check, CircleDashed, Loader2, RotateCcw, Rocket, ShieldCheck, TriangleA
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { KIND_LABELS, type FileKind } from "../../../../convex/lib/migration/rules";
@@ -118,7 +119,7 @@ export function ActivationReview() {
         </ul>
         {waiting.length ? (
           review.canRelease ? (
-            <div className="grid gap-2 rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.06] to-transparent p-4">
+            <div className={cn("grid gap-2 rounded-2xl p-4", WHITE, TRACE)}>
               <p className="text-sm text-strong">
                 {picked.length ? (
                   <>

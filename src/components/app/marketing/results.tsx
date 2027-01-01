@@ -11,7 +11,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { BrandMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
-import { Door, Doors, Headline, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { BarChart3, ChevronDown, Link2, Users } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/app/agentic";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 import { calendarDate } from "@/lib/app/finance";
+import { FIGURE, Glass, WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { ConnectionsView } from "./connections";
@@ -174,24 +175,24 @@ function Campaigns({ data }: { data: ResultsView }) {
   );
 }
 
-const STAND = ["bg-[linear-gradient(180deg,#8258f2,#4419bd)]", "bg-[linear-gradient(180deg,#3b82e6,#1b4f9f)]", "bg-[linear-gradient(180deg,#1c9f79,#0b5f47)]"];
+const STAND = ["bg-brand-500/[.17] dark:bg-brand-500/35", "bg-brand-500/[.1] dark:bg-brand-500/22", "bg-brand-500/[.07] dark:bg-brand-500/15"];
 /** The top three by jobs booked, the most in the middle. Heights follow the counts, with room for the number on the shortest. */
 function Podium({ rows }: { rows: Row[] }) {
   const top = rows.slice(0, 3);
   const most = Math.max(1, ...top.map(bookedOf));
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
   return (
-    <ol aria-label="Most jobs booked" className="flex items-end justify-center gap-2.5 overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,#efe8ff,#cdbbff)] px-3 pt-8 @2xl/main:gap-6 @2xl/main:px-10 @2xl/main:pt-10 dark:bg-[linear-gradient(180deg,#392a6b,#231a45)]">
+    <ol aria-label="Most jobs booked" className={cn("flex items-end justify-center gap-2.5 overflow-hidden rounded-3xl px-3 pt-7 @2xl/main:gap-6 @2xl/main:px-10", WHITE)}>
       {order.map((row) => {
         const booked = bookedOf(row);
         return (
           <li key={row.id} className="flex min-w-0 max-w-72 flex-1 flex-col items-center">
             <Link href={`${campaignPath(row.id)}?stage=results`} className="group flex w-full min-w-0 flex-col items-center rounded-t-[1.6rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
               <AdThumb picture={row.ad?.picture ?? null} room={roomFor(row.channel)} size="lg" className="z-10 -mb-6 shadow-[0_16px_28px_-16px_rgb(43_20_120/.7)] transition-transform group-hover:-translate-y-1 motion-reduce:transition-none max-sm:size-20" />
-              <span className={cn("flex w-full flex-col items-center rounded-t-[1.6rem] px-2 pt-10 pb-4 text-center text-white", STAND[top.indexOf(row)])} style={{ minHeight: `${8.5 + (booked / most) * 7.5}rem` }}>
-                <span className="font-heading text-[2.6rem] leading-none font-semibold tracking-[-0.055em] tabular-nums @2xl/main:text-[4rem]">{booked}</span>
-                <span className="mt-1 text-xs text-white/92 @2xl/main:text-sm">{booked === 1 ? "job booked" : "jobs booked"}</span>
-                <span className="mt-auto line-clamp-2 pt-3 text-sm leading-tight font-semibold [overflow-wrap:anywhere] @2xl/main:text-base">{row.name}</span>
+              <span className={cn("flex w-full flex-col items-center rounded-t-[1.6rem] px-2 pt-10 pb-4 text-center", STAND[top.indexOf(row)])} style={{ minHeight: `${8.5 + (booked / most) * 7.5}rem` }}>
+                <span className={cn(FIGURE, "text-4xl")}>{booked}</span>
+                <span className="mt-1 text-xs text-foreground @2xl/main:text-sm">{booked === 1 ? "job booked" : "jobs booked"}</span>
+                <span className="mt-auto line-clamp-2 pt-3 text-sm leading-tight font-semibold text-strong [overflow-wrap:anywhere] @2xl/main:text-base">{row.name}</span>
               </span>
             </Link>
           </li>
@@ -208,7 +209,7 @@ function AdResult({ row: c, targets, now, timezone, open }: { row: Row; targets:
   const overQualified = over(f?.costPerQualifiedCents, targets.costPerQualifiedCents);
   const overBooked = over(f?.costPerBookedCents, targets.costPerBookedCents);
   return (
-    <details open={open} className="group overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <details open={open} className={cn("group overflow-hidden rounded-3xl", WHITE)}>
       <summary className="flex cursor-pointer list-none items-center gap-3.5 p-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:p-4 [&::-webkit-details-marker]:hidden">
         <AdThumb picture={c.ad?.picture ?? null} room={roomFor(c.channel)} />
         <span className="min-w-0 flex-1">
@@ -340,7 +341,6 @@ function Sources({ data }: { data: ResultsView }) {
   );
 }
 
-const BLOCK = ["bg-[#7146ee]", "bg-[#157f62]", "bg-[#2c6fcb]", "bg-[#a34a07]", "bg-[#a93d78]"];
 /** Everyone who asked, as one bar cut by where they came from. Widths follow the counts; the smallest still fit their words. */
 /** Where someone came from, with Google's or Meta's logo when it was one of them. */
 function Named({ words }: { words: string }) {
@@ -357,22 +357,22 @@ function Blocks({ rows }: { rows: NonNullable<ResultsView["sources"]>["inquiries
   const rest = sorted.slice(shown.length);
   const parts = [...shown.map((row) => ({ name: row.source, count: row.inquiries, won: row.won })), ...(rest.length ? [{ name: `${rest.length} others`, count: rest.reduce((sum, row) => sum + row.inquiries, 0), won: rest.reduce((sum, row) => sum + row.won, 0) }] : [])];
   return (
-    <VioletPanel label="Everyone who asked, by where they came from" className="p-3 @2xl/main:p-6">
-      <ol className="flex flex-col gap-2 @2xl/main:h-72 @2xl/main:flex-row">
+    <Glass label="Everyone who asked, by where they came from" className="p-3 sm:p-4">
+      <ol className="flex flex-col gap-2 @2xl/main:h-52 @2xl/main:flex-row">
         {parts.map((part, index) => (
-          <li key={part.name} className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-white ring-1 ring-white/20 ring-inset @2xl/main:min-w-28 @2xl/main:flex-col @2xl/main:items-start @2xl/main:justify-end @2xl/main:gap-1.5 @2xl/main:p-5", isUnknown(part.name) || part.name.endsWith(" others") ? "bg-[#6d6390]" : BLOCK[index % BLOCK.length])} style={{ flexGrow: Math.max(1, part.count) }}>
-            <span className="order-2 ml-auto font-heading text-[2rem] leading-none font-semibold tracking-[-0.05em] tabular-nums @2xl/main:order-none @2xl/main:ml-0 @2xl/main:text-[3.4rem]">{number(part.count)}</span>
+          <li key={part.name} className={cn("flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3.5 @2xl/main:min-w-28 @2xl/main:flex-col @2xl/main:items-start @2xl/main:justify-end @2xl/main:gap-1.5 @2xl/main:p-5", isUnknown(part.name) || part.name.endsWith(" others") ? "bg-surface-secondary" : index === 0 ? "bg-brand-500/[.16] dark:bg-brand-500/35" : "bg-brand-500/[.07] dark:bg-brand-500/20")} style={{ flexGrow: Math.max(1, part.count) }}>
+            <span className={cn(FIGURE, "order-2 ml-auto text-3xl @2xl/main:order-none @2xl/main:ml-0 @2xl/main:text-4xl")}>{number(part.count)}</span>
             <span className="min-w-0">
               <span className="flex items-center gap-2">
                 <BrandMark words={part.name} />
-                <span className="line-clamp-2 min-w-0 text-base leading-tight font-semibold [overflow-wrap:anywhere]">{part.name}</span>
+                <span className="line-clamp-2 min-w-0 text-base leading-tight font-semibold text-strong [overflow-wrap:anywhere]">{part.name}</span>
               </span>
-              <span className="block text-sm text-white/92">{part.won ? `${number(part.won)} won` : "None won yet"}</span>
+              <span className="block text-sm text-muted-foreground">{part.won ? `${number(part.won)} won` : "None won yet"}</span>
             </span>
           </li>
         ))}
       </ol>
-    </VioletPanel>
+    </Glass>
   );
 }
 
