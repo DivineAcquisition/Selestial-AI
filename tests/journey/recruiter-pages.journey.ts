@@ -101,6 +101,60 @@ describe("Recruiter's pages", () => {
     expect(j.problems).toEqual([]);
   });
 
+  it("says what didn't load and offers to try again, instead of loading for good", async () => {
+    const s = await peopled();
+    const { page } = await j.open("owner-a");
+    const alert = (words: string) => page.getByRole("alert").filter({ hasText: words });
+    /** Breaks some reads, opens a page, sees it say so, puts them right and presses Retry. */
+    const broken = async (reads: string[], how: "fails" | "silent", at: string, words: string, name: string, back: () => Promise<unknown>) => {
+      for (const read of reads) j.bridge.broken.set(read, how);
+      await page.goto(at);
+      await alert(words).waitFor({ timeout: 15_000 });
+      await sound(page, name);
+      await shot(page, name, false);
+      // Pressed while it is still broken: here a read is asked for again by itself, which Convex doesn't do for one that failed.
+      await Promise.all([page.waitForEvent("load"), alert(words).getByRole("button", { name: "Retry" }).click()]);
+      j.bridge.broken.clear();
+      await back();
+      await alert(words).waitFor({ state: "detached" });
+    };
+    const APPLICANTS = "/app/agents/recruiter/applicants";
+    const marcus = () => page.getByText("Marcus Bell").first().waitFor();
+    // No answer at all, first about the list itself, then about the people on it.
+    await broken(["applicantSearch:state"], "silent", APPLICANTS, "Applicants didn’t load.", "6.7-applicants-silent", marcus);
+    await broken(["applicantSearch:page"], "silent", APPLICANTS, "The list didn’t load.", "6.7-list-silent", marcus);
+    // An answer that is a failure.
+    await broken(["applicantSearch:page"], "fails", APPLICANTS, "Part of the list didn’t load.", "6.7-list-fails", marcus);
+    await broken(["applicantSearch:count"], "fails", APPLICANTS, "Not everyone could be counted.", "6.7-count-fails", marcus);
+    await broken(["applicantSearch:page"], "fails", `${APPLICANTS}?layout=board`, "The board didn’t load.", "6.7-board-fails", marcus);
+    await broken(["applicantSearch:review"], "fails", `${APPLICANTS}?view=decisions`, "The people waiting for a decision didn’t load.", "6.7-decisions-fail", () => page.getByText("Jo Wells").first().waitFor());
+    const front = () => page.getByText("Your call").waitFor();
+    await broken(["applicantSearch:count"], "fails", "/app/agents/recruiter", "Your applicants couldn’t be counted.", "6.7-front-fails", front);
+    await broken(["recruiter:overview"], "silent", "/app/agents/recruiter", "Recruiter didn’t load.", "6.7-front-silent", front);
+
+    // Preparing the searchable list fails: whoever is there is still shown, it says so, and Retry asks again.
+    for (const at of [APPLICANTS, "/app/agents/recruiter"]) {
+      await j.t.run(async (ctx) => {
+        for (const row of await ctx.db.query("applicationSearchState").collect()) await ctx.db.delete(row._id);
+      });
+      j.bridge.lose = { name: "applicantSearch:ensure", when: "before" };
+      await page.goto(at);
+      await alert("Search over everyone isn’t ready.").waitFor();
+      await (at === APPLICANTS ? marcus() : front());
+      await sound(page, "the searchable list can't be prepared");
+      await shot(page, `6.7-search-fails-${at === APPLICANTS ? "list" : "front"}`, false);
+      const before = j.bridge.calls.filter((call) => call.name === "applicantSearch:ensure").length;
+      await alert("Search over everyone isn’t ready.").getByRole("button", { name: "Retry" }).click();
+      await alert("Search over everyone isn’t ready.").waitFor({ state: "detached" });
+      expect(j.bridge.calls.filter((call) => call.name === "applicantSearch:ensure").length).toBe(before + 1);
+    }
+    await buildSearch(s);
+    await page.goto(APPLICANTS);
+    await page.getByTestId("everyone").waitFor();
+    await marcus();
+    expect(j.problems).toEqual([]);
+  });
+
   it("reads the same in the dark theme", async () => {
     const s = await peopled();
     const { page } = await j.open("owner-a");

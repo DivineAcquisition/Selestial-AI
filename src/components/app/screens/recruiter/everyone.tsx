@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Answer, FOCUS, RoundPress, Side, Who, WHITE } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, TextInput } from "@/components/app/form";
+import { Loading, LoadProblem } from "@/components/app/load-problem";
 import { useNow } from "@/components/app/use-now";
 import { ApplicantArt } from "@/components/brand/illustrations";
 import { ChevronRight, FunnelIcon, Kanban, LayoutList, Search, X } from "@/components/icons";
@@ -327,7 +328,7 @@ function Everyone(p: {
   const narrowed = filterWords(open).length > 0 || Boolean(filter.text);
   const roleTitle = p.roles.find((need) => need._id === open.needId)?.title ?? null;
   const total = count.ready ? `${n(count.matched)}${count.exact ? "" : "+"}` : null;
-  const title = total === null ? "Counting…" : !narrowed ? (count.matched === 0 && count.exact ? "Nobody yet." : `${total} ${count.matched === 1 && count.exact ? "is" : "are"} open.`) : open.open === true && everyone.ready ? `${total} of ${n(everyone.matched)}${everyone.exact ? "" : "+"} ${count.matched === 1 && count.exact ? "fits" : "fit"}.` : `${total} ${count.matched === 1 && count.exact ? "fits" : "fit"}.`;
+  const title = total === null ? (count.failed ? "Everyone who applied" : "Counting…") : !narrowed ? (count.matched === 0 && count.exact ? "Nobody yet." : `${total} ${count.matched === 1 && count.exact ? "is" : "are"} open.`) : open.open === true && everyone.ready ? `${total} of ${n(everyone.matched)}${everyone.exact ? "" : "+"} ${count.matched === 1 && count.exact ? "fits" : "fit"}.` : `${total} ${count.matched === 1 && count.exact ? "fits" : "fit"}.`;
   const choose = manager && p.choosing && open.open !== false;
   const first = found.rows.find((row) => row.standing === "ready" && !row.hold && (row.withPerson || row.nextAction?.by === "owner"))?.applicationId;
   // Who a file might belong to: asked for only while an import is being gone through.
@@ -384,6 +385,11 @@ function Everyone(p: {
         )
       }
     >
+      {(p.layout === "board" || !found.failed) && (count.failed || everyone.failed || yours.failed) ? (
+        <LoadProblem title="Not everyone could be counted." className="mb-4">
+          The people below are right. The numbers beside them may be missing or too low.
+        </LoadProblem>
+      ) : null}
       {p.layout === "board" ? (
         <FoundBoard filter={filter} stages={count.stages} exact={count.exact} onOpen={(id) => router.push(p.address({ open: id }))} canMove={manager} />
       ) : (
@@ -400,9 +406,12 @@ function Everyone(p: {
               </span>
             </div>
             {found.failed ? (
-              <p role="alert" className="px-5 py-10 text-center text-sm text-destructive-foreground">The list couldn’t be read. Clear it and try again.</p>
-            ) : found.loading && !found.rows.length ? (
-              <Skeleton className="my-4 h-72 rounded-2xl" />
+              <LoadProblem title="Part of the list didn’t load." className="my-4">
+                {narrowed ? "Try again, or clear what narrows it." : "Try again."}
+              </LoadProblem>
+            ) : null}
+            {found.failed && !found.rows.length ? null : found.loading && !found.rows.length ? (
+              <Loading title="The list didn’t load."><Skeleton className="my-4 h-72 rounded-2xl" /></Loading>
             ) : found.rows.length === 0 ? (
               <Nobody first={!narrowed} />
             ) : (
@@ -517,12 +526,20 @@ function FoundBoard({ filter, stages, exact, onOpen, canMove }: { filter: Applic
     [companyId, key],
   );
   const got = useQueries(queries) as Record<string, { rows: FoundRow[] } | Error | undefined>;
-  const rows = Object.values(got).flatMap((page) => (page && !(page instanceof Error) ? page.rows.map(asRow) : []));
+  const pages = Object.values(got);
+  /** Every column failed: an empty board would say nobody is there. */
+  const none = pages.length > 0 && pages.every((page) => page instanceof Error);
+  const rows = pages.flatMap((page) => (page && !(page instanceof Error) ? page.rows.map(asRow) : []));
   const totals = Object.fromEntries(columns.map((column) => [column.id, column.stages.reduce((sum, stage) => sum + (stages[stage] ?? 0), 0)]));
   return (
     <>
       <BoardHint />
-      <PipelineBoard rows={rows} openId={null} onOpen={onOpen} canMove={canMove} totals={totals} exact={exact} />
+      {none ? <LoadProblem title="The board didn’t load.">Try again.</LoadProblem> : pages.some((page) => page instanceof Error) ? <LoadProblem title="Part of the board didn’t load." className="mb-4">Somebody may be missing from it.</LoadProblem> : null}
+      {none ? null : pages.length && pages.every((page) => page === undefined) ? (
+        <Loading title="The board didn’t load."><Skeleton className="h-96 rounded-3xl" /></Loading>
+      ) : (
+        <PipelineBoard rows={rows} openId={null} onOpen={onOpen} canMove={canMove} totals={totals} exact={exact} />
+      )}
     </>
   );
 }
@@ -655,8 +672,10 @@ export function ListedApplicants() {
 }
 
 export const EveryoneWaiting = () => (
-  <div aria-busy className="mx-auto grid w-full max-w-6xl gap-5">
-    <Skeleton className="h-12 w-60 rounded-xl" />
-    <Skeleton className="h-96 rounded-3xl" />
-  </div>
+  <Loading title="Applicants didn’t load.">
+    <div aria-busy className="mx-auto grid w-full max-w-6xl gap-5">
+      <Skeleton className="h-12 w-60 rounded-xl" />
+      <Skeleton className="h-96 rounded-3xl" />
+    </div>
+  </Loading>
 );
