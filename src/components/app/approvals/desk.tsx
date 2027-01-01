@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * The Approvals page as a desk (docs/design-system/08-approvals-desk.md): each decision is the thing itself, the text, the
- * price, the visit, the interview or the offer, with what a yes does under it and the agent as a name tag. What the agent
- * prepared comes from `decision.shows` (convex/lib/deskPreview.ts); without one, its own words are the picture. Every sheet
- * is the same violet glass (../glass.ts): what it is comes from what is on it, not from a colour.
+ * The Approvals page as a desk (docs/design-system/08-approvals-desk.md), in White Glass (11-white-glass.md): each decision is
+ * one white box with the thing itself in it, the text, the price, the visit, the interview or the offer, then what a yes does
+ * and the buttons. What the agent prepared comes from `decision.shows` (convex/lib/deskPreview.ts); without one, its own words
+ * are the picture. The next decision wears the violet outline and has the page's one filled button.
  *
  * Approving still takes a held press, and everything a card said before is here: why it asks, what waiting costs, the
  * visit's run, the objective, and the full record.
@@ -13,7 +13,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
-import { FACES, FIGURE, GLASS, PLATE } from "@/components/app/glass";
+import { Who } from "@/components/app/agreements/look";
+import { FIGURE, TRACE, WHITE } from "@/components/app/glass";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { RunTrace } from "@/components/app/run-trace";
@@ -26,42 +27,26 @@ import { cn } from "@/lib/utils";
 import type { DeskItem } from "../../../../convex/lib/deskPreview";
 import type { Decision, RecordRef } from "../../../../convex/overview";
 
-/** A person on the desk: their initials, in the same tone every time. */
-function Initials({ name, className }: { name: string; className?: string }) {
-  const face = FACES[Array.from(name).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % FACES.length];
-  const letters = name.split(/\s+/).filter(Boolean).map((word) => Array.from(word)[0]).slice(0, 2).join("").toUpperCase();
-  return (
-    <span aria-hidden className={cn("grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold", face, className)}>
-      {letters}
-    </span>
-  );
-}
-
-const paper = cn("rounded-[1.6rem] p-5 text-strong motion-safe:transition-transform motion-safe:duration-300 lg:group-hover/desk:rotate-0", GLASS);
-/** Which way a sheet lies. It straightens when someone reaches for it. */
-const TILT = ["lg:-rotate-[1.1deg]", "lg:rotate-[1deg]", "lg:-rotate-[.7deg]"];
-const plate = cn(PLATE, "px-3.5 py-3");
-
 function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactNode {
   switch (item.kind) {
     case "message":
       return (
         <>
           <div className="flex items-center gap-3">
-            <Initials name={item.to} />
+            <Who name={item.to} className="size-11 text-sm" />
             <p className="min-w-0 text-[15px] leading-tight text-muted-foreground">
               <strong className="block truncate text-lg font-semibold text-strong">{item.to}</strong>
               {item.channel === "email" ? "Email" : "Text message"}
             </p>
           </div>
           {item.asked ? (
-            <p className="mt-4 w-fit max-w-[92%] rounded-[1.3rem] rounded-bl-md bg-white/85 ring-1 ring-brand-500/12 dark:bg-white/10 px-4 py-3 text-base leading-snug wrap-break-word">
+            <p className="mt-4 w-fit max-w-[92%] rounded-[1.3rem] rounded-bl-md bg-muted px-4 py-3 text-base leading-snug wrap-break-word">
               <span className="sr-only">{item.to} wrote: </span>
               {item.asked}
             </p>
           ) : null}
           {item.channel === "email" ? (
-            <div className={cn(PLATE, "mt-4 p-4")}>
+            <div className="mt-4 border-t border-line-subtle pt-4">
               {item.subject ? (
                 <p className="flex items-start gap-2 text-base leading-snug font-semibold">
                   <Mail className="mt-0.5 size-4.5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
@@ -73,7 +58,7 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
               </p>
             </div>
           ) : (
-            <p className="mt-2.5 ms-auto w-fit max-w-[94%] rounded-[1.3rem] rounded-br-md bg-[linear-gradient(165deg,#7a50f5,#4a20c8)] px-4 py-3 text-[17px] leading-snug whitespace-pre-line text-white shadow-[0_14px_22px_-14px_rgb(74_32_200/.8)] wrap-break-word">{item.body}</p>
+            <p className="mt-2.5 ms-auto w-fit max-w-[94%] rounded-[1.3rem] rounded-br-md bg-brand-subtle px-4 py-3 text-[17px] leading-snug whitespace-pre-line text-strong wrap-break-word">{item.body}</p>
           )}
         </>
       );
@@ -85,7 +70,7 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
             <span className="block font-normal">{item.what}</span>
           </p>
           {item.wasCents !== null && item.wasCents !== item.totalCents ? <p className="mt-4 font-heading text-4xl leading-none font-semibold tracking-[-0.05em] text-muted-foreground line-through">{money(item.wasCents)}</p> : null}
-          <p className={cn("font-heading text-[clamp(3.25rem,17cqw,5.5rem)] leading-none font-bold tracking-[-0.06em]", FIGURE, item.wasCents === null ? "mt-6" : "mt-1")}>{money(item.totalCents)}</p>
+          <p className={cn("font-heading text-[clamp(3.25rem,17cqw,5.5rem)] leading-none font-bold tracking-[-0.06em]", FIGURE, item.wasCents === null ? "mt-4" : "mt-1")}>{money(item.totalCents)}</p>
           {item.per ? <p className="mt-2 text-base font-medium">{item.per === "visit" ? "per visit" : item.per}</p> : null}
         </>
       );
@@ -100,8 +85,8 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
             {item.customer} · {item.service}
           </p>
           {item.cleaner ? (
-            <div className={cn(plate, "mt-4 flex items-center gap-3")}>
-              <Initials name={item.cleaner} className="size-12 text-base" />
+            <div className="mt-4 flex items-center gap-3 border-t border-line-subtle pt-4">
+              <Who name={item.cleaner} className="size-11 text-sm" />
               <p className="min-w-0 flex-1 text-[15px] leading-tight">
                 <strong className="block truncate text-lg font-semibold">{item.cleaner}</strong>
                 until {clock(item.endsAt, timezone)}
@@ -116,21 +101,21 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
       return (
         <>
           <div className="flex items-center gap-3">
-            <Initials name={item.who} className="size-14 text-lg" />
+            <Who name={item.who} className="size-14 text-lg" />
             <p className="min-w-0 text-base leading-tight">
               <strong className="block font-heading text-2xl font-semibold tracking-[-0.035em]">{item.who}</strong>
               picks one of these
             </p>
           </div>
-          <ul className="mt-4 grid grid-cols-2 gap-2">
+          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line-subtle pt-4">
             {item.times.map((time) => (
-              <li key={time} className={cn(plate, "text-center text-[15px] leading-tight")}>
+              <li key={time} className="text-[15px] leading-tight">
                 {dayName(time, timezone)}
                 <strong className="block text-lg font-semibold">{clock(time, timezone)}</strong>
               </li>
             ))}
           </ul>
-          {item.times.length === 0 ? <p className={cn(plate, "mt-4 text-base")}>No open interview times right now. Add some first.</p> : null}
+          {item.times.length === 0 ? <p className="mt-4 text-base">No open interview times right now. Add some first.</p> : null}
         </>
       );
     case "offer":
@@ -146,9 +131,9 @@ function Sheet({ item, timezone }: { item: DeskItem; timezone: string }): ReactN
     case "person":
       return (
         <>
-          <Initials name={item.who} className="size-16 text-xl" />
+          <Who name={item.who} className="size-16 text-xl" />
           <p className="mt-4 font-heading text-3xl leading-tight font-semibold tracking-[-0.04em]">{item.who}</p>
-          {item.line ? <p className={cn(plate, "mt-4 text-base leading-snug")}>{item.line}</p> : null}
+          {item.line ? <p className="mt-3 text-base leading-snug">{item.line}</p> : null}
         </>
       );
   }
@@ -159,7 +144,8 @@ const YES: Record<DeskItem["kind"], string> = { message: "Hold to send", price: 
 
 export function DeskCard({
   decision,
-  index,
+  next,
+  filled,
   now,
   timezone,
   busy,
@@ -169,12 +155,13 @@ export function DeskCard({
   onOpen,
   selected,
   onSelect,
-  focused,
   skipRequest = 0,
 }: {
   decision: Decision;
-  /** Its place on the desk, which decides how its sheet lies. */
-  index: number;
+  /** The one to decide next, or the one the keyboard is on: it wears the outline. */
+  next: boolean;
+  /** Whether its button is the page's filled one. It isn't while several are being decided together. */
+  filled: boolean;
   now: number;
   timezone: string;
   busy?: boolean;
@@ -184,15 +171,14 @@ export function DeskCard({
   onOpen: (ref: RecordRef) => void;
   selected: boolean;
   onSelect: (selected: boolean) => void;
-  focused: boolean;
   skipRequest?: number;
 }) {
   const due = until(decision.deadline, now);
   const proposal = decision.ref.kind === "approval";
   const item = decision.shows ?? null;
   return (
-    <article data-decision={decision.ref.id} aria-current={focused || undefined} className={cn("group/desk @container live-enter flex h-full flex-col rounded-[2rem] p-1", focused && "ring-2 ring-brand-500/70 ring-offset-4 ring-offset-background")}>
-      <header className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1.5">
+    <article data-decision={decision.ref.id} aria-current={next || undefined} className={cn("@container live-enter flex h-full flex-col rounded-3xl p-5 text-strong", WHITE, next && TRACE)}>
+      <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex min-w-0 items-center gap-2.5">
           {proposal ? <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={`Select "${decision.title}"`} /> : null}
           <AgentAvatar agent={decision.agent} state="needs_you" size="sm" />
@@ -201,10 +187,10 @@ export function DeskCard({
             <span className="sr-only"> {proposal ? "proposes" : "handed this to you"}</span>
           </span>
         </span>
-        <span className={cn("shrink-0 text-right text-sm font-medium", due.late ? "text-destructive-foreground" : due.soon ? "font-semibold text-state-selected-ink" : "text-muted-foreground")}>{due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}</span>
+        <span className={cn("shrink-0 text-right text-sm font-medium", due.late ? "text-destructive-foreground" : "text-muted-foreground")}>{due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}</span>
       </header>
 
-      <div data-desk-sheet={item?.kind ?? "words"} className={cn(paper, TILT[index % TILT.length], "flex min-h-60 flex-1 flex-col justify-center", selected && "outline-3 outline-offset-2 outline-brand-500")}>
+      <div data-desk-sheet={item?.kind ?? "words"} className="flex-1 pt-5 pb-6">
         {item ? (
           <>
             <h3 className="sr-only">{decision.title}</h3>
@@ -214,12 +200,12 @@ export function DeskCard({
           <>
             <h3 className="font-heading text-[1.7rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance wrap-break-word">{decision.title}</h3>
             {decision.context.length > 0 ? (
-              <dl className="mt-4 grid gap-2">
+              <dl className="mt-4 grid gap-2.5">
                 {decision.context.map((fact) => {
                   const ref = fact.ref;
                   return (
-                    <div key={`${fact.label}:${fact.value}`} className={cn(PLATE, "px-3.5 py-2.5 text-[15px] leading-snug")}>
-                      <dt>{fact.label}</dt>
+                    <div key={`${fact.label}:${fact.value}`} className="text-[15px] leading-snug">
+                      <dt className="text-muted-foreground">{fact.label}</dt>
                       <dd className="font-semibold wrap-break-word">
                         {ref ? (
                           <button type="button" onClick={() => onOpen(ref)} className="text-left underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-current">
@@ -238,7 +224,7 @@ export function DeskCard({
         )}
       </div>
 
-      <div className="mt-4 grid gap-2.5 px-1">
+      <div className="grid gap-2.5 border-t border-line-subtle pt-4">
         {proposal ? (
           <p className="text-[15px] leading-snug whitespace-pre-line [overflow-wrap:anywhere] text-strong" data-authorizes>
             <span className="font-semibold">A yes means: </span>
@@ -256,7 +242,7 @@ export function DeskCard({
 
         {proposal ? (
           <>
-            <HoldButton label={item ? YES[item.kind] : "Hold to approve"} holdingLabel="Keep holding" busy={busy} onConfirm={() => onApprove(decision)} className="h-13 w-full rounded-2xl text-[17px] font-semibold max-sm:h-13" />
+            <HoldButton quiet={!filled} label={item ? YES[item.kind] : "Hold to approve"} holdingLabel="Keep holding" busy={busy} onConfirm={() => onApprove(decision)} className="h-13 w-full rounded-2xl text-[17px] font-semibold max-sm:h-13" />
             <div className="flex flex-wrap gap-2.5 [&>*]:flex-1 [&_[data-slot=button]]:min-h-11 [&_[data-slot=button]]:w-full [&_[data-slot=button]]:rounded-2xl [&_[data-slot=button]]:text-base">
               <Button variant="outline" onClick={() => onOpen(decision.ref)}>
                 Change it
@@ -302,7 +288,7 @@ export function DeskCard({
             </details>
           </>
         ) : (
-          <Button variant="primary" className="h-13 rounded-2xl text-[17px]" onClick={() => onOpen(decision.ref)}>
+          <Button variant={filled ? "primary" : "outline"} className="h-13 rounded-2xl text-[17px]" onClick={() => onOpen(decision.ref)}>
             <LightningIcon aria-hidden />
             Decide
           </Button>
