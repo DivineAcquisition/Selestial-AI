@@ -99,8 +99,8 @@ async function open(options: BrowserContextOptions): Promise<BrowserContext> {
       if (response.status() >= 400 && response.url().startsWith(BASE)) problems.push(`${response.status()} ${response.request().method()} ${response.url()}`);
     });
   });
-  // Stripe's own pages, stood in for: the card and the business details are entered there and nowhere in Selestial.
-  await context.route(/^https:\/\/([a-z]+\.stripe\.(test|com))\//, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Stripe (stand-in)</title><h1>Stripe (stand-in)</h1>" }));
+  // Stripe's own pages, stood in for: the card and the business details are entered there and nowhere in Selestial. Its script is its own.
+  await context.route(/^https:\/\/((?!js\.)[a-z]+\.stripe\.(test|com))\//, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Stripe (stand-in)</title><h1>Stripe (stand-in)</h1>" }));
   return context;
 }
 
@@ -115,7 +115,7 @@ async function signUp(page: Page) {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Full name").fill(OWNER.name);
   await page.getByLabel("Date of birth").fill("1985-04-02");
-  await page.getByLabel(/I agree to Selestial/).check();
+  await page.getByRole("checkbox", { name: /I agree to Selestial/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL((url) => url.pathname === "/auth/check-email");
   await page.getByLabel("Code").fill(CODE);
