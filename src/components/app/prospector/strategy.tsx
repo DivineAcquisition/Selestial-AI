@@ -12,10 +12,9 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { HowItWorks, PlaybookSections, PlaybookWaiting, type PlaybookSection } from "@/components/app/agentic/sections";
-import type { PlaybookFlow } from "@/components/app/agentic/timeline";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
+import { Panel, ReturnBanner } from "@/components/app/shell";
 import { CalendarIcon, Check, Clock, Lock, MessagesSquare, Save, Search, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useStableQuery } from "@/lib/app/stable-query";
