@@ -27,6 +27,7 @@ import { ConvexHttpClient } from "convex/browser";
 
 import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
+import { lostDispute } from "./lost-dispute.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 const ADMIN_KEY = process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim() ?? "";
@@ -308,6 +309,8 @@ async function main() {
     }
     return answers;
   });
+
+  await check("a lost card dispute stops counting as paid: the invoice is owed again and the Owner is told until it is settled", () => lostDispute({ owner: as(owner), admin: admin(), companyId }));
 }
 
 let complete = false;

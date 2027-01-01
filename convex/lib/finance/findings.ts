@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import { shortDate } from "./expenses";
-import { amountRequested, disputeState, invoiceState } from "./invoiceState";
+import { amountRequested, disputeState, invoiceState, keptCents } from "./invoiceState";
 
 export type FindingRecord =
   | { kind: "invoice"; id: Id<"invoices">; label: string; detail: string; amountCents: number }
@@ -94,6 +94,24 @@ export function findings(input: FindingInput): Finding[] {
       recordCount: disputed.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: disputed.reduce((s, p) => s + p.amountCents, 0),
+    });
+  }
+
+  const lost = input.troubledPayments.filter((p) => disputeState(p) === "lost");
+  if (lost.length) {
+    const taken = (p: Doc<"payments">) => p.amountCents - keptCents(p);
+    const total = lost.reduce((s, p) => s + taken(p), 0);
+    out.push({
+      id: "disputes_lost",
+      tone: "danger",
+      state: "needs_attention",
+      title: `${plural(lost.length, "dispute")} lost`,
+      noticed: `The customer's bank took back ${money(total)}. It no longer counts as paid, so ${lost.length === 1 ? "the invoice is" : "the invoices are"} owed again.`,
+      recommend: "Agree another way to pay with the customer, or credit the invoice to write it off.",
+      records: lost.slice(0, 5).map((p) => ({ kind: "payment", id: p._id, invoiceId: p.invoiceId, label: input.customerName(p.customerId), detail: `Lost ${money(taken(p))}`, amountCents: taken(p) })),
+      recordCount: lost.length,
+      action: { label: "Open the invoice", kind: "open_invoice" },
+      totalCents: total,
     });
   }
 
