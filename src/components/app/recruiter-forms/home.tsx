@@ -43,7 +43,7 @@ export function FormsHome() {
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
   const router = useRouter();
-  const starting = useRun();
+  const starting = useRun({ repeatable: true });
   const start = starting.run;
   const seeded = useRef(false);
   const owner = role === "owner";

@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
 import { announcePlanLimit } from "@/lib/app/plan-limit";
 import { useRecentSignIn } from "@/lib/app/recent-sign-in";
-import { messageOf } from "@/lib/app/request-error";
+import { failureKind, messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 export { messageOf };
 
-/** Runs one request at a time and keeps what went wrong in words. `again` does the last one once more, for Retry. */
-export function useRun() {
+/** Runs one request at a time and keeps what went wrong in words. `again` does the last one once more, for Retry.
+ *
+ * `repeatable` is for work that is the same done twice (marking something read, hiding a card). When nobody can tell whether
+ * it went through, the person is told to try again, not to go and look first as they must before repeating a payment.
+ */
+export function useRun({ repeatable = false }: { repeatable?: boolean } = {}) {
   const pending = useRef(false);
   const last = useRef<(() => Promise<unknown>) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +33,8 @@ export function useRun() {
       // A change that needs a recent sign-in asks the person to confirm it's them, then goes once more.
       return await confirmingIfNeeded(work);
     } catch (caught) {
-      setError(messageOf(caught));
+      const unclear = failureKind(caught) === "server" || failureKind(caught) === "unknown";
+      setError(repeatable && unclear ? "That didn't go through. Try again." : messageOf(caught));
       announcePlanLimit(caught);
       return undefined;
     } finally {

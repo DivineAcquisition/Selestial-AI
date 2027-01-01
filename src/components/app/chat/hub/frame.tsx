@@ -250,7 +250,7 @@ export function TopBar({ title, who, face, privacy, subject, back, actions }: { 
   const { history } = useFrame();
   const router = useRouter();
   const pin = usePin(subject ?? null);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const Privacy = privacy?.shared ? Users : Lock;
   return (
     <>

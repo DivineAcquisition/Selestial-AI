@@ -38,7 +38,7 @@ export function when(at: number | null, timeZone: string | null): string {
 export function DemoBookingsPanel() {
   const data = useQuery(api.demoBookings.staffList, {});
   const mark = useMutation(api.demoBookings.markAttended);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const [open, setOpen] = useState<string | null>(null);
   if (data === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   return (

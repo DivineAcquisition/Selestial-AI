@@ -315,7 +315,7 @@ export function LockedGate({ companyId, businesses, onSwitch, fallback }: { comp
 export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
   const status = useQuery(api.billingLock.status, { companyId });
   const card = useCardUpdate(companyId);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const warning = status?.warning;
   // A bank payment still settling: open (provisionally, if it was locked), never called paid, nothing to pay again.
   if (status?.owner && status.processing && !status.locked) {

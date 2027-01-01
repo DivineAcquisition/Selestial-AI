@@ -490,7 +490,7 @@ function TutorialBody({
 
 /** The written steps, each with a box to tick, so a person can stop and pick up where they left off. */
 function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const { companyId } = useCompany();
   const progress = useQuery(api.tutorials.progress, { companyId });
   const mark = useMutation(api.tutorials.markStep);

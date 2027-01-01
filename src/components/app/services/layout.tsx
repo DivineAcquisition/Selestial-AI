@@ -14,7 +14,7 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
   const { companyId, role } = useCompany();
   const catalog = useQuery(api.services.catalog, role === "owner" ? { companyId } : "skip");
   const migrate = useMutation(api.services.migrateFromSettings);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const asked = useRef(false);
   useEffect(() => {
     if (asked.current || !catalog || catalog.legacyWaiting === 0 || !catalog.canPublish) return;

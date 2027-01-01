@@ -23,7 +23,7 @@ import { countWords } from "./business";
 import { StateBadge } from "./build-panel";
 
 export function ClassicContinuation() {
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const { companyId, role } = useCompany();
   const owner = role === "owner";
   const view = useQuery(api.setup.state, owner ? { companyId } : "skip");

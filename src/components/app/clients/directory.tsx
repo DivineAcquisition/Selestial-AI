@@ -266,7 +266,7 @@ export function PrepareDirectory() {
   const { companyId } = useCompany();
   const prepare = useMutation(api.clients.prepareDirectory);
   const started = useRef(false);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   useEffect(() => {
     if (started.current) return;
     started.current = true;

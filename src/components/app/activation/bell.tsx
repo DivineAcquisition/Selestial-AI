@@ -32,7 +32,7 @@ export function NotificationBell() {
   const markAll = useMutation(api.notifications.markAllRead);
   const now = useNow() ?? 0;
   const [open, setOpen] = useState(false);
-  const { busy, error, run, again } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const unread = inbox?.unread ?? 0;
   // eslint-disable-next-line selestial/no-silent-failure -- a read marker: what they pressed is the notice, which opens either way
   const readNow = (noticeId: Id<"memberNotices">) => quietly(markRead({ companyId, noticeId }), "activation.mark-read");

@@ -942,7 +942,7 @@ function Timeline({ data }: { data: Data }) {
 
 function Owner({ data }: { data: Data }) {
   const setOwner = useMutation(api.growth.setOwner);
-  const { run, busy, error, again } = useRun();
+  const { run, busy, error, again } = useRun({ repeatable: true });
   if (!data.can.edit) return data.owner.name ? <Badge variant="outline">Owner: {data.owner.name}</Badge> : null;
   return (
     <div className="grid gap-2">
