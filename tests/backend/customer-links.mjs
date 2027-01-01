@@ -178,8 +178,10 @@ try {
       await page.getByTestId("state-failed").waitFor();
       await heard(`link.${kind}.open`, `[CONVEX Q(${link.view})]`);
       await shot(page, `${kind}-open`);
+      // Retry while it is still broken: the message goes and comes back. Without the mark, the one already there would count.
+      await page.getByTestId("state-failed").evaluate((element) => element.setAttribute("data-seen", ""));
       await page.getByRole("button", { name: "Retry" }).click();
-      await page.getByTestId("state-failed").waitFor();
+      await page.locator('[data-testid="state-failed"]:not([data-seen])').waitFor();
       await seed("mend", { made: broken });
       await page.getByRole("button", { name: "Retry" }).click();
       await page.getByText(link.shows).first().waitFor();
@@ -235,7 +237,7 @@ try {
 
   await check("nothing sent holds a name, a contact detail, typed words or any part of a link, and no page was recorded", async () => {
     const all = sent.join("\n");
-    expect(events().length === 9, `${events().length} reports, not 9`);
+    expect(events().length === 9, `${events().length} reports, not 9: ${events().map((event) => event.tags?.area).join(", ")}`);
     const secrets = [...Object.values(PERSON), ...PERSON.customer.split(" "), encodeURIComponent(PERSON.email), "5550147", TYPED, "Bartholomew", "Juniper", made.paymentId, "pi_standin", ...Object.keys(LINKS).flatMap((kind) => [...made[kind].token.split("."), made[kind].row])];
     const found = secrets.filter((secret) => all.toLowerCase().includes(secret.toLowerCase()));
     expect(found.length === 0, `sent: ${found.join(", ")}`);
