@@ -28,7 +28,15 @@ export async function fillPublicForm(page, name, done, answers, seen = async () 
     // Whatever is still to be chosen: the first answer to each question, a day, the service, then the first free day and time.
     for (const group of await page.locator("[role=radiogroup]:visible").all()) if (!(await group.locator("[aria-checked=true]").count())) await group.locator("[role=radio]:enabled").first().click();
     for (const list of await page.locator("select:visible").all()) if (!(await list.inputValue())) await list.selectOption({ index: 1 });
-    for (const list of await page.locator("[role=combobox]:visible").all()) if (/choose/i.test((await list.textContent()) ?? "")) { await list.click(); await page.locator("[role=option]:visible").last().click(); await page.waitForTimeout(150); }
+    for (const list of await page.locator("[role=combobox]:visible").all()) if (/choose/i.test((await list.textContent()) ?? "")) {
+      await list.click();
+      // A choice made while the list is still opening isn't taken, and it stays open over the page: chosen again, as a person would.
+      const options = page.locator("[role=option]:visible");
+      for (let picks = 0; picks < 5; picks += 1) {
+        await options.last().click();
+        if (await options.first().waitFor({ state: "hidden", timeout: 1_000 }).then(() => true, () => false)) break;
+      }
+    }
     const days = page.locator("[role=checkbox]:visible");
     if ((await days.count()) && !(await page.locator("[role=checkbox][aria-checked=true]").count())) { const when = days.filter({ hasText: /^Daytime$/ }); await ((await when.count()) ? when : days).first().click(); }
     const service = page.getByRole("button", { name: /^Choose (Standard clean|Office cleaning)$/ });

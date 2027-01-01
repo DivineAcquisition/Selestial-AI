@@ -6,6 +6,7 @@
 import { Component, lazy, Suspense, use, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ErrorMonitor } from "@/components/app/error-monitor";
 import WorkspaceError from "@/app/(product)/app/error";
 import { AppGate } from "@/components/app/gate";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -144,6 +145,7 @@ function App() {
     );
   return (
     <MotionPreferences>
+      <ErrorMonitor />
       <Catch at={pathname}>
         <AppGate>
           <Catch at={pathname} page>

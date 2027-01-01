@@ -16,6 +16,7 @@ import { useCallback } from "react";
 
 import { useOptionalCompany } from "@/components/app/company";
 import { codeOf, failureKind } from "@/lib/app/request-error";
+import { captureFailure } from "@/lib/monitor";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -57,10 +58,13 @@ export function failureReport(error: unknown, area: string, path: string, now: n
 type Send = (args: { companyId: Id<"companies"> } & NonNullable<ReturnType<typeof failureReport>>) => Promise<unknown>;
 
 function sendReport(send: Send | null, companyId: Id<"companies"> | null, error: unknown, area: string) {
-  // Outside a workspace (a staff view of the same screen) there is no one to report as, so nothing is sent.
-  if (typeof window === "undefined" || companyId === null || send === null) return;
+  if (typeof window === "undefined") return;
   const report = failureReport(error, area, window.location.pathname, Date.now());
   if (!report) return;
+  // Error tracking, where it is switched on, gets the error itself, cleaned (../monitor/scrub.ts).
+  captureFailure(error, { area: report.area, kind: report.kind, route: report.route });
+  // Outside a workspace (a staff view of the same screen) there is no one to report as, so Selestial is sent nothing.
+  if (companyId === null || send === null) return;
   // The one failure that is dropped on purpose: reporting must never become a failure of its own.
   void send({ companyId, ...report }).catch(() => undefined);
 }

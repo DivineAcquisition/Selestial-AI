@@ -44,7 +44,8 @@ function convexSite(): string | null {
 
 const nextConfig: NextConfig = {
   // The settings filled from plain names above, built into the code like any NEXT_PUBLIC_ setting.
-  env: publicSettings.filled,
+  // NEXT_PUBLIC_RELEASE is the commit, so error tracking can say which release broke something.
+  env: { ...publicSettings.filled, ...(process.env.VERCEL_GIT_COMMIT_SHA ? { NEXT_PUBLIC_RELEASE: process.env.VERCEL_GIT_COMMIT_SHA } : {}) },
   // `next build` type-checks the whole project: 5.3 of the production build's 19 minutes on December 14, 2026.
   // It skips that step only when scripts/build.mjs says the same commit's types are checked elsewhere
   // (SELESTIAL_BUILD_TYPECHECK=skip): the production build, which publishes nothing and pushes no backend until
