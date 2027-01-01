@@ -29,6 +29,7 @@ names the account, as before, so payments, refunds, holds and notifications work
 | Any change while money is on hold on a customer's card | It has to be collected or released where it is |
 
 A sign-in that is refused, cancelled or left for 15 minutes ends Selestial's access to that account, unless something here uses it.
+If Stripe doesn't answer, it is asked again after 5 minutes, an hour and six hours.
 
 ## Moving from the account Selestial opened
 

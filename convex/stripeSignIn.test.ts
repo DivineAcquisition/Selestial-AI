@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ALPHA, BETA, BOOKING_ENV, bookingCompany, connectStripe } from "../tests/bookingHarness";
 import { fakeStripe } from "../tests/fakeStripe";
-import { addMember, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, loseJob, NOW, refusal, start, type T } from "../tests/harness";
 import { ownCompany, OWN_ACCOUNT, OWN_KEY } from "../tests/ownStripeHarness";
 import { bookProtected, bookTheDeposit, HOUR, soon } from "../tests/protectionHarness";
 import { api, internal } from "./_generated/api";
@@ -80,6 +80,56 @@ async function alpha() {
   return { t, c: await bookingCompany(t, ALPHA) };
 }
 
+describe("an account nobody kept", () => {
+  it("is let go even when the first try is lost with its machine", async () => {
+    const { t, c } = await alpha();
+    theirAccount();
+    await c.as.mutation(api.stripeSignIn.cancel, { companyId: c.companyId, token: await signIn(t, c) });
+    await loseJob(t, "stripeSignIn:letGo");
+    expect(reached(MINE)).toBe(true);
+    await settle(t);
+    expect(reached(MINE)).toBe(false);
+    expect(await waiting(t)).toEqual([]);
+  });
+
+  it("is let go once Stripe answers again, and stops being asked about when it never does", async () => {
+    const { t, c } = await alpha();
+    theirAccount();
+    let down = 2, asked = 0;
+    const flaky = (async (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/oauth/deauthorize")) return stripe.fetch(url, init);
+      asked += 1;
+      return (down -= 1) >= 0 ? new Response("{}", { status: 503 }) : stripe.fetch(url, init);
+    }) as typeof stripe.fetch;
+    setStripeTransportForTests(flaky);
+    await c.as.mutation(api.stripeSignIn.cancel, { companyId: c.companyId, token: await signIn(t, c) });
+    await settle(t);
+    expect([asked, reached(MINE)]).toEqual([3, false]);
+
+    down = 99;
+    asked = 0;
+    await c.as.mutation(api.stripeSignIn.cancel, { companyId: c.companyId, token: await signIn(t, c) });
+    // An hour at a time: run all at once, two days pass before one answer does.
+    for (let hour = 0; hour < 48; hour += 1) {
+      vi.advanceTimersByTime(HOUR);
+      await t.finishInProgressScheduledFunctions();
+    }
+    expect(asked).toBe(4);
+    expect(await waiting(t)).toEqual([]);
+  });
+
+  it("is kept when the Owner signs in with it again before the next try, and says yes", async () => {
+    const { t, c } = await alpha();
+    theirAccount();
+    await c.as.mutation(api.stripeSignIn.cancel, { companyId: c.companyId, token: await signIn(t, c) });
+    await loseJob(t, "stripeSignIn:letGo");
+    expect(await say(c, await signIn(t, c))).toEqual({ result: "connected" });
+    await settle(t);
+    expect(reached(MINE)).toBe(true);
+    expect(await waiting(t)).toEqual([]);
+  });
+});
+
 describe("signing in", () => {
   it("connects the company's own account once the Owner says it is theirs, and keeps no token", async () => {
     const { t, c } = await alpha();
@@ -146,6 +196,7 @@ describe("signing in", () => {
     // Signed in, and then Stripe wouldn't say whose account it is: the access is given back.
     setStripeTransportForTests((async (input, init) => (String(input).includes("/v1/accounts/") ? new Response("{}", { status: 500 }) : stripe.fetch(input, init))) as typeof fetch);
     expect((await back(t, { state: (await begin(c)).state, code: agree(MINE) })).searchParams.get("own")).toBe("failed");
+    await settle(t);
     expect(reached(MINE)).toBe(false);
     expect(await rows(t)).toEqual([]);
   });

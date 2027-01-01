@@ -39,6 +39,9 @@ const STATE_LIFE = 30 * MINUTE;
 /** How long Stripe's answer waits for the Owner to confirm it. */
 const PENDING_LIFE = 15 * MINUTE;
 
+/** When ending Selestial's access to an account nobody kept is tried again: a try can be lost with its machine, or meet a busy Stripe. */
+const END_AGAIN = [5 * MINUTE, 60 * MINUTE, 6 * 60 * MINUTE, 24 * 60 * MINUTE];
+
 type SignIn = Doc<"stripeSignIns">;
 type Pending = SignIn & { pending: NonNullable<SignIn["pending"]> };
 
@@ -88,6 +91,17 @@ export const holdPending = internalMutation({
   },
 });
 
+/** Stripe named the account and then said nothing about it. The access it gave is ended like any other nobody kept. */
+export const notRead = internalMutation({
+  args: { id: v.id("stripeSignIns"), accountId: v.string() },
+  handler: async (ctx, { id, accountId }) => {
+    const row = await ctx.db.get(id);
+    if (!row || row.pending || row.ending) return;
+    await ctx.db.patch(id, { ending: { accountId, tries: 0 } });
+    await tryToEnd(ctx, id, 0);
+  },
+});
+
 function after(result: "confirm" | "declined" | "failed" | "expired", origin: string | null, confirm?: string): string {
   const params = new URLSearchParams({ own: result, ...(confirm ? { s: confirm } : {}) });
   return `${origin ?? appOrigin() ?? "https://app.selestial.io"}/app/finance/setup?${params.toString()}#stripe`;
@@ -110,7 +124,7 @@ export async function stripeCallback(ctx: ActionCtx, params: URLSearchParams): P
   const account = await retrieveAccount(accountId);
   if (account.kind !== "ok" || account.data.id !== accountId) {
     // Signed in, but Stripe wouldn't say anything about it. Nothing is connected on a guess.
-    await ctx.runAction(internal.stripeSignIn.letGo, { accountId });
+    await ctx.runMutation(internal.stripeSignIn.notRead, { id: taken.id, accountId });
     return after("failed", taken.returnOrigin);
   }
   const facts = { ...accountFacts(account.data), ...accountControl(account.data) };
@@ -275,9 +289,43 @@ export const goBack = internalMutation({
 
 /** Forgets a sign-in, and ends the access it gave Selestial unless something here still needs it (asked again in `letGo`). */
 async function discard(ctx: MutationCtx, row: SignIn): Promise<void> {
-  await ctx.db.delete(row._id);
-  if (row.pending) await ctx.scheduler.runAfter(0, internal.stripeSignIn.letGo, { accountId: row.pending.accountId });
+  if (row.ending) return;
+  if (!row.pending) return ctx.db.delete(row._id);
+  await ctx.db.patch(row._id, { pending: undefined, ending: { accountId: row.pending.accountId, tries: 0 } });
+  await tryToEnd(ctx, row._id, 0);
 }
+
+/** One try now, and a look afterwards at whether it came through. The look is a mutation, so it can't be lost as the try can. */
+async function tryToEnd(ctx: MutationCtx, id: Id<"stripeSignIns">, tries: number): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.stripeSignIn.letGo, { id });
+  await ctx.scheduler.runAfter(END_AGAIN[tries]!, internal.stripeSignIn.endAgain, { id });
+}
+
+export const endAgain = internalMutation({
+  args: { id: v.id("stripeSignIns") },
+  handler: async (ctx, { id }) => {
+    const row = await ctx.db.get(id);
+    if (!row?.ending) return;
+    const tries = row.ending.tries + 1;
+    // Stripe refuses for good when the business already ended it there, and that answer looks like any other refusal.
+    if (tries >= END_AGAIN.length) return ctx.db.delete(id);
+    await ctx.db.patch(id, { ending: { ...row.ending, tries } });
+    await tryToEnd(ctx, id, tries);
+  },
+});
+
+export const ended = internalMutation({
+  args: { id: v.id("stripeSignIns") },
+  handler: async (ctx, { id }) => {
+    if ((await ctx.db.get(id))?.ending) await ctx.db.delete(id);
+  },
+});
+
+/** The account a thrown-away sign-in still reaches. Null once it is ended. */
+export const endingOf = internalQuery({
+  args: { id: v.id("stripeSignIns") },
+  handler: async (ctx, { id }) => (await ctx.db.get(id))?.ending?.accountId ?? null,
+});
 
 /** Whether an account that signed in is nobody's here: no company, no person paid into it, not Selestial's, and no other sign-in waiting on it. */
 export const unused = internalQuery({
@@ -299,9 +347,11 @@ export const forget = internalMutation({
 });
 
 export const letGo = internalAction({
-  args: { accountId: v.string() },
-  handler: async (ctx, args) => {
+  args: { id: v.id("stripeSignIns") },
+  handler: async (ctx, { id }) => {
+    const accountId = await ctx.runQuery(internal.stripeSignIn.endingOf, { id });
     const config = signInConfig();
-    if (config && (await ctx.runQuery(internal.stripeSignIn.unused, args))) await endAccess(config, args.accountId);
+    if (!accountId || !config) return;
+    if (!(await ctx.runQuery(internal.stripeSignIn.unused, { accountId })) || (await endAccess(config, accountId))) await ctx.runMutation(internal.stripeSignIn.ended, { id });
   },
 });

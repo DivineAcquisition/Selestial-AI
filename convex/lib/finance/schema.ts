@@ -317,7 +317,7 @@ export const financeTables = {
   /**
    * An Owner signing in with the Stripe account their company already has (convex/stripeSignIn.ts). The state in the address is
    * kept only as its hash. What Stripe answered waits in `pending` until the Owner who started confirms the business. No token
-   * is ever kept. The row is deleted within the hour.
+   * is ever kept. The row is deleted within the hour, or once Selestial's access to an account nobody kept is ended (two days at most).
    */
   stripeSignIns: defineTable({
     companyId: v.id("companies"),
@@ -328,6 +328,8 @@ export const financeTables = {
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
     pending: v.optional(v.object({ accountId: v.string(), country: v.optional(v.string()), /** What Stripe said of it as the Owner came back. */ facts: stripeFactsValidator, confirmHash: v.string(), until: v.number() })),
+    /** Thrown away, and Selestial's access to the account still to be ended at Stripe: kept until it is, and asked again when a try is lost. */
+    ending: v.optional(v.object({ accountId: v.string(), tries: v.number() })),
   })
     .index("by_company", ["companyId"])
     .index("by_hash", ["stateHash"])
