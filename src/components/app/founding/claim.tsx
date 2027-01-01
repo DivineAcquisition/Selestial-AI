@@ -149,7 +149,7 @@ export function FoundingClaim() {
             <p>Ask your company&apos;s Owner to claim founding access from this page.</p>
           </Card>
         ) : status === undefined ? (
-          <p className="text-sm text-muted-foreground">Checking your founding status…</p>
+          <p data-loading className="text-sm text-muted-foreground">Checking your founding status…</p>
         ) : (
           <>
             {!status.answers && step?.kind !== "claimed" ? <Answers companyId={companyId} /> : null}

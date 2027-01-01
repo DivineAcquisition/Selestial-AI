@@ -72,7 +72,7 @@ export const invite = managerMutation({
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
     if (cleaner.status === "ended") throw userError("This engagement has ended.");
-    if (!portalLinksConfigured()) throw userError("Portal links are not set up yet, so there is nothing to send. Selestial needs ACTION_LINK_SECRET set.");
+    if (!portalLinksConfigured()) throw userError("Selestial hasn't turned on portal links yet, so there is nothing to send.");
     const now = Date.now();
     const links = await cleanerLinks(ctx, ctx.companyId, cleaner._id);
     const live = links.filter((link) => link.purpose === "portal" && portalLinkState(link, now) === "active");
@@ -178,7 +178,7 @@ export const inviteContact = managerMutation({
   handler: async (ctx, args) => {
     const sub = await owned(ctx, args.subcontractorId);
     if (sub.status === "ended") throw userError("This working relationship has ended.");
-    if (!portalLinksConfigured()) throw userError("Portal links are not set up yet, so there is no link to give. Selestial needs ACTION_LINK_SECRET set.");
+    if (!portalLinksConfigured()) throw userError("Selestial hasn't turned on portal links yet, so there is no link to give.");
     const now = Date.now();
     const live = (await subcontractorLinks(ctx, ctx.companyId, sub._id)).filter((link) => portalLinkState(link, now) === "active");
     const fresh = live.find((link) => now - link.issuedAt < REPEAT_WINDOW);

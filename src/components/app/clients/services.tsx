@@ -551,7 +551,7 @@ function PlanChange({ plan, action, onDone }: { plan: Plan; action: Change; onDo
           ) : null}
           <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
             {affected === undefined ? (
-              <p className="text-muted-foreground">Checking the booked visits…</p>
+              <p data-loading className="text-muted-foreground">Checking the booked visits…</p>
             ) : affected.visits.length ? (
               <>
                 <p className="font-medium text-strong">
@@ -600,7 +600,7 @@ function PlanChange({ plan, action, onDone }: { plan: Plan; action: Change; onDo
 
 /** The visits this plan has booked, to pick the one to skip. */
 function WhichOne({ visits, timezone, onPick }: { visits: { id: Id<"jobs">; startsAt: number; staffing: Parameters<typeof StaffingLine>[0]["staffing"] }[] | undefined; timezone: string; onPick: (visit: { id: Id<"jobs">; startsAt: number }) => void }) {
-  if (visits === undefined) return <p className="text-sm text-muted-foreground">Checking the booked visits…</p>;
+  if (visits === undefined) return <p data-loading className="text-sm text-muted-foreground">Checking the booked visits…</p>;
   if (!visits.length) return <Notice>Nothing is booked to skip.</Notice>;
   return (
     <ul className="grid gap-2" aria-label="Which visit">

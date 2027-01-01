@@ -114,7 +114,7 @@ export function FoundingPartnerActivation() {
       </Card>
     );
   } else if (status === undefined || !ready || (token && preview === undefined)) {
-    body = <p className="text-sm text-muted-foreground">Checking your invitation…</p>;
+    body = <p data-loading className="text-sm text-muted-foreground">Checking your invitation…</p>;
   } else if (status?.state === "active") {
     body = (
       <>

@@ -456,6 +456,7 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
   const save = useMutation(api.highlevelMirror.saveWrites);
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<{ notes: boolean; tags: boolean; pipelineId: string | null; stages: Partial<Record<StageKey, string>>; calendarId: string | null } | null>(null);
+  if (view === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (!view) return null;
   const current = draft ?? { notes: view.chosen.notes, tags: view.chosen.tags, pipelineId: view.chosen.pipeline?.id ?? null, stages: view.chosen.pipeline?.stages ?? {}, calendarId: view.chosen.calendarId };
   const edit = (patch: Partial<typeof current>) => setDraft({ ...current, ...patch });

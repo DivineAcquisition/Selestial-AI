@@ -136,7 +136,7 @@ export function Amend({ contract, site, onDone }: { contract: Contract; site: Si
 function AmendPreview({ contract, site, rows, from }: { contract: Contract; site: Site; rows: ScopeRow[]; from: string }) {
   const { companyId } = useCompany();
   const preview = useQuery(api.commercialContracts.previewAmendment, { companyId, contractId: contract._id, siteKey: site.key, rows, effectiveFrom: from });
-  if (!preview) return <p className="text-xs text-muted-foreground">Checking the change…</p>;
+  if (!preview) return <p data-loading className="text-xs text-muted-foreground">Checking the change…</p>;
   const lines = [...preview.added.map((t) => `Added: ${t.task} (${t.when})`), ...preview.removed.map((t) => `Removed: ${t.task} (${t.when})`), ...preview.changed.map((t) => `Changed: ${t.task}${t.from === t.to ? "" : `, ${t.from} → ${t.to}`}`)];
   return (
     <div className="rounded-xl bg-muted/40 p-3 text-sm">

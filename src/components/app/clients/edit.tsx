@@ -262,7 +262,7 @@ export function ArchiveForm({ profile, onDone }: { profile: Profile; onDone: () 
   const archive = useMutation(api.clients.archive);
   const { busy, error, run } = useRun();
   const [reason, setReason] = useState("");
-  if (!preview) return <p className="text-sm text-muted-foreground">Checking what depends on this client…</p>;
+  if (!preview) return <p data-loading className="text-sm text-muted-foreground">Checking what depends on this client…</p>;
   return (
     <form
       className="grid gap-3"

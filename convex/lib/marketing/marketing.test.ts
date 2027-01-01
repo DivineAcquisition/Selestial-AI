@@ -10,6 +10,7 @@ import { claimProblems } from "./claims";
 import { dailyRows, matchedFrom, measure, type MatchedRecords } from "./funnel";
 import { csvCell, launchPackage, taggedUrl } from "./launch";
 import { weeklyVerdict, weekOf } from "./review";
+import { readCapacity } from "./opportunities";
 import { plannableMonths, postingDays } from "./runs";
 import { emptyMarks, emptyStages, type Claim, type Stages } from "./spec";
 import { stageProblems, type RuleContext } from "./stages";
@@ -210,5 +211,16 @@ describe("content plan days", () => {
     expect(days.length).toBe(Math.round((26 / 7) * 3));
     expect(postingDays("2026-11", 3, "2026-12-05")).toEqual([]);
     expect(plannableMonths(Date.UTC(2026, 11, 5, 12), "America/Chicago")).toEqual(["2026-12", "2027-01", "2027-02"]);
+  });
+});
+
+describe("the days ahead, as the booking check answers them", () => {
+  const day = (state: "fits" | "tight" | "full" | "closed" | "unknown", index: number) => ({ startsAt: index * DAY, state });
+  it("counts only the days that could be judged", () => {
+    expect(readCapacity((["fits", "tight", "full", "closed", "unknown"] as const).map(day))).toMatchObject({ days: 4, fits: 1, tight: 1, full: 2 });
+  });
+  it("says nothing when only closed days are known", () => {
+    expect(readCapacity((["closed", "unknown", "unknown"] as const).map(day))).toBeNull();
+    expect(readCapacity((["closed", "closed"] as const).map(day))).toMatchObject({ days: 2, full: 2 });
   });
 });

@@ -325,13 +325,13 @@ describe("signing", () => {
     const result = await s.as.query(api.agreementSigning.blockers, { companyId: s.companyId, agreementId: id });
     expect(result.signing).toMatchObject({ configured: false, provider: null });
     // Selestial hosts signing itself when no provider is connected, but only once signing links can be made.
-    expect(result.blockers.join(" ")).toMatch(/Signing links aren't set up/);
-    expect(await refusal(s.as.mutation(api.agreementSigning.send, { companyId: s.companyId, agreementId: id }))).toMatch(/Signing links aren't set up/);
+    expect(result.blockers.join(" ")).toMatch(/hasn't turned on signing links/);
+    expect(await refusal(s.as.mutation(api.agreementSigning.send, { companyId: s.companyId, agreementId: id }))).toMatch(/hasn't turned on signing links/);
     expect((await s.get(s.as, id)).workflow).toBe("approved");
     const exported = await s.as.mutation(api.companyAgreements.exportVersion, { companyId: s.companyId, agreementId: id, format: "pdf" });
     expect(exported.markdown).toContain("Standard clean");
     process.env.SIGNATURE_PROVIDER = "docusign";
-    expect((await s.as.query(api.agreementSigning.status, { companyId: s.companyId })).why).toMatch(/no adapter/);
+    expect((await s.as.query(api.agreementSigning.status, { companyId: s.companyId })).why).toMatch(/isn't one it can use/);
   });
 
   it("sends the approved version, binds it to its hash, and does not call an accepted request delivered or signed", async () => {

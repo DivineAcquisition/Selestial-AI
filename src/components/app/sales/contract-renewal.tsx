@@ -10,6 +10,7 @@ import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -69,6 +70,7 @@ export function ContractRenewal({ contractId }: { contractId: Id<"serviceContrac
   const { busy, error, run } = useRun();
   const [planning, setPlanning] = useState(false);
   const [note, setNote] = useState("");
+  if (data === undefined) return <Skeleton className="h-28 rounded-2xl" />;
   if (!data) return null;
   const view = data.view;
   if (!view)

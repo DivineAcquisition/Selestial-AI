@@ -174,7 +174,7 @@ export function HelpBody({
       </HelpBoundary>
     );
   }
-  if (overview === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (overview === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
   if (!overview.open) return <NotOpen words={overview.notOpenWords ?? ""} />;
   if (view.name === "report") {
     if (overview.inSupportSession) return <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm text-muted-foreground">You&rsquo;re in a support session. Requests are written by the company&rsquo;s own people.</p>;

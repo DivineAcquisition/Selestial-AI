@@ -375,7 +375,7 @@ function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: 
   const { companyId } = useCompany();
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
   const assets = library.results as LibraryAsset[];
-  if (library.status === "LoadingFirstPage") return <p className="text-sm text-muted-foreground">Loading Creative Studio…</p>;
+  if (library.status === "LoadingFirstPage") return <p data-loading className="text-sm text-muted-foreground">Loading Creative Studio…</p>;
   const pick = (next: string[]) => onChange(next, assets.find((asset) => asset.assetId === next[0]) ?? null);
   return (
     <ul className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-3">

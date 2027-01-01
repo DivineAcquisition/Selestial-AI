@@ -94,7 +94,7 @@ function SwitchProvider({ provider, onDone }: { provider: Provider; onDone: () =
   const preview = useQuery(api.finance.providerPreview, { companyId, provider });
   const save = useMutation(api.finance.setPaymentProvider);
   const { busy, error, run } = useRun();
-  if (!preview) return <p className="text-sm text-muted-foreground">Checking what this changes…</p>;
+  if (!preview) return <p data-loading className="text-sm text-muted-foreground">Checking what this changes…</p>;
   return (
     <div className="grid gap-4">
       <ul className="grid list-disc gap-1.5 pl-5 text-sm text-strong">
@@ -285,7 +285,7 @@ function ConfirmBusiness({ token, onDone }: { token: string; onDone: () => void 
   const cancel = useMutation(api.financeSquare.cancelConnect);
   const { busy, error, run } = useRun();
   const [result, setResult] = useState<string | null>(null);
-  if (pending === undefined) return <p className="text-sm text-muted-foreground">Reading what Square answered…</p>;
+  if (pending === undefined) return <p data-loading className="text-sm text-muted-foreground">Reading what Square answered…</p>;
   if (pending === null) return <Notice tone="warning" title="This authorization isn't waiting any more">Start connecting Square again. Nothing was connected.</Notice>;
   if (result) {
     const words: Record<string, { tone: "success" | "warning"; title: string; body: string }> = {
@@ -344,7 +344,7 @@ function Disconnect({ onDone }: { onDone: () => void }) {
   const preview = useQuery(api.financeSquare.disconnectPreview, { companyId });
   const go = useMutation(api.financeSquare.disconnect);
   const { busy, error, run } = useRun();
-  if (preview === undefined) return <p className="text-sm text-muted-foreground">Checking what this changes…</p>;
+  if (preview === undefined) return <p data-loading className="text-sm text-muted-foreground">Checking what this changes…</p>;
   if (preview === null) return <p className="text-sm text-muted-foreground">Square isn&apos;t connected.</p>;
   return (
     <div className="grid gap-4">

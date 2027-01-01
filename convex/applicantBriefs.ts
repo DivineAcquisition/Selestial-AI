@@ -1002,7 +1002,7 @@ export const documentView = managerQuery({
     return {
       document: documentRow(doc, isOwner(ctx.role), { people: reading?.people.length, dropped: reading?.dropped, unclear: reading?.unclear }),
       url,
-      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : refused ? `${refused}, so it can't be opened here.` : doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
+      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : refused ? `${refused}, so it can't be opened here.` : doc.storageId && !url ? "The original can't be opened here: Selestial hasn't finished setting up file links." : null,
       method: reading?.method ?? null,
       segments: reading?.segments ?? [],
       changes,

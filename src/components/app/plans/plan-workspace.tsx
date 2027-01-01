@@ -9,6 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, Circle, CircleSlash, Clock, ListChecks, Loader2, PenLine, TriangleAlert, X, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
@@ -222,7 +223,7 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
   const defaults = useMemo(() => (plan ? plan.steps.filter((step) => selectable(plan, step)).map((step) => step.key) : []), [plan]);
   const keys = plan && picked?.version === plan.version ? picked.keys : defaults;
 
-  if (plan === undefined) return <div className="p-6 text-sm text-muted-foreground">Opening the plan…</div>;
+  if (plan === undefined) return <div data-loading className="p-6 text-sm text-muted-foreground">Opening the plan…</div>;
   if (plan === null)
     return (
       <div className="flex items-start justify-between gap-3 p-6 text-sm text-muted-foreground">
@@ -456,6 +457,7 @@ export function PlanCard({ planId, onOpen }: { planId: string; onOpen: () => voi
     companyId,
     planId: planId as Id<"configurationPlans">,
   });
+  if (plan === undefined) return <Skeleton className="h-16 rounded-xl" />;
   if (!plan) return null;
   const done = plan.steps.filter((step) => step.state === "done").length;
   const action = plan.state === "ready_for_review" || plan.state === "needs_information" ? "Review changes" : "Open";

@@ -9,6 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
+import { SlowNotice } from "@/components/app/slow-notice";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -379,6 +380,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   const banner = (
     <>
       <ConnectionNotice />
+      <SlowNotice />
       {presenting ? <DemoIndicator /> : null}
       {sandboxMember ? <SandboxIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}

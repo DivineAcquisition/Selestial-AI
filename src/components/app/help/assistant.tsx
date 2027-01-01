@@ -63,7 +63,7 @@ export function AssistantAnswers({
   page?: string | null;
 }) {
   const availability = useQuery(api.supportAssistant.availability, { companyId });
-  if (availability === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (availability === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
   if (conversationId) {
     return <ConversationView key={conversationId} companyId={companyId} conversationId={conversationId} availability={availability} compact={compact} page={page} onConversation={onConversation} onOpenRequest={onOpenRequest} onHealth={onHealth} />;
   }
@@ -332,7 +332,7 @@ function ConversationView({
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [count, lastLength]);
-  if (conversation === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (conversation === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
 
   const askDisabled = conversation.escalated ? "This conversation is with our team now" : availability.state !== "on" ? availability.words : null;
   return (

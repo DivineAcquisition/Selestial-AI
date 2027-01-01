@@ -6,6 +6,7 @@
 import { Component, lazy, Suspense, use, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 
+import WorkspaceError from "@/app/(product)/app/error";
 import { AppGate } from "@/components/app/gate";
 import { MotionPreferences } from "@/components/motion/preferences";
 
@@ -69,7 +70,7 @@ function Page() {
   return wraps.reduceRight<React.ReactNode>((inner, Layout) => <Layout>{inner}</Layout>, body);
 }
 
-class Catch extends Component<{ children: React.ReactNode; at: string }, { error: Error | null; at: string }> {
+class Catch extends Component<{ children: React.ReactNode; at: string; page?: boolean }, { error: Error | null; at: string }> {
   state = { error: null as Error | null, at: this.props.at };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -82,7 +83,10 @@ class Catch extends Component<{ children: React.ReactNode; at: string }, { error
     ((window as unknown as { __crash?: string[] }).__crash ??= []).push(`${this.props.at}: ${error.stack ?? error.message}`);
   }
   render() {
-    return this.state.error ? <main data-crash>{this.state.error.message}</main> : this.props.children;
+    if (!this.state.error) return this.props.children;
+    // Inside the frame, what a person is shown is the app's own error page.
+    if (this.props.page) return <div data-crash><WorkspaceError error={this.state.error} retry={() => this.setState({ error: null })} /></div>;
+    return <main data-crash>{this.state.error.message}</main>;
   }
 }
 
@@ -142,7 +146,7 @@ function App() {
     <MotionPreferences>
       <Catch at={pathname}>
         <AppGate>
-          <Catch at={pathname}>
+          <Catch at={pathname} page>
             <Suspense fallback={<p>Loading…</p>}>
               <Page />
             </Suspense>

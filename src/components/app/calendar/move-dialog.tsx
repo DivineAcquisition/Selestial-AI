@@ -149,7 +149,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
         </fieldset>
       ) : null}
 
-      {preview === undefined && startsAt !== null ? <p className="text-sm text-muted-foreground">Checking what the move touches…</p> : null}
+      {preview === undefined && startsAt !== null ? <p data-loading className="text-sm text-muted-foreground">Checking what the move touches…</p> : null}
       {blocking.length > 0 ? (
         <div role="alert" className="grid gap-1 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-foreground">
           {blocking.map((words) => (
@@ -235,7 +235,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
 export function MoveEventDialog({ eventId, proposed, onDone }: { eventId: Id<"calendarEvents">; proposed: { startsAt: number; endsAt: number }; onDone: () => void }) {
   const { companyId } = useCompany();
   const event = useQuery(api.calendarEvents.get, { companyId, eventId });
-  if (event === undefined) return <p className="text-sm text-muted-foreground">Loading the event…</p>;
+  if (event === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading the event…</p>;
   if (!event.visible) return <p className="text-sm text-muted-foreground">This is someone else&apos;s private event, so it can&apos;t be moved from here.</p>;
   if (event.status !== "scheduled") return <p className="text-sm text-muted-foreground">This event is {event.status}, so it can&apos;t be moved.</p>;
   return (

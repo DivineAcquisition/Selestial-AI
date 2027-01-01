@@ -10,6 +10,7 @@ import { Mic, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InputNotice } from "@/lib/app/request-error";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -197,6 +198,7 @@ export function WalkthroughPanel({ assessmentId }: { assessmentId: Id<"assessmen
   const read = useMutation(api.commercialReading.read);
   const { busy, error, run } = useRun();
   const [typed, setTyped] = useState<string | null>(null);
+  if (view === undefined) return <Skeleton className="h-32 rounded-lg" />;
   if (!view) return null;
   const notes = typed ?? view.notes;
   const saveNotes = async () => {

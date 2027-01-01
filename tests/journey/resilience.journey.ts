@@ -175,4 +175,35 @@ describe("setup keeps its word", () => {
     expect((await tasksOf(j.t, owner.companyId)).length).toBe(before);
     expect(j.problems).toEqual([]);
   });
+
+  it("a read that is never answered is said, and the notice goes when the answer comes; one that fails is said too", async () => {
+    const owner = await newOwner(j.t, { plan: "operate" });
+    await owner.as.mutation(api.setup.enter, { companyId: owner.companyId });
+    const { page } = await j.open("owner-a");
+    const notice = page.getByText("Part of this page didn’t load.");
+    // The list of clients, and Help's own "Loading…" in words.
+    for (const [path, read, answered] of [["/app/clients", "clients:needYou", "No clients yet"], ["/app/help", "supportAssistant:availability", "Common questions"]] as const) {
+      j.bridge.broken.set(read, "silent");
+      await page.goto(path);
+      await notice.waitFor({ timeout: 25_000 });
+      await page.getByRole("button", { name: "Retry" }).waitFor();
+      if (path === "/app/clients") await shot(page, "55-never-answered", false);
+      j.bridge.broken.delete(read);
+      await page.getByText(answered).first().waitFor({ timeout: 15_000 });
+      await notice.waitFor({ state: "hidden" });
+    }
+    // A pulsing dot, a hidden shape and an agent that is still writing are not a page that didn't load.
+    await page.evaluate(() => document.querySelector("main")!.insertAdjacentHTML("beforeend", '<div id="extra"><span class="animate-pulse" style="display:block;width:6px;height:6px"></span><div hidden><div data-slot="skeleton" style="height:40px"></div></div><div data-working><div data-slot="skeleton" style="height:40px"></div></div></div>'));
+    await page.waitForTimeout(10_500);
+    expect(await notice.count()).toBe(0);
+    await page.evaluate(() => document.getElementById("extra")!.insertAdjacentHTML("beforeend", '<div data-slot="skeleton" style="height:40px"></div>'));
+    await notice.waitFor({ timeout: 15_000 });
+    expect(j.problems).toEqual([]);
+    j.bridge.broken.set("clients:needYou", "fails");
+    await page.goto("/app/clients");
+    await page.getByRole("region", { name: "Page recovery" }).waitFor({ timeout: 25_000 });
+    await shot(page, "56-read-failed", false);
+    // The workspace around it still works.
+    await page.getByRole("link", { name: "Calendar" }).first().waitFor();
+  });
 });
