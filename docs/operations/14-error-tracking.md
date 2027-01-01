@@ -7,13 +7,18 @@ nothing is sent.
 
 Code: `src/lib/monitor` (`scrub.ts` decides what may leave), `src/components/app/error-monitor.tsx`,
 `src/instrumentation.ts`. Tests: `src/lib/monitor/*.test.ts` and `tests/journey/error-tracking.journey.ts`, which breaks
-a real page full of client records and reads everything the browser would send.
+a real page full of client records and reads everything the browser would send. `tests/backend/customer-links.mjs` does the
+same for the links below, against a throwaway Convex deployment.
 
 ## Where it runs
 
-The workspace only: `/app`, in the browser and on the server. That includes creating the company, setup and the trial.
-The public site, booking and application pages, sign-in, invitations, staff pages, cleaners' own pages and links sent to
-clients and cleaners never start it.
+In the browser and on the server, on:
+
+- **The workspace**, `/app`. That includes creating the company, setup and the trial.
+- **Four links sent to people**: `/c/quote`, `/c/pay`, `/c/sign` and `/c/portal` (the cleaner's own page). Their reports are
+  named `link.quote`, `link.pay`, `link.sign` and `link.portal`, followed by what failed, and they say less (below).
+
+The public site, booking and application pages, sign-in, invitations, staff pages and every other link never start it.
 
 ## What is sent
 
@@ -28,7 +33,11 @@ Nothing, until something breaks. Then:
 | Which pages and calls came just before | What was pressed or typed |
 | A recording of the minute before and what follows, with every word replaced by `*` and every picture left out | Anything in an element's attributes beyond its looks: labels, links, values |
 
-**One limit.** An error's words are cleaned by pattern. A name written into an error message without quotes would get
+**On the four links, less is sent.** The words of an error are left out whole: only the name of the Convex function that
+failed, or React's own error number, is kept. Nothing is recorded, not even with words replaced. The link's token is never
+sent, because the page goes as `/c/pay/:id`.
+
+**One limit, in the workspace.** An error's words are cleaned by pattern. A name written into an error message without quotes would get
 through. Selestial's own errors don't put names in messages, and refusals written for a person are not sent at all.
 
 ## Switching it on
@@ -38,7 +47,7 @@ through. Selestial's own errors don't put names in messages, and refusals writte
    Scrubber** on. Selestial doesn't send an address, but every web request arrives from one.
 3. List Sentry as a subprocessor **first**: Staff › Trust › Providers, status "In use". Suggested words:
    *Purpose:* "Finding and fixing errors in the Selestial app". *Data it handles:* "Where in the app an error happened and
-   a recording of the screen with all words and pictures hidden. Not names, messages or records."
+   a recording of the screen with all words and pictures hidden (no recording on customers' links). Not names, messages or records."
    Check whether your agreements promise customers notice before a new subprocessor starts.
 4. Set `NEXT_PUBLIC_SENTRY_DSN` in Vercel, for Production only, and redeploy.
 5. In Sentry, add an alert for a new issue, sent to whoever is on call.

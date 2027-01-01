@@ -50,7 +50,7 @@ import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Problem, problemWords } from "./shell";
+import { Problem, problemWords, sendFile } from "./shell";
 import { fmt } from "./time";
 import { TrainingHub } from "./training-hub";
 
@@ -988,7 +988,7 @@ function DocumentStep({ step, view, token }: { step: Step; view: GuidedView; tok
       </label>
       <Problem message={problem} />
       {saved ? <Saved>{saved}</Saved> : null}
-      <Button busy={busy === "upload"} disabled={files.length === 0} onClick={() => void act("upload", async () => { const storageIds: Id<"_storage">[] = []; for (const file of files) { const response = await fetch(await uploadUrl({ token: token! }), { method: "POST", headers: { "Content-Type": file.type }, body: file }); storageIds.push(((await response.json()) as { storageId: Id<"_storage"> }).storageId); } await submit({ token: token!, key: step.id, storageIds }); setSaved("Sent. The office will check it."); })}>
+      <Button busy={busy === "upload"} disabled={files.length === 0} onClick={() => void act("upload", async () => { const storageIds: Id<"_storage">[] = []; for (const file of files) storageIds.push(await sendFile(await uploadUrl({ token: token! }), file)); await submit({ token: token!, key: step.id, storageIds }); setSaved("Sent. The office will check it."); })}>
         Send {doc?.label.toLowerCase() ?? "document"}
       </Button>
     </>

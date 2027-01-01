@@ -17,6 +17,7 @@ import { useCallback } from "react";
 import { useOptionalCompany } from "@/components/app/company";
 import { codeOf, failureKind } from "@/lib/app/request-error";
 import { captureFailure } from "@/lib/monitor";
+import { linkArea } from "@/lib/monitor/links";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -67,6 +68,15 @@ function sendReport(send: Send | null, companyId: Id<"companies"> | null, error:
   if (companyId === null || send === null) return;
   // The one failure that is dropped on purpose: reporting must never become a failure of its own.
   void send({ companyId, ...report }).catch(() => undefined);
+}
+
+/**
+ * A failure on a quote, pay, sign or portal link, for error tracking only: there is no one signed in to report to
+ * Selestial's own count as. `step` is what failed ("open", "accept"). Does nothing on any other page.
+ */
+export function reportLinkFailure(error: unknown, step: string) {
+  const area = typeof window === "undefined" ? null : linkArea(window.location.pathname);
+  if (area) sendReport(null, null, error, `${area}.${step}`);
 }
 
 export function useReportFailure() {

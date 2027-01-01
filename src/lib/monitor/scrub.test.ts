@@ -2,7 +2,8 @@
 import type { ErrorEvent } from "@sentry/core";
 import { expect, it } from "vitest";
 
-import { plainAddress, plainBreadcrumb, plainEvent, plainNote, plainRecording, plainWords, requestOf } from "./scrub";
+import { linkArea } from "./links";
+import { linkWords, plainAddress, plainBreadcrumb, plainEvent, plainNote, plainRecording, plainWords, requestOf } from "./scrub";
 
 it("an address becomes its page", () => {
   expect(plainAddress("https://app.selestial.io/app/founding?claim=fa_9f8e7d6c5b4a3210#x")).toBe("https://app.selestial.io/app/founding");
@@ -30,6 +31,16 @@ it("an event is built from what is wanted, and nothing else gets through", () =>
   const sent = plainEvent(event);
   expect(JSON.stringify(sent)).not.toMatch(/dana|secret|private-host|1\.2\.3\.4/i);
   expect(sent).toMatchObject({ tags: { area: "app.render", convex_request: "0123456789abcdef" }, request: { url: "https://app.selestial.io/app/founding" }, contexts: { browser: { name: "Chrome" } }, exception: { values: [{ value: "No [email]", stacktrace: { frames: [{ filename: "https://app.selestial.io/_next/static/chunks/a1b2c3d4.js", function: "draw", lineno: 1 }] } }] } });
+});
+
+it("a customer's link sends which call failed and none of the error's words", () => {
+  expect(["/c/pay/9f8e.7d6c", "/c/quote/[token]", "/c/sign/a", "/c/portal/a", "/c/job/a", "/c/payment/a", "/app/c/pay/a"].map(linkArea)).toEqual(["link.pay", "link.quote", "link.sign", "link.portal", null, null, null]);
+  expect(linkWords("[CONVEX M(payPortal:start)] Server Error Uncaught Error: No Dana Whitfield")).toBe("[CONVEX M(payPortal:start)]");
+  expect(linkWords("Minified React error #31; visit https://react.dev/errors/31?args[]=Dana")).toBe("Minified React error #31");
+  expect(linkWords("Dana Whitfield [CONVEX Q(a:b)]")).toBe("[left out]");
+  const sent = plainEvent({ type: undefined, tags: { area: "link.pay.start" }, message: "Dana Whitfield", request: { url: "https://app.selestial.io/c/pay/private.link?x=1" }, exception: { values: [{ type: "Error", value: "[CONVEX M(payPortal:start)] [Request ID: 0123456789abcdef] Dana Whitfield" }] } } as unknown as ErrorEvent);
+  expect(sent).toMatchObject({ tags: { convex_request: "0123456789abcdef" }, message: "[left out]", request: { url: "https://app.selestial.io/c/pay/:id" }, exception: { values: [{ value: "[CONVEX M(payPortal:start)]" }] } });
+  expect(JSON.stringify(sent)).not.toMatch(/Dana|private/);
 });
 
 it("keeps where a person went, never what they pressed or what was logged", () => {

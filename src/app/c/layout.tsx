@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { LinkMonitor } from "@/components/app/error-monitor";
 import { CleanerProviders } from "@/components/cleaner/shell";
 
 /**
@@ -13,5 +14,10 @@ export const metadata: Metadata = {
 };
 
 export default function CleanerLayout({ children }: { children: React.ReactNode }) {
-  return <CleanerProviders>{children}</CleanerProviders>;
+  return (
+    <>
+      <LinkMonitor />
+      <CleanerProviders>{children}</CleanerProviders>
+    </>
+  );
 }
