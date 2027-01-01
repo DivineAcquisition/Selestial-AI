@@ -196,3 +196,6 @@ export async function revoke(app: QuickBooksApp, token: string, fetcher: Fetcher
     return false;
   }
 }
+
+/** Whether copying into QuickBooks is open here: always for a sandbox company, and for live ones once QUICKBOOKS_SYNC is on. */
+export const syncOffered = (connection: { environment: "sandbox" | "production" }): boolean => connection.environment === "sandbox" || process.env.QUICKBOOKS_SYNC?.trim().toLowerCase() === "on";

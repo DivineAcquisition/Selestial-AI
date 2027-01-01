@@ -30,6 +30,7 @@ import { REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, startOfLocalDate } from "./lib/finance/settings";
 import { qboPost, qboQuery, quoted } from "./lib/quickbooks/api";
 import { centsOf, customerBody, displayName, faultCode, fingerprint, invoiceBody, isReal, ITEM, marker, paymentBody, plainFault, refundBody, TAX_ITEM, type Refs } from "./lib/quickbooks/map";
+import { syncOffered } from "./lib/quickbooks/oauth";
 import { accountKindValidator } from "./lib/quickbooks/schema";
 import { quickbooksFetch, withAccess } from "./quickbooks";
 
@@ -52,9 +53,7 @@ const NEVER = Number.MAX_SAFE_INTEGER;
 type Connection = Doc<"quickbooksConnections">;
 type Kind = Doc<"quickbooksRecords">["kind"];
 
-export const syncOffered = (connection: Pick<Connection, "environment">) => connection.environment === "sandbox" || process.env.QUICKBOOKS_SYNC?.trim().toLowerCase() === "on";
-
-async function connectionOf(ctx: QueryCtx, companyId: Id<"companies">) {
+export async function connectionOf(ctx: QueryCtx, companyId: Id<"companies">) {
   return ctx.db.query("quickbooksConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).order("desc").first();
 }
 /** Turned on, connected and still offered: the only state in which anything is written. */

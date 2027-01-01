@@ -1071,22 +1071,28 @@ export const applyRecordChoice = internalMutation({
 
 export type JobberHealth = "not_connected" | "connected" | "importing" | "partially_synced" | "needs_attention" | "reconnect_required" | "disconnected";
 
+/** A company's Jobber connection and where it stands, for its own page and for Integrations. */
+export async function jobberHealth(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">) {
+  const connection = await jobberConnection(ctx, companyId);
+  const running = connection ? await runningRun(ctx, connection._id) : null;
+  let health: JobberHealth = "not_connected";
+  if (connection) {
+    if (connection.status === "expired") health = "reconnect_required";
+    else if (connection.status === "disconnected") health = connection.recordChoice === "pending" ? "needs_attention" : "disconnected";
+    else if (connection.status === "connected") {
+      const state = connection.sync?.state;
+      health = running || state === "importing" ? "importing" : state === "partial" ? "partially_synced" : state === "attention" ? "needs_attention" : "connected";
+      if (connection.sync?.toReview && health === "connected") health = "needs_attention";
+    }
+  }
+  return { connection, running, health };
+}
+
 /** Where Jobber stands, in the states the owner sees. Counts come from what was actually kept. */
 export const status = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const connection = await jobberConnection(ctx, ctx.companyId);
-    const running = connection ? await runningRun(ctx, connection._id) : null;
-    let health: JobberHealth = "not_connected";
-    if (connection) {
-      if (connection.status === "expired") health = "reconnect_required";
-      else if (connection.status === "disconnected") health = connection.recordChoice === "pending" ? "needs_attention" : "disconnected";
-      else if (connection.status === "connected") {
-        const state = connection.sync?.state;
-        health = running || state === "importing" ? "importing" : state === "partial" ? "partially_synced" : state === "attention" ? "needs_attention" : "connected";
-        if (connection.sync?.toReview && health === "connected") health = "needs_attention";
-      }
-    }
+    const { connection, running, health } = await jobberHealth(ctx, ctx.companyId);
     const plan = verifiedPlan(ctx.company);
     return {
       health,

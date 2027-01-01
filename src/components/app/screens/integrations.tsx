@@ -111,7 +111,7 @@ function Status({ integration, live, requested, explain = false }: { integration
               : { dot: "bg-destructive", word: "Not working", pulse: false, title: `Address search failed from this site. ${CAUSE_FIX[health.cause]}${health.reason ? ` (Google said: ${health.reason})` : ""} Addresses can still be typed in full.` }
         : requested
           ? { dot: "bg-brand-500/70", word: "Requested", pulse: false, title: "Your company asked for this. Selestial builds the most-requested first." }
-          : { dot: "bg-muted-foreground/50", word: "Coming soon", pulse: false, title: undefined };
+          : { dot: "bg-muted-foreground/50", word: "Not built yet", pulse: false, title: undefined };
   return (
     <span className="grid gap-1">
       <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground" title={look.title}>
@@ -219,7 +219,7 @@ function CardAction({ integration, live, requested, onOpen }: { integration: Int
       </p>
     );
   }
-  if (!owner) return <p className="text-xs text-muted-foreground">Coming soon. Your Owner can ask Selestial for it.</p>;
+  if (!owner) return <p className="text-xs text-muted-foreground">Your Owner can ask Selestial for it.</p>;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1.5">
       <button
@@ -235,7 +235,7 @@ function CardAction({ integration, live, requested, onOpen }: { integration: Int
         className={cn(secondary, "w-fit")}
       >
         <Sparkles className="size-3.5 text-brand-300" aria-hidden />
-        {busy ? "Requesting…" : "Request early access"}
+        {busy ? "Requesting…" : "Request"}
       </button>
       {error ? (
         <p role="alert" className="text-xs text-destructive-foreground">
@@ -319,7 +319,7 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
             <span className="truncate text-sm font-medium text-strong">{integration.name}</span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500 dark:group-hover:text-brand-300" aria-hidden />
           </span>
-          <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{integration.brief}</span>
+          <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{connectsOnly(integration, overview) ? ONLY_CONNECTS : integration.brief}</span>
           <span className="mt-1 flex min-w-0 items-center justify-between gap-2">
             <Status integration={integration} live={live} requested={Boolean(requested)} />
             <Faces agents={integration.agents} highlight={highlight} />
@@ -327,6 +327,57 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
         </span>
       </button>
     </li>
+  );
+}
+
+/** What a connected QuickBooks can't do yet, said before anyone signs in to Intuit and wherever the card is shown. */
+const connectsOnly = (integration: Integration, overview: Overview | undefined) => integration.id === "quickbooks-online" && overview?.quickbooksCopies === false;
+const ONLY_CONNECTS = "Connection only. Invoices, payments and refunds aren't copied to QuickBooks yet.";
+
+/** The ones that aren't built: one short list of what an Owner can ask for, apart from the tools that work. */
+function RequestList({ integrations, overview }: { integrations: readonly Integration[]; overview: Overview | undefined }) {
+  return (
+    <PageSection title="Request an integration" lead="Selestial doesn't work with these yet. Ask for the ones you use: the most-requested are built first, and there are no dates to promise.">
+      <ul className="divide-y divide-line-subtle rounded-xl border border-line-subtle bg-card">
+        {integrations.map((integration) => (
+          <li key={integration.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+            <IntegrationMark id={integration.id} size="sm" />
+            <span className="min-w-48 flex-1">
+              <span className="block text-sm font-medium text-strong">{integration.name}</span>
+              <span className="block text-xs text-muted-foreground">{integration.brief}</span>
+            </span>
+            <CardAction integration={integration} live={null} requested={overview?.requested.find((row) => row.integrationId === integration.id) ?? null} onOpen={() => undefined} />
+          </li>
+        ))}
+      </ul>
+    </PageSection>
+  );
+}
+
+const JOBBER: Record<NonNullable<Overview["jobber"]>, { dot: string; word: string }> = {
+  connected: { dot: "bg-success", word: "Connected" },
+  importing: { dot: "bg-brand-500", word: "Importing your records" },
+  partially_synced: { dot: "bg-warning", word: "Partly synced" },
+  needs_attention: { dot: "bg-warning", word: "Needs your attention" },
+  reconnect_required: { dot: "bg-destructive", word: "Reconnect required" },
+};
+
+/** For a company that connected Jobber before new connections closed. Nobody else is shown it, because nobody else can connect it. */
+function JobberRow({ health }: { health: NonNullable<Overview["jobber"]> }) {
+  return (
+    <PageSection title="Your Jobber connection" lead="Open to companies that already have it. New ones bring their records in under Import & Migration.">
+      <Link href="/app/settings/jobber" className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <IntegrationMark id="jobber" size="md" />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="text-sm font-medium text-strong">Jobber</span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span className={cn("size-2 shrink-0 rounded-full", JOBBER[health].dot)} aria-hidden />
+            {JOBBER[health].word}
+          </span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
+    </PageSection>
   );
 }
 
@@ -348,6 +399,7 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
           action={<CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />}
         />
       ) : null}
+      {connectsOnly(integration, overview) ? <p className="rounded-lg bg-warning/10 p-3 text-sm font-medium text-strong">{ONLY_CONNECTS}</p> : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
@@ -367,9 +419,12 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
   );
 }
 
+/** Built: it can be connected and used today. */
+const works = (integration: Integration) => integration.status.kind !== "planned";
+
 /** One agent as a button: its face, how many tools it works with, and their logos. Picking it filters the page. */
 function AgentTools({ agent, selected, onSelect }: { agent: AgentId; selected: boolean; onSelect: () => void }) {
-  const tools = integrationsFor(agent);
+  const tools = integrationsFor(agent).filter(works);
   return (
     <li>
       <button
@@ -452,12 +507,14 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
     const words = query.trim().toLowerCase();
     return INTEGRATIONS.filter((integration) => (!agent || integration.agents.includes(agent)) && (!words || `${integration.name} ${integration.does} ${integration.can.join(" ")}`.toLowerCase().includes(words)));
   }, [agent, query]);
+  const working = visible.filter(works);
+  const notBuilt = visible.filter((integration) => !works(integration));
   const filtered = agent !== null || query.trim() !== "";
   const summary = agent
-    ? `${AGENT_LABEL[agent]} works with ${visible.length === 1 ? "1 tool" : `${visible.length} tools`}${query.trim() ? " that match" : ""}.`
+    ? `${AGENT_LABEL[agent]} works with ${working.length === 1 ? "1 tool" : `${working.length} tools`}${query.trim() ? " that match" : ""}.`
     : query.trim()
-      ? `${visible.length === 1 ? "1 tool matches" : `${visible.length} tools match`}.`
-      : `${INTEGRATIONS.length} tools your team can use.`;
+      ? `${working.length === 1 ? "1 tool matches" : `${working.length} tools match`}.`
+      : `${working.length} tools your team can use.`;
 
   return (
     <>
@@ -517,6 +574,11 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
         </p>
       </div>
 
+      {overview?.jobber && !filtered ? (
+        <div className="mb-8">
+          <JobberRow health={overview.jobber} />
+        </div>
+      ) : null}
       {visible.length === 0 ? (
         <Panel>
           <p className="py-6 text-center text-sm text-muted-foreground">No tool matches that. Try another word, or show all.</p>
@@ -524,7 +586,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
       ) : (
         <div className="grid grid-cols-1 gap-8">
           {CATEGORIES.map((category) => {
-            const inGroup = visible.filter((integration) => integration.category === category.id);
+            const inGroup = working.filter((integration) => integration.category === category.id);
             if (inGroup.length === 0) return null;
             return (
               <PageSection key={category.id} title={category.label} meta={inGroup.length === 1 ? "1 tool" : `${inGroup.length} tools`} lead={category.lead}>
@@ -536,6 +598,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
               </PageSection>
             );
           })}
+          {notBuilt.length ? <RequestList integrations={notBuilt} overview={overview} /> : null}
         </div>
       )}
       {overview?.publicApi ? <SelestialAddress origin={overview.publicApi} /> : null}

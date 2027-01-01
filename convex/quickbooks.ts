@@ -29,7 +29,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { companyName, realWait, withRetry, type Wait } from "./lib/quickbooks/api";
 import { REVOKE_AGAIN } from "./lib/google/oauth";
-import { authorizeUrl, DEFAULT_ENDPOINTS, DISCOVERY_LIFE, endpoints, exchange, quickbooksApp, quickbooksRedirect, QuickBooksError, refresh, revoke, type Fetcher, type Tokens } from "./lib/quickbooks/oauth";
+import { authorizeUrl, DEFAULT_ENDPOINTS, DISCOVERY_LIFE, endpoints, exchange, quickbooksApp, quickbooksRedirect, QuickBooksError, refresh, revoke, syncOffered, type Fetcher, type Tokens } from "./lib/quickbooks/oauth";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
@@ -87,6 +87,8 @@ export const status = companyQuery({
     return {
       available: await ready(),
       environment: app?.environment ?? null,
+      /** Whether copying invoices and payments is open. Said before the Owner signs in to Intuit, not only after. */
+      copies: app !== null && syncOffered({ environment: row?.environment ?? app.environment }),
       canManage: ctx.role === "owner",
       connection:
         row && row.status !== "disconnected"
