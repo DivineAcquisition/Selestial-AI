@@ -18,6 +18,12 @@ export function plainAddress(url: string): string {
   }
 }
 
+/** A long name from the code ("removeEventListener"), not an id or a token: no digit, and made of words, not of scattered capitals. */
+function isWords(run: string): boolean {
+  const words = run.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g) ?? [];
+  return !/\d/.test(run) && words.join("").length >= words.length * 3.5;
+}
+
 /** An error's words without who they are about: addresses, emails, phone numbers, ids, and anything quoted. */
 export function plainWords(text: string): string {
   return text
@@ -25,8 +31,9 @@ export function plainWords(text: string): string {
     .replace(/https?:\/\/[^\s"')]+/g, plainAddress)
     .replace(/[^\s@<>"'(),;:[\]]+@[^\s@<>"'(),;:[\]]+/g, "[email]")
     .replace(/"[^"\n]*"|“[^”\n]*”|`[^`\n]*`/g, "[quoted]")
-    .replace(/\+?\d[\d\s().-]{6,}\d/g, "[number]")
-    .replace(/\b(?=[a-z0-9_-]*\d)[A-Za-z0-9_-]{16,}\b/g, "[id]");
+    // Before numbers: one found inside an id would leave the rest of the id readable.
+    .replace(/[A-Za-z0-9_-]{16,}/g, (run) => (isWords(run) ? run : "[id]"))
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, "[number]");
 }
 
 /**

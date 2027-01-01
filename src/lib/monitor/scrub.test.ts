@@ -21,6 +21,21 @@ it("an error's words keep what broke and lose who it was", () => {
   expect(requestOf("[CONVEX Q(a:b)] [Request ID: 0123456789abcdef] Server Error")).toBe("0123456789abcdef");
 });
 
+it("an id or a token goes whole, wherever its capitals and digits are, and a long name from the code stays", () => {
+  for (const id of [
+    "jd7abc123def456ghi789jkm012npq34", // Convex
+    "user_2NNEqL2nrIRdJ194ndJqAHwEfxC", // sign-in
+    "cus_NffrFeUfNV2Hib", // Stripe
+    "XkQpRtZw3mVbNcLs7dFgHj", // a link's private id: a capital comes before its first digit
+    "XkQpRtZwYmVbNcLsTdFgHj", // and no digit at all
+    "-kQpRtZw3mVbNcLs7dFgHj_", // and a mark at each end
+    "ABCDEF12-3456-4890-ABCD-EF1234567890", // a phone number's worth of digits inside
+  ])
+    expect(plainWords(`No row ${id} here`), id).toBe("No row [id] here");
+  for (const name of ["removeEventListener", "dangerouslySetInnerHTML", "useStripeTerminalReader", "NEXT_PUBLIC_SENTRY_DSN", "content-security-policy"]) expect(plainWords(`${name} is not a function`)).toBe(`${name} is not a function`);
+  expect(plainWords("Call +1-410-555-0199 now")).toBe("Call [number] now");
+});
+
 it("an event is built from what is wanted, and nothing else gets through", () => {
   const event = {
     type: undefined, event_id: "e1", tags: { area: "app.render" }, server_name: "private-host", user: { email: "dana@example.test", ip_address: "1.2.3.4" }, extra: { row: "Dana" }, something_new: "Dana",
