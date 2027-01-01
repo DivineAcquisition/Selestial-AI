@@ -156,6 +156,12 @@ export const PLAN_FEATURES = {
   advanced_approvals: { name: "Advanced approval routing", plans: ["expand"], built: true },
   template_governance: { name: "Agreement template governance", plans: ["expand"], built: true },
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },
+  /**
+   * A team signing in through its company's own identity provider (docs/foundation/11-single-sign-on.md): Expand and
+   * Enterprise, the Owner's decision of December 31, 2026. Built, and not released until it has been gone through once
+   * against the real sign-in service; until then staff can offer it to one company by hand.
+   */
+  single_sign_on: { name: "Single sign-on", plans: ["expand"], built: false },
   /** Image and video generation: Marketing's work, so on Operate and Expand with Marketing (the Owner's decision of December 5, 2026). */
   creative_studio: { name: "Creative Studio", plans: ["operate", "expand"], built: true },
   /**
