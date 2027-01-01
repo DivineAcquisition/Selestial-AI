@@ -16,6 +16,7 @@ import { checkSend, type PolicyCode } from "../messaging/policy";
 import { messagingProvider, sendablePhone } from "../messaging/provider";
 import { linkToken, linkUrl } from "../sales/links";
 import { startingState } from "../messaging/planning";
+import { oneStop } from "../text";
 
 export type QualityPurpose = "quality_request" | "quality_reminder";
 
@@ -57,7 +58,7 @@ export async function queueQualityMessage(ctx: MutationCtx, planned: { company: 
     draftedBy: planned.actor.kind === "agent" || planned.request.createdBy.kind === "agent" ? "agent" : "person",
     ...(planned.actor.kind === "member" ? { authorId: planned.actor.memberId } : {}),
     to: status === "not_sent" ? undefined : (to ?? undefined),
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,

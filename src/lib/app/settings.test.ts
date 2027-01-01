@@ -174,6 +174,8 @@ describe("activity in plain words", () => {
     expect(activityTitle("application.received").title).toBe("Application received");
     const near = activityTitle("agreement.some_future_thing");
     expect(near).toMatchObject({ title: "Agreement updated", known: false });
+    // The money, messages and clients an Owner checks for: said plainly, and in their own area.
+    expect(["invoice.issued", "payment.recorded", "message.sent", "care_request.opened", "cleaner.pay_changed", "service.published"].map((type) => [activityTitle(type).title, activityTitle(type).area])).toEqual([["Issued an invoice", "billing"], ["Recorded a payment", "billing"], ["Sent a message", "messages"], ["Opened a client's request", "customers"], ["Cleaner pay changed", "team"], ["Published a service", "business"]]);
     const unknown = activityTitle("zzz.internal_event_name");
     expect(unknown.title).toBe("Change recorded");
     expect(JSON.stringify(unknown)).not.toMatch(/zzz|internal_event/);

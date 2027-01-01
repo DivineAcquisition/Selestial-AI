@@ -19,6 +19,7 @@ import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { SquareCard } from "@/components/pay/square-card";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { buyerOf, useBooking } from "./context";
 import { Notice } from "./parts";
@@ -50,7 +51,7 @@ function appearance() {
 
 function ContactLine() {
   const { company } = useBooking();
-  return <>{company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`}</>;
+  return <>{company.phone ? `Call ${phoneWords(company.phone)}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`}</>;
 }
 
 /** Something didn't load. What to do, without ever suggesting a second payment. */

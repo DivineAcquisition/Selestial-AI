@@ -69,6 +69,16 @@ async function agentOpportunities(ctx: QueryCtx, companyId: Id<"companies">, ope
   return out;
 }
 
+/** Open leads a person entered and works themselves. They are on the pipeline beside the agent's. */
+async function openByHand(ctx: QueryCtx, companyId: Id<"companies">, limit = 200): Promise<number> {
+  let open = 0;
+  for (const stage of ["new", "qualifying", "quoting"] as const) {
+    const rows = await ctx.db.query("salesOpportunities").withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage)).order("desc").take(limit);
+    open += rows.filter((row) => !row.intake || view(row) === null).length;
+  }
+  return open;
+}
+
 /**
  * Who reads customer messages. An AI reader that is connected but has no approved credit rate on the active
  * rate card cannot be charged for, so it is never called and the company's rules do all the reading. The
@@ -104,7 +114,7 @@ export const readiness = companyQuery({
       { key: "texting", label: "Text messages", ok: textingConnected && smsGaps.length === 0, detail: !textingConnected ? "Texting isn't connected for Selestial yet." : smsGaps.length > 0 ? smsGaps.map((gap) => gap.words).join(" ") : `Sends from ${profile.messaging.smsNumber}.`, href: "/app/texting", action: "Open texting setup" },
       { key: "email", label: "Email", ok: emailConnected && emailGaps.length === 0, detail: !emailConnected ? "Email isn't connected for Selestial yet." : emailGaps.length > 0 ? emailGaps.map((gap) => gap.words).join(" ") : `Sends as ${profile.messaging.senderName ?? ctx.company.name}.`, href: "/app/settings/messaging#messaging", action: "Open email setup" },
       { key: "replies", label: "Email replies", ok: emailRepliesConfigured(), detail: emailRepliesConfigured() ? "A customer's reply to the agent's email comes back to its conversation." : "Replies to the agent's emails are not routed back to Selestial on this deployment, so they go to your own address and the agent does not see them.", href: null, action: null },
-      { key: "links", label: "Secure quote pages", ok: salesLinksConfigured(), detail: salesLinksConfigured() ? "Customers open their quote from a private link." : "Customer links aren't set up on this deployment, so a quote cannot be sent as a page yet.", href: null, action: null },
+      { key: "links", label: "Secure quote pages", ok: salesLinksConfigured(), detail: salesLinksConfigured() ? "Customers open their quote from a private link." : "Customer links aren't set up yet, so a quote cannot be sent as a page yet.", href: null, action: null },
       { key: "forms", label: "Booking pages", ok: experiences.length > 0, detail: experiences.length > 0 ? `${experiences.length} booking ${experiences.length === 1 ? "experience" : "experiences"}. Inquiries can also arrive by text or be added by hand.` : "No booking page yet. Inquiries can still be added by hand or arrive by text.", href: "/app/agents/sales/booking-forms", action: "Open Booking Forms" },
       { key: "capacity", label: "Bookable capacity", ok: cleaners.length > 0, detail: cleaners.length > 0 ? "Ready cleaners are on record, so the agent can check whether a time is open." : "No cleaner is marked ready for work, so no time can be verified and nothing booked.", href: "/app/cleaners", action: "Open Cleaners" },
       { key: "reader", label: "Message reading", ok: true, detail: reader === "rules" ? "Messages are read by your company's rules. This uses no credits." : rate === null ? "An AI reader is connected, but it has no approved credit rate yet, so your company's rules read messages and nothing is charged." : `An AI reader reads each customer message (${rate} ${rate === 1 ? "credit" : "credits"} each); the rules read when credits cannot be held.`, href: "/app/settings/billing", action: null },
@@ -208,6 +218,7 @@ export const overview = companyQuery({
         followUpsDue: followUps.length,
         needsYou,
         open: cards.length,
+        byHand: await openByHand(ctx, ctx.companyId),
       },
       attention: attention.slice(0, 12),
       // Reuse the pipeline cards already loaded above. Only the expanded row reads message details.

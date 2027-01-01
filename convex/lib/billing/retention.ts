@@ -168,7 +168,7 @@ export type Ineligible =
 
 /** Words for staff and the report. Customers see a simpler line (`customerWords`). */
 export const INELIGIBLE_WORDS: Record<Ineligible, string> = {
-  billing_off: "Billing isn't connected on this deployment.",
+  billing_off: "Billing isn't connected right now.",
   no_plan: "No active plan.",
   ending: "The plan is already set to end.",
   past_due: "The last plan payment didn't go through.",

@@ -13,4 +13,10 @@ describe("the name to greet by", () => {
       expect(greetingName(name)).toBe("there");
     }
   });
+
+  it("greets the person a business's record names, or the business whole, never its first word", () => {
+    for (const [name, greet] of [["Hill Country Stays (Kai Moreno)", "Kai"], ["Zilker Guesthouse (Omar Haddad)", "Omar"], ["Bluebird Bakery", "Bluebird Bakery"], ["Oak Hill Dental", "Oak Hill Dental"], ["Cedar & Oak Coworking", "Cedar & Oak Coworking"], ["Riverside Law Group", "Riverside Law Group"], ["Northloop Pilates", "Northloop Pilates"]]) expect(greetingName(name), name).toBe(greet);
+    // Surnames that are also words for places stay people.
+    for (const [name, first] of [["Maria Church", "Maria"], ["Tom Banks", "Tom"], ["Jordan Bell", "Jordan"], ["Theo & June Bergstrom", "Theo"], ["Sam Parks", "Sam"], ["Grace Law", "Grace"], ["Will House", "Will"]]) expect(greetingName(name), name).toBe(first);
+  });
 });

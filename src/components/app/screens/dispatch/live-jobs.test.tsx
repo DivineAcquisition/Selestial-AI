@@ -92,9 +92,10 @@ describe("Live Jobs", () => {
     const markup = html();
     keep("live-jobs-no-map", markup);
     const page = text(markup);
-    expect(page).toContain("The map is not set up on this site");
+    expect(page).toContain("The map isn't available right now");
     expect(page).toContain("Every visit is in the list");
-    expect(page).toContain("Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY");
+    // Never the name of a setting: the person reading can't change one.
+    expect(page).not.toMatch(/[A-Z]+_[A-Z_]+/);
     expect(page).toContain("Priya Shah");
     maps = { state: "loading" };
   });

@@ -580,7 +580,7 @@ export const publishMeta = internalAction({
     const app = metaApp();
     const token = app ? await unseal(claimed.sealedToken, publishBinding(claimed.connectionId)) : null;
     if (!app || !token) {
-      for (const target of claimed.targets) await record(target, "failed", { problem: app ? "The stored Meta access can't be opened. Reconnect Meta publishing." : "Meta isn't set up on this deployment." });
+      for (const target of claimed.targets) await record(target, "failed", { problem: app ? "The stored Meta access can't be opened. Reconnect Meta publishing." : "Meta isn't set up yet." });
       return null;
     }
     let page: string;

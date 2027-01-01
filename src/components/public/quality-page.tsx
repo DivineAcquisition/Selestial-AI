@@ -13,6 +13,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRef, useState } from "react";
 
 import { Action, Card, linkKey, Loading, Notice, Page, Problem, problemWords, Row, TextBox, useDraft } from "@/components/cleaner/shell";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -201,7 +202,7 @@ export function QualityRequestPage({ token }: { token: string }) {
       </Page>
     );
   }
-  const contact = view.company.phone ? `call ${view.company.phone}` : view.company.email ? `email ${view.company.email}` : `contact ${view.company.name}`;
+  const contact = view.company.phone ? `call ${phoneWords(view.company.phone)}` : view.company.email ? `email ${view.company.email}` : `contact ${view.company.name}`;
   if (view.state !== "active") {
     return (
       <Page company={view.company.name} title={view.state === "expired" ? "This link has expired" : "This link is no longer active"}>

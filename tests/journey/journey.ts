@@ -35,7 +35,7 @@ export async function begin(): Promise<Journey> {
   const browser = await chromium.launch(executablePath ? { executablePath } : {});
   const problems: string[] = [];
   const open: Journey["open"] = async (person, { payment = "pay", welcome = false, ...options } = {}) => {
-    const context = await browser.newContext({ baseURL: bridge.url, viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, ...options });
+    const context = await browser.newContext({ baseURL: bridge.url, viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.JOURNEY_SCALE ?? (SHOTS ? 2 : 1)), ...options });
     context.setDefaultTimeout(8_000);
     // The getting-started video opens by itself once for a new Owner. A journey about something else has already closed it.
     if (!welcome)

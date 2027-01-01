@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { CHANNEL_WORDS, CHANNELS, GOAL_WORDS, GOALS, SERVICE_KIND_WORDS, SERVICE_KINDS, type Channel, type Goal, type ServiceKind } from "../../../../convex/lib/marketing/spec";
@@ -342,7 +343,7 @@ function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
               {o.headline ? <span className="mt-2.5 text-base leading-snug font-medium text-strong">{o.headline}</span> : null}
               <span className="mt-1.5 text-sm text-muted-foreground">
                 {c.name}
-                {o.expiresOn ? `, until ${o.expiresOn}` : ", no end date"}
+                {o.expiresOn ? `, until ${calendarDate(o.expiresOn)}` : ", no end date"}
               </span>
               {o.terms ? <span className="mt-3 text-sm text-foreground [overflow-wrap:anywhere]">Terms: {o.terms}</span> : <span className="mt-3 text-sm text-warning-foreground">No terms written yet</span>}
               <Standing state={c.state} className="mt-4 self-start" />

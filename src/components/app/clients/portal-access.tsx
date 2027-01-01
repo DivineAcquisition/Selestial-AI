@@ -158,7 +158,7 @@ export function PortalAccess({ customerId }: { customerId: Id<"customers"> }) {
         ) : null
       }
     >
-      {!data.linksReady ? <p className="mb-2 text-sm text-warning-foreground">Private links aren&apos;t set up on this deployment yet, so nobody can open the portal.</p> : null}
+      {!data.linksReady ? <p className="mb-2 text-sm text-warning-foreground">Private links aren&apos;t set up yet, so nobody can open the portal.</p> : null}
       {live.length ? (
         <ul className="grid gap-3 text-sm">
           {live.map((grant) => (

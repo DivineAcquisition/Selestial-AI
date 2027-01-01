@@ -263,6 +263,8 @@ export const migrationTables = {
     /** Which record kind it is writing (customers, properties, recurring, bookings), and the last row index done in it. */
     phase: v.number(),
     cursor: v.number(),
+    /** With several files of one kind, several rows share a place: the last one passed at `cursor`, by when it was read in. */
+    cursorAt: v.optional(v.number()),
     counts: v.object({ created: v.number(), updated: v.number(), linked: v.number(), skipped: v.number(), failed: v.number() }),
     /** Rows to write in total, for real progress. */
     total: v.number(),

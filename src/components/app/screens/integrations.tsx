@@ -320,7 +320,7 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
             <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500 dark:group-hover:text-brand-300" aria-hidden />
           </span>
           <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{connectsOnly(integration, overview) ? ONLY_CONNECTS : integration.brief}</span>
-          <span className="mt-1 flex min-w-0 items-center justify-between gap-2">
+          <span className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 [&>:first-child]:max-w-full">
             <Status integration={integration} live={live} requested={Boolean(requested)} />
             <Faces agents={integration.agents} highlight={highlight} />
           </span>

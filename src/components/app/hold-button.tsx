@@ -77,8 +77,9 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
 
   useEffect(() => () => stop(), [stop]);
 
+  // The button takes the height asked for; around it there is room for the words under it.
   return (
-    <div className={cn("grid gap-1", className)}>
+    <div className={cn("grid gap-1", className, "h-auto max-sm:h-auto")}>
       <button
         type="button"
         disabled={disabled || busy}

@@ -103,22 +103,31 @@ export function rowsFromCsv(text: string): ImportRow[] {
     .filter((r) => r.name.trim());
 }
 
-/** One service per line: "Standard clean — $150 per visit — kitchen, baths, floors". */
+/**
+ * "Standard clean $150, deep clean $280, move out clean $350" is three services on one line. It is taken apart only when every
+ * part names something and has a price of its own, so a list of what one price includes stays with it.
+ */
+function servicesOn(line: string): string[] {
+  const parts = line.split(/(?:[,;]\s*(?:and\s+)?|(?<=\d)\s+and\s+)(?=[A-Za-z])/);
+  return parts.length > 1 && parts.every((part) => /[A-Za-z]/.test(part.slice(0, PRICE.exec(part)?.index ?? 0))) ? parts : [line];
+}
+
+/** One service per line: "Standard clean — $150 per visit — kitchen, baths, floors". Or several on one, with a price each. */
 export function rowsFromText(text: string): ImportRow[] {
   const out: ImportRow[] = [];
-  text.split(/\r?\n/).forEach((line, i) => {
+  text.split(/\r?\n/).flatMap((whole, i) => servicesOn(whole).map((line, part) => ({ line, i, id: i + part * 100_000 }))).forEach(({ line, i, id }) => {
     const raw = line.trim().replace(/^[-*•\d.)\s]+/, "");
     if (!raw) return;
     const price = readPrice(raw);
     if (!price) {
-      if (raw.length <= 80 && !/[.:]$/.test(raw)) out.push(row(i, `Line ${i + 1}`, line, raw, "", "", ""));
+      if (raw.length <= 80 && !/[.:]$/.test(raw)) out.push(row(id, `Line ${i + 1}`, line, raw, "", "", ""));
       return;
     }
     const at = raw.indexOf(price.match);
     const name = raw.slice(0, at).replace(/[\s:–—-]+$/, "").trim();
     const after = raw.slice(at + price.match.length);
     const [unitPart, ...rest] = after.split(/\s[–—-]\s|;|\(/);
-    out.push(row(i, `Line ${i + 1}`, line, name || `Service on line ${i + 1}`, price.match + (unitPart ?? ""), unitPart ?? "", rest.join(" ").replace(/\)$/, "").trim()));
+    out.push(row(id, `Line ${i + 1}`, line, name || `Service on line ${i + 1}`, price.match + (unitPart ?? ""), unitPart ?? "", rest.join(" ").replace(/\)$/, "").trim()));
   });
   return out;
 }

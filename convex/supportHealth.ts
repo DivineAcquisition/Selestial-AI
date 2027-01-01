@@ -141,6 +141,7 @@ async function plan(ctx: Ctx, company: Doc<"companies">, key: HealthKey): Promis
     const migration = await ctx.db
       .query("migrations")
       .withIndex("by_company", (q) => q.eq("companyId", company._id))
+      .order("desc")
       .first();
     if (migration && migration.status === "open" && !migration.checking) {
       runs.push(async () => {

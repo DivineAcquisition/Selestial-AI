@@ -44,6 +44,7 @@ import { canonical } from "./lib/services/store";
 import { formatCents } from "./lib/services/words";
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { setMilestone } from "./sales";
+import { greetingName } from "./lib/greeting";
 
 const DAY = 86_400_000;
 
@@ -188,7 +189,7 @@ export const send = companyMutation({
       purpose: "proposal_sent",
       channel: "email",
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
-      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
+      body: `Hi ${greetingName(customer.name)},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
       dedupeKey: `proposal:${proposal._id}:v${row.version}${args.clientKey ? `:${args.clientKey.slice(0, 80)}` : ""}`,
       actor: byMember(ctx),

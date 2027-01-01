@@ -21,6 +21,7 @@ import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -98,7 +99,7 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
                     ["Aims for", v.objective],
                     ["Who sees it", v.audience],
                     ["Daily budget", `${dollars(v.dailyCents)} ${v.currency}`],
-                    ["Dates", `${v.startsOn ?? "When you turn it on"} to ${v.endsOn ?? "the end of your spending limit"}`],
+                    ["Dates", `${v.startsOn ? calendarDate(v.startsOn) : "When you turn it on"} to ${v.endsOn ? calendarDate(v.endsOn) : "the end of your spending limit"}`],
                     ["Text", v.message],
                     ["Headline", v.headline],
                     ["Leads to", v.destination],

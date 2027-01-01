@@ -217,7 +217,7 @@ export const createAtProvider = internalAction({
     }
     const key = apiKey();
     if (!key) {
-      await ctx.runMutation(internal.emailDomains.providerFailed, { domainId: row._id, problem: "The email service isn't connected on this deployment." });
+      await ctx.runMutation(internal.emailDomains.providerFailed, { domainId: row._id, problem: "The email service isn't connected right now." });
       return;
     }
     let response: Response;

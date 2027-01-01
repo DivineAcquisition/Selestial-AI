@@ -177,7 +177,7 @@ function NeedsYou({ overview, canWork }: { overview: MarketingOverview; canWork:
   const notes: { id: string; title: string; detail: ReactNode; href?: string; press?: string }[] = [];
   for (const review of overview.reviews) notes.push({ id: `week-${review.id}`, title: `${review.campaign}: ${VERDICT_WORDS[review.verdict] ?? review.verdict}`, detail: `Weekly review, week of ${review.week}. ${review.recommendation}`, href: `${campaignPath(review.campaignId)}?stage=results`, press: "Read it" });
   if (!overview.setup.done) notes.push({ id: "setup", title: "Confirm Marketing's Playbook", detail: "Your services, areas and offer limits are filled in from your records. Check them, and confirm any claim an ad may make.", href: `${MARKETING_PATH}/setup`, press: "Open it" });
-  if (!overview.drafterReady && canWork) notes.push({ id: "writer", title: "Marketing can't draft on this deployment", detail: "Its writer isn't connected. You can still write every part yourself." });
+  if (!overview.drafterReady && canWork) notes.push({ id: "writer", title: "Marketing can't draft right now", detail: "Its writer isn't connected. You can still write every part yourself." });
   if (reason && overview.access.workspace.ok && !isPaused(overview.access.agent)) notes.push({ id: "agent", title: "Marketing can't start its own work", detail: reason });
   if (!waiting.length && !ready.length && !drafts.length && !notes.length) return null;
   const more = (state: "in_review" | "approved" | "draft", shown: number) => c[state] - shown;

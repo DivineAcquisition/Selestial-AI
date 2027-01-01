@@ -21,6 +21,7 @@ import { useSlow } from "./summary";
 import { money, moneyExact } from "./theme";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
 import { useStill } from "@/components/still";
+import { phoneWords } from "@/lib/app/client-words";
 
 type Offer = SessionView["offers"][number];
 
@@ -542,7 +543,7 @@ export function SchedulePicker({ schedule, onContinue, continueLabel, busy, titl
         ) : days && days.days.length > 0 && days.days.every((d) => !d.available) ? (
           <Notice tone="warn" title={schedule.visit === 2 ? "No times are open for the second visit" : `No times are open in the next ${view.scheduling.horizonDays} days`}>
             {schedule.visit === 2 ? "Choose another day for the first visit, or ask us. " : ""}
-            {company.phone ? `Call ${company.phone}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to find a time. Nothing has been booked or charged.
+            {company.phone ? `Call ${phoneWords(company.phone)}` : company.email ? `Email ${company.email}` : `Contact ${company.name}`} to find a time. Nothing has been booked or charged.
           </Notice>
         ) : days === undefined ? (
           <div className="grid grid-cols-7 gap-1" aria-busy="true">

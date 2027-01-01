@@ -60,3 +60,6 @@ const STOPS_EMAIL = /^\s*(?:please\s+|pls\s+)?(?:unsubscribe|stop|remove (?:me|u
 export function asksToStopEmail(text: string): boolean {
   return STOPS_EMAIL.test(straightQuotes(text));
 }
+
+/** "Thanks from Juniper Cleaning Co.." has one stop too many: a company's name that ends in one is at the end of a sentence. An ellipsis stays. */
+export const oneStop = (text: string): string => text.replace(/(?<!\.)\.\.(?!\.)/g, ".");

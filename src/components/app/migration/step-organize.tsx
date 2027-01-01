@@ -38,7 +38,7 @@ export function OrganizeStep() {
 }
 
 function MappingEditor({ file }: { file: FileView }) {
-  const { companyId, act, locked } = useMigration();
+  const { companyId, act, locked, view } = useMigration();
   const setMapping = useMutation(api.migration.setMapping);
   const kind = file.kind as Importable;
   const sample = useQuery(api.migration.rows, { companyId, kind, filter: "all", offset: 0, limit: 100 });
@@ -51,6 +51,9 @@ function MappingEditor({ file }: { file: FileView }) {
   const oneOf = fields.filter((f) => f.required === "one_of");
   const oneOfMissing = oneOf.length > 0 && oneOf.every((f) => mapping[f.key] === undefined);
   const unused = file.header.map((h, i) => ({ h, i })).filter(({ i }) => !Object.values(mapping).includes(i));
+
+  // The other parts of this list (the same column names, read the same way): confirming one confirms them (migration.setMapping).
+  const parts = view.files.filter((f) => f.id !== file.id && f.status === "ready" && f.kind === file.kind && !f.mappingConfirmed && JSON.stringify(f.header) === JSON.stringify(file.header) && JSON.stringify(Object.entries(f.mapping).sort()) === JSON.stringify(Object.entries(file.mapping).sort()));
 
   function choose(key: string, value: string) {
     const next = { ...mapping };
@@ -66,7 +69,7 @@ function MappingEditor({ file }: { file: FileView }) {
   return (
     <Section
       title={`${file.name} · ${KIND_LABELS[kind].label}`}
-      lead={file.mappingConfirmed && !changed ? "Columns confirmed." : "Check each field's column. Values from the first rows of your file are shown so you can see it's right."}
+      lead={file.mappingConfirmed && !changed ? "Columns confirmed." : `Check each field's column. Values from the first rows of your file are shown so you can see it's right.${parts.length ? ` ${parts.length === 1 ? `${parts[0].name} has the same columns and is` : `${parts.length} other files have the same columns and are`} confirmed with it.` : ""}`}
       action={
         file.mappingConfirmed && !changed ? (
           <Badge variant="success">

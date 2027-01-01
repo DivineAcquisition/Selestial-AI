@@ -28,6 +28,7 @@ import { agentStage, type Opp } from "./agentOpportunity";
 import { linkToken, linkUrl } from "./links";
 import { replyAddressFor } from "./replyAddress";
 import { startingState } from "../messaging/planning";
+import { oneStop } from "../text";
 
 export type SalesPurpose = "booking_request" | "booking_confirmed" | "proposal_sent" | "signature_request" | "assessment_link" | "sales_reply" | "sales_quote" | "sales_follow_up" | "sales_booking";
 export type SalesLink = { placeholder: string; kind: "pay" | "proposal" | "sign" | "assess" | "quote"; id: string };
@@ -113,7 +114,7 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
     ...(opportunity ? { opportunityId: opportunity._id } : {}),
     ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : (to ?? undefined),
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,
@@ -132,7 +133,7 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
       channel,
       author: planned.actor.kind === "member" ? { kind: "member", memberId: planned.actor.memberId } : planned.actor.kind === "agent" ? { kind: "agent" } : { kind: "system" },
       subject: email ? planned.subject : undefined,
-      body: planned.body,
+      body: oneStop(planned.body),
       messageId,
       actionId: planned.actionId,
       at: now,

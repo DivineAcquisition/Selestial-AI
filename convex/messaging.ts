@@ -569,7 +569,7 @@ export const claim = internalMutation({
     if (channel === "email" && (message.purpose === "booking_recovery" || sendIntent.category === "marketing")) {
       optOut = await marketingControls(message._id);
       if (!optOut) {
-        const problem = "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent.";
+        const problem = "Unsubscribe links aren't set up yet, so the marketing email wasn't sent.";
         // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");

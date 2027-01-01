@@ -68,10 +68,12 @@ async function noteAssist(ctx: MutationCtx & MemberAccess, migration: Doc<"migra
 
 type Ctx = QueryCtx & MemberAccess;
 
-async function migrationOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<Doc<"migrations"> | null> {
+/** The company's migration: the latest, when a larger company brings its records over in several rounds (`another`). */
+export async function migrationOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<Doc<"migrations"> | null> {
   return ctx.db
     .query("migrations")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .order("desc")
     .first();
 }
 
@@ -143,6 +145,63 @@ export const open = managerMutation({
   support: { capability: "records.edit", summary: "opened the migration workspace" },
   args: {},
   handler: async (ctx) => ensureMigration(ctx),
+});
+
+/** Visits, plans and cleaners this migration made that still wait for the Owner's release. */
+async function stillHeld(ctx: QueryCtx, migrationId: Id<"migrations">) {
+  const held = { visits: 0, plans: 0, cleaners: 0 };
+  const links = await ctx.db.query("migrationLinks").withIndex("by_migration", (q) => q.eq("migrationId", migrationId)).take(10000);
+  for (const link of links) {
+    if (link.table === "jobs") {
+      if ((await ctx.db.get(link.recordId as Id<"jobs">))?.migration?.held) held.visits += 1;
+    } else if (link.table === "cleaners") {
+      if ((await ctx.db.get(link.recordId as Id<"cleaners">))?.migration?.held) held.cleaners += 1;
+    } else if (link.table === "servicePlans") {
+      if ((await ctx.db.get(link.recordId as Id<"servicePlans">))?.migration?.held) held.plans += 1;
+    }
+  }
+  return held;
+}
+
+/**
+ * Starts another round, for what didn't fit in one: older history, usually. The clients already here are found again by their
+ * number in the old system, so nothing is copied twice. Nothing of the last round may still be held, because only the latest
+ * one can be released.
+ */
+export const another = managerMutation({
+  fullPlan: true,
+  args: { after: v.id("migrations") },
+  handler: async (ctx, args) => {
+    const last = await requireMigration(ctx);
+    // Pressed twice, or in another tab: the round it asked for is there already.
+    if (last._id !== args.after) return last._id;
+    if (last.status === "importing" || last.undo?.status === "running") throw userError("Wait until this one has finished.");
+    if (last.status === "open") throw userError("Import these files first.");
+    const held = await stillHeld(ctx, last._id);
+    if (held.visits + held.plans + held.cleaners) throw userError("Release your imported schedule and team first. Then bring in the rest.");
+    const now = Date.now();
+    const migrationId = await ctx.db.insert("migrations", {
+      companyId: ctx.companyId,
+      status: "open",
+      step: "files",
+      source: last.source,
+      wants: last.wants,
+      ...(last.datasets ? { datasets: last.datasets } : {}),
+      timezone: last.timezone,
+      timezoneConfirmed: last.timezoneConfirmed,
+      dateOrder: last.dateOrder,
+      serviceMap: last.serviceMap,
+      groups: [],
+      notes: [],
+      dirty: false,
+      revision: 1,
+      createdBy: byMember(ctx),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "migration.another_round", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    return migrationId;
+  },
 });
 
 /** For the entry points (onboarding, Settings, Clients, Home): whether there's a migration and where it stands. Anyone in the company may ask. */
@@ -382,7 +441,7 @@ export const readFile = internalAction({
       return null;
     }
     if (rows.length + file.rowsElsewhere > LIMITS.rows) {
-      await failed(`Together your files would have more than ${LIMITS.rows} rows. Ask Selestial for help with a larger migration.`);
+      await failed(`Together your files would have more than ${LIMITS.rows.toLocaleString("en-US")} rows, the most for one round. Import these first, then bring this file in with another round.`);
       return null;
     }
     const guessed = guessKind(header);
@@ -497,6 +556,44 @@ export const setMapping = managerMutation({
     }
     await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: args.confirm });
     await remap(ctx, file, file.kind, args.mapping);
+    // A long list comes in parts with one heading (2,000 rows each): what was confirmed for one is so for the others.
+    if (args.confirm) for (const part of await partsOf(ctx, file)) await ctx.scheduler.runAfter(0, internal.migration.confirmPart, { fileId: part._id, before: file.mapping, mapping: args.mapping });
+    await scheduleCheck(ctx, migration);
+    return null;
+  },
+});
+
+const sameMapping = (a: Record<string, number>, b: Record<string, number>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
+/**
+ * The other parts of one list: files of the same kind, under exactly the same column names, whose columns were read the same way
+ * until now. One a person already set differently is not among them.
+ */
+async function partsOf(ctx: MutationCtx, file: Doc<"migrationFiles">): Promise<Doc<"migrationFiles">[]> {
+  const files = await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", file.migrationId)).take(LIMITS.files + 20);
+  return files.filter((other) => other._id !== file._id && other.status === "ready" && other.kind === file.kind && other.header.length === file.header.length && other.header.every((name, i) => name === file.header[i]) && sameMapping(other.mapping, file.mapping));
+}
+
+/** One part takes the columns confirmed for another. In a transaction of its own: a part can hold 2,000 rows. */
+export const confirmPart = internalMutation({
+  args: { fileId: v.id("migrationFiles"), before: v.record(v.string(), v.number()), mapping: v.record(v.string(), v.number()) },
+  handler: async (ctx, args) => {
+    const file = await ctx.db.get(args.fileId);
+    const migration = file ? await ctx.db.get(file.migrationId) : null;
+    // Changed by a person, removed, or already being imported in the meantime: left as it is.
+    if (!file || !migration || file.status !== "ready" || !sameMapping(file.mapping, args.before)) return null;
+    try {
+      editable(migration);
+    } catch {
+      return null;
+    }
+    const changed = !sameMapping(file.mapping, args.mapping);
+    await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: true });
+    if (!changed) return null;
+    await remap(ctx, file, file.kind, args.mapping);
     await scheduleCheck(ctx, migration);
     return null;
   },
@@ -559,7 +656,8 @@ export const existingFor = internalQuery({
     const properties = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId)).take(5000);
     const plans = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId)).take(3000);
     const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", args.companyId).gte("startsAt", Date.now() - 86_400_000)).take(5000);
-    const links = await ctx.db.query("migrationLinks").withIndex("by_company_source_kind_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source)).take(10000);
+    // By kind, so years of history never leave out the clients it belongs to. History beyond this is found again when it is written.
+    const links = (await Promise.all(IMPORTABLE.map((kind) => ctx.db.query("migrationLinks").withIndex("by_company_source_kind_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source).eq("kind", kind)).take(kind === "history" ? 2000 : 5000)))).flat();
     const older = await ctx.db.query("importedRecords").withIndex("by_company_source_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source)).take(5000);
     const services = (await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", "active")).take(200)).filter((s) => s.publishedVersionId);
     const team = (await Promise.all((["onboarding", "ready", "paused"] as const).map((status) => ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", status)).take(2000)))).flat();
@@ -1013,6 +1111,18 @@ async function runner(ctx: MutationCtx, run: Doc<"migrationRuns">): Promise<Writ
   return { ...ctx, member, company, companyId: company._id, role, identity: { subject: member.userId ?? "", issuer: member.userIssuer ?? "", tokenIdentifier: `${member.userIssuer ?? ""}|${member.userId ?? ""}` } } as unknown as WriteCtx;
 }
 
+/**
+ * The next rows of a kind after where the run has got to. A row's place is its place in its own file, so with several files
+ * of one kind the place alone would pass over the others at the same place.
+ */
+async function rowsAfter(ctx: QueryCtx, run: Pick<Doc<"migrationRuns">, "migrationId" | "phase" | "cursor" | "cursorAt">, count: number) {
+  const kind = IMPORTABLE[run.phase];
+  if (!kind) return [];
+  const here = await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).eq("index", run.cursor).gt("_creationTime", run.cursorAt ?? 0)).take(count);
+  if (here.length === count) return here;
+  return [...here, ...(await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).gt("index", run.cursor)).take(count - here.length))];
+}
+
 /** One batch: up to 40 rows of the current kind, written and checkpointed together. Then the next batch. */
 export const runStep = internalMutation({
   args: { runId: v.id("migrationRuns"), batch: v.optional(v.number()) },
@@ -1028,16 +1138,13 @@ export const runStep = internalMutation({
       return null;
     }
     const actor: Actor = run.startedBy;
-    let { phase, cursor, done } = run;
+    let { phase, cursor, cursorAt, done } = run;
     const counts = { ...run.counts };
-    const kind = IMPORTABLE[phase];
-    const rows = await ctx.db
-      .query("migrationRows")
-      .withIndex("by_migration_kind", (q) => q.eq("migrationId", migration._id).eq("kind", kind).gt("index", cursor))
-      .take(args.batch ?? LIMITS.batch);
+    const rows = await rowsAfter(ctx, run, args.batch ?? LIMITS.batch);
     for (const row of rows) {
       const result = await writeRow(as, migration, row, actor);
       cursor = row.index;
+      cursorAt = row._creationTime;
       if (!result) continue;
       await ctx.db.patch(row._id, { result: { ...result, at: Date.now() } });
       counts[result.outcome] += 1;
@@ -1046,9 +1153,10 @@ export const runStep = internalMutation({
     if (rows.length < (args.batch ?? LIMITS.batch)) {
       phase += 1;
       cursor = -1;
+      cursorAt = undefined;
     }
     const finished = phase >= IMPORTABLE.length;
-    await ctx.db.patch(run._id, { phase, cursor, counts, done, attempts: rows.length ? 0 : run.attempts, leaseUntil: Date.now() + LIMITS.leaseMs, ...(finished ? { status: "done" as const, finishedAt: Date.now() } : {}) });
+    await ctx.db.patch(run._id, { phase, cursor, cursorAt, counts, done, attempts: rows.length ? 0 : run.attempts, leaseUntil: Date.now() + LIMITS.leaseMs, ...(finished ? { status: "done" as const, finishedAt: Date.now() } : {}) });
     if (!finished) {
       await ctx.scheduler.runAfter(0, internal.migration.runStep, { runId: run._id });
       return null;
@@ -1083,10 +1191,9 @@ export const sweep = internalMutation({
       const attempts = run.attempts + 1;
       if (attempts > LIMITS.attempts) {
         // The same batch kept failing: the next row is marked failed on its own, and the run moves past it.
-        const kind = IMPORTABLE[run.phase];
-        const next = kind ? await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).gt("index", run.cursor)).first() : null;
+        const [next] = await rowsAfter(ctx, run, 1);
         if (next && !next.result) await ctx.db.patch(next._id, { result: { outcome: "failed", reason: "Selestial couldn't write this record. It's in your error report; fix or skip it, then import again.", at: now } });
-        await ctx.db.patch(run._id, { attempts: 0, cursor: next ? next.index : run.cursor, counts: { ...run.counts, failed: run.counts.failed + (next && !next.result ? 1 : 0) }, leaseUntil: now + LIMITS.leaseMs });
+        await ctx.db.patch(run._id, { attempts: 0, ...(next ? { cursor: next.index, cursorAt: next._creationTime } : {}), counts: { ...run.counts, failed: run.counts.failed + (next && !next.result ? 1 : 0) }, leaseUntil: now + LIMITS.leaseMs });
       } else await ctx.db.patch(run._id, { attempts, leaseUntil: now + LIMITS.leaseMs });
       await ctx.scheduler.runAfter(0, internal.migration.runStep, { runId: run._id, ...(attempts > 1 ? { batch: 1 } : {}) });
     }
@@ -1169,25 +1276,8 @@ export const report = managerQuery({
       tally.balanced = tally.created + tally.updated + tally.linked + tally.skipped + tally.failed + tally.awaiting + tally.undone === tally.source;
       kinds.push(tally);
     }
-    const links = await ctx.db.query("migrationLinks").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(10000);
-    let heldVisits = 0;
-    let heldPlans = 0;
-    let heldCleaners = 0;
-    for (const link of links) {
-      if (link.table === "jobs") {
-        const job = await ctx.db.get(link.recordId as Id<"jobs">);
-        if (job?.migration?.held) heldVisits += 1;
-      }
-      if (link.table === "cleaners") {
-        const cleaner = await ctx.db.get(link.recordId as Id<"cleaners">);
-        if (cleaner?.migration?.held) heldCleaners += 1;
-      }
-      if (link.table === "servicePlans") {
-        const plan = await ctx.db.get(link.recordId as Id<"servicePlans">);
-        if (plan?.migration?.held) heldPlans += 1;
-      }
-    }
-    return { kinds, problems: problems.slice(0, 2000), recent, held: { visits: heldVisits, plans: heldPlans, cleaners: heldCleaners }, status: migration.status, releasedAt: migration.releasedAt ?? null };
+    const held = await stillHeld(ctx, migration._id);
+    return { kinds, problems: problems.slice(0, 2000), recent, held, migrationId: migration._id, status: migration.status, releasedAt: migration.releasedAt ?? null };
   },
 });
 

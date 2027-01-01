@@ -141,7 +141,7 @@ export const fetchAndFile = internalAction({
     if (attempt === null) return "already_done";
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey) {
-      await ctx.runMutation(internal.emailInbound.stepFailed, { inboundId: args.inboundId, why: "The email service isn't connected on this deployment.", retry: false });
+      await ctx.runMutation(internal.emailInbound.stepFailed, { inboundId: args.inboundId, why: "The email service isn't connected right now.", retry: false });
       return "not_configured";
     }
     let response: Response;

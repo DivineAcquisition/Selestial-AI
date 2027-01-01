@@ -157,7 +157,7 @@ export async function readinessOf(
   const linksReady = salesLinksConfigured() && linkOrigin() !== null;
   const schedule = await scheduleReadiness(ctx, company);
   if (!input.campaign) add("destination", "unknown", "Chosen in a campaign's setup: a walkthrough, a quote request, or both.", "manager");
-  else if (!linksReady) add("destination", "waiting_on_selestial", "Customer links aren't switched on for this deployment yet, so emails can't carry a working link.", "selestial");
+  else if (!linksReady) add("destination", "waiting_on_selestial", "Customer links aren't switched on yet, so emails can't carry a working link.", "selestial");
   else if (input.campaign.ask !== "quote" && !schedule.ok) add("destination", "limited", `${schedule.why} Recipients can still ask for one, and Sales follows up.`, "manager", { label: "Set up walkthroughs", href: "/app/agents/prospector/strategy?part=hours" });
   else add("destination", "ready", input.campaign.ask === "quote" ? "The link opens a short quote request on your page. Sales follows up." : input.campaign.ask === "walkthrough" ? "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales." : "The links open your walkthrough times and a short quote request. Both go to Sales.", "nobody");
 

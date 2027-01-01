@@ -42,7 +42,7 @@ describe("HighLevel setup screen", () => {
     data["highlevel:overview"] = { available: true, canManage: false, agents, connection: null };
     expect(html("office")).toContain("Only the Owner can connect HighLevel.");
     data["highlevel:overview"] = { available: false, canManage: true, agents, connection: null };
-    expect(html()).toContain("isn&#x27;t registered on this deployment yet");
+    expect(html()).toContain("isn&#x27;t registered yet");
   });
 
   it("after install: the sub-account, honest capabilities, choices, agents' real state, and what turning it on means", () => {

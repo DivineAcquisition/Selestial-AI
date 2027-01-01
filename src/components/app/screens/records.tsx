@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { servicePath } from "@/lib/app/services";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
@@ -54,7 +55,7 @@ export function CustomersPanel() {
               <li key={customer._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm sm:px-5">
                 <span>
                   <span className="font-medium text-strong">{customer.name}</span>
-                  <span className="block text-xs text-muted-foreground">{[customer.email, customer.phone].filter(Boolean).join(" · ") || "No contact details"}</span>
+                  <span className="block text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No contact details"}</span>
                 </span>
                 <span className="flex items-center gap-2">
                   <Badge variant="outline" size="sm">

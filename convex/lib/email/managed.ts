@@ -378,7 +378,7 @@ export async function resolveManagedFrom(ctx: MutationCtx, message: Message, inp
     }
   }
   sender ??= await ensureManagedSender(ctx, company, team);
-  if (!sender) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't set up on this deployment, so this email is waiting." };
+  if (!sender) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't set up yet, so this email is waiting." };
   // A conversation keeps the address it started from (a custom domain added later only applies to new conversations).
   if (thread?.sentFrom && thread.sentFrom !== sender.address) {
     const earlier = await ctx.db
@@ -453,9 +453,9 @@ export async function emailStatus(ctx: Ctx, company: Doc<"companies">): Promise<
   const team = await identity("team");
   const out = { hiring, team, ...base };
   if (settings.restriction) return { state: "paused", why: settings.restriction.kind === "suspended" ? `Paused by Selestial: ${settings.restriction.reason}` : `Paused to protect delivery: ${settings.restriction.reason}`, ...out };
-  if (!emailProvider()) return { state: "waiting", why: "Selestial's email service isn't connected on this deployment yet.", ...out };
-  if (!managedDomain() || !hiring || !team) return { state: "waiting", why: "Selestial's business email domain isn't set up on this deployment yet.", ...out };
+  if (!emailProvider()) return { state: "waiting", why: "Selestial's email service isn't connected yet.", ...out };
+  if (!managedDomain() || !hiring || !team) return { state: "waiting", why: "Selestial's business email domain isn't set up yet.", ...out };
   if (hiring.source === "managed" && !isVerifiedFrom(hiring.from)) return { state: "waiting", why: "Selestial's business email domain isn't verified yet.", ...out };
-  if (settings.replies === "selestial" ? !replyDomain() : !addressOf(settings.businessReplyTo)) return { state: "waiting", why: settings.replies === "selestial" ? "Replies can't come back into Selestial on this deployment yet." : "Choose the address replies should go to.", ...out };
+  if (settings.replies === "selestial" ? !replyDomain() : !addressOf(settings.businessReplyTo)) return { state: "waiting", why: settings.replies === "selestial" ? "Replies can't come back into Selestial yet." : "Choose the address replies should go to.", ...out };
   return { state: "ready", why: null, ...out };
 }

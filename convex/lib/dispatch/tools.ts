@@ -175,7 +175,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
           action,
           summary,
           reason: `${cleaner.name} ${candidate.reasons.join(", ")}.`,
-          authorizes: `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope)}. Their pay is ${money(candidate.pay.payCents)} (${candidate.pay.basis}). They get ${windowMinutes} minutes to answer.`,
+          authorizes: `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope).replace(/\.+$/, "")}. Their pay is ${money(candidate.pay.payCents)} (${candidate.pay.basis}). They get ${windowMinutes} minutes to answer.`,
           ifWaiting: "The visit stays without a cleaner.",
           proposal: { kind: "offer_assignment", jobId: job._id, cleanerId: cleaner._id, payCents: candidate.pay.payCents, respondWithinMinutes: windowMinutes },
           decideBy: afterStart ? respondBy : Math.min(job.startsAt, now + 24 * 60 * MINUTE),

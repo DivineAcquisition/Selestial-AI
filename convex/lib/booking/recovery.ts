@@ -27,7 +27,7 @@ export async function recoveryRefusal(ctx: MutationCtx, company: Doc<"companies"
   if (!experience || experience.draft.behavior.offerRecovery === false) return { why: "Reminders are turned off for this experience.", final: false };
   // Marketing email carries the company's postal address and a working unsubscribe link.
   if (!(await bookingSettingsOf(ctx, company)).profile.mailingAddress) return { why: "Add the company's mailing address in Booking rules first: reminders are marketing email, which must include it.", final: false };
-  if (!unsubscribeLinksConfigured()) return { why: "Unsubscribe links aren't set up on this deployment yet, so reminders can't be sent.", final: false };
+  if (!unsubscribeLinksConfigured()) return { why: "Unsubscribe links aren't set up yet, so reminders can't be sent.", final: false };
   return null;
 }
 

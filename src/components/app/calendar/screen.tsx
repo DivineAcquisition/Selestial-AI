@@ -557,7 +557,7 @@ export function CalendarScreen() {
           {data.external.state === "reconnect" ? `Google Calendar for ${data.external.email ?? "the company"} needs to be reconnected, so its events are not shown. Calendar works without it.` : `${unread!.label} can’t be read: ${unread!.problem}`}
           {manager ? (
             <Link href="/app/settings/integrations" className="shrink-0 font-medium text-brand-300 underline-offset-4 hover:underline">
-              Integrations
+              Connected apps
             </Link>
           ) : null}
         </p>

@@ -385,7 +385,7 @@ const claims: TrustClaimData[] = [
     key: "encryption",
     area: "encryption",
     text: "Data is encrypted in transit and at rest.",
-    evidence: "Depends on Vercel and Convex settings and documents that nobody has reviewed for this deployment yet.",
+    evidence: "Depends on Vercel and Convex settings and documents that nobody has reviewed yet.",
     status: "external_setup",
     reviewedOn: SEED_REVIEWED_ON,
     public: false,

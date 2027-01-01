@@ -182,8 +182,8 @@ export const assess = internalAction({
       result = await callModel(paidAi(ctx, { payer: { platform: "growth" }, agent: "platform", what: "platform.growth_reply" }), model, promptOf({ knowledge: m.knowledge, turns: m.turns, tone: m.settings.tone, senderName: m.settings.senderName, channel: m.channel, mode: draftMode ? "draft" : "reply", context: m.context }));
     } catch (error) {
       const notConfigured = error instanceof Error && /ANTHROPIC_API_KEY/.test(error.message);
-      rules.push({ rule: "model", ok: false, why: notConfigured ? "AI isn't configured on this deployment" : "The AI model didn't answer" });
-      await escalate(notConfigured ? "AI isn't configured on this deployment, so a person answers" : "The AI model didn't answer, so a person answers", { error: notConfigured ? undefined : "Model call failed" });
+      rules.push({ rule: "model", ok: false, why: notConfigured ? "AI isn't set up yet" : "The AI model didn't answer" });
+      await escalate(notConfigured ? "AI isn't set up yet, so a person answers" : "The AI model didn't answer, so a person answers", { error: notConfigured ? undefined : "Model call failed" });
       return "model_failed";
     }
     const cost = costUnits(model, result.inputTokens, result.outputTokens);
