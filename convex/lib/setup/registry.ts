@@ -40,7 +40,7 @@ export const REGISTRY: Record<OutcomeId, RegistryEntry> = {
     outputs: ["hiring_role", "role_document", "applicants"],
     permissions: ["recruiter.send_invitation"],
     blockers: ["information", "connection", "plan", "paused"],
-    destinations: ["/app/agents/recruiter/hiring-setup", "/app/agents/recruiter/applicants", "/app/agreements"],
+    destinations: ["/app/agents/recruiter/playbook", "/app/agents/recruiter/applicants", "/app/agreements"],
   },
   dispatch: {
     templates: ["dispatch.coverage_review", "dispatch.readiness"],
@@ -72,7 +72,7 @@ export const REGISTRY: Record<OutcomeId, RegistryEntry> = {
     outputs: ["strategy_draft"],
     permissions: ["prospector.send_outreach"],
     blockers: ["plan", "paused"],
-    destinations: ["/app/agents/prospector/strategy"],
+    destinations: ["/app/agents/prospector/playbook"],
   },
   care: {
     templates: ["care.playbook_check"],
@@ -80,7 +80,7 @@ export const REGISTRY: Record<OutcomeId, RegistryEntry> = {
     outputs: ["care_playbook", "checklist_item"],
     permissions: ["care.answer_question"],
     blockers: ["plan", "paused"],
-    destinations: ["/app/agents/customer-care/care-setup", "/app/agents/customer-care"],
+    destinations: ["/app/agents/customer-care/playbook", "/app/agents/customer-care"],
   },
   quality: {
     templates: ["quality.standard_draft"],
@@ -108,8 +108,8 @@ export const DECISION_FIX: Record<string, { label: string; href: string }> = {
   "activation.ready:texting": { label: "Set up business texting", href: "/app/texting" },
   "activation.care:guarantee": { label: "Write your guarantee", href: "/app/agents/retention/playbook" },
   "activation.care:review_link": { label: "Add your review link", href: "/app/agents/retention/playbook" },
-  "activation.care:change_policy": { label: "Set your notice", href: "/app/agents/customer-care/care-setup" },
-  "activation.care:escalation_contact": { label: "Choose who Care brings in", href: "/app/agents/customer-care/care-setup" },
+  "activation.care:change_policy": { label: "Set your notice", href: "/app/agents/customer-care/playbook" },
+  "activation.care:escalation_contact": { label: "Choose who Care brings in", href: "/app/agents/customer-care/playbook" },
 };
 
 export const agentHref = (id: OutcomeId) => OUTCOMES[id].href;

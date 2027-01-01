@@ -87,7 +87,7 @@ describe("Recruiter's pages", () => {
       await sound(at, "the call");
       await shot(at, at === phone ? "6.3-call-390" : "6.3-call");
     }
-    const role = `/app/agents/recruiter/hiring-setup?role=${s.needId}`;
+    const role = `/app/agents/recruiter/playbook?role=${s.needId}`;
     await both(role, (at) => at.getByText("of every job").waitFor(), "6.4-role");
     await both(`${role}&section=screening`, (at) => at.getByTestId("on-applicants").getByText("who applied").waitFor(), "6.5-requires");
     await both(`${role}&section=path`, (at) => at.getByTestId("path-standing").waitFor(), "6.6-standing");
@@ -158,7 +158,7 @@ describe("Recruiter's pages", () => {
   it("reads the same in the dark theme", async () => {
     const s = await peopled();
     const { page } = await j.open("owner-a");
-    const role = `/app/agents/recruiter/hiring-setup?role=${s.needId}`;
+    const role = `/app/agents/recruiter/playbook?role=${s.needId}`;
     for (const [to, at, name] of [
       ["/app/agents/recruiter", "recruiter-home", "6-front-dark"],
       ["/app/agents/recruiter/applicants", "everyone", "6.1-everyone-dark"],

@@ -71,7 +71,7 @@ export function MarketingOverviewScreen() {
         { label: "Results", href: `${MARKETING_PATH}/results` },
         { label: "Lead sources", href: `${MARKETING_PATH}/results?view=sources` },
         { label: "Ad accounts", href: `${MARKETING_PATH}/results?view=connections` },
-        { label: "Playbook", href: `${MARKETING_PATH}/setup` },
+        { label: "Playbook", href: `${MARKETING_PATH}/playbook` },
       ]}
       notice={
         overview && !overview.access.workspace.ok ? (

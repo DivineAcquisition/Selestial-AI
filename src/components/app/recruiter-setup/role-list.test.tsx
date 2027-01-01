@@ -9,7 +9,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/recruiter/hiring-setup", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/recruiter/playbook", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const { RoleList } = await import("./role-list");
 

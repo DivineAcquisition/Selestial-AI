@@ -6,7 +6,7 @@ export const BUILT_IN_WORKFLOWS: Record<string, { key: string; path: string; has
   callout_cover: { key: "dispatch.callout_cover", path: "/app/agents/dispatch/playbook", hash: "workflows" },
   quote_follow_up: { key: "sales.quote_follow_up", path: "/app/agents/sales/playbook", hash: "workflows" },
   application_reminders: { key: "recruiter.application_reminders", path: "/app/agents/recruiter/playbook", hash: "workflows" },
-  complaint_handling: { key: "care.complaint_handling", path: "/app/agents/customer-care/care-setup", hash: "workflows" },
+  complaint_handling: { key: "care.complaint_handling", path: "/app/agents/customer-care/playbook", hash: "workflows" },
   return_offers: { key: "retention.return_offers", path: "/app/agents/retention/playbook", hash: "workflows" },
 };
 

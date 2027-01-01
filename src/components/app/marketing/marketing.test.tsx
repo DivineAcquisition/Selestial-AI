@@ -495,7 +495,7 @@ const research = {
   briefs: [{ id: "brief1" as Id<"researchBriefs">, question: "What do deep cleans cost in Austin?", geography: "Austin, TX", findings: 4, finishedAt: Date.UTC(2026, 11, 1) }],
   website: "https://cedar.example.com/",
   reviewCount: 32,
-  keywords: { ok: false, why: "Connect Google Ads under Settings › Integrations and confirm an ad account to ask Keyword Planner." },
+  keywords: { ok: false, why: "Connect Google Ads under Settings › Connected apps and confirm an ad account to ask Keyword Planner." },
   canEdit: true,
   agent: ok,
 } satisfies Research;

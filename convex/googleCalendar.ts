@@ -189,7 +189,7 @@ export const externalChange = internalMutation({
       // Whose queue: visits are Dispatch's, interviews and training Recruiter's, inspections Quality's.
       agent: link.subject.table === "interviews" || own?.kind === "training" ? "recruiter" : own?.kind === "inspection" ? "quality" : "dispatch",
       title: `A ${what}'s Google Calendar event was ${args.change} outside Selestial`,
-      nextAction: `Check the ${what} in Selestial. Selestial did not change it. If the new time is right, change the ${what} in Selestial; the calendar then follows. If not, choose "Put Selestial's time back" under Integrations › Google Calendar.`,
+      nextAction: `Check the ${what} in Selestial. Selestial did not change it. If the new time is right, change the ${what} in Selestial; the calendar then follows. If not, choose "Put Selestial's time back" under Settings › Connected apps › Google Calendar.`,
       dueAt: Date.now() + 2 * 3600_000,
       completionCondition: `The ${what} in Selestial and the calendar agree.`,
       key: `calendar-change:${link._id}:${args.change}:${Math.floor(Date.now() / 3_600_000)}`,

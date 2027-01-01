@@ -689,7 +689,7 @@ export async function readinessOf(ctx: Ctx, company: Doc<"companies">, launch: L
   if (launch.brief.creative?.pick && platform === "meta") add(picked ? { id: "creative", label: "The ad from your set", state: "blocked", words: picked, stops: "prepare", fix: { label: "Pick another", action: "choose_photo" } } : { id: "creative", label: "The ad from your set", state: "ok", words: `Version ${launch.brief.creative.pick.number}, exactly as approved${launch.brief.creative.pick.edited ? ", with the words you changed here" : ""}.`, stops: null });
 
   const unreachable = await platformReady(ctx, launch.companyId, platform);
-  const connect: Check["fix"] = platform === "google" ? { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } : { label: "Set up Meta", href: META_SETUP };
+  const connect: Check["fix"] = platform === "google" ? { label: "Connect Google Ads", href: "/app/settings/connected-apps?tool=ads" } : { label: "Set up Meta", href: META_SETUP };
   add(unreachable ? { id: "access", label: platform === "google" ? "Google Ads" : "Meta", state: "blocked", words: unreachable, stops: "prepare", fix: /isn't open yet/.test(unreachable) ? undefined : connect } : { id: "access", label: platform === "google" ? "Google Ads" : "Meta", state: "ok", words: "Connected.", stops: null });
 
   const target = await targetOf(ctx, campaign, platform);

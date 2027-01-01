@@ -445,7 +445,7 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
     name: "repeat_work",
     agent: "any",
     description:
-      "Do something again and again on a schedule the person asked for (every day, every Monday, every month): each time, you start with this note and do it then. It keeps going until its end date or until someone stops it in Settings › Agents. Use follow_up_later for a single check.",
+      "Do something again and again on a schedule the person asked for (every day, every Monday, every month): each time, you start with this note and do it then. It keeps going until its end date or until someone stops it in Settings › Agent permissions. Use follow_up_later for a single check.",
     risk: "internal_write",
     input: {
       type: "object",

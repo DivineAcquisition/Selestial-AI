@@ -1,6 +1,6 @@
 /**
  * Agents' shared work, for the people it is open to (docs/agents/collaboration.md): Activity › Agent conversations, the
- * card under a chat's answer, a record's own page, and Settings › Agents.
+ * card under a chat's answer, a record's own page, and Settings › Agent permissions.
  *
  * Every function checks the person again (agents/collab/who.ts): a conversation that isn't theirs is "Not found.", and
  * never a row, a title or a count. Records behind an answer are opened one by one for whoever reads. Nothing here shows a

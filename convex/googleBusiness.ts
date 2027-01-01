@@ -70,7 +70,7 @@ export async function approveAndQueue(ctx: MutationCtx, companyId: Id<"companies
   const review = await ctx.db.get(reviewId);
   if (!review || review.companyId !== companyId) notFound();
   const location = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "business_location")).take(50)).find((r) => r.externalId === review.location && r.access !== "lost");
-  if (!location) throw userError("This location is no longer authorized for replies. The Owner chooses locations under Settings › Integrations (each Google card).");
+  if (!location) throw userError("This location is no longer authorized for replies. The Owner chooses locations under Settings › Connected apps (each Google card).");
   if (review.state === "publishing" && (await publishingNow(ctx, review))) throw userError("This reply is already being published.");
   const approved = text(words, "The reply", 4000);
   await ctx.db.patch(review._id, { draft: approved, approvedText: approved, approvedBy: memberId, state: "publishing", problem: undefined });
@@ -205,7 +205,7 @@ export const storeReviews = internalMutation({
           agent: "retention",
           title: `New ${review.stars}-star Google review from ${review.reviewer.slice(0, 60)}`,
           nextAction: draft
-            ? "Retention drafted a reply. Read it under Integrations › Google Business Profile, edit it if you like, and approve the exact text. Nothing is posted until an Owner or Manager approves it."
+            ? "Retention drafted a reply. Read it under Settings › Connected apps › Google Business Profile, edit it if you like, and approve the exact text. Nothing is posted until an Owner or Manager approves it."
             : "Read the review and draft a reply for approval. Nothing is posted until an Owner or Manager approves the exact text.",
           dueAt: Date.now() + (review.stars <= 3 ? 1 : 3) * DAY,
           completionCondition: "A reply is approved and published, or a person decided not to reply.",

@@ -149,7 +149,7 @@ export function targetLabel(target: string, custom: readonly CustomSegment[]): s
 
 const list = (items: string[]) => (items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
-/** The strategy in one plain sentence, as onboarding and Adjust strategy show it (the brief, section 8). */
+/** The strategy in one plain sentence, as onboarding and Prospector's Playbook show it (the brief, section 8). */
 export function strategySentence(input: { targets: string[]; customSegments: CustomSegment[]; mode: Mode; serviceNames: string[] }): string {
   const who = input.targets.length ? list(input.targets.map((t) => targetLabel(t, input.customSegments).toLowerCase())) : "the businesses you choose";
   const offer = input.serviceNames.length ? `, offering ${list(input.serviceNames.slice(0, 3))}` : "";
@@ -211,7 +211,7 @@ export function cleanCustom(rows: readonly CustomSegment[]): CustomSegment[] {
 
 /**
  * The part of the strategy whose widening needs the Owner's confirmation. `sources` is compared when both sides
- * have it (Adjust strategy and Chat always pass it); it isn't part of the confirmed strategy's hash.
+ * have it (Prospector's Playbook and Chat always pass it); it isn't part of the confirmed strategy's hash.
  */
 export type Scope = Pick<Settings, "mode" | "targets" | "limits" | "excludedPostalCodes" | "serviceIds" | "claims"> & { minEmployees?: number; maxEmployees?: number; sources?: Settings["sources"] };
 

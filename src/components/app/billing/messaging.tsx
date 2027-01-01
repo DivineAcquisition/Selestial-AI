@@ -70,7 +70,7 @@ function Tile({ icon: Icon, title, value, body, href, link, tone }: { icon: type
   );
 }
 
-/** Settings → Plan & Usage → Messaging. The Owner only. */
+/** Settings → Plan & usage → Messaging. The Owner only. */
 export function MessagingTab({ onIntent }: { onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
   const data = useQuery(api.messagingUsage.overview, { companyId });

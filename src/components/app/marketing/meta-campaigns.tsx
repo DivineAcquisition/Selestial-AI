@@ -419,7 +419,7 @@ function LinkAndSettings({ d, campaignId }: { d: Detail; campaignId: Id<"marketi
         </dl>
       ) : (
         <p className="text-sm text-strong">
-          You have no published booking page to send people to. <Link href="/app/agents/sales/booking-forms" className="font-medium text-brand-300 underline underline-offset-2">Open booking pages</Link>
+          You have no published booking form to send people to. <Link href="/app/agents/sales/booking-forms" className="font-medium text-brand-300 underline underline-offset-2">Open Booking Forms</Link>
         </p>
       )}
       {d.canEdit ? (

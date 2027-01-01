@@ -107,7 +107,7 @@ describe("a role screened by rules the Owner approved", () => {
   it("set up on a computer, applied to on a phone, asked about what's missing, found, called and held", async () => {
     const s = await role();
     const { page } = await j.open("owner-a");
-    await page.goto("/app/agents/recruiter/hiring-setup#roles");
+    await page.goto("/app/agents/recruiter/playbook#roles");
     await page.getByRole("link", { name: "Open Turnover Cleaner" }).click();
     await page.getByTestId("role-page").getByRole("link", { name: /Say what it requires/ }).click();
     // The company's switch, then the role's own rules.
@@ -228,7 +228,7 @@ describe("a role screened by rules the Owner approved", () => {
     const s = await role("required");
     await screened(s);
     const { page } = await j.open("owner-a");
-    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}#roles`);
+    await page.goto(`/app/agents/recruiter/playbook?role=${s.needId}#roles`);
     await page.getByRole("link", { name: /Sign its agreement ahead/ }).click();
     // The agreement every new worker signs: read once, signed ahead once.
     const card = page.getByTestId("role-agreement");
@@ -251,7 +251,7 @@ describe("a role screened by rules the Owner approved", () => {
     await shot(page, "a1-sign-ahead");
     await signing.click();
     await card.getByText(/adds owner-a.s signature for the company/).waitFor();
-    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}&section=path#roles`);
+    await page.goto(`/app/agents/recruiter/playbook?role=${s.needId}&section=path#roles`);
     await page.getByRole("switch").first().click();
     await page.getByTestId("way-skip_interview_auto").click();
     await page.getByRole("button", { name: /^What you expect/ }).click();
@@ -325,7 +325,7 @@ describe("a role screened by rules the Owner approved", () => {
     await page.getByTestId("found-row").filter({ hasText: "Dana Reyes" }).waitFor({ timeout: 15_000 });
     await shot(page, "p4-activated");
     // Turned off from the role: the next person who fits everything waits for the Owner.
-    await page.goto(`/app/agents/recruiter/hiring-setup?role=${s.needId}&section=path#roles`);
+    await page.goto(`/app/agents/recruiter/playbook?role=${s.needId}&section=path#roles`);
     await page.getByTestId("pause-path").click();
     await page.getByText("Paused by owner-a").waitFor();
     const next = await s.apply("next@example.test", {}, { name: "Nia Cole" });

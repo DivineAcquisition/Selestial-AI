@@ -525,7 +525,7 @@ export const create = managerMutation({
 export async function createExperience(ctx: MutationCtx & MemberAccess, kind: ExperienceKind, name?: string, via?: "chat"): Promise<Id<"bookingExperiences">> {
   const label = (name?.trim() || KIND_LABELS[kind].label).slice(0, 80);
   const count = await currentExperiences(ctx, ctx.companyId, 101);
-  if (count.length >= 100) throw userError("A company can keep up to 100 booking experiences. Archive one first.");
+  if (count.length >= 100) throw userError("A company can keep up to 100 booking forms. Archive one first.");
   const draft = normalizeDefinition(await starterDefinition(ctx, ctx.companyId, kind));
   const now = Date.now();
   const id = await ctx.db.insert("bookingExperiences", {

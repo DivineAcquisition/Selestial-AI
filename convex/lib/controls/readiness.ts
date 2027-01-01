@@ -143,15 +143,15 @@ export function checkNeed(need: Need, facts: Facts): Check {
     case "google_ads":
       // Any ad account Selestial can run campaigns in. Each campaign's own checks name the one it needs.
       if (facts.metaAds && !facts.google.ads) return { need, ok: true, words: "Meta, for running ads" };
-      return { need, ok: facts.google.ads, words: facts.google.ads ? "Google Ads" : "Google Ads isn't connected.", ...(facts.google.ads ? {} : { next: { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } }) };
+      return { need, ok: facts.google.ads, words: facts.google.ads ? "Google Ads" : "Google Ads isn't connected.", ...(facts.google.ads ? {} : { next: { label: "Connect Google Ads", href: "/app/settings/connected-apps?tool=ads" } }) };
     case "outreach_inbox":
-      return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Open Gmail", href: "/app/settings/integrations?tool=gmail" } }) };
+      return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Open Gmail", href: "/app/settings/connected-apps?tool=gmail" } }) };
     case "prospecting_identity":
-      return { need, ok: facts.prospectingIdentity, words: facts.prospectingIdentity ? "your sender name and postal address" : "Prospecting email must carry your business name and a postal address, and none is set.", ...(facts.prospectingIdentity ? {} : { next: { label: "Add them in Adjust strategy", href: "/app/agents/prospector/strategy" } }) };
+      return { need, ok: facts.prospectingIdentity, words: facts.prospectingIdentity ? "your sender name and postal address" : "Prospecting email must carry your business name and a postal address, and none is set.", ...(facts.prospectingIdentity ? {} : { next: { label: "Add them in Prospector's Playbook", href: "/app/agents/prospector/playbook" } }) };
     case "marketing_publishing":
       return { need, ok: facts.marketingPublishing, words: facts.marketingPublishing ? "somewhere to publish" : "Nowhere to publish is connected: connect a Facebook Page for publishing, or Google Business Profile.", ...(facts.marketingPublishing ? {} : { next: { label: "Connect where to publish", href: "/app/agents/marketing/content-creative?view=publishing" } }) };
     case "google_business":
-      return { need, ok: facts.google.business, words: facts.google.business ? "Google Business Profile" : "Google Business Profile isn't connected.", ...(facts.google.business ? {} : { next: { label: "Connect Google Business Profile", href: "/app/settings/integrations?tool=business_profile" } }) };
+      return { need, ok: facts.google.business, words: facts.google.business ? "Google Business Profile" : "Google Business Profile isn't connected.", ...(facts.google.business ? {} : { next: { label: "Connect Google Business Profile", href: "/app/settings/connected-apps?tool=business_profile" } }) };
   }
 }
 

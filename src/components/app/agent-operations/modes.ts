@@ -1,6 +1,6 @@
 /**
  * An agent's permissions summarised as a mode, from the effective levels api.permissions.list returns. Shared by the
- * agent's Controls (./controls.tsx) and the team list in Settings › Agents. Nothing here reads or writes the server.
+ * agent's Controls (./controls.tsx) and the team list in Settings › Agent permissions. Nothing here reads or writes the server.
  */
 import type { Action } from "@/components/app/screens/agent-permissions";
 

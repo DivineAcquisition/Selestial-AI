@@ -50,7 +50,7 @@ const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMP
 /** The agents whose work is not a workflow yet, and what they follow instead. */
 const PLAYBOOK_AGENTS = [
   { agent: "quality", name: "Quality", href: "/app/agents/quality/playbook", words: "Reviews, evidence requests and corrections follow Quality's Playbook." },
-  { agent: "marketing", name: "Marketing", href: "/app/agents/marketing/setup", words: "Campaigns and content plans are drafts a person reviews. Ads are set up by a person." },
+  { agent: "marketing", name: "Marketing", href: "/app/agents/marketing/playbook", words: "Campaigns and content plans are drafts a person reviews. Ads are set up by a person." },
 ] as const;
 
 type Running =

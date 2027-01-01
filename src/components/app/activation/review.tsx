@@ -60,7 +60,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
           <ShieldCheck className="size-4 text-brand-600" aria-hidden />
           What stays yours
         </p>
-        <p>Creating a draft, publishing it and sending it are separate. Selestial creates drafts; publishing a service, a booking page or a role, changing a price, or issuing a refund still needs you. Anything an agent sends follows the permissions you set, and is checked again at the moment it goes.</p>
+        <p>Creating a draft, publishing it and sending it are separate. Selestial creates drafts; publishing a service, a booking form or a role, changing a price, or issuing a refund still needs you. Anything an agent sends follows the permissions you set, and is checked again at the moment it goes.</p>
       </div>
 
       {preview.notBuilt.length ? (

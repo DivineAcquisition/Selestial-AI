@@ -233,7 +233,7 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
   const campaign = run.campaignId ? await ctx.db.get(run.campaignId) : null;
   const places = await placesFor(ctx, company, campaign?.places);
   if (!sources.length || !places.length) {
-    const why = !sources.length ? noSourceWords(views) : "Add your business address in Settings › Business so Prospector knows which towns to look in.";
+    const why = !sources.length ? noSourceWords(views) : "Add your business address in Settings › Company profile so Prospector knows which towns to look in.";
     if (await anyOrg(ctx, run._id)) {
       await ctx.db.patch(run._id, { discoveredAt: now });
       await setStep(ctx, (await ctx.db.get(run._id))!, "find", "done", `${run.counts.found} from your lists`);

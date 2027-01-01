@@ -33,7 +33,7 @@ import { RolePath, WAYS } from "./role-path";
 import { RoleScreening } from "./role-screening";
 
 export type RoleSection = "screening" | "path" | "agreement";
-const SETUP = "/app/agents/recruiter/hiring-setup";
+const SETUP = "/app/agents/recruiter/playbook";
 export const roleHref = (id: string, section?: RoleSection) => `${SETUP}?role=${id}${section ? `&section=${section}` : ""}#roles`;
 
 const STATUS: Record<Need["status"], string> = { open: "Open", paused: "Paused: nobody new can apply", draft: "Not published yet", closed: "Closed" };

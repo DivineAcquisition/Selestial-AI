@@ -121,7 +121,7 @@ async function highlevelWeek(ctx: MutationCtx, company: Doc<"companies">, weekSt
   return {
     heading: "HighLevel",
     summary: lines.length ? lines.join(" ") : undefined,
-    items: waiting.length ? [{ label: `${plural(waiting.length, "contact matches", "contacts match")}${waiting.length === 100 ? " or more" : ""} no one yet`, detail: "Their messages wait until you say who they are", path: "/app/settings/integrations/highlevel" }] : [],
+    items: waiting.length ? [{ label: `${plural(waiting.length, "contact matches", "contacts match")}${waiting.length === 100 ? " or more" : ""} no one yet`, detail: "Their messages wait until you say who they are", path: "/app/settings/connected-apps/highlevel" }] : [],
     empty: "Nothing came in through HighLevel this week.",
   };
 }

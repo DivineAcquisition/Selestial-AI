@@ -35,7 +35,7 @@ type Value = {
 
 const MigrationContext = createContext<Value | null>(null);
 
-/** `leave`: used outside /app/migration (Settings › Integrations › Google Sheets), to open a step there instead of switching in place. */
+/** `leave`: used outside /app/migration (Settings › Connected apps › Google Sheets), to open a step there instead of switching in place. */
 export function MigrationProvider({ view, companyId, initialStep, leave, children }: { view: View; companyId: Id<"companies">; initialStep: StepId; leave?: (step: StepId) => void; children: React.ReactNode }) {
   const [step, setStep] = useState<StepId>(initialStep);
   const [busy, setBusy] = useState(false);

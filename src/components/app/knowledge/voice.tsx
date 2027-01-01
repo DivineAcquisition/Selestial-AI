@@ -139,7 +139,7 @@ export function CallTeach() {
       {calls === undefined ? (
         <p className="text-sm text-muted-foreground">Looking for calls…</p>
       ) : calls.calls.length === 0 ? (
-        <Notice>No transcribed calls from the last 90 days yet. Connect HighLevel or Quo under Settings › Integrations and turn on call transcription in their app.</Notice>
+        <Notice>No transcribed calls from the last 90 days yet. Connect HighLevel or Quo under Settings › Connected apps and turn on call transcription in their app.</Notice>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {calls.calls.map((call) => (

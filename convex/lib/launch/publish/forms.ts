@@ -1,5 +1,5 @@
 /**
- * One public booking page per line of work. Homes book a time when the prices and the terms for every state are approved,
+ * One public booking form per line of work. Homes book a time when the prices and the terms for every state are approved,
  * and ask for an estimate otherwise; businesses always ask for a walkthrough. A page counts only once its published
  * version takes a submission from start to finish (pathCheck) and its address opens from outside the app
  * (convex/launch.ts openPage).
@@ -70,7 +70,7 @@ async function termsFor(env: Env, services: { key: string; templateId: string }[
 export async function publishForm(env: Env): Promise<Outcome> {
   const { ctx, item, d, company } = env;
   const line = item.about.line as Line;
-  if (!env.f.included.sales) return notOnPlan("Booking pages come with Sales, which isn't on your plan.");
+  if (!env.f.included.sales) return notOnPlan("Booking forms come with Sales, which isn't on your plan.");
   const found = await pageOf(ctx, ctx.companyId, line);
   if (!d.lines.includes(line)) return keptPrivate(`You said you don't clean ${LINE_WORDS[line].who}, so this page stays unpublished.`);
   const { handle } = await ensurePublicProfile(env);

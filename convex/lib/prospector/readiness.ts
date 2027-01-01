@@ -103,7 +103,7 @@ export async function readinessOf(
   const discoveryViews = views.filter((v) => v.capabilities.includes("discovery"));
   if (!area) add("discovery", "needs_setup", "Set your service area first. Prospector only looks for businesses inside it.", "manager", { label: "Set your service area", href: withReturn("/app/settings/business", input.back) });
   else if (finders.length) add("discovery", "ready", `Prospector searches ${finders.map((v) => v.name).join(" and ")} for businesses in your service area. Finding businesses costs no credits.`, "nobody");
-  else if (discoveryViews.every((v) => !v.enabled)) add("discovery", "needs_setup", "Every data source is turned off in Adjust strategy.", "owner", { label: "Turn a source on", href: withReturn("/app/agents/prospector/strategy", input.back) });
+  else if (discoveryViews.every((v) => !v.enabled)) add("discovery", "needs_setup", "Every data source is turned off in Prospector's Playbook.", "owner", { label: "Turn a source on", href: withReturn("/app/agents/prospector/playbook", input.back) });
   else if (discoveryViews.some((v) => v.enabled && (v.state === "temporarily_unavailable" || v.state === "quota_exhausted"))) add("discovery", "limited", "Selestial's data source isn't answering right now. Prospector tries again within six hours; you can import your own list meanwhile.", "selestial", { label: "Import my list", href: `${campaignPath}?step=who&source=upload` });
   else add("discovery", "waiting_on_selestial", "Finding businesses automatically is waiting for Selestial's data provider approval. You can import your own list today.", "selestial", { label: "Import my list", href: `${campaignPath}?step=who&source=upload` });
 
@@ -114,7 +114,7 @@ export async function readinessOf(
   const spend = settings ? await spendOf(ctx, company, settings.limits.monthlyCreditCap, now) : null;
   if (!verifiers.length) add("verification", "waiting_on_selestial", "Email verification is waiting for Selestial's verification provider. Prospector never writes to an address it couldn't verify, and a list you upload isn't proof of verification.", "selestial");
   else if (verifyPrice === null) add("verification", "waiting_on_selestial", "Paid verification isn't switched on yet: Selestial is still approving its price. Nothing is charged meanwhile.", "selestial");
-  else if (spend && spend.remaining < verifyPrice) add("verification", "needs_setup", `This month's Prospector limit of ${spend.cap.toLocaleString()} credits is used up, so no more addresses are checked until next month or until the Owner raises it.`, "owner", { label: "Raise the monthly limit", href: withReturn("/app/agents/prospector/strategy", input.back) });
+  else if (spend && spend.remaining < verifyPrice) add("verification", "needs_setup", `This month's Prospector limit of ${spend.cap.toLocaleString()} credits is used up, so no more addresses are checked until next month or until the Owner raises it.`, "owner", { label: "Raise the monthly limit", href: withReturn("/app/agents/prospector/playbook", input.back) });
   else add("verification", "ready", `Every address is checked with ${verifiers.map((v) => v.name).join(" and ")} before anything is written to it, at ${verifyPrice} credit${verifyPrice === 1 ? "" : "s"} each.`, "nobody");
   const verifyOk = checks.at(-1)!.status === "ready";
 
@@ -124,7 +124,7 @@ export async function readinessOf(
   const aiPrice = card ? priceOf(card, "prospector_message_draft", 1) : null;
   const aiNote = aiPrice === null ? "Emails are written by Prospector's rules from approved material. AI writing switches on once Selestial approves its price." : "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.";
   if (!settings) add("drafting", "needs_setup", "Start a campaign to choose what Prospector may offer.", "manager", { label: "Start outreach", href: "/app/agents/prospector" });
-  else if (!identity) add("drafting", "needs_setup", "Add your business name and a postal address. Every prospecting email must carry them.", "owner", { label: "Add them", href: withReturn("/app/agents/prospector/strategy", input.back) });
+  else if (!identity) add("drafting", "needs_setup", "Add your business name and a postal address. Every prospecting email must carry them.", "owner", { label: "Add them", href: withReturn("/app/agents/prospector/playbook", input.back) });
   else if (!commercial) add("drafting", "needs_setup", NO_SERVICE, "owner", { label: "Open Services", href: withReturn("/app/services", input.back) });
   else add("drafting", "ready", `Emails offer your ${commercial} published commercial service${commercial === 1 ? "" : "s"} and use one researched fact when there is one.`, "nobody", null, aiNote);
 
@@ -136,10 +136,10 @@ export async function readinessOf(
   if (company.pausedAgents.includes("prospector")) add("sending", "paused", "Prospector is paused. Nothing is researched or sent until the Owner resumes it.", "owner", { label: "Resume Prospector", href: "/app/agents/prospector" });
   else if (company.messagingPause) add("sending", "paused", "Messaging is paused by the Owner, so no email goes until it resumes.", "owner", { label: "Messaging settings", href: "/app/settings/messaging" });
   else if (!outreach.ok && outreach.code === "outreach_paused") add("sending", "paused", outreach.reason, "manager", { label: "Resume outreach", href: campaignPath });
-  else if (view.state === "none" && other) add("sending", "needs_setup", otherInboxWords(other), "owner", { label: other.canSend ? "Turn on Outreach" : "Reconnect Gmail", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
-  else if (view.state === "none") add("sending", "needs_setup", "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.", "owner", { label: "Connect your Gmail", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
-  else if (view.state === "not_supported") add("sending", "unavailable", `${view.address} is a Microsoft 365 mailbox, and sending from Microsoft 365 isn't available yet. Connect a Gmail account for outreach.`, "owner", { label: "Connect a Gmail account", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
-  else if (view.state === "needs_reconnect") add("sending", "needs_setup", `${view.address} needs reconnecting before anything is sent.`, "owner", { label: "Reconnect the mailbox", href: withReturn("/app/settings/integrations?tool=gmail", input.back) });
+  else if (view.state === "none" && other) add("sending", "needs_setup", otherInboxWords(other), "owner", { label: other.canSend ? "Turn on Outreach" : "Reconnect Gmail", href: withReturn("/app/settings/connected-apps?tool=gmail", input.back) });
+  else if (view.state === "none") add("sending", "needs_setup", "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.", "owner", { label: "Connect your Gmail", href: withReturn("/app/settings/connected-apps?tool=gmail", input.back) });
+  else if (view.state === "not_supported") add("sending", "unavailable", `${view.address} is a Microsoft 365 mailbox, and sending from Microsoft 365 isn't available yet. Connect a Gmail account for outreach.`, "owner", { label: "Connect a Gmail account", href: withReturn("/app/settings/connected-apps?tool=gmail", input.back) });
+  else if (view.state === "needs_reconnect") add("sending", "needs_setup", `${view.address} needs reconnecting before anything is sent.`, "owner", { label: "Reconnect the mailbox", href: withReturn("/app/settings/connected-apps?tool=gmail", input.back) });
   else if (authority.kind === "level" && authority.level === "off") add("sending", "needs_setup", "First emails are turned off in Agent Controls.", "owner", { label: "Open Agent Controls", href: withReturn("/app/settings/agents", input.back) });
   else if (authority.kind === "paused") add("sending", "paused", "Prospector is paused in Agent Controls.", "owner", { label: "Open Agent Controls", href: "/app/settings/agents" });
   else if (authority.kind === "unavailable") add("sending", "unavailable", authority.why, "selestial");
@@ -158,7 +158,7 @@ export async function readinessOf(
   const schedule = await scheduleReadiness(ctx, company);
   if (!input.campaign) add("destination", "unknown", "Chosen in a campaign's setup: a walkthrough, a quote request, or both.", "manager");
   else if (!linksReady) add("destination", "waiting_on_selestial", "Customer links aren't switched on yet, so emails can't carry a working link.", "selestial");
-  else if (input.campaign.ask !== "quote" && !schedule.ok) add("destination", "limited", `${schedule.why} Recipients can still ask for one, and Sales follows up.`, "manager", { label: "Set up walkthroughs", href: "/app/agents/prospector/strategy?part=hours" });
+  else if (input.campaign.ask !== "quote" && !schedule.ok) add("destination", "limited", `${schedule.why} Recipients can still ask for one, and Sales follows up.`, "manager", { label: "Set up walkthroughs", href: "/app/agents/prospector/playbook?part=hours" });
   else add("destination", "ready", input.campaign.ask === "quote" ? "The link opens a short quote request on your page. Sales follows up." : input.campaign.ask === "walkthrough" ? "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales." : "The links open your walkthrough times and a short quote request. Both go to Sales.", "nobody");
 
   const status = (a: Area) => checks.find((c) => c.area === a)!.status;

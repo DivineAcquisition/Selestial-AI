@@ -191,7 +191,7 @@ describe("Prospector Overview", () => {
     expect(page).toContain("No email verification source is available yet.");
     expect(page).toContain("Waiting");
     expect(page).toContain("Find more");
-    // Pause and Adjust strategy are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
+    // Pause and Prospector's Playbook are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
     expect(page).toMatch(/Find more More Overview Activity Performance Controls/);
     // Sending: the company's own mailbox, today's limit and what is queued.
     expect(page).toContain("Sending from outreach@juniper-cleaning.example, your own mailbox.");
@@ -204,7 +204,7 @@ describe("Prospector Overview", () => {
   });
 
   it("says plainly when there is no mailbox to send from", () => {
-    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations." };
+    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Connected apps." };
     data = { "prospector:overview": { ...started, sending: { ...started.sending, mailbox: none, today: null } } };
     const page = text(render("owner", <ProspectorOverviewScreen />));
     expect(page).toContain("No outreach mailbox.");
@@ -239,7 +239,7 @@ describe("Prospector Overview", () => {
   });
 });
 
-describe("Adjust strategy", () => {
+describe("Prospector's Playbook", () => {
   const active = onboarding({
     status: "active",
     sentence: started.objective,

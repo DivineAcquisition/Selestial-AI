@@ -40,7 +40,7 @@ function OneRole({ needId, section }: { needId: string; section: string | null }
   const needs = useQuery(api.hiringNeeds.list, { companyId });
   if (!needs) return <Skeleton className="h-[32rem] rounded-3xl" />;
   const need = needs.find((row) => row._id === needId);
-  if (!need) return <Answer title="This role isn’t here any more." back={{ href: "/app/agents/recruiter/hiring-setup#roles", label: "All roles" }} />;
+  if (!need) return <Answer title="This role isn’t here any more." back={{ href: "/app/agents/recruiter/playbook#roles", label: "All roles" }} />;
   return <RolePage need={need} section={section === "screening" || section === "path" || section === "agreement" ? section : null} />;
 }
 

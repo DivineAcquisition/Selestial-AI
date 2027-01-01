@@ -58,7 +58,7 @@ type Connected = Extract<Data, { connected: true }>;
 const day = (at: number | null | undefined) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 const n = (value: number) => value.toLocaleString("en-US");
 
-/** Settings → Plan & Usage. Only the Owner reaches the query: for anyone else it is skipped, never sent. */
+/** Settings → Plan & usage. Only the Owner reaches the query: for anyone else it is skipped, never sent. */
 type Tab = "plan" | "usage" | "messaging" | "billing" | "impact";
 const tabOf = (params: URLSearchParams | null): Tab => {
   const value = params?.get("tab");

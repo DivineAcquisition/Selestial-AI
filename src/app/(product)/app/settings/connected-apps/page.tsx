@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Connected apps" };
 
 export default function Page() {
   return (
-    <SectionPage id="integrations">
+    <SectionPage id="connected-apps">
       <IssueCards place="integrations" className="mb-5" />
       <HelpSuggestion place="integrations" className="mb-5" />
       <SetupHelpCard tutorialId="setup-communication" placement="integrations.apps" className="mb-5" />

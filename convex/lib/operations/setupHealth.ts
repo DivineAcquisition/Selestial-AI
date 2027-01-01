@@ -41,7 +41,7 @@ const SETUPS = 200;
 const ref = (table: string, id: string): Related => ({ table, id });
 const open = (company: Doc<"companies"> | null): company is Doc<"companies"> => company !== null && company.closingAt === undefined && company.deletedAt === undefined && company.suspendedAt === undefined;
 const DIAGNOSE = "Read this company's setup diagnosis (setupStatus.diagnose; needs the right to open its workspace).";
-const DRAFT_WORDS: Record<string, string> = { services: "service drafts", booking: "booking page", agreements: "agreement drafts", standards: "quality standards" };
+const DRAFT_WORDS: Record<string, string> = { services: "service drafts", booking: "booking form", agreements: "agreement drafts", standards: "quality standards" };
 
 /** A build the plan should have started: out of tries, or verified and never run. */
 function buildFinding(setup: Doc<"companySetups">, company: Doc<"companies">, source: Related, now: number): Finding | null {

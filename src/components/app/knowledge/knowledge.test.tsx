@@ -126,7 +126,7 @@ describe("the Company knowledge workspace", () => {
       { id: "r2", kind: "gap", title: "Selestial couldn't answer", line: "", priority: "blocking", status: "open", resolution: null, entry: null, other: null, source: null, detail: { kind: "gap", question: "Do you clean ovens?", agents: ["Care"], affects: [], blocking: true, occurrences: 2, lastAt: 1 }, can: { resolve: true, approve: true }, createdAt: 1, updatedAt: 1 },
     ];
     const html = as("owner", <NeedsReview />);
-    expect(html).toContain("/app/agents/customer-care/care-setup");
+    expect(html).toContain("/app/agents/customer-care/playbook");
     expect(html).toContain("48 hours");
     expect(html).toContain("Stopping agent work");
     expect(html).toContain("Do you clean ovens?");

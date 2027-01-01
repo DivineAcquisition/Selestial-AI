@@ -5,7 +5,7 @@ import { SalesWorkspace } from "@/components/app/sales/workspace";
 import type { Id } from "../../../../../../../../convex/_generated/dataModel";
 
 // The workspace names itself once the draft is read: the customer, then Internal Booking or Quotes & Proposals.
-export const metadata: Metadata = { title: "Sales workspace" };
+export const metadata: Metadata = { title: "Sales workspace · Sales" };
 
 export default async function Page({ params, searchParams }: { params: Promise<{ draftId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { draftId } = await params;

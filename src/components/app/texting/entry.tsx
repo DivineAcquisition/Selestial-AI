@@ -50,7 +50,7 @@ export function TextingEntry() {
       {status?.status !== "active" ? (
         <p className="text-xs text-muted-foreground">
           Already text from Quo (formerly OpenPhone)?{" "}
-          <Link href="/app/settings/integrations/quo" className="font-medium text-strong underline-offset-2 hover:underline">
+          <Link href="/app/settings/connected-apps/quo" className="font-medium text-strong underline-offset-2 hover:underline">
             Connect your Quo account instead
           </Link>
           .

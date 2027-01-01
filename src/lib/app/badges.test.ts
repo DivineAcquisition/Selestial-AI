@@ -89,6 +89,6 @@ describe("sidebar badges", () => {
     expect(agentBadge("customer-care", care({ paused: true, underway: 3 }))).toEqual({ kind: "attention", label: "Paused" });
     expect(tabBadge("customer-care", "requests", care({ withYou: 2 }))).toEqual({ kind: "decision", label: "2 for you", count: 2 });
     expect(tabBadge("customer-care", "follow-ups", care({ overdue: 1 }))).toEqual({ kind: "attention", label: "1 update due", count: 1 });
-    expect(tabBadge("customer-care", "care-setup", care({ withYou: 2 }))).toBeNull();
+    expect(tabBadge("customer-care", "playbook", care({ withYou: 2 }))).toBeNull();
   });
 });

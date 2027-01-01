@@ -91,7 +91,7 @@ export type ChatModelState = { available: true } | { available: false; why: stri
 export function chatModelState(option: ChatModelOption, company: Doc<"companies">, staffOff: ReadonlySet<string>, chat: Override | null): ChatModelState {
   if (chat && !chat.enabled) return { available: false, why: "Company Chat is switched off for Selestial right now." };
   if (staffOff.has(option.key)) return { available: false, why: `${option.label} is switched off by Selestial right now.` };
-  if (option.route === "openrouter" && company.aiFeatures?.otherChatModels === false) return { available: false, why: "Your Owner has turned off models from other providers. Settings › AI & usage." };
+  if (option.route === "openrouter" && company.aiFeatures?.otherChatModels === false) return { available: false, why: "Your Owner has turned off models from other providers. Settings › Plan & usage." };
   if (!providerConfigured(option.entry.provider)) return { available: false, why: `${option.label} isn’t available yet.` };
   return { available: true };
 }

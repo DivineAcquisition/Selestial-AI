@@ -35,7 +35,7 @@ export function salesAnswers(now: number) {
     },
     "salesInquiries:readiness": [
       { key: "services", ok: true, label: "Published services", detail: "6 published. The agent quotes only from these.", href: null, action: null },
-      { key: "replies", ok: false, label: "Email replies", detail: "Replies to the agent's emails are not routed back to Selestial yet.", href: "/app/settings/integrations", action: "Set up" },
+      { key: "replies", ok: false, label: "Email replies", detail: "Replies to the agent's emails are not routed back to Selestial yet.", href: "/app/settings/connected-apps", action: "Set up" },
     ],
     "salesActions:waiting": {
       firstBatch: { decided: true, at: 1 }, ownerOnlyBatch: false, canDecide: true,

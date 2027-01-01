@@ -30,10 +30,10 @@ describe("integrations and migration sources", () => {
     expect(HERO.worksWith.ids.join(" ")).not.toMatch(MOVED_FROM);
   });
 
-  it("offers Google Sheets as a one-time, reviewed import, under Settings › Integrations", () => {
+  it("offers Google Sheets as a one-time, reviewed import, under Settings › Connected apps", () => {
     const sheets = INTEGRATIONS.find((integration) => integration.id === "google-sheets")!;
     expect(sheets.brief).toBe("Import business records from a spreadsheet you choose.");
-    expect(sheets.status).toMatchObject({ kind: "available", href: "/app/settings/integrations/google-sheets" });
+    expect(sheets.status).toMatchObject({ kind: "available", href: "/app/settings/connected-apps/google-sheets" });
     expect(`${sheets.does} ${sheets.note}`).not.toMatch(/two-way|keeps? (it )?in sync/i);
     expect(sheets.does).toMatch(/one time and reviewed/);
     expect(sheets.note).toMatch(/Live sync and writing back to the sheet aren't part of it/);

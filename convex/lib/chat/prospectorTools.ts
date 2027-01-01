@@ -764,7 +764,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
       } catch (error) {
         return refused(say(error, "The strategy couldn't be changed."));
       }
-      return { status: "done", summary: "Changed Prospector's strategy", data: { changed: change.lines }, link: { href: `${PATH}/strategy`, label: "Open Adjust strategy" } };
+      return { status: "done", summary: "Changed Prospector's strategy", data: { changed: change.lines }, link: { href: `${PATH}/playbook`, label: "Open Prospector's Playbook" } };
     },
   },
 ];

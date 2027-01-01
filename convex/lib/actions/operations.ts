@@ -68,7 +68,7 @@ export const SET_MESSAGING_RULES = defineAction({
   domain: "communications",
   label: "Saving the messaging rules",
   description:
-    "Change the company's messaging rules: quiet hours (no texts or emails in that window, on the company's clock), the most marketing and recruiting messages one person gets a week, and the sender name. Only the Owner; it applies to every message from the moment it is approved, so the Owner approves the exact before → after first. Use only values the Owner gave. The texting number and from address are changed in Settings › Compliance, not here.",
+    "Change the company's messaging rules: quiet hours (no texts or emails in that window, on the company's clock), the most marketing and recruiting messages one person gets a week, and the sender name. Only the Owner; it applies to every message from the moment it is approved, so the Owner approves the exact before → after first. Use only values the Owner gave. The texting number and from address are changed in Settings › Email & texting, not here.",
   input: {
     type: "object",
     properties: {
@@ -97,7 +97,7 @@ export const SET_MESSAGING_RULES = defineAction({
   risk: "live",
   approval: "exact_preview",
   idempotency: "request_and_input",
-  reversal: "Change them back in Settings › Compliance or ask again; messages already sent stay sent.",
+  reversal: "Change them back in Settings › Email & texting or ask again; messages already sent stay sent.",
   scope: () => "messaging",
   revision: async (ctx) => {
     const { messaging } = await readProfile(ctx, ctx.company._id);
@@ -166,7 +166,7 @@ export const SET_EMAIL_IDENTITY = defineAction({
   risk: "live",
   approval: "exact_preview",
   idempotency: "request_and_input",
-  reversal: "Change them back in Settings › Messaging or ask again; emails already sent keep what they said.",
+  reversal: "Change them back in Settings › Email & texting or ask again; emails already sent keep what they said.",
   scope: () => "email",
   revision: async (ctx) => {
     const settings = await emailSettingsOf(ctx, ctx.company._id);

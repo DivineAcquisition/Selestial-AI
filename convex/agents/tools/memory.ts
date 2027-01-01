@@ -36,7 +36,7 @@ export const MEMORY_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const scope = input.scope as "entity" | "company";
       if ((scope === "company" || input.kind === "rule") && !(await ownerTellsDirectly(ctx))) {
-        return { ok: false, why: "Only the Owner sets company-wide memory and rules, in their own chat with an agent or in Settings → Agents. Save it about this record instead, as a note or fact." };
+        return { ok: false, why: "Only the Owner sets company-wide memory and rules, in their own chat with an agent or in Settings → Agent permissions. Save it about this record instead, as a note or fact." };
       }
       await remember(ctx, { companyId: ctx.run.companyId, scope, entityKey: scope === "entity" ? (ctx.run.subjectKey ?? ctx.run.entityKey) : undefined, agent: ctx.run.agent, kind: input.kind as "note", text: String(input.text), source: "agent", runId: ctx.run._id });
       return { ok: true, summary: "Saved to memory." };

@@ -518,7 +518,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
 
   return (
     <>
-      {embedded ? null : <PageHeader title="Integrations" lead="The accounts and services Selestial works with on your behalf, what each one lets your agents do, and which agents use it." actions={<AskAbout prompt="Which of my connections need attention, and what does each one affect?" />} />}
+      {embedded ? null : <PageHeader title="Connected apps" lead="The accounts and services Selestial works with on your behalf, what each one lets your agents do, and which agents use it." actions={<AskAbout prompt="Which of my connections need attention, and what does each one affect?" />} />}
 
       {/*
         A working page, not a landing page: where the connections stand (from the overview query only), then the

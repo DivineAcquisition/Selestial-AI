@@ -45,7 +45,7 @@ describe("HighLevel ends a company's access", () => {
     expect(during).toHaveLength(1);
     expect(during[0]).toMatchObject({ kind: "company_account_stopped", provider: "highlevel", state: "waiting_owner", companyId: s.companyId });
     const { open: cards } = await s.as.query(api.operations.issues, { companyId: s.companyId });
-    expect(cards.map((row) => [row.title, row.action])).toEqual([["HighLevel needs reconnecting", { kind: "link", label: "Reconnect HighLevel", href: "/app/settings/integrations/highlevel" }]]);
+    expect(cards.map((row) => [row.title, row.action])).toEqual([["HighLevel needs reconnecting", { kind: "link", label: "Reconnect HighLevel", href: "/app/settings/connected-apps/highlevel" }]]);
 
     hl.refuse = false;
     await install(s, "another-code");

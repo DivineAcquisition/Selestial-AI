@@ -225,7 +225,7 @@ export const agentRuntimeTables = {
   /**
    * Work an agent repeats on a schedule a person asked for ("check quiet customers every Monday"): each time it is due
    * a run starts with the note, for the same person, under every check a run has. Anyone who can see the agent's
-   * chat stops it from Settings › Agents, and it stops by itself at its end date or after its number of runs.
+   * chat stops it from Settings › Agent permissions, and it stops by itself at its end date or after its number of runs.
    */
   agentRoutines: defineTable({
     companyId: v.id("companies"),

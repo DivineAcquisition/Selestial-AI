@@ -34,7 +34,7 @@ async function offersAssign(t: T, owner: Owner) {
   await t.mutation(internal.jobberSchema.storeWrites, { connectionId: connection._id, version: "test", mutations: [ASSIGN] });
 }
 
-/** Selestial can email: a sender name and the address messages go from (Settings › Messaging). */
+/** Selestial can email: a sender name and the address messages go from (Settings › Email & texting). */
 async function canEmail(t: T, companyId: Id<"companies">) {
   await readyMessaging(t, companyId);
   await t.run(async (ctx) => {

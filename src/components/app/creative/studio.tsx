@@ -594,7 +594,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           </span>
         </div>
         {!allowance.canSpend ? <p className="text-xs text-muted-foreground">Owners and Managers start generations.</p> : null}
-        {off ? <p className="text-xs text-warning-foreground">The Owner has switched this off in Settings › AI &amp; usage.</p> : null}
+        {off ? <p className="text-xs text-warning-foreground">The Owner has switched this off in Settings › Plan &amp; usage.</p> : null}
         {done ? (
           <p role="status" className="text-xs text-success-foreground">
             {done}

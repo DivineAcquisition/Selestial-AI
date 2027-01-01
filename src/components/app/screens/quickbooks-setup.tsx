@@ -105,7 +105,7 @@ export function QuickBooksSetupScreen() {
 
   return (
     <div className="grid gap-5">
-      <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
+      <Link href="/app/settings/connected-apps" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
       <PageHeader title="QuickBooks Online" lead={`Connect your QuickBooks Online company. ${view?.copies ? "Selestial copies your invoices, payments and refunds into it once you turn that on. " : ""}Nothing in QuickBooks changes Selestial.`} />

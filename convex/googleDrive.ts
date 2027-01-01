@@ -27,7 +27,7 @@ export const purposeValidator = v.union(...PURPOSES.map((p) => v.literal(p)));
 async function outputFolder(ctx: Parameters<typeof requireFeature>[0], companyId: Id<"companies">, purpose: (typeof PURPOSES)[number]): Promise<Doc<"googleResources">> {
   const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "drive_output")).take(50);
   const folder = rows.find((r) => r.purpose === purpose && r.access !== "lost") ?? rows.find((r) => !r.purpose && r.access !== "lost");
-  if (!folder) throw userError(`No Drive folder is chosen for ${purpose}. The Owner chooses one under Integrations › Google.`);
+  if (!folder) throw userError(`No Drive folder is chosen for ${purpose}. The Owner chooses one under Settings › Connected apps › Google.`);
   return folder;
 }
 

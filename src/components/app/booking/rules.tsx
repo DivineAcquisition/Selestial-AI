@@ -129,7 +129,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 id="booking-rules" className="font-heading text-lg tracking-tight text-strong">Booking rules</h2>
-          <p className="text-sm text-muted-foreground">Shared by every booking experience. {can ? "" : "Only the Owner changes these."}</p>
+          <p className="text-sm text-muted-foreground">Shared by every booking form. {can ? "" : "Only the Owner changes these."}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close booking rules" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
           <X aria-hidden />

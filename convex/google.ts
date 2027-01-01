@@ -47,8 +47,8 @@ export function afterGoogle(outcome: string, origin?: string | null, feature?: s
   // "confirm" carries the one-time value the app page needs to show the Google account and finish.
   const pending = outcome === "confirm" && confirm ? `&pending=${encodeURIComponent(confirm)}` : "";
   // Google Sheets has its own page, where the Owner confirms the account and goes on to choose a spreadsheet.
-  if (feature === "sheets") return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations/google-sheets?result=${encodeURIComponent(outcome)}${pending}`;
-  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations?${feature ? `tool=${encodeURIComponent(feature)}&` : ""}result=${encodeURIComponent(outcome)}${pending}`;
+  if (feature === "sheets") return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/connected-apps/google-sheets?result=${encodeURIComponent(outcome)}${pending}`;
+  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/connected-apps?${feature ? `tool=${encodeURIComponent(feature)}&` : ""}result=${encodeURIComponent(outcome)}${pending}`;
 }
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────

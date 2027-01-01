@@ -189,10 +189,10 @@ export function capabilityOf(action: string): Capability {
 export const AGENT_PLAYBOOK: Record<Agent, string> = {
   dispatch: "/app/agents/dispatch/playbook",
   sales: "/app/agents/sales/playbook",
-  recruiter: "/app/agents/recruiter/hiring-setup",
+  recruiter: "/app/agents/recruiter/playbook",
   retention: "/app/agents/retention/playbook",
   quality: "/app/agents/quality/playbook",
-  "customer-care": "/app/agents/customer-care/care-setup",
-  marketing: "/app/agents/marketing/setup",
-  prospector: "/app/agents/prospector/strategy",
+  "customer-care": "/app/agents/customer-care/playbook",
+  marketing: "/app/agents/marketing/playbook",
+  prospector: "/app/agents/prospector/playbook",
 };

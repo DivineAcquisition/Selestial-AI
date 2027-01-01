@@ -1,6 +1,6 @@
 /**
  * Where each built integration stands for a company, read from each connection's own record. One reading for everyone who
- * asks: Settings › Integrations (convex/integrations.ts) and chat (lib/chat/integrationTools.ts), so they never disagree.
+ * asks: Settings › Connected apps (convex/integrations.ts) and chat (lib/chat/integrationTools.ts), so they never disagree.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";

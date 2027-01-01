@@ -152,7 +152,7 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
   // A plan set to end at the period's end counts as cancelled; one still renewing is active.
   const active = accounts.find((row) => row.plan !== null && row.subscription.endsAt === null);
   const legacyActive = accounts.length === 0 && isFullPlan(verifiedPlan(company));
-  item("plan", "No active paid plan", !active && !legacyActive, active || legacyActive ? `The ${active?.plan ?? company.plan} plan is still active. Cancel it in Autumn (or from Settings › Billing) first.` : accounts.some((row) => row.subscription.endsAt !== null) ? "The plan is cancelled." : "No paid plan.");
+  item("plan", "No active paid plan", !active && !legacyActive, active || legacyActive ? `The ${active?.plan ?? company.plan} plan is still active. Cancel it in Autumn (or from Settings › Plan & usage) first.` : accounts.some((row) => row.subscription.endsAt !== null) ? "The plan is cancelled." : "No paid plan.");
 
   // 2. Customer money in flight.
   const inFlight = [];

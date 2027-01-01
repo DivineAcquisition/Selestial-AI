@@ -176,7 +176,7 @@ Campaign, content plan and performance review drafts: Existing (located). Ad lau
 
 Built and tested but not released (`RELEASED` in `lib/billing/catalog.ts`, Owner's decision of 7 Dec 2026). Triggers:
 `prospectorWork.sweep`, `prospectorSend.tick` (5 min), `prospectorInbox.sweep`. Authority: 7 actions. Route:
-`/app/agents/prospector/strategy` (Strategy, not Playbook). Any Prospector workflow is **Blocked** on release.
+`/app/agents/prospector/playbook` (Strategy, not Playbook). Any Prospector workflow is **Blocked** on release.
 
 ## Before a new trigger is added
 

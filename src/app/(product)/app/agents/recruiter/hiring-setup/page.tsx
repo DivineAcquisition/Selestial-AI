@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { forward, type PageQuery } from "@/lib/app/forward";
 
-import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
-
-export const metadata: Metadata = { title: "Playbook · Recruiter" };
-
-export default function Page() {
-  return <HiringSetupScreen />;
+/** Recruiter's Playbook has an address that matches its name now (docs/glossary.md). The proxy sends old links on first. */
+export default function Page({ searchParams }: { searchParams: PageQuery }) {
+  return forward("/app/agents/recruiter/playbook", searchParams);
 }

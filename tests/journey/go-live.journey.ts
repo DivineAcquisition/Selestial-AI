@@ -77,7 +77,7 @@ describe("review and launch", () => {
     expect(rows.filter((row) => row.state === "failed").map((row) => `${row.key}: ${row.words}`)).toEqual([]);
 
     // The links lead, each with copy and open, and the tested support address.
-    await page.getByRole("button", { name: "Copy link the home booking page link" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Copy link the home booking form link" }).waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Copy link the commercial walkthrough page link" }).waitFor();
     expect(await page.getByRole("link", { name: /^Open .* in a new tab$/ }).count()).toBe(4);
     await page.getByRole("button", { name: "Copy address the support address" }).waitFor();
@@ -120,7 +120,7 @@ describe("review and launch", () => {
     await sound(page, "Home");
     await shot(page, "88-home", false);
     await page.goto("/app/agents/sales/booking-forms");
-    await page.getByRole("complementary", { name: "Booking pages in your launch" }).waitFor({ timeout: 20_000 });
+    await page.getByRole("complementary", { name: "Booking forms in your launch" }).waitFor({ timeout: 20_000 });
     await shot(page, "89-agent-strip", false);
     expect(j.problems.filter((row) => !/Failed to load|app\.launch\.test/.test(row))).toEqual([]);
     expect((await owner.as.query(api.launch.status, { companyId: owner.companyId }))!.publicLinks.every((row) => row.open)).toBe(true);

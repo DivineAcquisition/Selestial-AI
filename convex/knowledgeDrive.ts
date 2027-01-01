@@ -1,7 +1,7 @@
 /**
  * Google Drive as a source of Company knowledge (docs/knowledge/00-architecture.md › Drive).
  *
- *   Connect (Settings › Integrations, the Owner) → Select (Google's chooser; drive.file sees only what is picked)
+ *   Connect (Settings › Connected apps, the Owner) → Select (Google's chooser; drive.file sees only what is picked)
  *   → Process (a knowledge_import job reads each file into a knowledge source) → Review (drafts in Needs review)
  *   → Activate (an Owner or Manager approves) → Sync now (unchanged files are skipped; changed ones become new
  *   versions waiting for review while the approved words keep working) → Deleted, unshared, deselected or
@@ -259,7 +259,7 @@ export const syncNow = managerMutation({
   handler: async (ctx, args) => {
     const all = await knowledgeConnections(ctx, ctx.companyId);
     const connections = all.filter((c) => c.status === "connected");
-    if (!connections.length) throw userError(all.some((c) => c.status === "expired") ? "Google needs to be reconnected. The Owner reconnects it under Settings › Integrations." : "Google Drive isn't connected. The Owner connects it under Settings › Integrations.");
+    if (!connections.length) throw userError(all.some((c) => c.status === "expired") ? "Google needs to be reconnected. The Owner reconnects it under Settings › Connected apps." : "Google Drive isn't connected. The Owner connects it under Settings › Connected apps.");
     const rows = await knowledgeChoices(ctx, ctx.companyId, connections);
     const chosen = args.resourceId ? rows.filter((r) => r._id === args.resourceId) : rows;
     if (args.resourceId && !chosen.length) notFound();

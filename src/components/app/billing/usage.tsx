@@ -35,7 +35,7 @@ const AGENT_SLOT: Record<string, number> = { chat: 1, recruiter: 2, dispatch: 3,
 const TASK_SLOT: Record<string, number> = { chat_response_standard: 1, chat_response_advanced: 7, hiring_message_reading: 2, image_generation: 4, image_edit: 5, video_generation: 3 };
 const color = (slot: number | undefined) => (slot ? `var(--viz-${slot})` : "var(--viz-other)");
 
-/** Settings → Plan & Usage → Usage. The Owner only; the query is never sent for anyone else. */
+/** Settings → Plan & usage → Usage. The Owner only; the query is never sent for anyone else. */
 export function UsageDashboard({ afterOverview }: { afterOverview?: React.ReactNode } = {}) {
   const { companyId } = useCompany();
   const [range, setRange] = useState<{ from?: number; to?: number }>({});

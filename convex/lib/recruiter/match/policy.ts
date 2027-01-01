@@ -86,10 +86,10 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
   const blockers: Blocker[] = [];
   const add = (code: string, words: string, href?: string) => blockers.push({ code, words, ...(href ? { href } : {}) });
   const skips = asked.path !== "interview_review";
-  const rolePage = "/app/agents/recruiter/hiring-setup#roles";
+  const rolePage = "/app/agents/recruiter/playbook#roles";
   if (skips) {
     if (!autoHiringAvailable()) add("unavailable", "Automatic hiring isn't available on Selestial yet.");
-    else if (!autoHiringOn(company)) add("company_off", "Automatic hiring is off for your company. Turn it on in Recruiter's settings first.", "/app/agents/recruiter/hiring-setup#rules");
+    else if (!autoHiringOn(company)) add("company_off", "Automatic hiring is off for your company. Turn it on in Recruiter's settings first.", "/app/agents/recruiter/playbook#rules");
     if (company.pausedAgents.includes("recruiter")) add("paused", "Recruiter is paused.");
     if (need.status !== "open") add("role_closed", `${need.title} is ${need.status}. Open it first.`, rolePage);
     if (!need.compensation) add("no_pay", "There is no approved pay for this role, so no offer can say what it pays.", rolePage);
@@ -106,7 +106,7 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
       if (manual.length) add("manual_rule", `A person checks ${manual.map((rule) => `"${rule.label}"`).join(", ")} for every applicant, so nobody would get an offer without you. Make ${manual.length === 1 ? "it" : "them"} a requirement an answer can meet, or keep the interview path.`, rolePage);
     }
     const cannotSend = await sendingProblem(ctx, company);
-    if (cannotSend) add("cannot_send", cannotSend, "/app/agents/recruiter/hiring-setup");
+    if (cannotSend) add("cannot_send", cannotSend, "/app/agents/recruiter/playbook");
     const decline = await authorityFor(ctx, company._id, DECLINE_FIXED);
     const fixed = need.criteria.filter((criterion) => criterion.fixed);
     if (fixed.length && decline.kind === "level" && rank(decline.level) > rank("propose")) add("automatic_decline", `Recruiter may turn applicants down by itself on ${fixed.map((row) => `"${row.label}"`).join(", ")}. On this path a mismatch comes to you instead, so the two disagree. Set “Decline an applicant…” to Ask me first, or keep the interview path.`, "/app/settings/agents?agent=recruiter");

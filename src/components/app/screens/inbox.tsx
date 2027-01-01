@@ -230,7 +230,7 @@ function TextConversations() {
           <div className="grid justify-items-center gap-2 py-10 text-center">
             <MessagesSquare aria-hidden className="size-8 text-brand-500 dark:text-brand-300" />
             <p className="max-w-md text-sm text-muted-foreground">No text conversations yet. They appear here as soon as a text is sent or received, from your Selestial number or a connected Quo number.</p>
-            <Link href="/app/settings/integrations" className="text-sm font-medium text-strong underline-offset-2 hover:underline">
+            <Link href="/app/settings/connected-apps" className="text-sm font-medium text-strong underline-offset-2 hover:underline">
               Set up texting in Connected apps
             </Link>
           </div>

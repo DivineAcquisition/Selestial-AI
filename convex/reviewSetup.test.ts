@@ -199,7 +199,7 @@ describe("setup checklist on Home", () => {
     const { needId } = await as.mutation(api.setup.prepareHiringBrief, { companyId });
     await as.mutation(api.setup.enter, { companyId });
     const before = (await as.query(api.setupProgress.checklist, { companyId }))!.items.map((item) => item.words);
-    expect(before.some((words) => words.startsWith("Finish booking page"))).toBe(true);
+    expect(before.some((words) => words.startsWith("Finish booking form"))).toBe(true);
     expect(before.some((words) => words.startsWith("Finish hiring brief"))).toBe(true);
 
     // The Owner decides against both: the booking page is archived and the role is closed.
@@ -209,8 +209,8 @@ describe("setup checklist on Home", () => {
     const after = ((await as.query(api.setupProgress.checklist, { companyId }))?.items ?? []).map((item) => item.words);
     const work = (await as.query(api.setup.firstWork, { companyId }))!;
     expect({
-      checklist: after.filter((words) => /^Finish (booking page|hiring brief)/.test(words)),
-      details: work.prepared.filter((row) => /^(Booking page|Hiring brief):/.test(row.label)).map((row) => row.detail),
+      checklist: after.filter((words) => /^Finish (booking form|hiring brief)/.test(words)),
+      details: work.prepared.filter((row) => /^(Booking form|Hiring brief):/.test(row.label)).map((row) => row.detail),
     }).toEqual({ checklist: [], details: [expect.not.stringMatching(/takes no bookings until published|Paused until you open it/), expect.not.stringMatching(/takes no bookings until published|Paused until you open it/)] });
 
     // Asking for a booking page again starts a new one, not the one they removed.

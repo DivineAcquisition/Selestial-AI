@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MOVED_PAGES } from "../moved-pages";
 import { MAX_WORDS, movedAddress, movedChat, movedHistory } from "./moved";
 
 describe("addresses Chat had before", () => {
@@ -25,7 +26,17 @@ describe("addresses Chat had before", () => {
     expect(at("/app/chats?return=%2Fapp%2Fclients")).toBe("/app/chat?view=history&from=%2Fapp%2Fclients");
     expect(at("/app/agents/chat/?agent=recruiter")).toBe("/app/chat?to=recruiter");
     expect(at("/app/agents/chat?agent=sales&agent=recruiter")).toBe("/app/chat");
-    for (const other of ["/app/chat?to=recruiter", "/app/chats/old", "/app/agents", "/app/agents/recruiter", "/chats"]) expect(at(other)).toBeNull();
+    for (const other of ["/app/chat?to=recruiter", "/app/chats/old", "/app/settings/integrations-old", "/app/settings", "/app/agents", "/app/agents/recruiter", "/chats"]) expect(at(other)).toBeNull();
+  });
+
+  it("sends on a page whose address changed, pages beneath it and everything the link named included", () => {
+    const at = (address: string) => { const url = new URL(address, "https://x.test"); return movedAddress(url.pathname, url.searchParams); };
+    expect(at("/app/settings/integrations/")).toBe("/app/settings/connected-apps");
+    expect(at("/app/settings/integrations?tool=gmail&return=%2Fapp%2Finbox")).toBe("/app/settings/connected-apps?tool=gmail&return=%2Fapp%2Finbox");
+    expect(at("/app/settings/integrations/quickbooks?result=connected")).toBe("/app/settings/connected-apps/quickbooks?result=connected");
+    expect(at("/app/agents/recruiter/hiring-setup?role=n1&section=path")).toBe("/app/agents/recruiter/playbook?role=n1&section=path");
+    // No link goes round: nowhere a page moved to is itself an address that moved.
+    for (const to of Object.values(MOVED_PAGES)) expect(at(to), to).toBeNull();
   });
 
   it("never goes anywhere but Chat, whatever the address says", () => {

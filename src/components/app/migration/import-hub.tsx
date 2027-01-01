@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Settings › Business › Import & Migration: the way in for every kind of record. The guided move keeps its own page
+ * Settings › Import & Migration: the way in for every kind of record. The guided move keeps its own page
  * (/app/migration) and everything saved there; cleaners and service prices have an importer of their own, in the
  * workspace that owns them. Each row links only to an importer that supports that record.
  */

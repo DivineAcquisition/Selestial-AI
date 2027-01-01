@@ -283,7 +283,7 @@ describe("full-platform onboarding", () => {
     const owner = await newOwner(t, { plan: "essentials" });
     await answer(owner, "recruiter", [], { answers: { "hiring.openings": "1", "hiring.engagement": "undecided" }, facts: { "workforce.arrangement": ["employees", "contractors"] } });
     await build(t, owner);
-    expect((await by(owner)).recruiter).toMatchObject({ stage: "awaiting_input", next: { href: "/app/agents/recruiter/hiring-setup#roles" }, evidence: [] });
+    expect((await by(owner)).recruiter).toMatchObject({ stage: "awaiting_input", next: { href: "/app/agents/recruiter/playbook#roles" }, evidence: [] });
     expect(await rowsOf(t, "agreements", owner.companyId)).toEqual([]);
     await owner.as.mutation(api.setup.save, { companyId: owner.companyId, expectedRevision: (await setupRow(t, owner.companyId)).revision, step: "context", answers: { "hiring.engagement": "contractor" } });
     await build(t, owner);

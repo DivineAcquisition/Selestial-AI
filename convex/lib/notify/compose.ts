@@ -620,7 +620,7 @@ async function quoAttention(ctx: MutationCtx, company: Doc<"companies">, ref: st
   if (!connection || connection.companyId !== company._id) return { problem: "The Quo connection no longer exists." };
   const kind = str(facts, "kind");
   const base = { ...c, eyebrow: "Quo", essential: true, because: "you're the Owner, and the Quo connection is part of your account" };
-  const button = { label: "Open the Quo connection", path: "/app/settings/integrations/quo" };
+  const button = { label: "Open the Quo connection", path: "/app/settings/connected-apps/quo" };
   if (kind === "disconnected") {
     if (connection.status !== "disconnected") return { problem: "Quo was connected again." };
     return alertEmail({ ...base, tone: "warning", subject: "Quo was disconnected from Selestial", heading: "Quo was disconnected", body: "Nothing is sent through your Quo numbers now. Conversations and history are kept, and texts that were waiting won't be sent later. Connect again whenever you're ready.", button });
@@ -684,7 +684,7 @@ async function highlevelAttention(ctx: MutationCtx, company: Doc<"companies">, r
     heading: removed ? "Selestial was removed from HighLevel" : "HighLevel stopped working with Selestial",
     body: `${connection.problem ?? "HighLevel ended Selestial's access."} Until then your agents don't see new HighLevel texts, emails or calls, and nothing is sent through HighLevel. Your HighLevel inbox and its workflows keep working as before.`,
     note: "What Selestial already read stays on your records. Nothing is sent another way instead.",
-    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/integrations/highlevel" },
+    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/connected-apps/highlevel" },
   });
 }
 
@@ -1200,7 +1200,7 @@ async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, 
       { label: `${role.title}: ${role.engagement === "employee" ? "offer letter" : "contractor agreement"}`, value: role.agreement ? "Draft ready for review in Selestial. Sign in to see it; nothing is signed or sent until you choose." : "Not drafted yet" },
     ]),
     note: "Nothing was sent to applicants. Agreements are never attached to this email or reachable from an application link.",
-    button: { label: "Open your roles", path: "/app/agents/recruiter/hiring-setup#roles" },
+    button: { label: "Open your roles", path: "/app/agents/recruiter/playbook#roles" },
     reason: recruiterReason(company, member, set.createdBy, c.role),
   });
 }

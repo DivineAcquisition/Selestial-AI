@@ -30,7 +30,7 @@ export async function startRoutine(
     .query("agentRoutines")
     .withIndex("by_company_active", (q) => q.eq("companyId", input.run.companyId).eq("active", true))
     .take(MAX_ACTIVE_ROUTINES + 1);
-  if (active.length >= MAX_ACTIVE_ROUTINES) return { ok: false, why: `This company already has ${MAX_ACTIVE_ROUTINES} repeating tasks. Stop one in Settings › Agents first.` };
+  if (active.length >= MAX_ACTIVE_ROUTINES) return { ok: false, why: `This company already has ${MAX_ACTIVE_ROUTINES} repeating tasks. Stop one in Settings › Agent permissions first.` };
   const now = Date.now();
   const nextAt = now + Math.round(input.firstInHours * HOUR);
   const until = now + Math.round(Math.min(input.forDays, MAX_ROUTINE_DAYS) * DAY);

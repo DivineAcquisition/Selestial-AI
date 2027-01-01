@@ -1,5 +1,5 @@
 /**
- * Prospector's strategy, as the Owner confirms it and a manager adjusts it: shared by Adjust strategy
+ * Prospector's strategy, as the Owner confirms it and a manager adjusts it: shared by Prospector's Playbook
  * (convex/prospector.ts) and Chat (lib/chat/prospectorTools.ts), so both clean, preview and apply a change the same way.
  * A change that only narrows or keeps applies at once. One that widens targeting, spending or sending is a preview
  * until the Owner confirms exactly that.
@@ -122,7 +122,7 @@ export async function previewStrategy(ctx: Ctx, company: Doc<"companies">, args:
   return { row, clean, after, wider: widenings({ ...before, sources: row.sources }, { ...after, sources: clean.sources }, clean.customSegments) };
 }
 
-/** The saved strategy as Adjust strategy would send it back: the starting point for a change made in Chat. */
+/** The saved strategy as Prospector's Playbook would send it back: the starting point for a change made in Chat. */
 export function strategyOf(row: Doc<"prospectorSettings">): StrategyArgs {
   return {
     mode: row.mode,

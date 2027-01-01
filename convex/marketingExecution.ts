@@ -246,7 +246,7 @@ async function approvedInstructions(ctx: MutationCtx, step: Step) {
   const out = await instructionsOf(ctx, campaign, version);
   if (out.ok) return { campaign, version, instructions: out.instructions, dailyCents: checked.dailyCents! };
   const accounts = version.stages.channel.channel === "google_search" ? await googleAccounts(ctx, step.companyId) : null;
-  await settle(ctx, step, "failed", accounts && accounts.length > 1 && !campaign.target?.accountId ? "More than one Google Ads account is connected. Choose which one this campaign runs in, so it's clear where this goes." : accounts && !accounts.length ? "No Google Ads account is chosen in Settings › Integrations." : `Not created: ${out.problems.join(" ")}`);
+  await settle(ctx, step, "failed", accounts && accounts.length > 1 && !campaign.target?.accountId ? "More than one Google Ads account is connected. Choose which one this campaign runs in, so it's clear where this goes." : accounts && !accounts.length ? "No Google Ads account is chosen in Settings › Connected apps." : `Not created: ${out.problems.join(" ")}`);
   return null;
 }
 

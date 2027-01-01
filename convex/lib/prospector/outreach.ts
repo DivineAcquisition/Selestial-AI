@@ -101,7 +101,7 @@ export async function prepareFirstEmail(
   if (org.pausedAt !== undefined) return { kind: "held", words: "Paused for this account." };
   if (await openSequenceOf(ctx, org._id)) return { kind: "held", words: "Already in a conversation with this business." };
   if (!contact.email) return { kind: "held", words: "No email address to write to." };
-  if (!settings.senderName || !settings.postalAddress) return { kind: "held", words: "Add your business name and postal address in Adjust strategy; every prospecting email carries them." };
+  if (!settings.senderName || !settings.postalAddress) return { kind: "held", words: "Add your business name and postal address in Prospector's Playbook; every prospecting email carries them." };
 
   const authority = await authorityFor(ctx, company._id, "prospector.send_outreach", now);
   if (authority.kind !== "level") {

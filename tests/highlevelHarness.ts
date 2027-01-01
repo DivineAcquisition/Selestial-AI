@@ -255,7 +255,7 @@ export async function install(s: Setup, code = "the-code") {
   return { url, back, state };
 }
 
-/** Installs, saves the setup and activates it, as the Owner does in Settings › Integrations › HighLevel. */
+/** Installs, saves the setup and activates it, as the Owner does in Settings › Connected apps › HighLevel. */
 export async function connectAndActivate(s: Setup, setup: { history?: "none" | "30_days"; agents?: ("sales" | "dispatch" | "customer-care" | "quality" | "retention" | "recruiter")[] } = {}) {
   const installed = await install(s);
   await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: setup.history ?? "none", agents: setup.agents ?? ["sales", "dispatch", "customer-care", "quality", "retention", "recruiter"] });

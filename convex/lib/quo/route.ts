@@ -174,7 +174,7 @@ export function quoGaps(route: Extract<SmsRoute, { kind: "quo" }>, input: { orig
   if (connection.status !== "ready") gaps.push(connection.problem ? `${STATUS_WORDS[connection.status]} ${connection.problem.words}` : STATUS_WORDS[connection.status]);
   if (!connection.selected.some((row) => row.id === route.senderId)) gaps.push(`${route.sender} is no longer one of the Quo numbers Selestial may use. A person has to choose how to continue this conversation.`);
   if (input.agent && AGENT_ORIGIN.includes(input.origin) && !(connection.agents as readonly string[]).includes(input.agent)) {
-    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to text through your Quo connection. The Owner can allow it in Settings › Integrations › Quo.`);
+    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to text through your Quo connection. The Owner can allow it in Settings › Connected apps › Quo.`);
   }
   return gaps;
 }
@@ -190,12 +190,12 @@ export function highlevelGaps(route: Extract<SmsRoute, { kind: "highlevel" }>, i
   const gaps: string[] = [];
   if (connection.status === "reconnect_required") gaps.push("HighLevel needs reconnecting, so nothing is sent through it until the Owner reconnects.");
   else if (connection.status !== "connected") gaps.push(connection.problem ?? "The HighLevel connection isn't ready, so texts through it wait.");
-  if (connection.setup.activatedAt === undefined) gaps.push("HighLevel isn't turned on yet. The Owner turns it on in Settings › Integrations › HighLevel.");
+  if (connection.setup.activatedAt === undefined) gaps.push("HighLevel isn't turned on yet. The Owner turns it on in Settings › Connected apps › HighLevel.");
   if (!connection.scopes.includes("conversations/message.write")) gaps.push("Selestial's HighLevel install doesn't allow sending. The Owner has to install the app again to allow it.");
   // Without a known contact, the send finds them in HighLevel by number, or adds them (lib/highlevel/send.ts).
   if (!route.contactId && !connection.scopes.includes("contacts.write")) gaps.push("Selestial doesn't know this person's HighLevel contact and this install doesn't allow adding one, so it can't send through HighLevel.");
   if (input.agent && AGENT_ORIGIN.includes(input.origin) && !(connection.setup.agents as readonly string[]).includes(input.agent)) {
-    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to use HighLevel. The Owner can allow it in Settings › Integrations › HighLevel.`);
+    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to use HighLevel. The Owner can allow it in Settings › Connected apps › HighLevel.`);
   }
   return gaps;
 }

@@ -20,8 +20,8 @@ import { KNOWLEDGE_ROOT } from "@/lib/app/knowledge";
 import { api } from "../../../../convex/_generated/api";
 
 
-export const DRIVE_SETTINGS = "/app/settings/integrations?tool=drive";
-export const SHEETS_SETTINGS = "/app/settings/integrations/google-sheets";
+export const DRIVE_SETTINGS = "/app/settings/connected-apps?tool=drive";
+export const SHEETS_SETTINGS = "/app/settings/connected-apps/google-sheets";
 
 type Overview = NonNullable<ReturnType<typeof useQuery<typeof api.knowledgeDrive.overview>>>;
 type Choice = Overview["choices"][number];
@@ -49,10 +49,10 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
         {data.status === "expired" ? "Google Drive needs to be reconnected. " : "Google Drive isn't connected. "}
         {data.canChoose ? (
           <Link href={DRIVE_SETTINGS} className="font-medium underline">
-            {data.status === "expired" ? "Reconnect it in Settings › Integrations" : "Connect it in Settings › Integrations"}
+            {data.status === "expired" ? "Reconnect it in Settings › Connected apps" : "Connect it in Settings › Connected apps"}
           </Link>
         ) : (
-          "The Owner connects it in Settings › Integrations."
+          "The Owner connects it in Settings › Connected apps."
         )}
       </Notice>
     );
