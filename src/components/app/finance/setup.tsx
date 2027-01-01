@@ -21,6 +21,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { Notice, Section } from "./kit";
 import { ProviderChoice, SquareCard } from "./square-setup";
+import { OwnStripeButton, OwnStripeReturn } from "./stripe-own";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, PercentField, NumberField } from "@/components/ui/fields";
 
@@ -130,6 +131,8 @@ function StripeCard({ data }: { data: Settings }) {
   }, [readyUrl]);
 
   const state = stripe.state;
+  /** No account yet, so there is one to choose. */
+  const fresh = state === "not_connected" || state === "disconnected";
   const look = {
     not_available: { word: "Not available yet", dot: "bg-muted-foreground/50" },
     not_connected: { word: "Not connected", dot: "bg-muted-foreground/50" },
@@ -140,7 +143,7 @@ function StripeCard({ data }: { data: Settings }) {
   }[state];
   return (
     <Section title="Card and bank payments" description="Through your own Stripe account">
-      <div className="grid gap-4">
+      <div id="stripe" className="grid scroll-mt-20 gap-4">
         <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
           <IntegrationMark id="stripe" size="lg" />
           <div className="min-w-0 flex-1">
@@ -181,14 +184,23 @@ function StripeCard({ data }: { data: Settings }) {
                 ? `Stripe still needs ${stripe.requirementsDue ? `${stripe.requirementsDue} detail${stripe.requirementsDue === 1 ? "" : "s"}` : "a few details"} before you can take payments.`
                 : state === "restricted"
                   ? (stripe.problem ?? "Stripe has paused payments until it gets more information.")
-                  : "Connect your own Stripe account. Customers pay you directly: Selestial never holds your money and takes no fee. Stripe charges its usual processing fee."}
+                  : stripe.canSignIn
+                    ? `Already have Stripe? Sign in and use the same account${stripe.paysTeam ? " to pay your contractors too" : ""}. Customers pay you directly: Selestial never holds your money and takes no fee.`
+                    : "Connect your own Stripe account. Customers pay you directly: Selestial never holds your money and takes no fee. Stripe charges its usual processing fee."}
             </p>
           </div>
         )}
+        <OwnStripeReturn />
+        {stripe.canSignIn && fresh ? <OwnStripeButton solid label="Use my Stripe account" /> : null}
 
-        {state !== "not_available" && state !== "active" ? (
+        {stripe.openedHere === false && (state === "onboarding" || state === "restricted") ? (
+          <Button render={<a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer" />}>
+            Finish in Stripe <ExternalLink aria-hidden />
+            <span className="sr-only">(opens in a new tab)</span>
+          </Button>
+        ) : state !== "not_available" && state !== "active" ? (
           <Button
-            variant="default"
+            variant={stripe.canSignIn && fresh ? "outline" : "default"}
             disabled={busy || waiting}
             onClick={() =>
               run(async () => {
@@ -200,10 +212,18 @@ function StripeCard({ data }: { data: Settings }) {
             }
           >
             {waiting ? <Loader2 className="motion-safe:animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
-            {waiting ? "Opening Stripe…" : state === "not_connected" || state === "disconnected" ? "Connect Stripe" : "Continue in Stripe"}
+            {waiting ? "Opening Stripe…" : fresh ? (stripe.canSignIn ? "Open a new Stripe account" : "Connect Stripe") : "Continue in Stripe"}
           </Button>
         ) : null}
         <FormError message={error ?? onboardingProblem} />
+        {stripe.canSignIn && !fresh ? (
+          <div className="grid gap-2 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">
+              {stripe.openedHere === false ? "This is your own Stripe account." : stripe.paysTeam ? "Selestial opened this account, and Stripe doesn’t let it pay contractors. One your company opened itself can do both." : "Selestial opened this account. You can use one your company already has instead."}
+            </p>
+            <OwnStripeButton label={stripe.openedHere === false ? "Use a different account" : "Use my own Stripe account"} />
+          </div>
+        ) : null}
         <p className="flex items-start gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           Stripe collects and checks your business details, not Selestial. You manage payouts, disputes and your bank in your Stripe Dashboard.

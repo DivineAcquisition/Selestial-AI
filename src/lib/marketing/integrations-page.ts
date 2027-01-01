@@ -2,7 +2,7 @@
  * The public Integrations page (/integrations), drawn from the product's own list
  * (src/lib/app/integrations.ts) so the site can't say more than the product does. An integration is
  * "Live" exactly when the server lists it as built (convex/lib/integrations.ts, `BUILT`); everything
- * else is "Coming soon" and promises no date. A test keeps the two in step.
+ * else is "Not built yet" and promises no date. A test keeps the two in step.
  */
 import { BUILT } from "../../../convex/lib/integrations";
 import { CATEGORIES, INTEGRATIONS, type Integration, type IntegrationCategory } from "@/lib/app/integrations";
@@ -35,10 +35,10 @@ export const INTEGRATIONS_PAGE = {
   lead: "Connect the accounts your business already runs on. Each agent uses only the tools it needs, only for the jobs you allow, and every action it takes is recorded.",
   liveTitle: "Working today",
   liveLead: "Connect these from your workspace now.",
-  plannedTitle: "Coming soon",
-  plannedLead: "On the way. An Owner can ask for one from the workspace, which tells us what to build next. We don't promise dates.",
+  plannedTitle: "Not built yet",
+  plannedLead: "Use one of these? An Owner can ask for it from the workspace, which tells us what to build next. We don't promise dates.",
   liveLabel: "Live",
-  plannedLabel: "Coming soon",
+  plannedLabel: "Not built yet",
   usedBy: "Used by",
   principles: [
     { id: "owner", title: "Only the Owner connects", body: "Connecting or disconnecting an account is the Owner's decision. Everyone in the company can see what is connected." },

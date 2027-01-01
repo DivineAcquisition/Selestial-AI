@@ -139,6 +139,17 @@ export const squareEnvironmentValidator = v.union(v.literal("sandbox"), v.litera
 export const STRIPE_ACCOUNT_STATUSES = ["onboarding", "active", "restricted", "disconnected"] as const;
 export type StripeAccountStatus = (typeof STRIPE_ACCOUNT_STATUSES)[number];
 export const stripeAccountStatusValidator = literals(STRIPE_ACCOUNT_STATUSES);
+/** What Stripe last said of a company's account, reduced to what Selestial uses (lib/finance/stripe.ts accountFacts and accountControl). */
+export const stripeFactsValidator = v.object({
+  chargesEnabled: v.boolean(),
+  payoutsEnabled: v.boolean(),
+  detailsSubmitted: v.boolean(),
+  requirementsDue: v.number(),
+  problem: v.optional(v.string()),
+  businessName: v.optional(v.string()),
+  controlled: v.optional(v.boolean()),
+  status: v.union(v.literal("active"), v.literal("restricted"), v.literal("onboarding")),
+});
 
 // ── Shapes ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -273,6 +284,13 @@ export const financeTables = {
     /** Why Stripe has paused the account, in words. */
     problem: v.optional(v.string()),
     businessName: v.optional(v.string()),
+    /**
+     * Whether Selestial's platform controls it, as Stripe says: true for one Selestial opened, which can take payments and can't
+     * pay contractors. False for the company's own, that it signed in with. Absent: not read since this was kept.
+     */
+    controlled: v.optional(v.boolean()),
+    /** The Owner moved new payments to another account. What was paid here is still followed and refunded here. */
+    replacedAt: v.optional(v.number()),
     /** Counts account-creation attempts, so a retried creation reuses the same request key. */
     createAttempt: v.number(),
     /** The latest onboarding link Stripe gave, for the Owner who asked. Single use and short lived. */
@@ -295,6 +313,28 @@ export const financeTables = {
   })
     .index("by_company", ["companyId", "createdAt"])
     .index("by_account", ["accountId"]),
+
+  /**
+   * An Owner signing in with the Stripe account their company already has (convex/stripeSignIn.ts). The state in the address is
+   * kept only as its hash. What Stripe answered waits in `pending` until the Owner who started confirms the business. No token
+   * is ever kept. The row is deleted within the hour, or once Selestial's access to an account nobody kept is ended (two days at most).
+   */
+  stripeSignIns: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    livemode: v.boolean(),
+    stateHash: v.string(),
+    returnOrigin: v.optional(v.string()),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+    pending: v.optional(v.object({ accountId: v.string(), country: v.optional(v.string()), /** What Stripe said of it as the Owner came back. */ facts: stripeFactsValidator, confirmHash: v.string(), until: v.number() })),
+    /** Thrown away, and Selestial's access to the account still to be ended at Stripe: kept until it is, and asked again when a try is lost. */
+    ending: v.optional(v.object({ accountId: v.string(), tries: v.number() })),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_hash", ["stateHash"])
+    .index("by_waiting", ["pending.accountId"])
+    .index("by_confirm", ["pending.confirmHash"]),
 
   /**
    * The company's own Square account, authorized through Square OAuth by the Owner (docs/finance/square.md).
@@ -1229,7 +1269,9 @@ export const financeTables = {
     months: v.optional(v.array(v.object({ month: v.string(), batchId: v.id("payReleaseBatches"), paid: v.boolean() }))),
     askedAt: v.number(),
     checkedAt: v.optional(v.number()),
-  }).index("by_company_cleaner", ["companyId", "cleanerId"]),
+  })
+    .index("by_company_cleaner", ["companyId", "cleanerId"])
+    .index("by_account", ["account"]),
 
   /** When the Owner wants to be reminded to review and pay the team. A reminder never submits anything. */
   payReleaseSettings: defineTable({
