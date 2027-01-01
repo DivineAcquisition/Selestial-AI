@@ -1,4 +1,72 @@
-# Capacity on synthetic data
+# Capacity on a large company
+
+## On the real backend, with people signed in (December 31, 2026)
+
+`tests/load/signed-in.mjs` against the sandbox's Convex deployment: a made-up company with **5,000 clients, 400 cleaners,
+20,000 visits over 90 days and 100 staff**, its agents paused. Times are what a signed-in person waits for, network included.
+Never production.
+
+### Each page on its own
+
+"First" is an answer nobody has asked for yet; "again" is the same one while nothing has changed.
+
+| Page (function) | First | Again |
+|---|---|---|
+| Home: today (`overview:today`) | 616 ms | 51 ms |
+| Home: this week (`overview:week`) | **7,243 → 727 ms** | 55 ms |
+| Schedule: week (`overview:schedule`) | 446 ms | 55 ms |
+| Dispatch: board page (`dispatchViews:boardPage`) | 271 ms | 57 ms |
+| Dispatch: overview (`dispatchViews:overview`) | 643 ms | 54 ms |
+| Clients: directory (`clients:directory`) | 834 ms | 55 ms |
+| Clients: who needs you (`clients:needYou`) | 797 ms | 56 ms |
+| Cleaners: directory (`workforce:directory`) | 1,576 → 1,189 ms | 72 ms |
+| Activity: changes by people (`auditLog:list`) | 274 ms | 49 ms |
+
+### Many people at once
+
+Each opens a page, waits 2 to 5 seconds, opens the next, and changes something one time in three, for 25 seconds. They work
+harder than people do, and every read goes to the backend: the app keeps an open page's answer and asks for less.
+
+| People | Calls | Half within | 95% within | Slowest | Failed |
+|---|---|---|---|---|---|
+| 10 | 160 (6 a second) | 513 ms | 1.0 s | 1.3 s | 0 |
+| 30 | 502 (20 a second) | 521 ms | 1.1 s | 1.6 s | 0 |
+| 100 | 1,386 (55 a second) | 756 ms | 2.4 s | 3.3 s | 1 |
+
+The one failure was 50 people saving the same three clients over and over: Convex tried it again by itself, lost each time, and
+said so. Nothing was half saved.
+
+Before the changes below, 10 people waited up to 9.1 seconds and 60 up to 10.8.
+
+### What it found, and what was changed
+
+1. **Home's "This week" read one address after another for every finished visit**, and then didn't use them. It no longer reads
+   them, and Performance, which does use them, reads them together (`PlaceCache.warm`, `convex/lib/metrics/read.ts`). The
+   stand-in backend had called this 505 ms: it has no travel time between reads.
+2. **Building the client list for clients older than the list timed out**, and past the first 2,000 clients would never have
+   reached the rest. It now goes 40 at a time from where it left off, and picks itself up if the page is closed part way
+   (`clients:prepareDirectory`): 4,400 clients in a minute.
+3. **The cleaners directory** named each cleaner's next client one at a time. They are read together.
+
+### What it doesn't show
+
+One company on the sandbox's own deployment: not many large companies at the same moment, not hours of it, and not agents,
+texts, email or payments at volume. Production's plan may have more room than the sandbox's. The cleaners directory sends 675 KB,
+which a slow phone will feel.
+
+### How to run it again
+
+With the sandbox's `CONVEX_DEV_URL` and `CONVEX_DEV_DEPLOY_KEY` (behind a proxy, `NODE_USE_ENV_PROXY=1` too):
+
+```sh
+node tests/load/signed-in.mjs setup            # once: the company is kept for next time
+node tests/load/signed-in.mjs pages
+node tests/load/signed-in.mjs crowd 10,30,100
+```
+
+It refuses a production key. Its people are `load-N@example.com` in the sandbox's access list.
+
+## On a stand-in backend
 
 Run December 31, 2026 with `convex/capacityScale.test.ts` (convex-test, Convex per-call limits on),
 because this environment had no Clerk development key and the GHCR Convex backend image was denied.
@@ -75,7 +143,7 @@ cold at the large size, and the silent 200-row caps on `customers:list` and `job
    already pages (`dispatchViews:boardPage`). Overview and the crew builder still call `board`, so a
    busy two-day or two-week window can omit visits past 200. The board answer already carries
    `truncated` and a total.
-4. **Clients directory returned no rows** because synthetic customers have no client-view rows.
+4. **Clients directory returned no rows here** because synthetic customers have no client-view rows. The run above fills them.
 5. **A day past 600 visits.** Home and the day view name the first 600 visits of a day and say so; the week
    view pages through all of them.
 6. **Chat openers** and Performance's 48-hour check look at the first 600 visits ahead.

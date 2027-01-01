@@ -1,0 +1,46 @@
+# Proves every week that a backup can be restored: a large made-up company is backed up with its files, restored into an
+# empty backend, locked down and compared table by table (tests/backend/restore-drill.mjs). Both backends live and die inside
+# the job. It holds no secret and can't reach production. Also on a pull request that changes how restoring works.
+#
+# It doesn't look at production's own backups: that they are on, daily and with file storage is the Owner's check
+# (docs/operations/05-recovery-runbook.md).
+name: Restore drill
+
+on:
+  schedule:
+    - cron: "23 7 * * 2"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - convex/restoration.ts
+      - convex/rehearsal.ts
+      - tests/backend/restore-drill.mjs
+      - tests/backend/recovery-rehearsal.mjs
+      - .github/workflows/restore-drill.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: A large company's backup comes back whole
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CONVEX_BACKEND_IMAGE: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: docker pull "$CONVEX_BACKEND_IMAGE"
+      - run: REHEARSAL_REPORT=restore-drill.json node tests/backend/restore-drill.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-drill
+          path: restore-drill.json
+          if-no-files-found: ignore
+          retention-days: 90

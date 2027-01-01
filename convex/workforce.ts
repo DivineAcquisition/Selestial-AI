@@ -18,7 +18,7 @@ import { applyTemplate, createWorker, ENGAGEMENT_WORDS, STATUS_WORDS } from "./l
 import { companyCleaners, companyFacts, DIRECTORY_CAP, initialsOf, readinessOf } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
 import { whoIsFree } from "./lib/cleaners/free";
-import { commitmentsBetween, companyTime, nameCommitments } from "./lib/cleaners/schedule";
+import { commitmentsBetween, companyTime, nameClients, nameCommitments } from "./lib/cleaners/schedule";
 import { dayAnswer } from "./lib/cleaners/week";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { userError } from "./lib/errors";
@@ -135,6 +135,9 @@ export const directory = companyQuery({
         if (row.status === "open") entry(row.cleanerId).openDisputes += 1;
       }
     }
+    // Each cleaner's next visit is named below. Read together: one after another, 400 cleaners waited a second for it.
+    const nextClients = new Set([...commitments.values()].flatMap((held) => held.filter((row) => row.status === "accepted" && row.endsAt > now).sort((a, b) => a.startsAt - b.startsAt).slice(0, 1)).flatMap((row) => (row.unnamed ? [row.unnamed.customerId] : [])));
+    await nameClients(ctx, nextClients, customerNames);
     const attention: AttentionItem[] = [];
     const rows = [];
     for (const cleaner of cleaners) {

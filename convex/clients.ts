@@ -202,10 +202,13 @@ export const overview = companyQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active"))
       .first();
-    const anyRow = await ctx.db
-      .query("clientViews")
-      .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId))
-      .first();
+    // The oldest is the last one prepareDirectory puts in.
+    const anyRow = anyCustomer
+      ? await ctx.db
+          .query("clientViews")
+          .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", anyCustomer._id))
+          .first()
+      : null;
     const members = (
       await ctx.db
         .query("members")
@@ -224,30 +227,36 @@ export const overview = companyQuery({
   },
 });
 
-/** Builds the directory for clients made before it existed, a batch at a time. The screen calls it until it says done. */
+/** Clients put in the directory by one call: each takes several reads, and a call has a time limit (docs/launch/capacity.md). */
+const PREPARE_AT_ONCE = 40;
+
+/**
+ * Builds the directory for clients made before it existed, a batch at a time: the screen calls it with the place it gave
+ * back until it says done. Newest first, so the oldest client is the last one in, and overview's `needsPrepare` stays true
+ * until then: closing the page part way never leaves the rest out.
+ */
 export const prepareDirectory = companyMutation({
   anyArea: true,
   fullPlan: true,
-  args: {},
-  handler: async (ctx) => {
-    let prepared = 0;
-    for (const status of ["active", "archived"] as const) {
-      const rows = await ctx.db
-        .query("customers")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
-        .take(2000);
-      for (const customer of rows) {
-        if (prepared >= 100) return { done: false, prepared };
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId))
+      .order("desc")
+      .paginate({ numItems: PREPARE_AT_ONCE, cursor: args.cursor ?? null });
+    const prepared = await Promise.all(
+      page.page.map(async (customer) => {
         const has = await ctx.db
           .query("clientViews")
           .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
           .first();
-        if (has) continue;
+        if (has) return 0;
         await refreshClient(ctx, customer._id);
-        prepared += 1;
-      }
-    }
-    return { done: true, prepared };
+        return 1;
+      }),
+    );
+    return { done: page.isDone, prepared: prepared.reduce<number>((sum, n) => sum + n, 0), cursor: page.isDone ? null : page.continueCursor };
   },
 });
 

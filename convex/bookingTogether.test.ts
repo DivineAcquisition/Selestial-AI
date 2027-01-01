@@ -85,7 +85,7 @@ describe("a test of a form with everything on", () => {
     await soon(t);
     const after = await tally(t);
     const grew = Object.keys(after).filter((table) => after[table] !== before[table]);
-    expect(grew.filter((table) => !["bookingSessions", "bookingEvents", "bookingHolds", "events", "rateLimits"].includes(table))).toEqual([]);
+    expect(grew.filter((table) => !["bookingSessions", "bookingEvents", "bookingHolds", "events", "rateLimits", /* who started the test */ "auditEntries"].includes(table))).toEqual([]);
     expect(await t.run(async (ctx) => (await ctx.db.query("bookingEvents").collect()).every((row) => row.test))).toBe(true);
     // Its pretend visit takes nobody's time from a real customer.
     expect(await t.run(async (ctx) => (await ctx.db.query("bookingHolds").collect()).filter((hold) => hold.status === "held" || hold.status === "committed"))).toEqual([]);

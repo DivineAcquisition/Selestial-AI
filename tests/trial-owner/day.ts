@@ -186,7 +186,7 @@ async function step(name: string, work: () => Promise<unknown>, page?: Page) {
   }
 }
 
-await new Promise<void>((resolve, reject) => server.once("error", reject).listen(443, "0.0.0.0", resolve));
+await new Promise<void>((resolve, reject) => server.once("error", reject).listen(Number(process.env.STACK_STAND_INS), "0.0.0.0", resolve));
 if (signedInBy) keys.listen(3231, "127.0.0.1");
 try {
   const context = await open(DESK);

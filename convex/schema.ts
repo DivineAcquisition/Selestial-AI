@@ -73,6 +73,8 @@ import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { ssoTables } from "./lib/sso/schema";
+import { auditTables } from "./lib/audit/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { collabTables } from "./agents/collab/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
@@ -657,6 +659,8 @@ export default defineSchema({
         managers: v.optional(v.boolean()),
       }),
     ),
+    /** Single sign-on (docs/foundation/11-single-sign-on.md) is offered to this company. Set only by Selestial staff: each connection is paid for. */
+    sso: v.optional(v.object({ open: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
     /** Set only by Selestial staff. While set, nothing is sent for this company. */
     suspendedAt: v.optional(v.number()),
     /**
@@ -1795,6 +1799,8 @@ export default defineSchema({
   ...connectorTables,
   ...jobberTables,
   ...quickbooksTables,
+  ...ssoTables,
+  ...auditTables,
   ...configureTables,
   // ── Launch: what the Owner approved after setup, published piece by piece (convex/lib/launch/schema.ts) ─
   ...launchTables,

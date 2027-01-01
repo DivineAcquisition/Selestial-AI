@@ -28,6 +28,7 @@ import { internalAction, internalMutation, type MutationCtx, type QueryCtx } fro
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { disconnectConnectorsForDeletion } from "./connectors";
 import { disconnectQuickBooksForDeletion } from "./quickbooks";
+import { removeSignOnForDeletion } from "./singleSignOn";
 import { disconnectGoogleForDeletion } from "./google";
 import { disconnectHighLevelForDeletion } from "./highlevel";
 import { disconnectInboxesForDeletion } from "./inboxes";
@@ -542,6 +543,8 @@ export const batch = internalMutation({
       const inboxes = await disconnectInboxesForDeletion(ctx, company._id);
       // Jobber, Housecall Pro, QuickBooks and HighLevel are counted together as connected systems.
       const connectors = (await disconnectConnectorsForDeletion(ctx, company._id)) + (await disconnectQuickBooksForDeletion(ctx, company._id)) + (await disconnectHighLevelForDeletion(ctx, company._id));
+      // Its people sign in through the company's own identity provider only while the connection exists.
+      await removeSignOnForDeletion(ctx, company._id);
       await ctx.db.patch(row._id, { ...progress, phase: "tables", tableIndex: 0, cursor: null, disconnected: { google, inboxes, connectors } });
       return "more";
     }

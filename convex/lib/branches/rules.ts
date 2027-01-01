@@ -227,12 +227,12 @@ export const OWN = {
 export const CUSTOM = ["agreements", "cleaners", "crews", "customers", "properties", "smsConversations"] as const;
 
 export const READABLE = [
-  "acquisitionJourneys", "activationTasks", "activations", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
+  "acquisitionJourneys", "activationTasks", "activations", "auditEntries", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
   "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
-  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
+  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "ssoConnections", "stripeAccounts",
   "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
 
