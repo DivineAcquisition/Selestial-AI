@@ -14,6 +14,21 @@ const passing = (n) => Array.from({ length: n }, (_, i) => ({ name: `check ${i}`
 const report = (kind, extra = {}) => ({ kind, sha: SHA, at: new Date(NOW - 60_000).toISOString(), complete: true, results: passing(MIN_CHECKS[kind]), ...extra });
 const verify = (kind, value, options = {}) => verifyReport(kind, value, { sha: SHA, now: NOW, ...options });
 
+describe("journey evidence: the step CI runs", () => {
+  it("knows every kind of report by its file's name, and no other", () => {
+    const dir = mkdtempSync(join(tmpdir(), "evidence-"));
+    const check = (file, value) => {
+      writeFileSync(join(dir, file), JSON.stringify(value));
+      const ran = spawnSync("node", ["scripts/journey-evidence.mjs", "verify", join(dir, file)], { encoding: "utf8", env: { ...process.env, GITHUB_SHA: SHA } });
+      return [ran.status, ran.stdout + ran.stderr];
+    };
+    const at = new Date().toISOString();
+    for (const kind of Object.keys(MIN_CHECKS)) expect(check(`${kind}.json`, report(kind, { at })), kind).toEqual([0, expect.stringContaining(`${kind}: ${MIN_CHECKS[kind]} checks passed`)]);
+    expect(check("first-day.json", report("first-day", { at, results: passing(MIN_CHECKS["first-day"] - 1) }))).toEqual([1, expect.stringContaining("checks ran")]);
+    expect(check("other.json", { ...report("first-day", { at }), kind: "other" })).toEqual([1, expect.stringContaining("nothing is known")]);
+  });
+});
+
 describe("journey evidence: the development key", () => {
   it("refuses a missing, empty or whitespace key, so the job fails instead of passing without running", () => {
     for (const value of [undefined, "", "   "]) expect(preflight({ CLERK_SECRET_KEY: value })).toMatchObject({ ok: false, reason: expect.stringMatching(/not set/) });

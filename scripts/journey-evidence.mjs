@@ -65,6 +65,7 @@ export function journeyState({ hasKey, event, headRepo, repo }) {
 export function verifyReport(kind, report, { sha, now = Date.now(), maxAgeMs = MAX_AGE_MS, minChecks = MIN_CHECKS[kind] } = {}) {
   const no = (reason) => ({ ok: false, reason: `${kind}: ${reason}` });
   if (!sha || !/^[0-9a-f]{40}$/i.test(sha)) return no("the commit under test is unknown (GITHUB_SHA).");
+  if (!minChecks) return no("nothing is known of a run by this name.");
   if (report === undefined || report === null) return no("no report was written.");
   if (typeof report !== "object" || Array.isArray(report)) return no("the report is not in the expected form (an older script, or a partial write).");
   if (report.kind !== kind) return no(`the report is for "${report.kind ?? "nothing"}", not ${kind}.`);
@@ -75,7 +76,7 @@ export function verifyReport(kind, report, { sha, now = Date.now(), maxAgeMs = M
   if (now - at > maxAgeMs) return no(`the report is stale (written ${Math.round((now - at) / 60_000)} minutes ago).`);
   if (report.complete !== true) return no("the run did not finish (setup failed or it was interrupted).");
   const results = Array.isArray(report.results) ? report.results : [];
-  if (results.length < (minChecks ?? 1)) return no(`only ${results.length} of at least ${minChecks} checks ran.`);
+  if (results.length < minChecks) return no(`only ${results.length} of at least ${minChecks} checks ran.`);
   const failed = results.filter((row) => row?.ok !== true);
   if (failed.length) return no(`${failed.length} check(s) failed: ${failed.map((row) => row?.name ?? "unnamed").slice(0, 5).join("; ")}.`);
   return { ok: true, checks: results.length };
@@ -125,10 +126,10 @@ if (isMain) {
     console.log("A development sign-in key is set.");
   } else if (command === "verify") {
     const sha = process.env.GITHUB_SHA?.trim();
-    const kinds = { "journeys.json": "journeys", "redesign-journeys.json": "redesign-journeys" };
     let bad = 0;
-    for (const path of paths.length ? paths : Object.keys(kinds)) {
-      const kind = kinds[path.split("/").pop()] ?? path;
+    for (const path of paths.length ? paths : ["journeys.json", "redesign-journeys.json"]) {
+      // A report is named after what it proves. One whose name says nothing known is never enough.
+      const kind = path.split("/").pop().replace(/\.json$/, "");
       const report = readReport(path);
       const result = verifyReport(kind, report === "unparseable" ? "unparseable" : report, { sha });
       if (result.ok) console.log(`${kind}: ${result.checks} checks passed on ${sha.slice(0, 7)}.`);
