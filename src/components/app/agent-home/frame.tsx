@@ -177,7 +177,7 @@ export function AgentHome({
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {primary}
-          <MoreMenu name={name} items={items} tools={frame.tools} className="h-control-lg rounded-xl px-3.5 sm:h-control-lg" />
+          <MoreMenu name={name} items={items} tools={frame.tools} className="min-h-11 rounded-xl px-3.5" />
         </div>
       </header>
       {frame.notice}
