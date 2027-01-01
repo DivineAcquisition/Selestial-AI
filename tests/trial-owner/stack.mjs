@@ -9,7 +9,8 @@
  * Stood in for, under their own names on this machine: billing (api.useautumn.com) and Stripe (api.stripe.com and its pages).
  * Email and texting are the product's own mock. Nobody is written to, and no money moves.
  *
- * It answers for those names on port 443, so an ordinary user needs `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443`.
+ * The backend asks those names on port 443. Inside its container they are the container itself, which passes them on to the
+ * stand-ins here (PASS_ON), so nothing on this machine needs port 443 or has to leave it free.
  *
  * On a machine with no development key, STACK_SIGN_IN_LINK (a one-time sign-in link for a test person) with STACK_PUBLISHABLE_KEY
  * runs everything after signing up. It says so, and CI never sets them.
@@ -32,6 +33,14 @@ const NAME = "selestial-first-day";
 const IMAGE = process.env.CONVEX_BACKEND_IMAGE ?? "ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2";
 const BACKEND = "http://127.0.0.1:3230";
 const APP = "http://localhost:3200";
+/** Where the stand-ins for billing and Stripe answer on this machine (day.ts). */
+const STAND_INS = 3232;
+/** Run in the backend's container: port 443 there is the stand-ins' port here. Encrypted bytes go through untouched. */
+const PASS_ON = `require("net").createServer((from) => {
+  const to = require("net").connect(${STAND_INS}, "host.docker.internal");
+  from.pipe(to).pipe(from);
+  for (const [one, other] of [[from, to], [to, from]]) one.on("error", () => other.destroy());
+}).listen(443, "127.0.0.1")`;
 const SECRET = "first-day-only-secret-0123456789abcdef";
 const byLink = process.env.STACK_SIGN_IN_LINK;
 const shots = path.resolve(process.env.STACK_SHOTS ?? path.join(tmpdir(), "first-day"));
@@ -107,8 +116,9 @@ async function settled() {
 
 async function backend(issuer, tls, relay) {
   spawnSync("docker", ["rm", "-f", NAME]);
-  sh("docker", ["run", "-d", "--name", NAME, ...["api.stripe.com", "api.useautumn.com", ...(relay ? [relay] : [])].flatMap((name) => ["--add-host", `${name}:host-gateway`]), "-e", "SSL_CERT_FILE=/tls/ca.crt", "-e", "DISABLE_BEACON=true", "-v", `${tls.dir}:/tls:ro`, "-p", "127.0.0.1:3230:3210", IMAGE]);
+  sh("docker", ["run", "-d", "--name", NAME, ...["api.stripe.com", "api.useautumn.com", ...(relay ? [relay] : [])].flatMap((name) => ["--add-host", `${name}:127.0.0.1`]), "--add-host", "host.docker.internal:host-gateway", "-e", "SSL_CERT_FILE=/tls/ca.crt", "-e", "DISABLE_BEACON=true", "-v", `${tls.dir}:/tls:ro`, "-p", "127.0.0.1:3230:3210", IMAGE]);
   await answers(`${BACKEND}/version`, 90);
+  sh("docker", ["exec", "-d", NAME, "node", "-e", PASS_ON]);
   const key = sh("docker", ["exec", NAME, "./generate_admin_key.sh"]).trim().split("\n").pop();
   const settings = {
     CLERK_JWT_ISSUER_DOMAIN: issuer, APP_ORIGIN: APP, LINK_ORIGIN: APP, SITE_ORIGIN: APP, ACTION_LINK_SECRET: SECRET, PUBLIC_FORM_SECRET: SECRET,
@@ -157,7 +167,7 @@ try {
   say("The app is served.");
   const out = path.join(work, "day.mjs");
   await build({ entryPoints: [path.join(root, "tests/trial-owner/day.ts")], outfile: out, bundle: true, platform: "node", format: "esm", target: "node22", logLevel: "error", absWorkingDir: root, external: ["playwright"], banner: { js: `import { createRequire as __r } from 'node:module'; const require = __r(${JSON.stringify(path.join(root, "package.json"))});` } });
-  code = await new Promise((resolve) => spawn("node", [out], { stdio: "inherit", env: { ...process.env, AUTH_E2E_BASE: APP, STACK_TLS_KEY: tls.key, STACK_TLS_CERT: tls.cert, STACK_SHOTS: shots, FIRST_DAY_SHA: testedSha(process.env, () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" })), ...(byLink ? { STACK_ISSUER: issuer } : {}), ...(relay ? { STACK_RELAY_SIGN_IN: relay } : {}) } }).on("close", (status) => resolve(status ?? 1)));
+  code = await new Promise((resolve) => spawn("node", [out], { stdio: "inherit", env: { ...process.env, AUTH_E2E_BASE: APP, STACK_STAND_INS: String(STAND_INS), STACK_TLS_KEY: tls.key, STACK_TLS_CERT: tls.cert, STACK_SHOTS: shots, FIRST_DAY_SHA: testedSha(process.env, () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" })), ...(byLink ? { STACK_ISSUER: issuer } : {}), ...(relay ? { STACK_RELAY_SIGN_IN: relay } : {}) } }).on("close", (status) => resolve(status ?? 1)));
   if (code !== 0) {
     writeFileSync(path.join(shots, "app.log"), log);
     writeFileSync(path.join(shots, "backend.log"), spawnSync("sh", ["-c", `docker logs ${NAME} 2>&1 | tail -n 4000`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "");
