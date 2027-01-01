@@ -9,12 +9,13 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Door, Doors, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors } from "@/components/app/one-answer";
 import { BarChart3, CalendarCheckIcon, MessagesSquare, ListChecks, Wallet } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 import { calendarDate } from "@/lib/app/finance";
+import { BIG, FIGURE, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -38,18 +39,18 @@ type Funnel = NonNullable<CampaignDetail["funnel"]>;
 function Path({ funnel: f }: { funnel: Funnel }) {
   const reported = f.reported.days > 0;
   const bars = [
-    { label: "Saw it", value: reported ? f.reported.impressions : null, from: "Reported", width: "w-full", tone: "bg-[#8a66f7]" },
-    { label: "Clicked", value: reported ? f.reported.clicks : null, from: "Reported", width: "w-[84%]", tone: "bg-[#3d74d8]" },
-    { label: "Asked", value: f.matched.inquiries, from: "Your records", width: "w-[70%]", tone: "bg-[#0d7490]" },
-    { label: "Booked", value: f.matched.booked, from: "Your records", width: "w-[58%]", tone: "bg-[#0f7a5a]" },
+    { label: "Saw it", value: reported ? f.reported.impressions : null, from: "Reported", width: "w-full", tone: "bg-brand-500/[.07] dark:bg-brand-500/15" },
+    { label: "Clicked", value: reported ? f.reported.clicks : null, from: "Reported", width: "w-[84%]", tone: "bg-brand-500/[.11] dark:bg-brand-500/22" },
+    { label: "Asked", value: f.matched.inquiries, from: "Your records", width: "w-[70%]", tone: "bg-brand-500/[.17] dark:bg-brand-500/32" },
+    { label: "Booked", value: f.matched.booked, from: "Your records", width: "w-[58%]", tone: "bg-brand-500/[.26] dark:bg-brand-500/45" },
   ];
   return (
-    <ol aria-label="From seeing the ad to a booked job" className="mt-7 grid gap-2.5">
+    <ol aria-label="From seeing the ad to a booked job" className="mt-5 grid gap-2.5">
       {bars.map((bar) => (
-        <li key={bar.label} className={cn("flex min-h-13 items-center gap-3 rounded-2xl px-4 ring-1 ring-white/20 ring-inset", bar.width, bar.tone)}>
+        <li key={bar.label} className={cn("flex min-h-12 items-center gap-3 rounded-2xl px-4 text-strong", bar.width, bar.tone)}>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-base font-semibold">{bar.label}</span>
-            <span className="block text-xs text-white/90">{bar.from}</span>
+            <span className="block text-xs text-foreground">{bar.from}</span>
           </span>
           <span className="font-heading text-xl font-semibold tracking-[-0.035em] tabular-nums @2xl/main:text-2xl">{bar.value === null ? "Not known" : bar.value.toLocaleString("en-US")}</span>
         </li>
@@ -67,7 +68,7 @@ function Spent({ detail, campaignId, onLimit }: { detail: CampaignDetail; campai
   const spent = f?.reported.days ? f.reported.spendCents : null;
   const share = terms && spent !== null && terms.totalCents > 0 ? Math.min(100, Math.round((spent / terms.totalCents) * 100)) : null;
   return (
-    <section aria-label="Spent so far" className="rounded-[1.75rem] border border-border bg-card p-5 shadow-(--elevation-xs)">
+    <Glass label="Spent so far" className="p-5">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-semibold text-strong">Spent so far</h3>
         {search && execution ? (
@@ -76,7 +77,7 @@ function Spent({ detail, campaignId, onLimit }: { detail: CampaignDetail; campai
           </Button>
         ) : null}
       </div>
-      <p className="mt-1 font-heading text-[2.6rem] leading-none font-semibold tracking-[-0.055em] text-strong tabular-nums">{spent === null ? "Not known" : dollars(spent)}</p>
+      <p className={cn(FIGURE, "mt-1 text-4xl")}>{spent === null ? "Not known" : dollars(spent)}</p>
       {share !== null ? (
         <span aria-hidden className="mt-4 block h-3 overflow-hidden rounded-full bg-brand-500/14">
           <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(2, share)}%` }} />
@@ -85,7 +86,7 @@ function Spent({ detail, campaignId, onLimit }: { detail: CampaignDetail; campai
       <p className="mt-2.5 text-sm text-muted-foreground">
         {terms ? `You allowed ${dollars(terms.totalCents)} in all, at most ${dollars(terms.dailyCents)} a day.` : f?.reported.days ? `From ${f.reported.sources.map((source) => REPORTED_FROM[source] ?? source).join(" and ")}.` : "Connect the ad account for reading, or enter spend under The numbers."}
       </p>
-    </section>
+    </Glass>
   );
 }
 
@@ -104,10 +105,10 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
   if (!f)
     return (
       <div className="grid gap-5 @4xl/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <VioletPanel label="Results" className="grid content-center p-6 @3xl/main:p-10">
-          <h2 className="font-heading text-[2.2rem] leading-[1.05] font-semibold tracking-[-0.05em] text-balance @3xl/main:text-[3.2rem]">Nothing to count yet.</h2>
-          <p className="mt-3 max-w-lg text-base leading-relaxed text-white/88">Results start once you record the launch. Bookings and inquiries are matched by the tracking code; spend and clicks come from the ad platform, a file or what you enter in Results.</p>
-        </VioletPanel>
+        <Glass label="Results" className="grid content-center p-5 sm:p-6">
+          <h2 className={BIG}>Nothing to count yet.</h2>
+          <p className="mt-2 max-w-lg text-base leading-relaxed text-muted-foreground">Results start once you record the launch. Bookings and inquiries are matched by the tracking code; spend and clicks come from the ad platform, a file or what you enter in Results.</p>
+        </Glass>
         {preview}
       </div>
     );
@@ -119,14 +120,14 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
   return (
     <div className="grid min-w-0 gap-5">
       <div className="grid items-stretch gap-5 @4xl/main:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <VioletPanel label="How it is doing" className="p-5 @md/main:p-7 @3xl/main:p-9">
-          <p className="text-base font-medium text-white/88">{review ? `Marketing says, week of ${dayOf(review.week)}` : "So far"}</p>
-          <h2 className="mt-1 font-heading text-[2.4rem] leading-[1.03] font-semibold tracking-[-0.05em] text-balance @3xl/main:text-[3.5rem]">{says}</h2>
-          {why ? <p className="mt-3 max-w-xl text-base leading-relaxed text-white/90">{why}</p> : null}
+        <Glass label="How it is doing" className="p-5 sm:p-6">
+          <p className="text-sm font-medium text-muted-foreground">{review ? `Marketing says, week of ${dayOf(review.week)}` : "So far"}</p>
+          <h2 className={cn("mt-1", BIG)}>{says}</h2>
+          {why ? <p className="mt-2 max-w-xl text-base leading-relaxed text-muted-foreground">{why}</p> : null}
           <Path funnel={f} />
-          {f.costPerBookedCents !== null ? <p className="mt-4 text-sm text-white/88">{dollars(f.costPerBookedCents)} of reported spend for each booked job.</p> : null}
+          {f.costPerBookedCents !== null ? <p className="mt-4 text-sm text-muted-foreground">{dollars(f.costPerBookedCents)} of reported spend for each booked job.</p> : null}
           <PauseAd campaignId={campaignId} channel={detail.campaign.channel} />
-        </VioletPanel>
+        </Glass>
         <div className="grid content-start gap-5">
           {preview}
           <Spent detail={detail} campaignId={campaignId} onLimit={onLimit} />

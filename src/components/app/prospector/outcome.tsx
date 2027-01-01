@@ -15,10 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
 import { addLocalDays, dayName, localDate, localDayStart, longDay, zonedInstant } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { BIG, PRESS, TRACE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { wayPaint, wayPress, type Way } from "./look";
 import type { Brief } from "./shared";
 
 export type Outcome = "walkthrough" | "call_back" | "no_answer" | "met" | "flyer" | "not_interested";
@@ -68,7 +68,6 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
   const [time, setTime] = useState("10:00");
   const panel = useRef<HTMLFormElement>(null);
   const heading = useId();
-  const way: Way = kind;
   const list = choices(kind, brief, timezone);
   const may = role === "owner" || role === "manager";
 
@@ -110,17 +109,16 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
               disabled={busy || !may}
               aria-expanded={key === "no_answer" ? undefined : open === key}
               onClick={() => press(key)}
-              style={lead ? wayPaint(way) : undefined}
               className={cn(
-                "flex min-h-14 min-w-0 items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition-[border-color,box-shadow,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 motion-reduce:transition-none",
-                lead ? "text-white shadow-(--elevation-sm)" : "border bg-card hover:border-brand-500/45",
-                open === key ? (lead ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-background" : "border-brand-500") : lead ? "" : "border-border",
+                "flex min-h-14 min-w-0 items-center gap-3 rounded-2xl px-4 py-2.5 text-left disabled:opacity-60",
+                PRESS,
+                (open === null ? lead : open === key) && TRACE,
               )}
             >
-              <Icon className={cn("size-5 shrink-0", lead ? "text-white" : "text-brand-300")} aria-hidden />
+              <Icon className={"size-5 shrink-0 text-brand-300"} aria-hidden />
               <span className="min-w-0">
-                <span className={cn("block text-base leading-tight font-semibold tracking-[-0.015em]", lead ? "text-white" : "text-strong")}>{title}</span>
-                <span className={cn("block text-sm leading-snug", lead ? "text-white/90" : "text-muted-foreground")}>{detail}</span>
+                <span className={"block text-base leading-tight font-semibold tracking-[-0.015em] text-strong"}>{title}</span>
+                <span className={"block text-sm leading-snug text-muted-foreground"}>{detail}</span>
               </span>
             </button>
           );
@@ -196,11 +194,11 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
 }
 
 /** After a walkthrough: where it went, the time to pick there, and the next one on the list. */
-export function WithSales({ name, opportunityId, next, way }: { name: string; opportunityId: string | null; next: { href: string; label: string }; way: Way }) {
+export function WithSales({ name, opportunityId, next }: { name: string; opportunityId: string | null; next: { href: string; label: string } }) {
   return (
     <section role="status" className="grid justify-items-start gap-4 rounded-[1.75rem] border border-border bg-card p-6 sm:p-8">
       <div>
-        <h2 className="font-heading text-3xl leading-tight font-semibold tracking-[-0.04em] text-strong">{name} is with Sales.</h2>
+        <h2 className={BIG}>{name} is with Sales.</h2>
         <p className="mt-2 text-base text-muted-foreground">Everything you wrote went with it. Prospector stops here.</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -209,9 +207,9 @@ export function WithSales({ name, opportunityId, next, way }: { name: string; op
             <CalendarIcon className="size-5" aria-hidden /> Pick the time
           </Button>
         ) : null}
-        <Link href={next.href} className={wayPress} style={wayPaint(way)}>
-          {next.label} <ArrowRight className="size-5" aria-hidden />
-        </Link>
+        <Button size="xl" variant="primary" render={<Link href={next.href} />}>
+          {next.label} <ArrowRight aria-hidden />
+        </Button>
       </div>
     </section>
   );

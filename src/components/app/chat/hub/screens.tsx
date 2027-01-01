@@ -31,6 +31,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { codeOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -210,7 +211,7 @@ export function NewChat() {
             <span className={cn(team.length && "@min-[40rem]:hidden")}>
               <Face who={who} size="xl" className="size-14" />
             </span>
-            <h2 className="font-heading text-[1.75rem] leading-tight font-semibold tracking-tight text-balance text-strong sm:text-4xl">What can we work on?</h2>
+            <h2 className={BIG}>What can we work on?</h2>
             <p className="max-w-lg text-sm text-pretty text-muted-foreground">
               {who === SELESTIAL ? SELESTIAL_LINE : `This goes to ${nameOf(who)}. ${person?.about ?? ""}`}
             </p>

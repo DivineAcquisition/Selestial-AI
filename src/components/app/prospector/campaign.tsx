@@ -13,7 +13,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { Door, Doors, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors } from "@/components/app/one-answer";
 import { PageHeader, Panel, ReturnBanner } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, CalendarIcon, Clock, FileText, ListChecks, Mail, MessagesSquare, PauseCircleIcon, Phone, Play, Settings2, X, type LucideIcon } from "@/components/icons";
@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, FIGURE, PRESS, TRACE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -95,11 +96,11 @@ function Tile({ icon: Icon, count, words, lit, onPress }: { icon: LucideIcon; co
     <button
       type="button"
       onClick={onPress}
-      className={cn("flex min-w-0 items-center gap-3 rounded-[1.35rem] px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none @3xl/main:gap-4 @3xl/main:px-6 @3xl/main:py-6", lit ? "bg-white text-[#4a22be] hover:bg-[#f3eeff] dark:bg-card dark:text-[#dacbff] dark:hover:bg-popover" : "bg-white/14 text-white ring-1 ring-white/30 ring-inset hover:bg-white/22")}
+      className={cn("flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3.5 text-left @3xl/main:px-5 @3xl/main:py-5", PRESS, lit && TRACE)}
     >
-      <Icon className="size-6 shrink-0" aria-hidden />
-      <span className="font-heading text-4xl leading-none font-semibold tracking-[-0.05em] tabular-nums @3xl/main:text-5xl">{count.toLocaleString()}</span>
-      <span className="min-w-0 text-base leading-tight font-medium">{words}</span>
+      <Icon className="size-5 shrink-0 text-brand-300" aria-hidden />
+      <span className={cn(FIGURE, "text-4xl")}>{count.toLocaleString()}</span>
+      <span className="min-w-0 text-base leading-tight font-medium text-strong">{words}</span>
     </button>
   );
 }
@@ -181,14 +182,14 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
           </div>
         </div>
 
-        <VioletPanel label="How it is going" className="p-5 sm:p-7 @3xl/main:p-10">
-          <h2 className="font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[3rem]">{title}</h2>
-          <div className="mt-6 grid gap-3 @3xl/main:mt-8 @3xl/main:grid-cols-3">
+        <section aria-label="How it is going">
+          <h2 className={BIG}>{title}</h2>
+          <div className="mt-4 grid gap-3 @3xl/main:grid-cols-3">
             <Tile icon={Mail} count={sent} words="emailed" onPress={show("first_sent")} />
             <Tile icon={MessagesSquare} count={replied.count} words="replied" onPress={show("replies")} />
             <Tile icon={CalendarIcon} count={walks.count} words={walks.count === 1 ? "wants a walkthrough" : "want a walkthrough"} lit onPress={show("walkthrough_requests")} />
           </div>
-        </VioletPanel>
+        </section>
 
         {!c.readiness.can.send && c.status !== "archived" ? (
           <Panel title="What's in the way">

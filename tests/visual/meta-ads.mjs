@@ -44,7 +44,7 @@ const list = [
     assert.equal(await page.getByRole("list", { name: "What Meta is connected for" }).getByRole("listitem").count(), 6);
     await page.locator("summary", { hasText: "What this lets Selestial do" }).first().click();
     await page.getByText("Asks Meta only for permission to read ads (ads_read).").waitFor();
-    await page.locator("[data-violet-panel]").getByRole("button", { name: "Connect an ad account" }).click();
+    await page.getByRole("region", { name: "Set up Meta" }).getByRole("button", { name: "Connect an ad account" }).click();
     assert.equal((await calls(page, "marketingMeta:startConnect")).length, 1);
     assert.equal((await calls(page, "marketingMetaAccess:startConnect")).length, 0, "asked for more than reading");
   }],
@@ -116,7 +116,7 @@ const list = [
   }],
   ["access lost: the first thing said is to sign in again", { scene: "lost", query: CONNECT }, async (page) => {
     await heading(page, "Meta needs you to sign in again.");
-    await page.locator("[data-violet-panel]").getByRole("button", { name: "Reconnect" }).click();
+    await page.getByRole("region", { name: "Set up Meta" }).getByRole("button", { name: "Reconnect" }).click();
     assert.equal((await calls(page, "marketingMetaAccess:startConnect"))[0].capability, "leads");
   }],
   ["disconnect: asks first and says what stays", { scene: "working", query: CONNECT }, async (page) => {
@@ -137,7 +137,8 @@ const list = [
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Sign in again" }).waitFor();
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "More for Ad results");
+    // The keyboard's place goes back to the menu's button once the menu has closed, a moment after the press.
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More for Ad results", null, { timeout: 6000 });
   }],
   ["paid: the Owner reads exactly what will be made, and only that is made, paused", { scene: "paid", query: "" }, async (page) => {
     await heading(page, "Let Selestial set it up.");

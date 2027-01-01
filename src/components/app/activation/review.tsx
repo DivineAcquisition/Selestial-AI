@@ -17,6 +17,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { StateBadge } from "./shared";
 import { NeedHelp } from "@/components/app/help/need-help";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 export function ActivationReview({ focus, secondary }: { focus?: Priority | null; secondary?: Priority[] }) {
   const { companyId } = useCompany();
@@ -35,7 +36,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
   const later = preview.tasks.filter((t) => t.state !== "queued");
   return (
     <div className="grid gap-4">
-      <div className="rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/10 via-brand-500/5 to-transparent p-4">
+      <div className={cn("rounded-2xl p-4", WHITE, TRACE)}>
         <p className="text-xs font-semibold text-brand-600">Your focus</p>
         <p className="mt-1 font-display text-lg font-semibold text-strong">{preview.focus.words}</p>
         <p className="mt-1 text-sm text-muted-foreground">{preview.focus.lead}</p>

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
+import { WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { ActionsPanel } from "./actions";
@@ -152,7 +153,7 @@ function Overview({ status }: { status: JobberStatus }) {
   }
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-[radial-gradient(110%_130%_at_0%_0%,var(--brand-soft),transparent_50%),var(--card)] p-5 sm:p-6">
+    <section className={cn("relative overflow-hidden rounded-3xl p-5 sm:p-6", WHITE)}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <IntegrationMark id="jobber" size="md" />

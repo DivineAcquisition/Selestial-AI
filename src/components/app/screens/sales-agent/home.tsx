@@ -13,7 +13,7 @@ import { ShowMore } from "@/components/app/agentic/more";
 import { WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FIGURE } from "@/components/app/glass";
-import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { Mark, Ticket } from "@/components/app/sales/look";
 import { BarChart3, CheckCircle2, Clock, Kanban, Link2, MessagesSquare } from "@/components/icons";
@@ -21,6 +21,8 @@ import { usd } from "@/lib/app/finance";
 import { money, whenLabel } from "@/lib/app/format";
 import { recordHref } from "@/lib/app/record-link";
 import { cn } from "@/lib/utils";
+import { Glass } from "@/components/app/white-glass";
+import { Button } from "@/components/ui/button";
 
 import { NeedsYou } from "./review";
 import { ActionCard, LOST_WORDS, plural, ReadinessPanel, SALES_PATH, Stat, type Overview, type ReadinessRow } from "./shared";
@@ -111,7 +113,6 @@ function BookedTicket({ booking, now, timezone }: { booking: Booking; now: numbe
   return (
     <Link href={recordHref("opportunity", booking.opportunityId)} className="group rounded-[1.5rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500">
       <Ticket
-        paint="glass"
         className="h-full transition-transform group-hover:-translate-y-0.5 motion-reduce:transition-none"
         top={
           <div className="flex items-center gap-3.5">
@@ -153,8 +154,8 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
       <div className="min-w-0">
         <Headline heading={heading} className="mb-5" over={`Sales, the last 7 days${overview.paused ? ". Paused" : ""}`} title={booked === 0 ? "Nothing booked yet." : `${plural(booked, "job")} booked.`} actions={actions} />
         {week.length === 0 ? (
-          <VioletPanel className="flex flex-wrap items-center justify-between gap-5 p-6 sm:p-8">
-            <p className="max-w-xl text-lg leading-snug font-medium text-pretty">
+          <Glass trace className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6">
+            <p className="max-w-xl text-base leading-relaxed text-pretty text-foreground">
               {overview.paused
                 ? "Sales is paused. Inquiries are still filed, and they are yours to answer until you resume it."
                 : open === 0
@@ -162,10 +163,10 @@ export function SalesHome({ overview, readiness, now, actions, onOpen, heading, 
                   : `${plural(open, "job")} on the go. ${counts.quotesWithCustomer > 0 ? `${plural(counts.quotesWithCustomer, "quote")} waiting on a yes.` : counts.open > 0 ? "Sales is working on them." : "Your team is working on them."}`}
             </p>
             <div className="flex flex-wrap gap-2">
-              {open === 0 ? <Link href={`${SALES_PATH}/booking-forms`} className={onViolet}>Set up a booking form</Link> : <Link href={`${SALES_PATH}/pipeline`} className={onViolet}>Open the pipeline</Link>}
-              <Link href={`${SALES_PATH}/internal-booking`} className={onVioletQuiet}>Book a job</Link>
+              {open === 0 ? <Button size="lg" variant="primary" render={<Link href={`${SALES_PATH}/booking-forms`} />}>Set up a booking form</Button> : <Button size="lg" variant="primary" render={<Link href={`${SALES_PATH}/pipeline`} />}>Open the pipeline</Button>}
+              <Button size="lg" variant="outline" render={<Link href={`${SALES_PATH}/internal-booking`} />}>Book a job</Button>
             </div>
-          </VioletPanel>
+          </Glass>
         ) : (
           <ul className="grid gap-3.5 @xl/main:grid-cols-2 @4xl/main:grid-cols-3" aria-label="Booked in the last 7 days">
             {week.slice(0, 6).map((booking) => (

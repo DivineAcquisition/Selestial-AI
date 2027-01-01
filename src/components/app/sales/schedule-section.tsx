@@ -75,7 +75,7 @@ const DAY = "grid h-10 place-items-center rounded-xl text-sm font-semibold tabul
 const TURN = "grid size-10 place-items-center rounded-xl text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:opacity-30 motion-reduce:transition-none";
 const WINDOWS = [0, 30, 60, 120, 180];
 const windowLabel = (minutes: number) => (minutes === 0 ? "Exact time" : minutes % 60 ? `${minutes} min` : `${minutes / 60} hour${minutes === 60 ? "" : "s"}`);
-const CHOSEN = "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white";
+const CHOSEN = "bg-brand-500 text-white";
 
 /**
  * The one place the day, arrival time and arrival window are chosen: a month to press a day in, that day's times beside it, and how

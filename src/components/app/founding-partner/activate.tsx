@@ -7,9 +7,11 @@ import { useEffect, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { BIG, TRACE, WHITE } from "@/components/app/glass";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Activation } from "../../../../convex/foundingPartners";
@@ -47,11 +49,11 @@ function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "
 
 function Offer({ months, credits }: { months: number; credits: number }) {
   return (
-    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#5126c7] to-[#6838ef] p-6 text-white shadow-sm">
-      <p className="text-xs font-semibold tracking-[0.12em] text-[#d9ccff] uppercase">Your Founding Partner access</p>
-      <p className="mt-2 font-heading text-3xl tracking-tight">{months} months of Selestial Operate</p>
-      <p className="mt-1 text-[15px] text-[#ede7ff]">Complimentary · Card required to verify</p>
-      <ul className="mt-5 grid gap-2 text-[15px] text-white/95">
+    <div className={`rounded-3xl p-5 sm:p-6 ${WHITE} ${TRACE}`}>
+      <p className="text-sm font-medium text-muted-foreground">Your Founding Partner access</p>
+      <p className={`mt-1 ${BIG}`}>{months} months of Selestial Operate</p>
+      <p className="mt-1 text-[15px] text-muted-foreground">Complimentary · Card required to verify</p>
+      <ul className="mt-5 grid gap-2 text-[15px] text-strong">
         <li>✓ The full Operate plan: every Operate agent and platform feature</li>
         <li>✓ {credits.toLocaleString("en-US")} Selestial Credits included every month</li>
         <li>✓ Your {months} months begin the day you activate</li>
@@ -219,7 +221,7 @@ export function FoundingPartnerActivation() {
       <main className="mx-auto grid max-w-3xl gap-6 px-5 py-10 sm:px-8">
         <div>
           <p className="text-sm text-muted-foreground">Selestial Founding Partner</p>
-          <h1 className="font-heading text-3xl tracking-tight text-strong">{preview && preview.state !== "not_found" && status?.state !== "active" ? `Welcome, ${preview.firstName}` : name}</h1>
+          <h1 className={cn(BIG, "sm:text-[2rem]")}>{preview && preview.state !== "not_found" && status?.state !== "active" ? `Welcome, ${preview.firstName}` : name}</h1>
         </div>
         {body}
       </main>

@@ -18,7 +18,6 @@ import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
-import { onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { Parts } from "@/components/app/sales/look";
 import { AlertTriangle, CheckCircle2, Minus, PauseCircleIcon, Play, Plus, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -27,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, Glass, PRESS } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -78,7 +78,7 @@ export function RunInGoogleAds({ campaignId, approved, onLimit }: { campaignId: 
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <IntegrationMark id="google-ads" size="sm" /> Google Ads, through Selestial
         </p>
-        <h2 id="run-google" className="mt-1 font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.5rem]">
+        <h2 id="run-google" className={cn(BIG, "mt-1")}>
           {title}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -151,11 +151,11 @@ export function PauseAd({ campaignId, channel }: { campaignId: Id<"marketingCamp
   if (data?.execution?.state !== "active" || !manages(role)) return null;
   return (
     <div className="mt-5">
-      <button type="button" disabled={busy} onClick={() => void run(() => pause({ companyId, campaignId }))} className={onVioletQuiet}>
+      <Button size="lg" variant="outline" disabled={busy} onClick={() => void run(() => pause({ companyId, campaignId }))}>
         <PauseCircleIcon className="size-4" aria-hidden /> Pause it
-      </button>
+      </Button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm font-medium">
+        <p role="alert" className="mt-2 text-sm font-medium text-destructive-foreground">
           {error}
         </p>
       ) : null}
@@ -174,22 +174,22 @@ function Dial({ value, onChange, disabled }: { value: string; onChange: (next: s
   const share = Math.min(1, Math.max(0.02, amount / 100));
   const end = dialAt(share);
   const step = (by: number) => onChange(String(Math.max(1, Math.round(amount) + by)));
-  const press = "grid size-14 place-items-center rounded-[1.25rem] bg-white/16 ring-1 ring-white/35 ring-inset hover:bg-white/26 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
+  const press = cn("grid size-12 place-items-center rounded-2xl text-brand-300 disabled:opacity-50", PRESS);
   return (
-    <VioletPanel className="flex flex-col items-center justify-center p-6 text-center @3xl/main:p-9">
-      <p className="text-base font-medium text-white/90">Never more than</p>
+    <Glass className="flex flex-col items-center justify-center p-6 text-center">
+      <p className="text-base font-medium text-muted-foreground">Never more than</p>
       <div className="relative mt-3 w-full max-w-[20rem]">
         <svg viewBox="0 0 320 190" aria-hidden className="block w-full">
-          <path d="M30 170a130 130 0 0 1 260 0" fill="none" stroke="rgb(255 255 255 / .22)" strokeWidth="28" strokeLinecap="round" />
-          <path d={`M30 170A130 130 0 0 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`} fill="none" stroke="#ffd666" strokeWidth="28" strokeLinecap="round" />
-          <circle cx={end.x} cy={end.y} r="20" fill="#fff" />
+          <path d="M30 170a130 130 0 0 1 260 0" fill="none" className="stroke-brand-500/12 dark:stroke-brand-500/25" strokeWidth="24" strokeLinecap="round" />
+          <path d={`M30 170A130 130 0 0 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`} fill="none" className="stroke-brand-500" strokeWidth="24" strokeLinecap="round" />
+          <circle cx={end.x} cy={end.y} r="17" strokeWidth="5" className="fill-white stroke-brand-500" />
         </svg>
         <div className="absolute inset-x-0 bottom-0">
-          <label className="inline-flex items-baseline justify-center font-heading text-[3.6rem] leading-none font-semibold tracking-[-0.06em] @2xl/main:text-[4.4rem]">
+          <label className="inline-flex items-baseline justify-center font-heading text-[3.25rem] leading-none font-semibold tracking-[-0.055em] text-figure dark:text-brand-200">
             <span aria-hidden>$</span>
-            <input aria-label="Daily budget, up to ($)" inputMode="decimal" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value.replace(/[^\d.]/g, "").slice(0, 6))} style={{ width: `${Math.max(1, value.length) * 0.62}em` }} className="min-w-[1ch] rounded-lg bg-transparent text-center text-inherit outline-none focus-visible:ring-2 focus-visible:ring-white" />
+            <input aria-label="Daily budget, up to ($)" inputMode="decimal" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value.replace(/[^\d.]/g, "").slice(0, 6))} style={{ width: `${Math.max(1, value.length) * 0.62}em` }} className="min-w-[1ch] rounded-lg bg-transparent text-center text-inherit outline-none focus-visible:ring-2 focus-visible:ring-brand-500" />
           </label>
-          <p className="text-base text-white/90">a day</p>
+          <p className="text-base text-muted-foreground">a day</p>
         </div>
       </div>
       <div className="mt-5 flex gap-3">
@@ -200,7 +200,7 @@ function Dial({ value, onChange, disabled }: { value: string; onChange: (next: s
           <Plus className="size-6" aria-hidden />
         </button>
       </div>
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -265,7 +265,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <IntegrationMark id={placeOf(data) === "Meta" ? "meta" : "google-ads"} size="sm" /> {name}, on {placeOf(data) === "Meta" ? "Meta" : "Google"}
             </p>
-            <h2 className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">{owner ? "You set the limit." : "The Owner sets the limit."}</h2>
+            <h2 className={cn(BIG, "mt-1")}>{owner ? "You set the limit." : "The Owner sets the limit."}</h2>
           </div>
           <div className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @md/main:grid-cols-2 sm:p-5">
             <Field label="Most in a calendar month ($)">

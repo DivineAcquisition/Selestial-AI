@@ -16,7 +16,7 @@ import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context
 import { useCompany } from "@/components/app/company";
 import { AddressField } from "@/components/app/address-field";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { DoorBody, doorClass, onViolet, VioletPanel } from "@/components/app/one-answer";
+import { DoorBody, doorClass } from "@/components/app/one-answer";
 import { Mark, Parts, Ticket } from "@/components/app/sales/look";
 import { AlertTriangle, CalendarCheckIcon, ChatIcon, ChevronLeft, ClipboardList, Clock, FileText, Hand, Loader2, MessagesSquare, RotateCcw, SendIcon, Sparkles, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ActionCard, BookingChecklist, FollowUpTimeline, LOST_WORDS, OpenLink, plural, QualificationChecklist, QUOTE_STATE, QuotePreview, RunTimeline, Thread, type ChecklistRow, type Detail, type Stage } from "./shared";
 import { SegmentedControl, Select } from "@/components/ui/selection";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 const TABS = [
   { id: "conversation", label: "Conversation" },
@@ -846,73 +847,72 @@ function Body({ opportunityId, now, initial, road }: { opportunityId: string; no
       <FormError message={error} />
 
       {active === null ? (
-        <VioletPanel className="p-5 @xl/record:p-7">
-          <div className="grid items-center gap-6 @3xl/record:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)] @3xl/record:gap-10">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-white/85">
-                {detail.takeover ? `${detail.takeover.by} took over ${ago(detail.takeover.at, now, timezone)}` : card.stageWords}
-                {card.attention !== "none" && !detail.takeover ? <span className="rounded-full bg-white/18 px-2 py-0.5 text-xs font-semibold text-white ring-1 ring-white/25 ring-inset">{card.attentionWords}</span> : null}
+        <div className={cn("grid gap-4", card.quote && "@3xl/record:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]")}>
+          <Glass trace={Boolean(detail.takeover || (next && !card.quote))} className="min-w-0 p-5 @xl/record:p-6">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-muted-foreground">
+              {detail.takeover ? `${detail.takeover.by} took over ${ago(detail.takeover.at, now, timezone)}` : card.stageWords}
+              {card.attention !== "none" && !detail.takeover ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-state-selected-ink">{card.attentionWords}</span> : null}
+            </p>
+            <p className={cn("mt-1.5", BIG)}>{standing(detail)}</p>
+            {detail.takeover ? <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">Sales sends nothing and plans nothing until it is handed back.</p> : null}
+            {card.stage === "closed_lost" && detail.outcome ? (
+              <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                {detail.outcome.reason ? `${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}.` : "No reason was recorded."}
+                {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
               </p>
-              <p className="mt-1.5 font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance @3xl/record:text-[2.9rem]">{standing(detail)}</p>
-              {detail.takeover ? <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">Sales sends nothing and plans nothing until it is handed back.</p> : null}
-              {card.stage === "closed_lost" && detail.outcome ? (
-                <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">
-                  {detail.outcome.reason ? `${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}.` : "No reason was recorded."}
-                  {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
-                </p>
-              ) : (
-                <Parts onViolet label="How far along" {...(road && open ? { ...road, current: road.done, long: road.parts.length > 6 } : { parts: STEPS, done: at, current: open ? at : undefined })} className={cn("mt-6", road ? "max-w-4xl" : "max-w-xl")} />
-              )}
-              {open && card.nextAction ? (
-                <p className="mt-5 text-sm leading-relaxed text-white/90">
-                  <span className="font-semibold text-white">{card.nextAction.by === "owner" ? "Yours next" : card.nextAction.by === "sales" ? "Sales next" : "Waiting on them"}:</span> {card.nextAction.what}
-                  {card.nextAction.by !== "customer" ? `, ${until(card.nextAction.dueAt, now).text}` : ""}
-                </p>
-              ) : null}
-              {detail.queued && !detail.working ? <p className="mt-2 text-sm text-white/80">Sales is about to look at this.</p> : null}
-              {detail.takeover ? (
-                <button type="button" disabled={busy} className={cn(onViolet, "mt-5")} onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
-                  <RotateCcw aria-hidden className="size-4" /> Hand back to Sales
-                </button>
-              ) : null}
-            </div>
-            {card.quote ? (
-              <Ticket
-                className="[--field-bg:var(--card)]"
-                top={
-                  <>
-                    <p className="text-sm text-muted-foreground">{detail.serviceName ?? detail.kindWords}</p>
-                    <p className="font-heading text-[2.6rem] leading-tight font-semibold tracking-[-0.055em] text-strong tabular-nums">{usd(card.quote.totalCents)}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {card.quote.per}. {QUOTE_STATE[card.quote.status]?.label ?? "On record"}
-                    </p>
-                  </>
-                }
-              >
-                {next ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="primary" className="flex-1" onClick={() => setTab(next.tab)}>
-                      {next.label}
-                    </Button>
-                    {next.tab !== "conversation" ? (
-                      <Button variant="secondary" onClick={() => setTab("conversation")}>
-                        Write to them
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <Button variant="secondary" className="w-full" onClick={() => setTab("quote")}>
-                    See the quote
-                  </Button>
-                )}
-              </Ticket>
-            ) : next ? (
-              <button type="button" className={cn(onViolet, "min-h-12 justify-self-start px-5 text-base @3xl/record:justify-self-end")} onClick={() => setTab(next.tab)}>
-                {next.label}
-              </button>
+            ) : (
+              <Parts label="How far along" {...(road && open ? { ...road, current: road.done, long: road.parts.length > 6 } : { parts: STEPS, done: at, current: open ? at : undefined })} className={cn("mt-6", road ? "max-w-4xl" : "max-w-xl")} />
+            )}
+            {open && card.nextAction ? (
+              <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
+                <span className="font-semibold text-strong">{card.nextAction.by === "owner" ? "Yours next" : card.nextAction.by === "sales" ? "Sales next" : "Waiting on them"}:</span> {card.nextAction.what}
+                {card.nextAction.by !== "customer" ? `, ${until(card.nextAction.dueAt, now).text}` : ""}
+              </p>
             ) : null}
-          </div>
-        </VioletPanel>
+            {detail.queued && !detail.working ? <p className="mt-2 text-sm text-muted-foreground">Sales is about to look at this.</p> : null}
+            {detail.takeover ? (
+              <Button size="lg" variant="primary" disabled={busy} className="mt-5" onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
+                <RotateCcw aria-hidden className="size-4" /> Hand back to Sales
+              </Button>
+            ) : null}
+            {next && !card.quote ? (
+              <Button size="lg" variant={detail.takeover ? "outline" : "primary"} className="mt-5" onClick={() => setTab(next.tab)}>
+                {next.label}
+              </Button>
+            ) : null}
+          </Glass>
+          {card.quote ? (
+            <Ticket
+              className="[--field-bg:var(--card)]"
+              top={
+                <>
+                  <p className="text-sm text-muted-foreground">{detail.serviceName ?? detail.kindWords}</p>
+                  <p className="font-heading text-[2.6rem] leading-tight font-semibold tracking-[-0.055em] text-strong tabular-nums">{usd(card.quote.totalCents)}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {card.quote.per}. {QUOTE_STATE[card.quote.status]?.label ?? "On record"}
+                  </p>
+                </>
+              }
+            >
+              {next ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" className="flex-1" onClick={() => setTab(next.tab)}>
+                    {next.label}
+                  </Button>
+                  {next.tab !== "conversation" ? (
+                    <Button variant="secondary" onClick={() => setTab("conversation")}>
+                      Write to them
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <Button variant="secondary" className="w-full" onClick={() => setTab("quote")}>
+                  See the quote
+                </Button>
+              )}
+            </Ticket>
+          ) : null}
+        </div>
       ) : null}
 
       {active !== null ? (

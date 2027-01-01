@@ -10,11 +10,11 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { useRun } from "@/components/app/form";
-import { onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { ChevronDown, Plus, TriangleAlert, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { clock, dayName, localDate, localDayStart, zonedInstant } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { Glass, IconTile, PRESS, TRACE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Attention, Row } from "./directory";
@@ -42,7 +42,7 @@ export function Stack({ people, max = 4, size = "sm" }: { people: { name: string
   );
 }
 
-const field = "h-11 min-w-0 rounded-xl border-0 bg-card px-3 text-base font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm";
+const field = "h-11 min-w-0 rounded-xl border border-control bg-card px-3 text-base font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:text-sm";
 
 /** "Who's free" as one row: a day, two times, and the answer beside them. */
 export function FreeBar({ value, now, free, onApply, onMore, moreOpen }: { value: string | undefined; now: number; /** Who is free, once asked and answered. */ free: Row[] | null; onApply: (value: string | undefined) => void; onMore: () => void; moreOpen: boolean }) {
@@ -54,7 +54,7 @@ export function FreeBar({ value, now, free, onApply, onMore, moreOpen }: { value
   const next = `${date},${from},${to}`;
   const valid = zonedInstant(date, from, timezone) !== null && zonedInstant(date, to, timezone) !== null && from < to;
   return (
-    <VioletPanel label="Who’s free">
+    <Glass label="Who’s free">
       <form
         className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-4 @2xl/main:px-6"
         onSubmit={(event) => {
@@ -62,32 +62,32 @@ export function FreeBar({ value, now, free, onApply, onMore, moreOpen }: { value
           if (valid) onApply(next);
         }}
       >
-        <h2 className="w-full font-heading text-xl font-semibold tracking-[-0.03em] @2xl/main:w-auto @2xl/main:pe-1">Who’s free</h2>
+        <h2 className="w-full font-heading text-xl font-semibold tracking-[-0.03em] text-strong @2xl/main:w-auto @2xl/main:pe-1">Who’s free</h2>
         <input aria-label="Day" type="date" value={date} onChange={(event) => setDate(event.target.value)} className={cn(field, "w-full @2xl/main:w-auto")} />
         <span className="flex w-full min-w-0 items-center gap-2 @2xl/main:w-auto">
           <input aria-label="From" type="time" value={from} onChange={(event) => setFrom(event.target.value)} className={cn(field, "flex-1")} />
-          <span className="text-sm">to</span>
+          <span className="text-sm text-muted-foreground">to</span>
           <input aria-label="To" type="time" value={to} onChange={(event) => setTo(event.target.value)} className={cn(field, "flex-1")} />
         </span>
         {value === next ? null : (
-          <button type="submit" disabled={!valid} className={cn(onViolet, "flex-1 @2xl/main:flex-none")}>
+          <Button size="lg" variant="outline" type="submit" disabled={!valid} className="flex-1 @2xl/main:flex-none">
             Show
-          </button>
+          </Button>
         )}
-        <button type="button" aria-expanded={moreOpen} onClick={onMore} className={cn(onVioletQuiet, "flex-1 whitespace-nowrap @2xl/main:flex-none")}>
+        <Button size="lg" variant="outline" aria-expanded={moreOpen} onClick={onMore} className="flex-1 whitespace-nowrap @2xl/main:flex-none">
           <Plus className="size-4" aria-hidden /> Skill or area
-        </button>
+        </Button>
         {value && free ? (
-          <p role="status" title={FREE_MEANS} className="flex min-h-11 w-full items-center gap-2.5 text-base font-semibold @2xl/main:ms-auto @2xl/main:w-auto">
+          <p role="status" title={FREE_MEANS} className="flex min-h-11 w-full items-center gap-2.5 text-base font-semibold text-strong @2xl/main:ms-auto @2xl/main:w-auto">
             <Stack people={free} />
             {free.length === 0 ? "Nobody is" : free.length === 1 ? "1 is" : `${free.length} are`}
-            <button type="button" onClick={() => onApply(undefined)} aria-label="Clear the time" className="ms-auto grid size-9 place-items-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white @2xl/main:ms-0">
+            <button type="button" onClick={() => onApply(undefined)} aria-label="Clear the time" className="ms-auto grid size-9 place-items-center rounded-full hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 @2xl/main:ms-0">
               <X className="size-4" aria-hidden />
             </button>
           </p>
         ) : null}
       </form>
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -104,11 +104,9 @@ export function NeedsYou({ items, rows, open, onToggle, children }: { items: Att
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex w-full min-w-0 items-center gap-3.5 rounded-[1.35rem] border border-border bg-card p-3.5 text-left shadow-(--elevation-xs) transition-colors hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:p-4"
+        className={cn("flex w-full min-w-0 items-center gap-3.5 rounded-2xl px-4 py-3.5 text-left", PRESS, TRACE)}
       >
-        <span className={cn("grid size-11 shrink-0 place-items-center rounded-2xl text-white", urgent ? "bg-[linear-gradient(180deg,#f4767c,#d6373f)]" : "bg-[linear-gradient(180deg,#8e6df6,#5a2bdc)]")}>
-          <TriangleAlert className="size-5" aria-hidden />
-        </span>
+        <IconTile icon={TriangleAlert} className={urgent ? "bg-destructive/10 text-destructive-foreground dark:bg-destructive/15" : undefined} />
         <span className="min-w-0 flex-1">
           <span className="block text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{items.length === 1 ? first.title : `${items.length} things need you`}</span>
           <span className="mt-0.5 block truncate text-sm text-muted-foreground">{items.length === 1 ? first.cleanerName : `${first.cleanerName}: ${first.title.toLowerCase()}`}</span>

@@ -12,12 +12,12 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
-import { onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, PauseCircleIcon, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../../convex/_generated/api";
 import { dollars, plural } from "../shared";
@@ -74,18 +74,18 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
   const alerts = launch.alerts.filter((a) => a.id !== "partial");
   return (
     <div className="grid min-w-0 gap-6">
-      <VioletPanel label="Where it stands" className="p-5 sm:p-8">
-        <p className="text-sm font-medium text-white/88">{launch.name}</p>
-        <h1 aria-live="polite" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance @2xl/main:text-[3rem]">
+      <Glass label="Where it stands" className="p-5 sm:p-6">
+        <p className="text-sm font-medium text-muted-foreground">{launch.name}</p>
+        <h1 aria-live="polite" className={cn("mt-1", BIG)}>
           {headline(launch)}
         </h1>
-        <p className="mt-2.5 max-w-2xl text-base text-white/92">
+        <p className="mt-2 max-w-2xl text-base text-muted-foreground">
           {launch.stoppedAt && !running ? "The permission to spend has ended. Only the Owner can give a new one. " : launch.authorization ? `${launch.authorization.by} allowed ${dollars(launch.terms.totalCents)} until ${launch.brief.endWords}. ` : ""}New requests go to {launch.leadsGo}.
           {next && now ? ` Marketing looks again ${next <= now ? "in a few minutes" : whenLabel(next, now, timezone).toLowerCase()}.` : ""}
         </p>
-        <ul className="mt-5 grid gap-2.5 @2xl/main:grid-cols-2">
+        <ul className="mt-5 grid gap-x-8 gap-y-4 @2xl/main:grid-cols-2">
           {launch.channels.map((c) => (
-            <li key={c.campaignId} data-live={c.channel} className="rounded-2xl bg-card p-4 text-strong">
+            <li key={c.campaignId} data-live={c.channel} className="border-t border-border pt-3.5 text-strong">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-base font-semibold">{c.name}</span>
                 <ChannelStanding channel={c} />
@@ -101,29 +101,29 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
           <div className="mt-5 flex flex-wrap gap-2.5">
             {asking ? (
               <>
-                <button type="button" disabled={busy} className={onViolet} onClick={() => void run(() => stop(base)).then(() => setAsking(false))}>
+                <Button size="lg" variant="primary" disabled={busy} onClick={() => void run(() => stop(base)).then(() => setAsking(false))}>
                   Yes, stop advertising
-                </button>
-                <button type="button" className={onVioletQuiet} onClick={() => setAsking(false)}>
+                </Button>
+                <Button size="lg" variant="outline" onClick={() => setAsking(false)}>
                   Keep going
-                </button>
-                <p className="w-full text-sm text-white/92">Every ad here is paused and its permission to spend ends now. The Owner can start it again later.</p>
+                </Button>
+                <p className="w-full text-sm text-muted-foreground">Every ad here is paused and its permission to spend ends now. The Owner can start it again later.</p>
               </>
             ) : (
               <>
                 {running ? (
-                  <button type="button" disabled={busy} className={onVioletQuiet} onClick={() => void run(() => pause(base))}>
+                  <Button size="lg" variant="outline" disabled={busy} onClick={() => void run(() => pause(base))}>
                     <PauseCircleIcon className="size-4" aria-hidden /> Pause
-                  </button>
+                  </Button>
                 ) : null}
-                <button type="button" disabled={busy} className={onVioletQuiet} onClick={() => setAsking(true)}>
+                <Button size="lg" variant="outline" disabled={busy} onClick={() => setAsking(true)}>
                   Stop advertising
-                </button>
+                </Button>
               </>
             )}
           </div>
         ) : null}
-      </VioletPanel>
+      </Glass>
       <FormError message={error} />
 
       {launch.attention ? (

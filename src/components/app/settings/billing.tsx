@@ -44,6 +44,7 @@ import { money } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 import { journeyArgs } from "@/lib/attribution/browser";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
+import { BIG } from "@/components/app/white-glass";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -307,7 +308,7 @@ export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id
                 <span aria-hidden className={sub?.pastDue ? "size-2 rounded-full bg-destructive" : "live-pulse size-2 rounded-full bg-success"} />
                 {sub?.pastDue ? "Payment overdue" : sub?.endsAt ? "Ending" : trialEndsAt ? "Free trial" : "Active plan"}
               </p>
-              <h2 className="mt-1 font-heading text-3xl tracking-tight text-strong">
+              <h2 className={cn(BIG, "mt-1")}>
                 {free ? `${name.name} Free` : name.name} <span className="text-lg font-normal text-muted-foreground">· {free ? "free" : `${money(early ? early.monthlyCents : name.monthlyCents)} a month`}</span>
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">

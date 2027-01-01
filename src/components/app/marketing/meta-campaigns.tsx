@@ -17,7 +17,6 @@ import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { VioletPanel } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,7 @@ import { whenLabel } from "@/lib/app/format";
 import { recordHref } from "@/lib/app/record-link";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, FIGURE, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -293,24 +293,24 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           />
         ) : null}
       </div>
-      <VioletPanel label="From cost to paid work" className="p-5 sm:p-7 @3xl/main:p-9">
-        <p className="font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @2xl/main:text-[2.9rem]">{headline(d)}</p>
-        <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 @2xl/main:grid-cols-5">
+      <Glass label="From cost to paid work" className="p-5 sm:p-6">
+        <p className={BIG}>{headline(d)}</p>
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 @2xl/main:grid-cols-5">
           {stats.map((s) => (
-            <div key={s.label} className="min-w-0 border-t border-white/35 pt-2.5">
-              <dt className="text-sm font-medium">{s.label}</dt>
-              <dd className="mt-0.5 font-heading text-2xl font-semibold tracking-[-0.04em] tabular-nums">{s.value}</dd>
-              <dd className="text-xs text-white/85">{s.from}</dd>
+            <div key={s.label} className="min-w-0 border-t border-border pt-2.5">
+              <dt className="text-sm font-medium text-strong">{s.label}</dt>
+              <dd className={cn(FIGURE, "my-1.5 text-2xl")}>{s.value}</dd>
+              <dd className="text-xs text-muted-foreground">{s.from}</dd>
             </div>
           ))}
         </dl>
-      </VioletPanel>
-      {r.mixed ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">Spending was recorded in more than one currency, so it isn&apos;t added up and no cost is worked out.</p> : null}
+      </Glass>
+      {r.mixed ? <p className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm text-strong dark:bg-brand-500/15">Spending was recorded in more than one currency, so it isn&apos;t added up and no cost is worked out.</p> : null}
       {d.signals.length ? (
         <ul aria-label="Worth acting on" className="grid gap-2.5">
           {d.signals.map((s) => (
-            <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+            <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm text-strong dark:bg-brand-500/15">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
               <span className="min-w-0 flex-1">
                 <b className="font-semibold">{s.says}</b> {s.do}{" "}
                 <Link href={s.href} className="font-medium text-brand-300 underline underline-offset-2">Open</Link>

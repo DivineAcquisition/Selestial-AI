@@ -33,6 +33,7 @@ import { PartialCompletion } from "@/components/app/partial-completion";
 import { ActivationReview } from "./review";
 import { relative, StateBadge, type TaskState } from "./shared";
 import { RadioButtonGroup } from "@/components/ui/selection";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 /** Every agent that can have first work, in one order. One that isn't listed would have its work hidden. */
 const AGENT_ORDER: AgentId[] = ["sales", "recruiter", "dispatch", "retention", "marketing", "prospector", "customer-care", "quality"];
@@ -402,7 +403,7 @@ function StartCard({ focus, again }: { focus: Priority | null; again?: boolean }
     }
   }
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/25 bg-gradient-to-br from-brand-500/10 to-transparent p-4 sm:p-5" aria-labelledby="start-first-tasks">
+    <section className={cn("flex flex-wrap items-center gap-3 rounded-3xl p-4 sm:p-5", WHITE, TRACE)} aria-labelledby="start-first-tasks">
       <LaunchArt className="size-16 shrink-0" />
       <div className="min-w-0 flex-1">
         <h2 id="start-first-tasks" className="font-heading text-lg text-strong">

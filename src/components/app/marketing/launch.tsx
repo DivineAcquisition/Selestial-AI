@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/selection";
 import { useCopy } from "@/lib/app/clipboard";
 import { longDay } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -107,7 +108,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
             <BrandMark words={pkg.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {pkg.channelWords}, from approved version {pkg.version}
           </p>
-          <h2 id="launch-copy" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">
+          <h2 id="launch-copy" className={cn(BIG, "mt-1")}>
             {launched ? "Launched." : !toCopy.length ? "Set it up in Google." : all ? "Copied. Now turn it on." : "Copy, paste, done."}
           </h2>
           <div className="mt-4 flex flex-wrap gap-2">

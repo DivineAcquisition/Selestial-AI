@@ -18,6 +18,7 @@ import { formatUnits } from "../../../../../convex/lib/messagingBilling/money";
 import { Avatar, Chip } from "./list";
 import { clock, dayKey, dayLabel, fullTime, KIND_WORDS, phone, PROVIDER_WORDS, snoozeChoices, type Assist, type Draft, type NoteItem, type TextItem, type Thread } from "./shared";
 import { ActionMenu } from "@/components/app/clients/menu";
+import { WHITE } from "@/components/app/white-glass";
 
 // ── Header ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -570,7 +571,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
   if (hidden === assist.id) return null;
   const summary = assist.kind === "summary";
   return (
-    <li className="mt-4 w-full max-w-[min(90%,34rem)] justify-self-center rounded-2xl border border-brand-500/25 bg-gradient-to-b from-brand-500/[0.06] to-transparent p-3" aria-live="polite">
+    <li className={cn("mt-4 w-full max-w-[min(90%,34rem)] justify-self-center rounded-2xl p-3", WHITE)} aria-live="polite">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-2xs">
         <span className="inline-flex items-center gap-1 font-medium text-brand-300">
           <SparklesIcon aria-hidden className="size-3" />

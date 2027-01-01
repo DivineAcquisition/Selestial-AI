@@ -11,6 +11,8 @@ import { SettingUp, TeamBloom, type SetupAgent } from "@/components/art/setup-te
 import { AgentAvatar } from "@/components/app/agent";
 import { ArrowRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { avatarOf, EvidenceRow, IssueList, RetryButton, StagePill, useStageAnnouncements, type Outcome, type Overview } from "./status-parts";
 
@@ -75,7 +77,7 @@ export function ResultScreen({ status, onOpen }: { status: Overview; onOpen: (hr
         <TeamBloom agents={agents.map((row) => row.agent)} />
       ) : null}
       <header className="grid max-w-2xl gap-3 text-center">
-        <h1 id="step-heading" tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+        <h1 id="step-heading" tabIndex={-1} className={cn(BIG, "outline-none sm:text-[2rem]")}>
           {title}
         </h1>
         <p className="text-base text-balance text-muted-foreground sm:text-lg">{line}</p>

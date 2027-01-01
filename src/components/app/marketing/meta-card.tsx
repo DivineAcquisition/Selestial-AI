@@ -17,7 +17,6 @@ import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
-import { onViolet, VioletPanel } from "@/components/app/one-answer";
 import { Parts } from "@/components/app/sales/look";
 import { useNow } from "@/components/app/use-now";
 import { BarChart3, Check, Globe, Megaphone, MessagesSquare, Palette, TrendingUp, type LucideIcon } from "@/components/icons";
@@ -28,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { MARKETING_PATH } from "./shared";
@@ -166,30 +166,30 @@ function NextUp({ data }: { data: MetaOverview }) {
   const { button } = plan;
   const ownerOnly = Boolean(button?.connect) && !data.canConnect;
   return (
-    <VioletPanel label="Set up Meta" className="p-5 sm:p-7 @3xl/main:p-9">
-      <Parts label="Setting up Meta" parts={STEPS} done={plan.done} current={plan.current} onViolet className="max-w-xl" />
-      <h3 className="mt-6 max-w-2xl font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @2xl/main:text-[2.7rem]">{plan.title}</h3>
-      <p className="mt-2 max-w-xl text-base leading-snug text-white/90">{plan.words}</p>
+    <Glass trace={Boolean(button)} label="Set up Meta" className="p-5 sm:p-6">
+      <Parts label="Setting up Meta" parts={STEPS} done={plan.done} current={plan.current} className="max-w-xl" />
+      <h3 className={cn("mt-5 max-w-2xl", BIG)}>{plan.title}</h3>
+      <p className="mt-2 max-w-xl text-base leading-snug text-muted-foreground">{plan.words}</p>
       {button && !ownerOnly ? (
         <div className="mt-5">
           {button.href ? (
-            <Link href={button.href} className={onViolet}>
+            <Button size="lg" variant="primary" render={<Link href={button.href} />}>
               {button.label}
-            </Link>
+            </Button>
           ) : (
-            <button type="button" className={onViolet} disabled={busy} onClick={() => void run(() => signIn(button.connect!))}>
+            <Button size="lg" variant="primary" disabled={busy} onClick={() => void run(() => signIn(button.connect!))}>
               {button.label}
-            </button>
+            </Button>
           )}
         </div>
       ) : null}
-      {ownerOnly ? <p className="mt-5 text-sm font-medium">The Owner does this part.</p> : null}
+      {ownerOnly ? <p className="mt-5 text-sm font-medium text-strong">The Owner does this part.</p> : null}
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-medium">
+        <p role="alert" className="mt-3 text-sm font-medium text-destructive-foreground">
           {error}
         </p>
       ) : null}
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -338,7 +338,7 @@ function Confirming({ title, children, onConfirm, onCancel, confirmLabel, disabl
   return (
     <section aria-labelledby="meta-confirm" className="grid gap-4 rounded-[1.75rem] border border-brand-500/50 bg-card p-4 shadow-(--elevation-xs) sm:p-6">
       <Parts label="Setting up Meta" parts={STEPS} done={0} current={1} className="max-w-xl" />
-      <h3 id="meta-confirm" className="font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong">
+      <h3 id="meta-confirm" className={BIG}>
         {title}
       </h3>
       {children}

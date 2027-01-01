@@ -93,9 +93,6 @@ function Timeline({ entries, now, timezone }: { entries: Entry[]; now: number; t
   );
 }
 
-/** The presses on the violet line: white for the one it waits for, quiet for the other. */
-const ON_STRIP = "border-white bg-white text-[#4f26c6] hover:bg-[#f3eeff] dark:border-white dark:bg-white dark:text-[#4f26c6] dark:hover:bg-[#f3eeff]";
-const QUIET_ON_STRIP = "text-white hover:bg-white/14 hover:text-white dark:text-white dark:hover:bg-white/14";
 
 function ActionCard({ action, detail, now, timezone }: { action: ActionRow; detail: Detail; now: number; timezone: string }) {
   const { companyId } = useCompany();
@@ -122,20 +119,20 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
   return (
     <li className="overflow-hidden rounded-xl border border-border bg-card">
       {/* One line: what it is and the press it waits for. Violet only while it waits on a person. */}
-      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5", waits && "bg-[linear-gradient(100deg,#4a1fc4,#5a2bdc_55%,#4119a8)] text-white")}>
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5", waits && "bg-brand-500/[.07] dark:bg-brand-500/20")}>
         <div className="min-w-0 flex-1 basis-60">
-          <p className={cn("text-sm leading-snug font-semibold", !waits && "text-strong")}>{when ? `${action.kindWords}: ${when}` : action.summary}</p>
-          <p className={cn("text-[13px] leading-snug", waits ? "text-white/85" : "text-muted-foreground")}>
+          <p className={"text-sm leading-snug font-semibold text-strong"}>{when ? `${action.kindWords}: ${when}` : action.summary}</p>
+          <p className={"text-[13px] leading-snug text-muted-foreground"}>
             {[when ? null : action.kindWords, needsPay ? "Booked once the crew’s pay is set" : ACTION_STATE[action.status]].filter(Boolean).join(" · ")}
             {action.status === "awaiting_approval" && action.approval ? ` · decide ${minutes}` : ""}
           </p>
         </div>
         {action.status === "awaiting_approval" && action.approval && mayApprove ? (
           <span className="flex items-center gap-1.5">
-            <Button size="sm" variant="outline" className={ON_STRIP} loading={busy} onClick={() => void approve("approved")}>
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void approve("approved")}>
               Approve and carry out
             </Button>
-            <Button size="sm" variant="ghost" className={QUIET_ON_STRIP} disabled={busy} onClick={() => void approve("skipped")}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void approve("skipped")}>
               Do not do this
             </Button>
           </span>
@@ -152,13 +149,13 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
             <span className="w-30 text-foreground">
               <MoneyField aria-label="Crew pay for this visit is worked out from" placeholder="Crew’s pay" value={pay} onChange={(text) => setPayText(text)} />
             </span>
-            <Button type="submit" size="sm" variant="outline" className={ON_STRIP} loading={busy} disabled={centsFrom(pay) === null}>
+            <Button type="submit" size="sm" variant="outline" loading={busy} disabled={centsFrom(pay) === null}>
               Book it
             </Button>
           </form>
         ) : null}
         {action.status === "proposed" && detail.can.manage && !needsPay ? (
-          <Button size="sm" variant="outline" className={ON_STRIP} loading={busy} onClick={() => void run(async () => setTold((await submit({ companyId, actionId: action.actionId as Id<"retentionActions">, ...(action.message && body !== action.message.body ? { body } : {}) })).detail))}>
+          <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => setTold((await submit({ companyId, actionId: action.actionId as Id<"retentionActions">, ...(action.message && body !== action.message.body ? { body } : {}) })).detail))}>
             Submit
           </Button>
         ) : null}

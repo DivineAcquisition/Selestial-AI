@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Door, VioletPanel } from "@/components/app/one-answer";
+import { Door } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, CalendarIcon } from "@/components/icons";
@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { BIG, FIGURE, Glass } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { AccountDrawer } from "./account";
@@ -91,21 +93,21 @@ export function ProspectorPerformance() {
   ];
   return (
     <div className="grid min-w-0 gap-5">
-      <VioletPanel label="The last eight weeks" className="p-5 sm:p-7 @3xl/main:p-9">
-        <p className="text-sm font-medium text-white/85">The last {report.weeks.length} weeks</p>
-        <h2 className="mt-1 font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[2.8rem]">{total.walkthroughs ? `${plural(total.walkthroughs, "walkthrough")} booked.` : total.replies ? `${plural(total.replies, "person", "people")} wrote back.` : "No replies yet."}</h2>
-        <dl className="mt-6 grid gap-3 @2xl/main:grid-cols-3">
+      <Glass label="The last eight weeks" className="p-5 sm:p-6">
+        <p className="text-sm font-medium text-muted-foreground">The last {report.weeks.length} weeks</p>
+        <h2 className={cn("mt-1", BIG)}>{total.walkthroughs ? `${plural(total.walkthroughs, "walkthrough")} booked.` : total.replies ? `${plural(total.replies, "person", "people")} wrote back.` : "No replies yet."}</h2>
+        <dl className="mt-5 grid gap-4 @2xl/main:grid-cols-3 @2xl/main:divide-x @2xl/main:divide-border">
           {tiles.map((tile) => (
-            <div key={tile.label} className="flex min-w-0 flex-col-reverse justify-end rounded-[1.35rem] bg-white/14 px-5 py-4 ring-1 ring-white/30 ring-inset">
-              <dt className="text-base leading-snug font-medium">
+            <div key={tile.label} className="flex min-w-0 flex-col-reverse justify-end @2xl/main:not-first:pl-5">
+              <dt className="mt-1.5 text-base leading-snug font-medium text-strong">
                 {tile.label}
-                {tile.hint ? <span className="mt-0.5 block text-sm font-normal text-white/85">{tile.hint}</span> : null}
+                {tile.hint ? <span className="mt-0.5 block text-sm font-normal text-muted-foreground">{tile.hint}</span> : null}
               </dt>
-              <dd className="font-heading text-4xl leading-tight font-semibold tracking-[-0.05em] tabular-nums">{tile.value.toLocaleString()}</dd>
+              <dd className={cn(FIGURE, "text-4xl")}>{tile.value.toLocaleString()}</dd>
             </div>
           ))}
         </dl>
-      </VioletPanel>
+      </Glass>
       <Panel title="Sourced by Prospector">
         <div className="grid gap-3">
           {report.sourcedBy.length ? (

@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
+import { WHITE } from "@/components/app/white-glass";
 
 import { PublishingView } from "../marketing/publishing";
 import { CreativeSets } from "./ad-sets/screen";
@@ -414,7 +415,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
   );
   return (
     <div className="grid gap-5">
-      <section aria-label="Every size" className="rounded-[2rem] bg-[linear-gradient(160deg,#efe8ff,#c9b5ff)] p-4 sm:p-8 dark:bg-[linear-gradient(160deg,#392a6b,#231a45)]">
+      <section aria-label="Every size" className={cn("rounded-3xl p-4 sm:p-6", WHITE)}>
         <ul className="flex flex-wrap items-center justify-center gap-4 @3xl/main:gap-8">
           {FORMATS.map((format) => (
             <li key={format.id} className={cn("min-w-0", format.box)}>
@@ -428,7 +429,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
                 aria-label={`${format.label} preview, ${format.width} by ${format.height}`}
                 className="block h-auto w-full rounded-[1.35rem] shadow-[0_24px_40px_-24px_rgb(43_20_120/.7)]"
               />
-              <span className="mt-2.5 flex items-center justify-between gap-2 text-[#2a1a55] dark:text-white">
+              <span className="mt-2.5 flex items-center justify-between gap-2 text-strong">
                 <span className="min-w-0 text-sm leading-tight font-semibold">
                   {format.label}
                   <span className="block text-xs font-normal opacity-85 max-sm:hidden">{format.hint}</span>

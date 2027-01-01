@@ -14,6 +14,7 @@ import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../../convex/_generated/api";
 import { SERVICE_KIND_WORDS, SERVICE_KINDS } from "../../../../../convex/lib/marketing/spec";
@@ -22,7 +23,7 @@ import { campaignPath, dollars } from "../shared";
 import { CreativePicker } from "./creative-picker";
 import { card, ChangeBox, Fact, isMeta, Preview, wasOf, type Editing, type Launch, type LaunchChannel, type Step } from "./parts";
 
-export const title = "font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]";
+export const title = BIG;
 const asCents = (value: string) => Math.round(Number(value.replace(/[$,\s]/g, "")) * 100);
 const list = (value: string) => value.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean);
 const areaWords = (c: LaunchChannel | undefined) => (!c ? "None" : [...c.area.cities, c.area.postalCodes.length ? `${c.area.postalCodes.length} ZIP code${c.area.postalCodes.length === 1 ? "" : "s"} you serve` : ""].filter(Boolean).join(", ") || "None");

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { ServiceKind } from "../../../../../convex/lib/marketing/spec";
@@ -59,7 +60,7 @@ export function LaunchHome() {
     <div className="grid min-w-0 gap-7">
       <section aria-labelledby="ask" className="min-w-0">
         <p className="text-sm font-medium text-muted-foreground">Launch ads</p>
-        <h1 id="ask" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">
+        <h1 id="ask" className={cn(BIG, "mt-1")}>
           What work do you want more of?
         </h1>
         <form

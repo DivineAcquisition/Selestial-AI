@@ -11,6 +11,7 @@ import { useCompany } from "@/components/app/company";
 import { ArrowRight, FolderOpen } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -78,7 +79,7 @@ export function MigrationBanner() {
   if (!status.status && status.hasClients) return null;
   const words = WORDS[status.status ?? "none"];
   return (
-    <Link href={MIGRATION_PATH} className="group flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/30 bg-gradient-to-r from-brand-500/[0.08] via-brand-500/[0.03] to-transparent px-4 py-3 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={MIGRATION_PATH} className={cn("group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3", PRESS)}>
       <span className="grid size-9 place-items-center rounded-lg bg-brand-500/15 text-brand-300">
         <FolderOpen className="size-4" aria-hidden />
       </span>

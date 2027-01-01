@@ -156,7 +156,7 @@ export function QuotesProposalsScreen() {
                           <span className="mt-2.5 block">
                             <Held left={left} total={Math.max(1, Math.round((q.expiresAt - q.createdAt) / DAY))} />
                           </span>
-                          <span className={cn("mt-4 flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors", index === 0 ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white" : "bg-brand-soft text-brand-pressed group-hover:bg-brand-500 group-hover:text-white dark:text-brand-200")}>Continue to booking</span>
+                          <span className={cn("mt-4 flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors", index === 0 ? "bg-brand-500 text-white" : "bg-brand-soft text-brand-pressed group-hover:bg-brand-500 group-hover:text-white dark:text-brand-200")}>Continue to booking</span>
                           <span className="mt-2.5 block text-center text-xs text-muted-foreground">
                             {q.status === "sent" ? "Sent" : "Saved"} by {q.by ?? "a team member"} {shortDay(q.createdAt, timezone)}
                           </span>

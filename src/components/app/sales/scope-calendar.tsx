@@ -8,10 +8,10 @@ import { useState } from "react";
 
 import { useOptionalCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
-import { onViolet, VioletPanel } from "@/components/app/one-answer";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Glass } from "@/components/app/white-glass";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -103,22 +103,22 @@ export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: {
       </div>
       <div className="grid gap-4">
         {day ? (
-          <VioletPanel label={format(day.date, { weekday: "long", month: "long", day: "numeric" })}>
-            <div className="p-5" aria-live="polite">
-              <p className="text-sm font-medium">{format(day.date, { weekday: "long", month: "long", day: "numeric" })}</p>
-              <p className="mt-0.5 font-heading text-2xl leading-tight font-semibold tracking-[-0.035em]">
+          <Glass label={format(day.date, { weekday: "long", month: "long", day: "numeric" })}>
+            <div className="p-5 text-foreground" aria-live="polite">
+              <p className="text-sm font-medium text-muted-foreground">{format(day.date, { weekday: "long", month: "long", day: "numeric" })}</p>
+              <p className="mt-0.5 font-heading text-2xl leading-tight font-semibold tracking-[-0.035em] text-strong">
                 {day.exception ? "No visit" : `${day.tasks.length} ${day.tasks.length === 1 ? "task" : "tasks"}${day.minutes ? `, ${hours(day.minutes)}` : ""}`}
               </p>
               <p className="mt-2 text-sm leading-relaxed">{day.exception ?? (day.tasks.map((task) => task.label).join(", ") || "No tasks due")}</p>
               {done > 0 ? <p className="mt-1.5 text-sm font-semibold">{done === day.tasks.length ? "All done" : `${done} of ${day.tasks.length} done`}</p> : null}
               {day.planned ? <p className="mt-1.5 text-sm">Not booked yet. This is what the scope says for that day.</p> : null}
               {day.jobId && !supervisor ? (
-                <button type="button" className={cn(onViolet, "mt-4")} onClick={() => openJob({ kind: "job", id: day.jobId! })}>
+                <Button size="lg" variant="outline" className="mt-4" onClick={() => openJob({ kind: "job", id: day.jobId! })}>
                   Open the visit
-                </button>
+                </Button>
               ) : null}
             </div>
-          </VioletPanel>
+          </Glass>
         ) : null}
         <ul className="divide-y divide-border rounded-[1.35rem] border border-border bg-card px-4" aria-label="Every task and when it is done">
           {tasks.map((task, at) => (

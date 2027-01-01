@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { forgetCleanKind, suggestedCleanKind, type CleanKind } from "@/lib/app/clean-suggestion";
 import { cn } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
+import { BIG } from "@/components/app/white-glass";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -49,7 +50,7 @@ const asOptions = (choices: Choice[]) => choices.map((choice) => ({ value: choic
 export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
   return (
     <header className="mx-auto grid max-w-2xl gap-3 text-center">
-      <h1 id={id} tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+      <h1 id={id} tabIndex={-1} className={cn(BIG, "outline-none sm:text-[2rem]")}>
         <span className="sr-only">{eyebrow}. </span>
         {title}
       </h1>

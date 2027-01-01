@@ -179,7 +179,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
         <div className="mx-auto mt-4 grid max-w-4xl gap-5 lg:mt-10 lg:grid-cols-[1.25fr_1fr]">
           <section className="rounded-3xl border border-border bg-card p-6 shadow-[0_30px_80px_-40px_rgba(41,20,110,0.45)] sm:p-8" aria-labelledby="locked-title">
             <div className="flex items-center gap-3">
-              <span className="relative flex size-12 items-center justify-center rounded-2xl border border-brand-500/30 bg-gradient-to-b from-brand-500/20 to-brand-500/5 text-brand-300" aria-hidden>
+              <span className="relative flex size-12 items-center justify-center rounded-2xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20" aria-hidden>
                 <Lock className="size-6" />
                 <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-destructive text-white dark:text-background">
                   <XCircle className="size-3" />
