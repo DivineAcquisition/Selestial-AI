@@ -1924,6 +1924,92 @@ await check("payments setup: asking for the rest when a visit is closed has a sw
   await settles(async () => (await calls(page)).map((c) => [c.name, c.args.requestBalance, c.args.remindersOn]), [["financeMessages:saveReminders", false, true]], "what Save sends");
 });
 
+// Signing in with the Stripe account a company already has (docs/finance/stripe-sign-in.md). What the backend decides is in
+// convex/stripeSignIn.test.ts; here, what an Owner reads and presses.
+const STRIPE_NOW = { state: "not_connected", testMode: false, canPayByCard: false, businessName: null, payoutsEnabled: false, requirementsDue: 0, problem: null, canSignIn: true, openedHere: null, paysTeam: false, checkedAt: null, onboarding: null };
+const SIGNED_IN = { businessName: "Alpha Cleaning Co.", ending: "4Kq7", testMode: false, refused: null, same: false, moving: null, held: 0, cannotPay: false };
+const stripeSetup = async (page, { stripe = {}, pending, at = "" } = {}) => {
+  await page.addInitScript(([now, waiting]) => {
+    let kept;
+    Object.defineProperty(window, "__answers", { configurable: true, get: () => kept, set: (all) => { kept = { ...all, "finance:settings": { ...all["finance:settings"], stripe: now }, ...(waiting === undefined ? {} : { "stripeSignIn:pendingSignIn": waiting }) }; } });
+    window.__afterCall = { "stripeSignIn:start": () => ({ url: "https://connect.stripe.com/oauth/authorize?state=x" }), "stripeSignIn:confirm": () => ({ result: "connected" }) };
+  }, [{ ...STRIPE_NOW, ...stripe }, pending]);
+  await page.goto(`${base}?screen=payments-setup${at}`);
+  await page.getByText("Through your own Stripe account").waitFor();
+};
+const stripeCard = (page) => page.locator("#stripe");
+
+await check("payments setup: a company chooses between its own Stripe account and a new one, and its own is signed in to at Stripe", async (page) => {
+  await page.route("https://connect.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Stripe</h1>" }));
+  await stripeSetup(page);
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Use my Stripe account", "Open a new Stripe account"], "the choices");
+  if (shots) await stripeCard(page).screenshot({ path: path.join(shots, "stripe-choose.png") });
+  await page.evaluate(() => { const go = window.__calls; addEventListener("pagehide", () => sessionStorage.setItem("sent", JSON.stringify(go))); });
+  await stripeCard(page).getByRole("button", { name: "Use my Stripe account" }).click();
+  await page.waitForURL("https://connect.stripe.com/**");
+  await page.goBack();
+  same(await page.evaluate(() => JSON.parse(sessionStorage.getItem("sent")).map((c) => [c.name, c.args.returnTo])), [["stripeSignIn:start", new URL(base).origin]], "what was sent");
+});
+
+await check("payments setup: without Selestial's Stripe client ID, connecting is what it was", async (page) => {
+  await stripeSetup(page, { stripe: { canSignIn: false } });
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Connect Stripe"], "the one button");
+  await stripeSetup(page, { stripe: { canSignIn: false, state: "active", businessName: "Alpha Cleaning Co.", canPayByCard: true } });
+  same(await stripeCard(page).getByRole("button").count(), 0, "buttons once it takes payments");
+});
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  await check(`payments setup: back from Stripe, the Owner reads what changes and says yes (${viewport.width})`, async (page) => {
+    const now = { state: "active", canPayByCard: true, payoutsEnabled: true, businessName: "Alpha Cleaning", openedHere: true };
+    await stripeSetup(page, { stripe: now, pending: { ...SIGNED_IN, moving: { from: "Alpha Cleaning", savedCards: 3 } }, at: "&own=confirm&s=token-1" });
+    const dialog = page.getByRole("dialog", { name: "Is this your business?" });
+    await dialog.waitFor();
+    same(await dialog.getByRole("listitem").allInnerTexts(), [
+      "New customer payments go to this account.",
+      "Payments already made stay in Alpha Cleaning. You can still refund them here.",
+      "3 customers have a card saved in Alpha Cleaning. A saved card can’t move, so they pay by link until they save one again.",
+    ], "what changes");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    same(wide <= 1, true, "no sideways scrolling");
+    if (shots) await page.screenshot({ path: path.join(shots, `stripe-confirm-${viewport.width}.png`) });
+    same(await calls(page), [], "sent before the Owner says yes");
+    await dialog.getByRole("button", { name: "Yes, use this account" }).click();
+    await dialog.getByText("Stripe is connected").waitFor();
+    same((await calls(page)).map((c) => [c.name, c.args.token]), [["stripeSignIn:confirm", "token-1"]], "what was sent");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await dialog.waitFor({ state: "detached" });
+    same(new URL(page.url()).searchParams.get("s"), null, "the one-time part left in the address");
+  }, { viewport });
+}
+
+await check("payments setup: an account that can't be used says why, and can't be said yes to", async (page) => {
+  for (const [refused, words] of [["taken", "Another company on Selestial uses this account"], ["paid_into", "Someone is paid into this account on Selestial"], ["not_ready", "This account can’t take payments yet"], ["expired", "This sign-in expired"], ["country", "This account isn’t in the United States"], ["selestial", "This isn’t your company’s account"]]) {
+    await stripeSetup(page, { pending: { ...SIGNED_IN, refused }, at: "&own=confirm&s=t" });
+    await page.getByRole("alert").getByText(words).waitFor();
+    same(await page.getByRole("button", { name: "Yes, use this account" }).isDisabled(), true, `yes while ${refused}`);
+  }
+  await stripeSetup(page, { stripe: { state: "active", openedHere: true }, pending: { ...SIGNED_IN, held: 2, moving: { from: "Alpha", savedCards: 0 } }, at: "&own=confirm&s=t" });
+  await page.getByText("2 customers’ cards have money on hold in your current account.").waitFor();
+  same(await page.getByRole("button", { name: "Yes, use this account" }).isDisabled(), true, "yes while money is held");
+  if (shots) await page.screenshot({ path: path.join(shots, "stripe-held.png") });
+  await page.getByRole("button", { name: "Not this one" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["stripeSignIn:cancel"], "what Not this one sends");
+});
+
+await check("payments setup: a company on the account Selestial opened can change to its own, and its own is finished at Stripe", async (page) => {
+  await stripeSetup(page, { stripe: { state: "active", canPayByCard: true, businessName: "Alpha Cleaning", openedHere: true, payoutsEnabled: true }, at: "&own=declined" });
+  await page.getByText("You chose not to allow Selestial in Stripe. Nothing changed.").waitFor();
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Use my own Stripe account"], "the way to change");
+  if (shots) await stripeCard(page).screenshot({ path: path.join(shots, "stripe-opened-here.png") });
+  // Contractor pay is only spoken of to a company that has it.
+  await stripeCard(page).getByText("Selestial opened this account. You can use one your company already has instead.").waitFor();
+  await stripeSetup(page, { stripe: { state: "active", openedHere: true, paysTeam: true } });
+  await stripeCard(page).getByText("Selestial opened this account, and Stripe doesn’t let it pay contractors. One your company opened itself can do both.").waitFor();
+  await stripeSetup(page, { stripe: { state: "restricted", businessName: "Alpha Cleaning Co.", openedHere: false, problem: "Stripe needs more information before payments can continue." } });
+  same(await stripeCard(page).getByRole("link", { name: /Finish in Stripe/ }).getAttribute("href"), "https://dashboard.stripe.com", "where it is finished");
+  same(await stripeCard(page).getByRole("button", { name: "Continue in Stripe" }).count(), 0, "Selestial's own set-up pages for it");
+});
+
 await check("expense categories: a new category saved twice is kept as one, and typing during a save is kept", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {

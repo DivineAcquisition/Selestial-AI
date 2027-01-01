@@ -4,7 +4,7 @@
  *
  * @vitest-environment edge-runtime
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { INTEGRATIONS } from "../src/lib/app/integrations";
 import { addMember, company, NOW, refusal, start } from "../tests/harness";
@@ -50,6 +50,28 @@ describe("Integrations", () => {
     const other = await company(t, "owner-b", "Beta Cleaning");
     expect((await other.as.query(api.integrations.overview, { companyId: other.companyId })).requested).toEqual([]);
     expect(await refusal(other.as.query(api.integrations.overview, { companyId }))).toBe(NOT_FOUND);
+  });
+
+  it("says whether QuickBooks can be written to, and names Jobber only to a company that has it", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const read = () => as.query(api.integrations.overview, { companyId });
+    expect(await read()).toMatchObject({ quickbooksCopies: false, jobber: null });
+
+    vi.stubEnv("QUICKBOOKS_SYNC", "on");
+    expect((await read()).quickbooksCopies).toBe(true);
+    vi.unstubAllEnvs();
+
+    const connectedBy = await t.run(async (ctx) => (await ctx.db.query("members").first())!._id);
+    const id = await t.run((ctx) => ctx.db.insert("connectorConnections", { companyId, system: "jobber", status: "connected", connectedBy, connectedAt: NOW }));
+    expect((await read()).jobber).toBe("connected");
+    await t.run((ctx) => ctx.db.patch(id, { status: "expired" }));
+    expect((await read()).jobber).toBe("reconnect_required");
+    await t.run((ctx) => ctx.db.patch(id, { status: "disconnected" }));
+    expect((await read()).jobber).toBeNull();
+    // What to do with its records still waits for an answer.
+    await t.run((ctx) => ctx.db.patch(id, { recordChoice: "pending" }));
+    expect((await read()).jobber).toBe("needs_attention");
   });
 
   it("reports the texting number and Gmail as they really stand", async () => {

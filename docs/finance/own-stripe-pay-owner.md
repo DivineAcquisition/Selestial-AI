@@ -12,6 +12,8 @@ In Finance → Team Pay, open **Bank transfers**.
 
 Use a Stripe account your company opened itself. Stripe doesn't let the one Selestial opened for your customers' payments pay other people. If you use BookingKoala with Stripe, that account usually works.
 
+One account can do both. In Finance → Payments setup, press **Use my own Stripe account** and sign in, if Selestial has opened that for you. Your customers then pay into the same account your contractors are paid from.
+
 Then press **Send the link** beside each contractor. They add their bank on Stripe's own page. Nobody types a bank number into Selestial.
 
 ## Keep the money there

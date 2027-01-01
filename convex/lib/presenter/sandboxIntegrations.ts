@@ -66,6 +66,7 @@ export const INTEGRATIONS: readonly { key: string; label: string; hosts: readonl
   { key: "email", label: "Email (Resend)", hosts: ["api.resend.com"] },
   { key: "billing", label: "Billing (Autumn test environment)", hosts: ["api.useautumn.com"] },
   { key: "stripe", label: "Stripe", hosts: ["api.stripe.com"] },
+  { key: "stripe_sign_in", label: "Stripe sign-in (a company's own account)", hosts: ["connect.stripe.com"] },
   { key: "google", label: "Google (Calendar, Gmail, Sheets, Ads)", hosts: ["oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com", "googleads.googleapis.com", "routes.googleapis.com"] },
   { key: "meta", label: "Meta (ads and conversions)", hosts: ["graph.facebook.com"] },
   { key: "highlevel", label: "HighLevel", hosts: ["services.leadconnectorhq.com"] },

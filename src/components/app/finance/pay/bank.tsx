@@ -64,7 +64,7 @@ function Connect({ data, nav, back }: { data: ConnectView; nav: PayNav; back: { 
       {!bank.ok && bank.code === "bank_owed" ? <PayNote alert title={`${bank.owedCents ? `${usd(bank.owedCents)} is` : "Money is"} owed for an earlier run`}>{bank.words} {bank.next}</PayNote> : null}
       {data.feesDueCents ? <PayNote title={`Your next run also has ${usd(data.feesDueCents)}`}>That is what Stripe charged for an earlier one.</PayNote> : null}
       {bank.ok && !data.sending ? <PayNote title="Bank transfers are turned off right now">{own ? "Nobody can be paid this way until Selestial turns them on. You can finish setting up." : "Nothing can be charged until Selestial turns them on."}</PayNote> : null}
-      {own && notYet(data) ? <OwnStripeSteps /> : <RibbonFlow
+      {own && notYet(data) ? <OwnStripeSteps cards={own.cards} /> : <RibbonFlow
         label="Your contractors"
         flows={data.contractors.map((c) => ({ id: c.cleanerId, cents: 14_000, look: bank.ok && c.ready ? "solid" : "waiting" }))}
         most={5}

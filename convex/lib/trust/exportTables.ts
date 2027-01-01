@@ -657,6 +657,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   agentThreadReads: "When each person last read an agent thread; nothing in it is about the business.",
   chatMessages: "The words of private chats, for the same reason as conversations.",
   googleCredentials: "A sealed authorization to the company's Google account; it opens the account, so a copy must never leave. The connection itself is exported.",
+  stripeSignIns: "Short-lived, single-use records of a Stripe sign-in in progress, as hashes. They hold no token and are deleted within the hour. The account that was connected is exported.",
   squareOAuthStates: "Short-lived, single-use records of a Square authorization in progress; while one waits to be confirmed it holds sealed tokens (discarded within fifteen minutes), so a copy must never leave.",
   googleOAuthStates: "Short-lived, single-use records of a Google sign-in in progress; while one waits to be confirmed it holds a sealed authorization (deleted within fifteen minutes), so a copy must never leave.",
   googleLeadKeys: "The hash of the lead-form key; it proves Google's deliveries and is useless outside Selestial.",

@@ -52,14 +52,14 @@ const Step = ({ n, title, children }: { n: number; title: string; children: Reac
 const Say = ({ children }: { children: ReactNode }) => <p className="text-sm leading-relaxed text-muted-foreground">{children}</p>;
 
 /** Before there is a key: what to do in Stripe, in order, and where to paste it. */
-export function OwnStripeSteps() {
+export function OwnStripeSteps({ cards }: { /** The company's own account that customers already pay into, where there is one. */ cards: string | null }) {
   return (
     <section aria-label="Connect your Stripe account" className={cn(PAPER, TRACE, "p-5 @2xl/main:p-7")}>
       <ol className="grid">
         <Step n={1} title="Turn on Connect in your company’s Stripe">
           <Say>Press Get started. Choose that buyers purchase from you, sellers are paid individually, Stripe hosts their sign-up, and they use the Express Dashboard. Stripe can take up to 2 days to say yes.</Say>
           <StripeLink href={IN_STRIPE.connect} className="w-fit">Open Connect</StripeLink>
-          <Say><span className="font-medium text-strong">Use an account your company opened itself.</span> Stripe doesn&apos;t let the one Selestial opened for your customers&apos; payments pay other people.</Say>
+          {cards ? <Say><span className="font-medium text-strong">Use {cards}, the account your customers pay into.</span> Then one account does both.</Say> : <Say><span className="font-medium text-strong">Use an account your company opened itself.</span> Stripe doesn&apos;t let the one Selestial opened for your customers&apos; payments pay other people.</Say>}
         </Step>
         <Step n={2} title="Make a restricted key">
           <Say>Choose Create restricted key, name it Selestial, set these four, and leave the rest on None.</Say>

@@ -1236,11 +1236,12 @@ async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
 /**
  * A GET endpoint a provider sends a person's browser back to after they agreed to something (OAuth).
  * The handler gets only the query parameters and answers with a redirect; it carries no session and must
- * prove who started the request from the state it was given.
+ * prove who started the request from the state it was given. `neverMoved`: no provider was ever given this address on a backend
+ * that used to be live, so there it is the test backend's own, and a sign-in that began there ends there.
  */
-export function oauthCallback(def: { handler: (ctx: ActionCtx, params: URLSearchParams) => Promise<string> }): PublicHttpAction {
+export function oauthCallback(def: { neverMoved?: true; handler: (ctx: ActionCtx, params: URLSearchParams) => Promise<string> }): PublicHttpAction {
   return httpAction(async (ctx, request) => {
-    const moved = await forwardIfMoved(request);
+    const moved = def.neverMoved ? null : await forwardIfMoved(request);
     if (moved) return moved;
     const params = new URL(request.url).searchParams;
     const location = await def.handler(ctx, params);
