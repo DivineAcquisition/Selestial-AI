@@ -208,7 +208,6 @@ export function prepareWorkspace() {
     "chatHistory:updates": [],
     "chatHistory:pinned": [],
     "chatHistory:list": { rows: [{ key: "agent:thread1", source: "agent", id: "thread1", recipient: agent, name, title: "Weekend hiring", lastAt: Date.now() - 60_000, visibility: "private", actions: ["rename", "pin", "delete", "reply"], unread: false, pinned: false, shelf: "active", state: null }], cursor: null },
-    "chatHistory:resolve": { kind: "agent", id: "thread1" },
     "chat:resolveContext": [],
     "agentChat:thread": thread,
     "agentReadiness:forAgent": null,

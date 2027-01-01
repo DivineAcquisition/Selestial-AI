@@ -154,4 +154,5 @@ function App() {
 }
 
 townMap();
-createRoot(document.getElementById("root")!).render(<App />);
+// A page that sends people on does it by throwing, as in Next.js, which doesn't report that as a fault. Everything else caught is one.
+createRoot(document.getElementById("root")!, { onCaughtError: (error, info) => void (error instanceof Redirect || console.error(error, info.componentStack)) }).render(<App />);
