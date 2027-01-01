@@ -13,6 +13,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useId, useState } from "react";
 
 import { AddressSearchInput } from "@/components/address-search";
+import { Loading } from "@/components/app/load-problem";
 import { problemWords } from "@/components/cleaner/shell";
 import type { PickedAddress } from "@/lib/app/address";
 import { cn } from "@/lib/utils";
@@ -329,10 +330,12 @@ export function QuotePage({ token }: { token: string }) {
   if (view === undefined) {
     return (
       <Shell company={null}>
-        <div aria-busy="true" aria-label="Loading your quote" className="grid gap-3">
-          <div className="h-64 animate-pulse rounded-3xl bg-muted motion-reduce:animate-none" />
-          <div className="h-40 animate-pulse rounded-3xl bg-muted motion-reduce:animate-none" />
-        </div>
+        <Loading title="We couldn’t load your quote">
+          <div aria-busy="true" aria-label="Loading your quote" className="grid gap-3">
+            <div className="h-64 animate-pulse rounded-3xl bg-muted motion-reduce:animate-none" />
+            <div className="h-40 animate-pulse rounded-3xl bg-muted motion-reduce:animate-none" />
+          </div>
+        </Loading>
       </Shell>
     );
   }

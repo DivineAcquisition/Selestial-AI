@@ -56,6 +56,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const [past, setPast] = useState<Definition[]>([]);
   const [future, setFuture] = useState<Definition[]>([]);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
+  const naming = useRun({ repeatable: true });
   const [selected, setSelected] = useState<string>("copy:location");
   const [showStep, setShowStep] = useState<{ step: StepId; n: number } | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("mobile");
@@ -221,7 +222,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           </Link>
           {/* The name is a field here, so the page's heading is said only to a screen reader. */}
           <h1 className="sr-only">{data.experience.name}</h1>
-          <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} />
+          <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} naming={naming} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.experience.publishedVersion ? (
             // What customers see and what is being edited are two things: say both, at every width.
@@ -282,6 +283,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           </span>
         </Notice>
       ) : null}
+      <FormError message={naming.error && `The new name isn’t saved. ${naming.error}`} onRetry={naming.again} busy={naming.busy} />
       {save.kind === "error" ? <FormError message={`Not saved: ${save.message}`} /> : null}
       {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking forms. You can look around.</Notice> : null}
 
@@ -430,7 +432,7 @@ function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: stri
   return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="max-w-[9rem] px-1 md:max-w-[220px]" />;
 }
 
-function NameField({ experienceId, name, disabled }: { experienceId: Id<"bookingExperiences">; name: string; disabled: boolean }) {
+function NameField({ experienceId, name, disabled, naming }: { experienceId: Id<"bookingExperiences">; name: string; disabled: boolean; /** What was typed stays in the box when it isn't saved; the page says so under its bar, with Retry. */ naming: ReturnType<typeof useRun> }) {
   const { companyId } = useCompany();
   const rename = useMutation(api.bookingExperiences.rename);
   const [value, setValue] = useState(name);
@@ -439,9 +441,13 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
       aria-label="Experience name"
       value={value}
       disabled={disabled}
+      readOnly={naming.busy}
       maxLength={80}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => value.trim() && value !== name && void rename({ companyId, experienceId, name: value }).catch(() => setValue(name))}
+      onBlur={() => {
+        if (value === name) naming.setError(null);
+        else if (value.trim()) void naming.run(() => rename({ companyId, experienceId, name: value }));
+      }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className="min-w-0 max-sm:w-0 max-sm:grow max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
     />

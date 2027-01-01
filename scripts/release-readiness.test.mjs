@@ -151,7 +151,7 @@ describe("the workflow and the gate agree", () => {
     expect(journeys).toContain(`name: ${JOURNEYS.name}`);
     expect(journeys).toContain("if: needs.journeys-config.outputs.state == 'ready'");
     expect(journeys).toContain("node scripts/journey-evidence.mjs preflight");
-    expect(journeys).toContain("node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json");
+    expect(journeys).toContain("node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json customer-links.json");
     // No step-level condition: a step that skips itself is how the old job went green having checked nothing.
     expect(journeys.match(/^\s+- if: /gm) ?? []).toEqual(["      - if: "]);
     expect(journeys).toMatch(/- if: always\(\)\n\s+uses: actions\/upload-artifact/);

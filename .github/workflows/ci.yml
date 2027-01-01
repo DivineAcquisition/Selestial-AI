@@ -541,8 +541,13 @@ jobs:
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)
         run: REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs
+      # Last, because it deploys this commit again with the functions that break a link on purpose (tests/backend/links).
+      - name: Customer links (quote, pay, sign and portal that fail)
+        run: CUSTOMER_LINKS_REPORT=customer-links.json node tests/backend/customer-links.mjs
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
       - name: The journeys ran on this commit and every check passed
-        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json
+        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json customer-links.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -550,6 +555,7 @@ jobs:
           path: |
             journeys.json
             redesign-journeys.json
+            customer-links.json
           if-no-files-found: ignore
 
   first-day:

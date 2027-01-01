@@ -6,6 +6,7 @@
 import type { Breadcrumb, DataCollection, ErrorEvent, Event, ReplayEvent } from "@sentry/core";
 
 import { routePattern } from "../../../convex/lib/failures";
+import { LINK_AREA } from "./links";
 
 /** An address as its page: ids, tokens, and everything after "?" or "#" gone. */
 export function plainAddress(url: string): string {
@@ -28,6 +29,14 @@ export function plainWords(text: string): string {
     .replace(/\b(?=[a-z0-9_-]*\d)[A-Za-z0-9_-]{16,}\b/g, "[id]");
 }
 
+/**
+ * An error on a page opened by link, where its words could be a customer's name, address or the link itself: which call
+ * failed, or React's own number for the fault, and nothing else. The type and the place in the code still say what broke.
+ */
+export function linkWords(text: string): string {
+  return /^(\[CONVEX [QMA]\([\w/.:-]+\)\]|Minified React error #\d+)/.exec(text)?.[0] ?? "[left out]";
+}
+
 /** Convex's number for the failed call, to find it in Convex's own logs. It says nothing by itself. */
 export const requestOf = (text: string): string | null => /\[Request ID: ([0-9a-f]{8,32})\]/.exec(text)?.[1] ?? null;
 
@@ -41,6 +50,7 @@ const KEPT_CONTEXTS = ["browser", "os", "device", "replay", "trace"] as const;
 
 /** An event built from a short list of what is wanted, so a field Sentry adds later isn't sent by surprise. */
 export function plainEvent(event: ErrorEvent): ErrorEvent {
+  const words = String(event.tags?.area ?? "").startsWith(LINK_AREA) ? linkWords : plainWords;
   const request = event.exception?.values?.map((row) => requestOf(row.value ?? "")).find(Boolean);
   return {
     type: undefined,
@@ -54,14 +64,14 @@ export function plainEvent(event: ErrorEvent): ErrorEvent {
     fingerprint: event.fingerprint,
     sdk: event.sdk,
     debug_meta: event.debug_meta,
-    ...(event.message ? { message: plainWords(event.message) } : {}),
+    ...(event.message ? { message: words(event.message) } : {}),
     ...(event.request?.url ? { request: { url: plainAddress(event.request.url) } } : {}),
     contexts: Object.fromEntries(KEPT_CONTEXTS.flatMap((key) => (event.contexts?.[key] ? [[key, event.contexts[key]]] : []))),
     breadcrumbs: event.breadcrumbs,
     exception: {
       values: event.exception?.values?.map((row) => ({
         type: row.type,
-        value: row.value === undefined ? undefined : plainWords(row.value.replace(/\[Request ID: [^\]]*\]\s*/g, "")),
+        value: row.value === undefined ? undefined : words(row.value.replace(/\[Request ID: [^\]]*\]\s*/g, "")),
         mechanism: row.mechanism && { type: row.mechanism.type, handled: row.mechanism.handled },
         stacktrace: row.stacktrace && { frames: row.stacktrace.frames?.map(({ filename, function: name, lineno, colno, in_app, debug_id }) => ({ filename: filename && plainFile(filename), function: name, lineno, colno, in_app, debug_id })) },
       })),

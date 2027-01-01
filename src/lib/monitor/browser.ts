@@ -1,6 +1,6 @@
 /**
- * Sentry in the browser, for the workspace (/app) only. Loaded after the page, and only where NEXT_PUBLIC_SENTRY_DSN is
- * set (./index.ts). docs/operations/14-error-tracking.md says what is sent and what is not.
+ * Sentry in the browser, for the workspace (/app) and four pages opened by link (./links.ts). Loaded after the page, and
+ * only where NEXT_PUBLIC_SENTRY_DSN is set (./index.ts). docs/operations/14-error-tracking.md says what is sent and what is not.
  */
 import { addEventProcessor, captureException, init, makeFetchTransport, replayIntegration } from "@sentry/browser";
 
@@ -38,11 +38,26 @@ const transport: typeof makeFetchTransport = (options) => {
   };
 };
 
-export function start(dsn: string, release: string | undefined) {
+const replay = () =>
+  replayIntegration({
+    maskAllText: true,
+    maskAllInputs: true,
+    blockAllMedia: true,
+    block: ['[style*="url("]', "iframe", "canvas"],
+    // Presses are in the recording itself. These notes would add the words on what was pressed.
+    beforeAddRecordingEvent: () => null,
+    networkCaptureBodies: false,
+    // Left readable, so that `transport` can clean it.
+    useCompression: false,
+  });
+
+export function start(dsn: string, release: string | undefined, area?: string) {
   init({
     dsn,
     release,
     environment: "production",
+    // Also on what nobody caught, so that ./scrub.ts knows it came from a page opened by link.
+    initialScope: area ? { tags: { area } } : undefined,
     transport,
     dataCollection: COLLECT_NOTHING,
     // A browser's own harmless notice, and what a person's extensions throw.
@@ -57,17 +72,8 @@ export function start(dsn: string, release: string | undefined) {
     // Sentry counts every visit unless told not to. Only failures are wanted.
     integrations: (usual) => [
       ...usual.filter((each) => each.name !== "BrowserSession"),
-      replayIntegration({
-        maskAllText: true,
-        maskAllInputs: true,
-        blockAllMedia: true,
-        block: ['[style*="url("]', "iframe", "canvas"],
-        // Presses are in the recording itself. These notes would add the words on what was pressed.
-        beforeAddRecordingEvent: () => null,
-        networkCaptureBodies: false,
-        // Left readable, so that `transport` can clean it.
-        useCompression: false,
-      }),
+      // A customer's page is never recorded, even with its words hidden.
+      ...(area ? [] : [replay()]),
     ],
   });
   addEventProcessor((event) => ((event.type as string | undefined) === "replay_event" ? plainNote(event) : event));

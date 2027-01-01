@@ -48,6 +48,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
   const [past, setPast] = useState<FormDefinition[]>([]);
   const [future, setFuture] = useState<FormDefinition[]>([]);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
+  const naming = useRun({ repeatable: true });
   const [selected, setSelected] = useState<string>("look");
   const [jump, setJump] = useState<{ key: string; n: number } | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("mobile");
@@ -182,7 +183,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           </Link>
           {/* The name is a field here, so the page's heading is said only to a screen reader. */}
           <h1 className="sr-only">{data.form.name}</h1>
-          <NameField key={data.form.name} formId={formId} name={data.form.name} disabled={!canEdit} />
+          <NameField key={data.form.name} formId={formId} name={data.form.name} disabled={!canEdit} naming={naming} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.form.isDefault ? <Badge variant="info">Default</Badge> : null}
           {data.form.publishedVersion ? <span className="hidden text-xs text-muted-foreground md:inline">v{data.form.publishedVersion} live</span> : null}
@@ -231,6 +232,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           </span>
         </Notice>
       ) : null}
+      <FormError message={naming.error && `The new name isn’t saved. ${naming.error}`} onRetry={naming.again} busy={naming.busy} />
       {save.kind === "error" ? <FormError message={`Not saved: ${save.message}`} /> : null}
       {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change application forms. You can look around.</Notice> : null}
       {canEdit && role !== "owner" && data.form.draftDiffers ? <Notice tone="info" title="Your changes are saved as a draft">Applicants see them once the Owner publishes.</Notice> : null}
@@ -453,7 +455,7 @@ function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: stri
   return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="hidden max-w-[220px] px-1 md:inline-flex" />;
 }
 
-function NameField({ formId, name, disabled }: { formId: Id<"applicationForms">; name: string; disabled: boolean }) {
+function NameField({ formId, name, disabled, naming }: { formId: Id<"applicationForms">; name: string; disabled: boolean; /** What was typed stays in the box when it isn't saved; the page says so under its bar, with Retry. */ naming: ReturnType<typeof useRun> }) {
   const { companyId } = useCompany();
   const rename = useMutation(api.applicationForms.rename);
   const [value, setValue] = useState(name);
@@ -462,9 +464,13 @@ function NameField({ formId, name, disabled }: { formId: Id<"applicationForms">;
       aria-label="Form name"
       value={value}
       disabled={disabled}
+      readOnly={naming.busy}
       maxLength={80}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => value.trim() && value !== name && void rename({ companyId, formId, name: value }).catch(() => setValue(name))}
+      onBlur={() => {
+        if (value === name) naming.setError(null);
+        else if (value.trim()) void naming.run(() => rename({ companyId, formId, name: value }));
+      }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className="min-w-0 max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
     />
