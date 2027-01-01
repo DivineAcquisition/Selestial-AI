@@ -47,7 +47,8 @@ describe("all eight agents", () => {
     await expect.poll(async () => { const now = await overview(owner); return [now.counts.running, now.counts.agents.ready]; }, { timeout: 60_000, interval: 1000 }).toEqual([0, 8]);
 
     const status = await overview(owner);
-    await expect.poll(() => page.getByRole("heading", { level: 1 }).innerText()).toBe("You’ve got a team.");
+    // The open page hears of it a few seconds after the backend has it: every open query is asked again, in rounds.
+    await expect.poll(() => page.getByRole("heading", { level: 1 }).innerText(), { timeout: 10_000 }).toBe("You’ve got a team.");
     await sound(page, "eight results");
     await shot(page, "22-all-eight-results");
 
