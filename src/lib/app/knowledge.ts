@@ -21,8 +21,8 @@ export const teachPath = (mode?: TeachMode) => (mode ? `${KNOWLEDGE_ROOT}/new?mo
 
 /** Where a Playbook setting that a document mentions is changed. Knowledge never changes it itself. */
 export const PLAYBOOK_PATHS: Record<string, string> = {
-  "care.changeNoticeHours": "/app/agents/customer-care/care-setup",
-  "care.lateChangeFeeCents": "/app/agents/customer-care/care-setup",
+  "care.changeNoticeHours": "/app/agents/customer-care/playbook",
+  "care.lateChangeFeeCents": "/app/agents/customer-care/playbook",
 };
 
 export type Tone = "neutral" | "info" | "warning" | "success" | "error";

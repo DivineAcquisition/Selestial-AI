@@ -247,7 +247,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
   {
     // Takes the place "Move to Selestial" had, right after Revenue (the owner's decision, December 21, 2026). Moving
-    // records in is now Settings › Business › Import & Migration; its address, /app/migration, did not change.
+    // records in is now Settings › Import & Migration; its address, /app/migration, did not change.
     id: "workflows",
     label: "Workflows",
     section: "shared",
@@ -320,7 +320,7 @@ export const NAV_ITEMS: readonly NavItem[] = [...PERSISTENT_ITEMS, ...SHARED_ITE
 /** Pages inside Settings. They have no sidebar entry: Settings links to them. They are derived from the settings catalog (settings.ts), the one place they are defined. */
 export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: string }[] = SETTINGS_SECTIONS.map(({ path, label, purpose }) => ({ path, label, purpose }));
 
-/** The agent runtime's run log, and what agents did together. Reached from Home's activity, Settings › Agents, a chat, a record and a runtime proposal in Approvals. No navigation entry of their own. */
+/** The agent runtime's run log, and what agents did together. Reached from Home's activity, Settings › Agent permissions, a chat, a record and a runtime proposal in Approvals. No navigation entry of their own. */
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/conversations`, label: "Agent conversations", purpose: "What agents asked each other, what they checked and answered, and who owes the next step. Each person sees their own chats' conversations; Owners and Managers also see the ones no chat started." },
@@ -332,7 +332,7 @@ export const WORKFLOW_PAGES: readonly { path: string; label: string; purpose: st
   { path: `${APP_ROOT}/workflows/[workflowId]`, label: "Workflow", purpose: "One workflow on the canvas: its steps, rules, messages, tests, revisions and the work running under it." },
 ];
 
-/** The guided move from other software. Reached from Settings › Business › Import & Migration, setup, search and the empty Clients, Cleaners and Services lists. */
+/** The guided move from other software. Reached from Settings › Import & Migration, setup, search and the empty Clients, Cleaners and Services lists. */
 export const MIGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/migration`, label: "Move to Selestial", purpose: "Move clients, properties, services and upcoming work in: export guides, upload, review every record, then import. Imported work is held until the Owner releases it." },
 ];
@@ -343,12 +343,12 @@ export const OBJECTIVE_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/objectives/[objectiveId]`, label: "Objective", purpose: "One objective: its plan, the checkpoints it is measured by, the work done toward it and what is still open." },
 ];
 
-/** Pages inside Settings › Integrations, reached from their card there. They have no navigation entry of their own. */
+/** Pages inside Settings › Connected apps, reached from their card there. They have no navigation entry of their own. */
 export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/settings/integrations/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },
-  { path: `${APP_ROOT}/settings/integrations/highlevel`, label: "HighLevel", purpose: "Connect the company's HighLevel account: install, check what it allows, choose the agents and history, turn it on, and review contacts that matched no one." },
-  { path: `${APP_ROOT}/settings/integrations/google-sheets`, label: "Google Sheets", purpose: "Connect Google Sheets, choose a spreadsheet and worksheet, preview its rows, map fields and confirm a one-time reviewed import." },
-  { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
+  { path: `${APP_ROOT}/settings/connected-apps/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },
+  { path: `${APP_ROOT}/settings/connected-apps/highlevel`, label: "HighLevel", purpose: "Connect the company's HighLevel account: install, check what it allows, choose the agents and history, turn it on, and review contacts that matched no one." },
+  { path: `${APP_ROOT}/settings/connected-apps/google-sheets`, label: "Google Sheets", purpose: "Connect Google Sheets, choose a spreadsheet and worksheet, preview its rows, map fields and confirm a one-time reviewed import." },
+  { path: `${APP_ROOT}/settings/connected-apps/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
 /** Pages inside Company knowledge. Needs review, Agent usage, Sources and Decision review are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
@@ -439,7 +439,7 @@ export const FINANCE_PAGES: readonly { path: string; label: string; purpose: str
 
 /** Pages inside Sales › Booking Forms. The list links to each experience's builder. */
 export const BOOKING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/agents/sales/booking-forms/[id]`, label: "Booking experience", purpose: "One booking experience: its live preview, its words, look and behavior, test bookings, versions and publishing." },
+  { path: `${APP_ROOT}/agents/sales/booking-forms/[id]`, label: "Booking form", purpose: "One booking form: its live preview, its words, look and behavior, test bookings, versions and publishing." },
 ];
 
 /** Pages inside Recruiter's Application forms. Application forms lists them. */
@@ -547,8 +547,8 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
  * Cleaners workspace holds the shared record. Its old pages lead to Recruiter and Dispatch.
  *
  * Names that are close on purpose and must stay distinct:
- * - Every agent's rules tab reads "Playbook" (standardized December 5, 2026); the addresses stay
- *   care-setup, hiring-setup and setup so old links keep working. The page heading names the agent.
+ * - Every agent's rules tab reads "Playbook" and is at the agent's /playbook (January 1, 2027). The page heading names
+ *   the agent. What each thing is called: docs/glossary.md.
  * - Offers & Agreements (Recruiter) is about hiring. Offers & Coverage (Dispatch) is about job assignments.
  */
 export const AGENTS: readonly AgentNav[] = [
@@ -562,13 +562,13 @@ export const AGENTS: readonly AgentNav[] = [
     workflow: "built",
     overview: LIVE,
     // Released December 5, 2026 (docs/marketing/00-architecture.md): Overview, Campaigns, Creative Studio, Results and
-    // Playbook (address: setup). Promotions are a campaign's offer, Lead Sources and Performance are Results, and the
+    // Playbook. Promotions are a campaign's offer, Lead Sources and Performance are Results, and the
     // playbook is the Playbook tab. Old addresses redirect. Creative Studio keeps the content-creative address.
     tabs: [
       ["campaigns", "Campaigns", LIVE],
       ["content-creative", "Creative Studio", LIVE],
       ["results", "Results", LIVE],
-      ["setup", "Playbook", LIVE],
+      ["playbook", "Playbook", LIVE],
     ],
   }),
   agent({
@@ -580,14 +580,13 @@ export const AGENTS: readonly AgentNav[] = [
     description: "Your AI commercial acquisition agent",
     responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, lists who to call and visit, and hands qualified interest to Sales.",
     backendAgent: "prospector",
-    // Released December 17, 2026 (docs/prospector/04-launch.md). The rules tab reads "Playbook" like every agent's;
-    // its page is "Adjust strategy" (the owner's words), at the strategy address.
+    // Released December 17, 2026 (docs/prospector/04-launch.md).
     workflow: "built",
     overview: LIVE,
     tabs: [
       ["accounts", "Accounts", LIVE],
       ["conversations", "Conversations", LIVE],
-      ["strategy", "Playbook", LIVE],
+      ["playbook", "Playbook", LIVE],
     ],
   }),
   agent({
@@ -605,8 +604,8 @@ export const AGENTS: readonly AgentNav[] = [
       ["internal-booking", "Internal Booking", LIVE],
       ["quotes-proposals", "Quotes & Proposals", LIVE],
       ["follow-ups", "Follow-ups", LIVE],
-      // Texts and emails only. The address keeps its first name so links already shared still open.
-      ["calls-messages", "Conversations", LIVE],
+      // Texts and emails only.
+      ["conversations", "Conversations", LIVE],
       ["booking-forms", "Booking Forms", LIVE],
       ["playbook", "Playbook", LIVE],
     ],
@@ -679,7 +678,7 @@ export const AGENTS: readonly AgentNav[] = [
     tabs: [
       ["requests", "Requests", LIVE],
       ["follow-ups", "Follow-ups", LIVE],
-      ["care-setup", "Playbook", LIVE],
+      ["playbook", "Playbook", LIVE],
     ],
   }),
 
@@ -692,14 +691,14 @@ export const AGENTS: readonly AgentNav[] = [
     backendAgent: "recruiter",
     workflow: "built",
     overview: LIVE,
-    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Playbook (address: hiring-setup).
+    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Playbook.
     // Screening, offers and onboarding are views of Applicants; roles and the hiring rules are in the Playbook.
     // Old addresses redirect.
     tabs: [
       ["applicants", "Applicants", LIVE],
       ["interviews", "Interviews", LIVE],
       ["forms", "Application forms", LIVE],
-      ["hiring-setup", "Playbook", LIVE],
+      ["playbook", "Playbook", LIVE],
     ],
   }),
 ];
@@ -711,6 +710,13 @@ export const AGENTS: readonly AgentNav[] = [
  * or redirected on purpose when the new sidebar is built, and so no page is left unaccounted for.
  */
 export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes: string }[] = [
+  // One name per feature (January 1, 2027, docs/glossary.md). Sent on before a page is opened: lib/app/moved-pages.ts.
+  { pattern: `${APP_ROOT}/settings/integrations/[[...app]]`, today: "Redirects to the same place in Settings › Connected apps.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/hiring-setup`, today: "Redirects to Recruiter › Playbook.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/customer-care/care-setup`, today: "Redirects to Care › Playbook.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/setup`, today: "Redirects to Marketing › Playbook.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/prospector/strategy`, today: "Redirects to Prospector › Playbook.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/sales/calls-messages`, today: "Redirects to Sales › Conversations.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/decisions`, today: "Redirects to Approvals.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
@@ -718,15 +724,14 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/team`, today: "Redirects to Settings, where agent permissions and pause now live.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Integrations (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Playbook (hiring-setup), roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Playbook (hiring-setup) (November 23, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Connected apps (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Playbook, roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/screening`, today: "Redirects to Recruiter › Applicants, the decisions view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/offers-agreements`, today: "Redirects to Recruiter › Applicants, the offers view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/onboarding-readiness`, today: "Redirects to Recruiter › Applicants, the onboarding view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/dispatch`, today: "Redirects to Dispatch › Playbook, the one editor of Dispatch's rules (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Playbook (hiring-setup), keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Playbook, keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Connected apps (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/prospector/calls`, today: "Redirects to Prospector › Accounts, Call (December 27, 2026).", becomes: "Removed once old links have had time to move." },
@@ -737,7 +742,6 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/prospector/example`, today: "Redirects to Prospector › How a campaign works (December 27, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/prospector/walkthroughs`, today: "Redirects to Prospector › Playbook, Walkthrough hours (December 27, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/workflows`, today: "Redirects to Workflows (December 21, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
@@ -752,7 +756,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   },
   {
     pattern: `${APP_ROOT}/agents/team-coordinator/[tab]`,
-    today: "Redirects: Onboarding, Documents & Training and Readiness to Recruiter › Onboarding & Readiness; Availability to Cleaners; Team Check-ins to Dispatch; anything else to the page above.",
+    today: "Redirects: Onboarding, Documents & Training and Readiness to Recruiter › Applicants; Availability to Cleaners; Team Check-ins to Dispatch; anything else to the page above.",
     becomes: "Removed once old links have had time to move.",
   },
 ];

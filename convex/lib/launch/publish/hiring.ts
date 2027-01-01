@@ -35,7 +35,7 @@ export async function publishApplication(env: Env): Promise<Outcome> {
   if (choice.mode === "private" && !existing) return keptPrivate("You didn't open this kind of hiring, so nobody can apply here. Turn it on in the review when you're ready.");
   if (!linksConfigured()) return waitingOn("selestial", "Applicants' private links aren't switched on for this deployment, so an application couldn't be finished.");
   const { handle } = await ensurePublicProfile(env);
-  const share = (need: Doc<"hiringNeeds">) => [{ label: LINE_WORDS[line].role, href: `${siteOrigin()}/apply/${handle}/${need.slug}`, public: true }, { label: "Open role", href: "/app/agents/recruiter/hiring-setup#roles" }];
+  const share = (need: Doc<"hiringNeeds">) => [{ label: LINE_WORDS[line].role, href: `${siteOrigin()}/apply/${handle}/${need.slug}`, public: true }, { label: "Open role", href: "/app/agents/recruiter/playbook#roles" }];
 
   if (existing && existing.status === "open" && existing.publicApply && existing.formId && existing.slug)
     return { state: "working", how: "reused", words: "Already open. Checking that it opens.", ref: { table: "hiringNeeds", id: existing._id }, links: share(existing), facts: [{ label: "Role", value: existing.title }], live: { published: true, running: true }, watch: { kind: "apply", id: existing._id, until: env.now + 10 * 60_000 }, log: { what: "reused", words: `${existing.title} was already open.` } };

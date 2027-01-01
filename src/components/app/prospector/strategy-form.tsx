@@ -320,7 +320,7 @@ export function StrategyFields({
                 ) : null}
                 <p className={quiet}>
                   {s.claims.length ? "Each was confirmed in " : "Emails say nothing like “insured” or “green” until you confirm it in "}
-                  <Link className="font-medium text-brand-300 hover:underline" href="/app/agents/marketing/setup">
+                  <Link className="font-medium text-brand-300 hover:underline" href="/app/agents/marketing/playbook">
                     Marketing&apos;s Playbook
                   </Link>
                   .

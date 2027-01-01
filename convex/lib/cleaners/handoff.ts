@@ -73,7 +73,7 @@ async function openHandoffFor(ctx: MutationCtx, companyId: Id<"companies">, clea
   return rows.find((row) => row.cleanerId === cleanerId) ?? null;
 }
 
-export const READY_FOR_APPROVAL = "Every onboarding item is recorded. Review the readiness summary in Recruiter › Onboarding & Readiness and approve it when you are satisfied.";
+export const READY_FOR_APPROVAL = "Every onboarding item is recorded. Review the readiness summary in Recruiter › Applicants and approve it when you are satisfied.";
 
 export function nextActionOf(requirements: Doc<"onboardingHandoffs">["requirements"]): string {
   const left = requirements.filter((row) => row.status === "outstanding");

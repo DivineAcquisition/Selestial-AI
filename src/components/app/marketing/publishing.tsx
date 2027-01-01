@@ -157,7 +157,7 @@ export function PublishingView() {
             <span className="text-xs font-medium text-muted-foreground">{overview.targets.google_business.ok ? "Ready" : "Not ready"}</span>
           </div>
           <p className="text-sm text-muted-foreground">{overview.targets.google_business.ok ? "Posts go to your connected Business Profile location as updates." : overview.targets.google_business.why}</p>
-          <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/integrations" />}>
+          <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/connected-apps" />}>
             Google connections
           </Button>
         </section>

@@ -213,7 +213,7 @@ const clients = [
 
 const company = { plan: undefined } as unknown as Parameters<typeof entitlementsOf>[0];
 
-// Settings › Integrations (convex/integrations.ts overview): a mix of every card state, with health and notices worked
+// Settings › Connected apps (convex/integrations.ts overview): a mix of every card state, with health and notices worked
 // out by the same helpers the query uses. Invented accounts only.
 const cards: Record<string, { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null }> = {
   stripe: { state: "connected", detail: "Harbor Clean Co." },

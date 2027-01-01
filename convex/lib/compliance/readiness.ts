@@ -34,8 +34,8 @@ function op(key: OperationKey, ready: string, notReady: string, blockers: Blocke
 }
 
 const SMS_NEXT: Record<string, Blocker> = {
-  quo: { key: "quo", words: "", next: "Open your Quo connection and fix what it shows.", href: "/app/settings/integrations/quo" },
-  highlevel: { key: "highlevel", words: "", next: "Open your HighLevel connection and fix what it shows.", href: "/app/settings/integrations/highlevel" },
+  quo: { key: "quo", words: "", next: "Open your Quo connection and fix what it shows.", href: "/app/settings/connected-apps/quo" },
+  highlevel: { key: "highlevel", words: "", next: "Open your HighLevel connection and fix what it shows.", href: "/app/settings/connected-apps/highlevel" },
   sender_name: { key: "sender_name", words: "", next: "Set up business texting: it sets the name texts are sent as.", href: "/app/texting" },
   sms_number: { key: "sms_number", words: "", next: "Set up business texting to get your own number.", href: "/app/texting" },
   registration: { key: "registration", words: "", next: "Set up business texting: Selestial prepares and files your carrier registration.", href: "/app/texting" },

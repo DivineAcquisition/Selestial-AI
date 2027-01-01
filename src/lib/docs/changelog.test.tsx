@@ -46,7 +46,7 @@ describe("the rules", () => {
 
   test("Action required says what to do next", () => {
     expect(entryProblems(note({ category: "action_required" }))).toHaveLength(2);
-    expect(entryProblems(note({ category: "action_required", steps: ["Open Settings, then Integrations, and reconnect."], links: [{ label: "Reconnect", href: "/app/settings/integrations" }] }))).toEqual([]);
+    expect(entryProblems(note({ category: "action_required", steps: ["Open Settings, then Integrations, and reconnect."], links: [{ label: "Reconnect", href: "/app/settings/connected-apps" }] }))).toEqual([]);
   });
 
   test("private details never pass as public words", () => {

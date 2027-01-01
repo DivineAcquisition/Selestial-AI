@@ -642,14 +642,14 @@ export type Connection = { id: string; title: string; does: string; href: string
 
 /** Connections that already work in Selestial, in business words, by the outcome they help. Nothing here is a connector that does not exist. */
 export const CONNECTIONS: Connection[] = [
-  { id: "google-calendar", title: "Google Calendar", does: "Bring in existing appointments.", href: "/app/settings/integrations", for: ["dispatch", "retention", "sales"] },
+  { id: "google-calendar", title: "Google Calendar", does: "Bring in existing appointments.", href: "/app/settings/connected-apps", for: ["dispatch", "retention", "sales"] },
   { id: "gmail", title: "Gmail hiring inbox", does: "Find applicants who already applied by email. Read only for hiring.", href: "/app/agents/recruiter/applicants", for: ["recruiter"] },
-  { id: "google-business", title: "Google Business Profile", does: "Read and answer your Google reviews.", href: "/app/settings/integrations", for: ["retention", "sales"] },
-  { id: "google-ads", title: "Google Ads lead forms", does: "Read incoming customer inquiries from your ads.", href: "/app/settings/integrations", for: ["sales"] },
-  { id: "quo", title: "Quo (formerly OpenPhone)", does: "Text through your own numbers instead of a new one.", href: "/app/settings/integrations/quo", for: ["dispatch", "sales", "retention", "recruiter"] },
+  { id: "google-business", title: "Google Business Profile", does: "Read and answer your Google reviews.", href: "/app/settings/connected-apps", for: ["retention", "sales"] },
+  { id: "google-ads", title: "Google Ads lead forms", does: "Read incoming customer inquiries from your ads.", href: "/app/settings/connected-apps", for: ["sales"] },
+  { id: "quo", title: "Quo (formerly OpenPhone)", does: "Text through your own numbers instead of a new one.", href: "/app/settings/connected-apps/quo", for: ["dispatch", "sales", "retention", "recruiter"] },
   { id: "stripe", title: "Payments", does: "Collect customer payments and deposits.", href: "/app/finance/setup", for: ["booking", "sales"] },
   { id: "texting", title: "Business texting", does: "Send texts from a registered number. Registering isn't approval: carriers take days to approve one.", href: "/app/texting", for: ["sales", "dispatch", "retention", "recruiter", "care"] },
-  { id: "google-drive", title: "Google Drive", does: "Bring in price lists and documents you already keep.", href: "/app/settings/integrations", for: ["pricing", "booking"] },
+  { id: "google-drive", title: "Google Drive", does: "Bring in price lists and documents you already keep.", href: "/app/settings/connected-apps", for: ["pricing", "booking"] },
 ];
 
 export function connectionsFor(primary: Priority | undefined | null, secondary: Priority[] = [], most = 3): Connection[] {

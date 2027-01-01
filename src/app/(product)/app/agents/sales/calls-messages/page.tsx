@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { forward, type PageQuery } from "@/lib/app/forward";
 
-import { SalesConversationsScreen } from "@/components/app/screens/sales-agent/conversations";
-
-export const metadata: Metadata = { title: "Conversations" };
-
-export default function Page() {
-  return <SalesConversationsScreen />;
+/** Sales' Conversations has an address that matches its name now (docs/glossary.md). The proxy sends old links on first. */
+export default function Page({ searchParams }: { searchParams: PageQuery }) {
+  return forward("/app/agents/sales/conversations", searchParams);
 }

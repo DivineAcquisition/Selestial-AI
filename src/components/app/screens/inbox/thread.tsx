@@ -154,7 +154,7 @@ export function Banners({ thread }: { thread: Thread }) {
           <span>
             {thread.blocked}{" "}
             {thread.provider === "quo" ? (
-              <Link href="/app/settings/integrations/quo" className="font-medium underline-offset-2 hover:underline">
+              <Link href="/app/settings/connected-apps/quo" className="font-medium underline-offset-2 hover:underline">
                 Open the Quo connection
               </Link>
             ) : null}

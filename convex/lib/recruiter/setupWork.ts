@@ -408,7 +408,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, setup:
   else {
     const missing = roleBlockers(need);
     const status: Status = need.status === "open" ? "published" : need.status === "paused" || need.status === "closed" ? "paused" : missing.length ? "needs_info" : "ready";
-    items.push({ key: "role", label: "Hiring role", status, words: status === "published" ? "Open for applicants" : status === "paused" ? (need.status === "closed" ? "Closed" : "Paused") : missing.length ? "Needs information" : "Ready to review", blockers: missing, href: "/app/agents/recruiter/hiring-setup" });
+    items.push({ key: "role", label: "Hiring role", status, words: status === "published" ? "Open for applicants" : status === "paused" ? (need.status === "closed" ? "Closed" : "Paused") : missing.length ? "Needs information" : "Ready to review", blockers: missing, href: "/app/agents/recruiter/playbook" });
     if (need.status === "draft") blockers.push(...missing);
     if (!need.compensation) open.push("Pay isn't set. Applicants can still apply, but no offer can go out until you approve pay.");
   }
@@ -443,7 +443,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, setup:
     if (mail.state !== "ready" && !gmailSends) open.push(`Hiring email isn't ready: ${mail.why ?? "not set up"} Recruiter can't email applicants until it is; the application link still works.`);
   }
   const broken = inboxes.find((row) => row.status !== "connected" && row.status !== "disconnected");
-  items.push({ key: "inbox", label: "Inbox connection", status: live ? "published" : "optional", words: live ? `Connected: ${live.address}` : broken ? "Needs attention. Reconnect Gmail" : "Not connected. Optional: the application link works without it", blockers: [], href: "/app/agents/recruiter/hiring-setup#inbox" });
+  items.push({ key: "inbox", label: "Inbox connection", status: live ? "published" : "optional", words: live ? `Connected: ${live.address}` : broken ? "Needs attention. Reconnect Gmail" : "Not connected. Optional: the application link works without it", blockers: [], href: "/app/agents/recruiter/playbook#inbox" });
   if (!live) open.push("Gmail isn't connected. Recruiter can't read applications that arrive by email, but you can still share the application link.");
   // Permissions
   const levels: string[] = [];

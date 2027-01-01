@@ -137,7 +137,7 @@ export async function openCharge(
   const capRefusal = (credits: number): Opened => ({
     ok: false,
     code: "cap",
-    reason: `Prospector has used or set aside ${committed} of its ${input.cap}-credit limit this month, and this needs ${credits}. It waits until next month, or until you raise the limit in Adjust strategy.`,
+    reason: `Prospector has used or set aside ${committed} of its ${input.cap}-credit limit this month, and this needs ${credits}. It waits until next month, or until you raise the limit in Prospector's Playbook.`,
   });
   // Prospector's own cap first, at the card's price: a refusal leaves nothing open under this step's key, so the
   // step opens as usual once the Owner raises the limit or the month turns.

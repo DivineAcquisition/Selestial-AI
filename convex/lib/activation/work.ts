@@ -156,8 +156,8 @@ async function bookingPage(env: Env): Promise<Result> {
     return {
       kind: "done",
       state: existing.status === "published" ? "completed" : "ready_for_review",
-      statusLine: existing.status === "published" ? `Your booking page “${existing.name}” is already published.` : `Your booking page “${existing.name}” is ready for review.`,
-      steps: [step(now, `Found your booking page “${existing.name}” and left it exactly as it is.`)],
+      statusLine: existing.status === "published" ? `Your booking form “${existing.name}” is already published.` : `Your booking form “${existing.name}” is ready for review.`,
+      steps: [step(now, `Found your booking form “${existing.name}” and left it exactly as it is.`)],
       outputs: [{ kind: "booking_page", ref: { table: "bookingExperiences", id: existing._id, label: existing.name, href: `/app/agents/sales/booking-forms/${existing._id}` }, state: existing.status, created: false, flags }],
     };
   }
@@ -167,9 +167,9 @@ async function bookingPage(env: Env): Promise<Result> {
   return {
     kind: "done",
     state: "ready_for_review",
-    statusLine: "Your booking page is ready for review.",
-    steps: [step(now, `Created the booking page draft “${page?.name ?? "Booking page"}” in Sales › Booking forms.`), ...(canTake ? [] : [step(now, "It cannot take bookings yet: publish a service first, then the page.", "info")])],
-    outputs: [{ kind: "booking_page", ref: { table: "bookingExperiences", id: experienceId, label: page?.name ?? "Booking page", href: `/app/agents/sales/booking-forms/${experienceId}` }, state: "draft", created: true, flags }],
+    statusLine: "Your booking form is ready for review.",
+    steps: [step(now, `Created the booking form draft “${page?.name ?? "Booking form"}” in Sales › Booking Forms.`), ...(canTake ? [] : [step(now, "It cannot take bookings yet: publish a service first, then the page.", "info")])],
+    outputs: [{ kind: "booking_page", ref: { table: "bookingExperiences", id: experienceId, label: page?.name ?? "Booking form", href: `/app/agents/sales/booking-forms/${experienceId}` }, state: "draft", created: true, flags }],
   };
 }
 
@@ -414,7 +414,7 @@ async function roleDocuments(env: Env): Promise<Result> {
   const need = needId ? await ctx.db.get(needId) : null;
   if (!need || need.companyId !== env.company._id) {
     const words = roleQuestionFor(s) ?? "Draft the role first: its document is made for exactly that role.";
-    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for the role.", blocker: { kind: "information", words, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
+    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for the role.", blocker: { kind: "information", words, action: { label: "Describe your roles", href: "/app/agents/recruiter/playbook#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
   }
   const listed = (await roleSetOf(ctx, env.company._id))?.roles.find((row) => row.needId === need._id)?.agreementId ?? null;
   const mine = env.task.outputs.find((o) => o.kind === "role_document")?.ref.id;
@@ -423,7 +423,7 @@ async function roleDocuments(env: Env): Promise<Result> {
   const agreement = made.agreementId ? await ctx.db.get(made.agreementId) : null;
   if (!agreement) {
     const words = made.missing[0] ?? "Choose whether this role is for employees or independent contractors.";
-    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for your choice.", blocker: { kind: "information", words, action: { label: "Choose for this role", href: "/app/agents/recruiter/hiring-setup#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
+    return { kind: "blocked", state: "waiting_info", statusLine: "The role's document waits for your choice.", blocker: { kind: "information", words, action: { label: "Choose for this role", href: "/app/agents/recruiter/playbook#roles" } }, steps: [step(now, words, "waiting")], outputs: [] };
   }
   return {
     kind: "done",
@@ -449,7 +449,7 @@ async function roleDraft(env: Env): Promise<Result> {
           state: "ready_for_review",
           statusLine: `Your role “${draft.title}” was updated from your new answers.`,
           steps: [step(now, `Updated the draft role to “${draft.title}”, because you changed your hiring answers and hadn't edited it.`)],
-          outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${draft.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: "draft, not published", created: true, flags: ["Draft: applicants can't apply and nobody is invited until you open the role.", "Pay is not set."] }],
+          outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${draft.title}: role and application form`, href: "/app/agents/recruiter/playbook#roles" }, state: "draft, not published", created: true, flags: ["Draft: applicants can't apply and nobody is invited until you open the role.", "Pay is not set."] }],
         };
       }
       const open = need.status === "open";
@@ -459,7 +459,7 @@ async function roleDraft(env: Env): Promise<Result> {
         state: open ? "completed" : "ready_for_review",
         statusLine: open ? `Your open role “${need.title}” already has an application form.` : `Your role “${need.title}” is ready for review.`,
         steps: [step(now, `Found your role “${need.title}” (${words}) and left it exactly as it is.`)],
-        outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${need.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: words, created: madeEarlier(env.task, need._id), ...(answersChanged(env) ? { flags: ["You changed your hiring answers after this role was edited, so it was kept as you left it. Check it against your new answers."] } : {}) }],
+        outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: need._id, label: `${need.title}: role and application form`, href: "/app/agents/recruiter/playbook#roles" }, state: words, created: madeEarlier(env.task, need._id), ...(answersChanged(env) ? { flags: ["You changed your hiring answers after this role was edited, so it was kept as you left it. Check it against your new answers."] } : {}) }],
       };
     }
   }
@@ -469,7 +469,7 @@ async function roleDraft(env: Env): Promise<Result> {
       kind: "blocked",
       state: "waiting_info",
       statusLine: "Recruiter needs to know who you're hiring.",
-      blocker: { kind: "information", words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } },
+      blocker: { kind: "information", words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/playbook#roles" } },
       steps: [step(now, ask, "waiting")],
       outputs: [],
     };
@@ -490,7 +490,7 @@ async function roleDraft(env: Env): Promise<Result> {
       step(now, `Built its application form with ${plural(draft.questions.length, "screening question")} and ${plural(draft.criteria.length, "requirement")} a person reviews.`),
       step(now, "Left pay unset: you approve pay for the role yourself.", "info"),
     ],
-    outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: needId, label: `${draft.title}: role and application form`, href: "/app/agents/recruiter/hiring-setup#roles" }, state: "draft, not published", created: true, flags: ["Draft: applicants can't apply and nobody is invited until you open the role.", "Pay is not set."] }],
+    outputs: [{ kind: "hiring_role", ref: { table: "hiringNeeds", id: needId, label: `${draft.title}: role and application form`, href: "/app/agents/recruiter/playbook#roles" }, state: "draft, not published", created: true, flags: ["Draft: applicants can't apply and nobody is invited until you open the role.", "Pay is not set."] }],
   };
 }
 
@@ -662,7 +662,7 @@ async function readiness(env: Env): Promise<Result> {
   if (s.dispatch.canText) await closeGap(env, "activation.ready:texting", "Texting is ready to send job offers.");
   if (s.dispatch.readyCleaners === 0) outputs.push(await gapTask(env, "dispatch", "activation.ready:cleaners", "Add cleaners who are ready for work", "Add your cleaners and mark the ones ready for assignments.", "At least one cleaner is ready for work."));
   if (s.dispatch.cleanersWithoutAvailability > 0) outputs.push(await gapTask(env, "dispatch", "activation.ready:availability", `Set weekly availability for ${plural(s.dispatch.cleanersWithoutAvailability, "cleaner")}`, "Confirm the days and hours each ready cleaner can work.", "Every ready cleaner has weekly availability."));
-  if (!s.dispatch.canText) outputs.push(await gapTask(env, "dispatch", "activation.ready:texting", "Set up texting so job offers reach cleaners", "Finish the texting number and registration in Settings › Compliance.", "Texting is ready to send job offers."));
+  if (!s.dispatch.canText) outputs.push(await gapTask(env, "dispatch", "activation.ready:texting", "Set up texting so job offers reach cleaners", "Finish the texting number and registration in Settings › Email & texting.", "Texting is ready to send job offers."));
   if (!outputs.length) {
     return { kind: "done", state: "completed", statusLine: "Dispatch has what it needs to offer work.", steps: [step(env.now, `Checked: ${plural(s.dispatch.readyCleaners, "ready cleaner")}, each with availability, and texting is set up.`)], outputs: [] };
   }
@@ -868,7 +868,7 @@ const strategyContent = (row: Doc<"prospectorSettings">) => ({ status: row.statu
 
 async function strategyDraft(env: Env): Promise<Result> {
   const { ctx, now } = env;
-  const href = "/app/agents/prospector/strategy";
+  const href = "/app/agents/prospector/playbook";
   const existing = await ctx.db
     .query("prospectorSettings")
     .withIndex("by_company", (q) => q.eq("companyId", env.company._id))
@@ -930,7 +930,7 @@ async function playbookCheck(env: Env): Promise<Result> {
   const asked = w.escalate.map((value) => ESCALATE_WORDS[value]).filter(Boolean);
   const playbook: Output = {
     kind: "care_playbook",
-    ref: { table: "companies", id: env.company._id, label: "Care's Playbook", href: "/app/agents/customer-care/care-setup" },
+    ref: { table: "companies", id: env.company._id, label: "Care's Playbook", href: "/app/agents/customer-care/playbook" },
     state: w.playbookSaved ? "saved" : "defaults",
     created: false,
     flags: [...(asked.length ? [`You asked for ${asked.join(", ")} to come to you. Check Care's Playbook brings them to you.`] : []), "No refund or credit is ever made automatically."],

@@ -10,7 +10,7 @@ const ICON: Record<string, LucideIcon> = {
   messaging: MessageSquareText,
   "company-messages": Mail,
   "email-branding": Palette,
-  integrations: Plug,
+  "connected-apps": Plug,
   developers: CodeIcon,
   assistants: MessagesSquare,
   ai: Sparkles,

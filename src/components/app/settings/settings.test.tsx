@@ -603,7 +603,7 @@ describe("the overview and navigation", () => {
     expect(navResults("quiet hours", "owner").sections.map((row) => row.id)).toEqual(["messaging"]);
     expect(navResults("ein", "owner").sections.map((row) => row.id)).toContain("business");
     expect(navResults("no-show", "office").shortcuts.map((row) => row.href)).toEqual(["/app/agents/dispatch/playbook"]);
-    expect(navResults("hiring inbox", "owner").shortcuts.map((row) => row.href)).toContain("/app/agents/recruiter/hiring-setup");
+    expect(navResults("hiring inbox", "owner").shortcuts.map((row) => row.href)).toContain("/app/agents/recruiter/playbook");
     // Customer invoicing is the Owner's; Selestial's own invoices are Plan & usage.
     expect(navResults("invoices", "office").shortcuts).toEqual([]);
     expect(navResults("invoices", "owner").sections.map((row) => row.id)).toContain("billing");
@@ -651,7 +651,7 @@ describe("the setup status", () => {
       { section: "business", state: "attention", words: "The company's legal name is missing." },
       { section: "messaging", state: "incomplete", words: "The company's legal name is missing." },
       { section: "agents", state: "attention", words: "Dispatch is paused and sends nothing." },
-      { section: "integrations", state: "attention", words: "2 connections need attention." },
+      { section: "connected-apps", state: "attention", words: "2 connections need attention." },
       { section: "agreements", state: "attention", words: "The Owner has not accepted the terms." },
     ]);
     const cards = settingsCards("owner", rows);
@@ -671,7 +671,7 @@ describe("the setup status", () => {
       ["business", "ready"],
       ["messaging", "ready"],
       ["agents", "ready"],
-      ["integrations", "none"],
+      ["connected-apps", "none"],
     ]);
     expect(setupStatus({ role: "owner", configured: false, operations: [], appIssues: 0 })[0].state).toBe("incomplete");
     // A check that has not run is never shown as ready.

@@ -1,6 +1,6 @@
 # Google integrations
 
-One connection **per Google tool** — Drive (with Docs and Sheets), Calendar, Business Profile, Google Ads, and conversion reporting — each started by the Owner from that tool's own card under **Settings › Integrations** (`/app/settings/integrations`); Manage opens the tool inside its card. Conversion reporting is connected inside the Google Ads card. Each tool has its own sign-in, Google account (they may differ), grant (`include_granted_scopes=false`), sealed token, chosen resources and disconnect. Disconnecting a tool revokes at Google only when no other connected tool uses the same Google account, because Google revokes per account, not per tool. Rows from before this change are moved with `npx convex run google:migrateToPerTool`.
+One connection **per Google tool** — Drive (with Docs and Sheets), Calendar, Business Profile, Google Ads, and conversion reporting — each started by the Owner from that tool's own card under **Settings › Integrations** (`/app/settings/connected-apps`); Manage opens the tool inside its card. Conversion reporting is connected inside the Google Ads card. Each tool has its own sign-in, Google account (they may differ), grant (`include_granted_scopes=false`), sealed token, chosen resources and disconnect. Disconnecting a tool revokes at Google only when no other connected tool uses the same Google account, because Google revokes per account, not per tool. Rows from before this change are moved with `npx convex run google:migrateToPerTool`.
 It is separate from signing in to Selestial with Google (Clerk). Platform credentials (Maps, Routes,
 Gemini, Pub/Sub, the Ads developer token) are Selestial's and never mix with a company's OAuth grant.
 
@@ -36,7 +36,7 @@ Rules that hold everywhere:
 
 ## Google Sheets (December 11, 2026)
 
-Settings › Integrations › Google Sheets (`/app/settings/integrations/google-sheets`, `convex/googleSheets.ts`):
+Settings › Integrations › Google Sheets (`/app/settings/connected-apps/google-sheets`, `convex/googleSheets.ts`):
 "Import business records from a spreadsheet you choose." One-time, reviewed imports only. Nothing syncs and nothing
 is written to the sheet.
 

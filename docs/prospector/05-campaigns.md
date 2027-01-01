@@ -103,7 +103,7 @@ has no approved rate. Edits (`editDraft`) are held to the same checks. Follow-up
 - **Opening the page** changes only a view count, after the page has rendered in a browser; a prefetch or a mail
   scanner creates nothing, marks no interest, holds no time and stops no outreach. The page shows the company's name
   and services, never the recipient's details, so a forward shows nothing private.
-- **Walkthrough hours** (Playbook › Walkthrough hours, `/app/agents/prospector/strategy?part=hours`, `salesWalkthroughs.ts`): who goes, length, buffer,
+- **Walkthrough hours** (Playbook › Walkthrough hours, `/app/agents/prospector/playbook?part=hours`, `salesWalkthroughs.ts`): who goes, length, buffer,
   notice, how far ahead, hours by weekday, days off. Open times exclude scheduled assessments and held requests;
   `requireOpen` rechecks a time in the same transaction that holds it, so one time is booked once.
 - **No open times** (or no hours): the page takes a walkthrough request instead. **Quote request**: the same form

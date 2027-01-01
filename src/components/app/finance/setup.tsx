@@ -276,7 +276,7 @@ function Reminders({ data }: { data: Settings }) {
           <EmailInput value={replyTo} onChange={(text) => setReplyTo(text)} placeholder="billing@yourcompany.com" />
         </Field>
         <p className="text-xs text-muted-foreground">
-          Email or text, the shared sending rules apply: your sending setup (Settings › Compliance), each customer&apos;s recorded permission, the do-not-contact list and quiet hours.
+          Email or text, the shared sending rules apply: your sending setup (Settings › Email &amp; texting), each customer&apos;s recorded permission, the do-not-contact list and quiet hours.
         </p>
         <FormError message={error} />
         <div className="flex items-center justify-end gap-3">

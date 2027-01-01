@@ -107,7 +107,7 @@ export function RecruiterOverviewScreen() {
         { label: "Interviews", href: "/app/agents/recruiter/interviews" },
         { label: "Staffing requests", href: "/app/agents/recruiter/staffing" },
         { label: "Application forms", href: "/app/agents/recruiter/forms" },
-        { label: "Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
+        { label: "Hiring setup", href: "/app/agents/recruiter/playbook" },
         ...(role !== "office" ? [{ label: "Guided setup", href: "/app/agents/recruiter/setup" }] : []),
       ]}
       overview={overview}
@@ -156,7 +156,7 @@ export function RecruiterOverviewScreen() {
             <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
               <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
               {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
-              <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />} className="max-sm:h-11">
+              <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/playbook#inbox" />} className="max-sm:h-11">
                 {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}
               </Button>
             </p>

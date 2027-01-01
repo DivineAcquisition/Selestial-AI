@@ -52,7 +52,7 @@
             "checkedAt": 1803916800001,
             "label": "Sending from your mailbox",
             "next": {
-              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+              "href": "/app/settings/connected-apps?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
               "label": "Connect your Gmail"
             },
             "owner": "owner",
@@ -149,7 +149,7 @@
           "id": "0000000010025prospectorCampaigns",
           "name": "Austin offices",
           "next": {
-            "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+            "href": "/app/settings/connected-apps?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
             "label": "Fix sending"
           },
           "pausedReason": null,
@@ -205,7 +205,7 @@
             "checkedAt": 1803916800001,
             "label": "Sending from your mailbox",
             "next": {
-              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+              "href": "/app/settings/connected-apps?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
               "label": "Connect your Gmail"
             },
             "owner": "owner",
@@ -423,7 +423,7 @@
             "checkedAt": 1803916800001,
             "label": "Sending from your mailbox",
             "next": {
-              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector%2Fcampaigns%2F0000000010025prospectorCampaigns%3Fstep%3Dwhen",
+              "href": "/app/settings/connected-apps?tool=gmail&return=%2Fapp%2Fagents%2Fprospector%2Fcampaigns%2F0000000010025prospectorCampaigns%3Fstep%3Dwhen",
               "label": "Connect your Gmail"
             },
             "owner": "owner",

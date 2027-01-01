@@ -40,7 +40,7 @@ const statusCard = {
   details: ["Gmail · hiring@…: Reconnect needed"],
   checkedAt: AT - 3_600_000,
   stale: false,
-  fix: { label: "Reconnect", href: "/app/settings/integrations?tool=gmail" },
+  fix: { label: "Reconnect", href: "/app/settings/connected-apps?tool=gmail" },
   guide: null,
   canCheck: true,
   noCheck: null,
@@ -141,7 +141,7 @@ describe("Support assistant: an answer", () => {
     const html = answers(requestId);
     expect(html).toContain("Email connection");
     expect(html).toContain("Reconnect needed");
-    expect(html).toContain('href="/app/settings/integrations?tool=gmail"');
+    expect(html).toContain('href="/app/settings/connected-apps?tool=gmail"');
     expect(html).toContain("Last confirmed");
     expect(html).toContain("Check again");
     // Facts carry their own time, and say they were read earlier rather than live.

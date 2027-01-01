@@ -72,7 +72,7 @@ describe("connecting an inbox with purposes", () => {
   it("comes back to Connected apps, keeps the purposes, tells the Owner, and lists the agents that use it", async () => {
     const s = await setup();
     const { response, connectionId } = await connectShared(s, ["sales", "care"]);
-    expect(response.headers.get("Location")).toMatch(/^https:\/\/app\.selestial\.test\/app\/settings\/integrations\?tool=gmail&result=confirm&pending=[A-Za-z0-9_-]{20,}$/);
+    expect(response.headers.get("Location")).toMatch(/^https:\/\/app\.selestial\.test\/app\/settings\/connected-apps\?tool=gmail&result=confirm&pending=[A-Za-z0-9_-]{20,}$/);
     const listed = await s.as.query(api.inboxes.list, { companyId: s.companyId });
     const inbox = listed.inboxes.find((row) => row.id === connectionId)!;
     expect(inbox).toMatchObject({ status: "connected", state: "Connected", legacy: false, canSend: true, agents: ["sales", "retention"], findings: null });

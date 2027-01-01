@@ -47,7 +47,7 @@ describe("Owner recovery and notifications", () => {
     expect(open[0]).toMatchObject({
       title: "Your hiring inbox needs reconnecting",
       affected: "Recruiter can't check new applications. Your existing applicants are saved.",
-      action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/integrations?tool=gmail" },
+      action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/connected-apps?tool=gmail" },
       tone: "action",
     });
     expect(open[0].places).toEqual(["home", "integrations"]);

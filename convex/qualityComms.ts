@@ -56,8 +56,8 @@ export const startQuoReading = ownerMutation({
   handler: async (ctx, args) => {
     if (![0, 7, 30].includes(args.readDays)) throw userError("Choose to read from now, or from 7 or 30 days back.");
     const quo = await quoConnectionOf(ctx, ctx.companyId);
-    if (!quo || quo.status === "disconnected") throw userError("Connect Quo first in Settings › Integrations › Quo. Quality reads calls through that same connection.");
-    if (!quo.selected.length) throw userError("Choose the Quo numbers Selestial may use in Settings › Integrations › Quo first. Quality reads calls on those numbers.");
+    if (!quo || quo.status === "disconnected") throw userError("Connect Quo first in Settings › Connected apps › Quo. Quality reads calls through that same connection.");
+    if (!quo.selected.length) throw userError("Choose the Quo numbers Selestial may use in Settings › Connected apps › Quo first. Quality reads calls on those numbers.");
     const now = Date.now();
     const existing = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", "quo")).take(5)).find((c) => c.status !== "disconnected");
     const fields = { quoConnectionId: quo._id, status: "checking" as const, numbers: numbersOf(quo), problem: undefined, failures: 0 };
@@ -134,7 +134,7 @@ export const check = internalAction({
     if (!found) return null;
     const quo = await keyFor(ctx, found.quoConnectionId);
     if (!quo || quo.connection.status === "disconnected") {
-      await ctx.runMutation(internal.qualityComms.checked, { connectionId: args.connectionId, ok: false, problem: "The Quo connection isn't usable. Check it in Settings › Integrations › Quo.", expired: true });
+      await ctx.runMutation(internal.qualityComms.checked, { connectionId: args.connectionId, ok: false, problem: "The Quo connection isn't usable. Check it in Settings › Connected apps › Quo.", expired: true });
       return null;
     }
     const api = quoClient(quo.key);
@@ -199,7 +199,7 @@ export const syncBegin = internalMutation({
     if (!company || !qualitySettings(company).readPhonePlatform) return null;
     const quo = await ctx.db.get(connection.quoConnectionId);
     if (!quo || quo.status === "disconnected") {
-      await ctx.db.patch(connection._id, { status: "expired", problem: "The Quo connection was disconnected. Connect Quo again in Settings › Integrations › Quo." });
+      await ctx.db.patch(connection._id, { status: "expired", problem: "The Quo connection was disconnected. Connect Quo again in Settings › Connected apps › Quo." });
       return null;
     }
     const now = Date.now();
@@ -254,7 +254,7 @@ export const sync = internalAction({
     if (!begun) return null;
     const quo = await keyFor(ctx, begun.quoConnectionId);
     if (!quo) {
-      await ctx.runMutation(internal.qualityComms.syncFinish, { connectionId: args.connectionId, ok: false, problem: "The Quo connection's key could not be read. Check it in Settings › Integrations › Quo.", expired: true });
+      await ctx.runMutation(internal.qualityComms.syncFinish, { connectionId: args.connectionId, ok: false, problem: "The Quo connection's key could not be read. Check it in Settings › Connected apps › Quo.", expired: true });
       return null;
     }
     const api = quoClient(quo.key);

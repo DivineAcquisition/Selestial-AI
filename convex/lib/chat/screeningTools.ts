@@ -37,7 +37,7 @@ import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
 const asMember = (ctx: ToolCtx) => ({ ...ctx, companyId: ctx.company._id }) as unknown as MutationCtx & MemberAccess;
-const roleHref = (needId: Id<"hiringNeeds">, section: "screening" | "path") => `/app/agents/recruiter/hiring-setup?role=${needId}&section=${section}#roles`;
+const roleHref = (needId: Id<"hiringNeeds">, section: "screening" | "path") => `/app/agents/recruiter/playbook?role=${needId}&section=${section}#roles`;
 
 const ROLE: Field = { type: "string", optional: true, max: 120, description: "The role's title or id. Leave out when the company has one open role." };
 const DAYS: Field = { type: "array", optional: true, maxItems: 7, items: { type: "string", enum: WEEKDAYS } };

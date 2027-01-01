@@ -228,7 +228,7 @@ export const CONTROL_TOOLS: ChatTool[] = [
     name: "record_message_permission",
     label: "Recording their permission",
     description:
-      "Record that a client, cleaner or applicant agreed to (or asked to stop) being messaged on one channel, from what the person tells you, once they approve it. Use it when a message couldn't go because no permission is on record: ask how and when they agreed, and never assume it, suggest it or word it for them. A past STOP still holds. Marketing texts need the exact wording they agreed to, which is chosen in Settings › Compliance.",
+      "Record that a client, cleaner or applicant agreed to (or asked to stop) being messaged on one channel, from what the person tells you, once they approve it. Use it when a message couldn't go because no permission is on record: ask how and when they agreed, and never assume it, suggest it or word it for them. A past STOP still holds. Marketing texts need the exact wording they agreed to, which is chosen in Settings › Email & texting.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,

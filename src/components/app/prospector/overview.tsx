@@ -173,7 +173,7 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
                     {!o.sending.mailbox.ok && canManage ? (
                       <>
                         {" "}
-                        <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/integrations">
+                        <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/connected-apps">
                           {o.sending.mailbox.state === "none" ? "Connect a mailbox" : "Reconnect it"}
                         </Link>
                       </>

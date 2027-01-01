@@ -177,7 +177,7 @@ function Decide({ detail, who, planned, now, timezone, className, route }: { det
         <div className="mt-4 flex flex-1 flex-col gap-4">
           {terms ? (
             <ul className="grid gap-2.5">
-              <Fact icon={CircleDollarSign}>{terms.pay ?? <Link className="underline underline-offset-4" href={`/app/agents/recruiter/hiring-setup?role=${terms.needId}#roles`}>Approve this role’s pay first</Link>}</Fact>
+              <Fact icon={CircleDollarSign}>{terms.pay ?? <Link className="underline underline-offset-4" href={`/app/agents/recruiter/playbook?role=${terms.needId}#roles`}>Approve this role’s pay first</Link>}</Fact>
               {interview?.status === "confirmed" && interview.startsAt ? <Fact icon={CalendarIcon}>Interview {interview.startsAt > now ? "" : "was "}{whenLabel(interview.startsAt, now, timezone)}</Fact> : null}
               {planned ? <Fact icon={Mail}>Recruiter reminds {who} {whenLabel(planned, now, timezone)}</Fact> : null}
               {mode === "words" ? null : <Fact icon={CalendarIcon}>{expect}</Fact>}

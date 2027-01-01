@@ -190,7 +190,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
       {broken || !overview.inboxConnected ? (
         <Notice tone="warning">
           {broken ? "A hiring inbox can’t be read, so new mail may be missing. " : "No hiring inbox is connected, so applications sent by email aren’t seen. "}
-          <Link className="font-semibold underline underline-offset-4" href={`${ROOT}/hiring-setup#inbox`}>
+          <Link className="font-semibold underline underline-offset-4" href={`${ROOT}/playbook#inbox`}>
             {broken ? "Fix it" : "Connect one"}
           </Link>
         </Notice>
@@ -220,7 +220,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
           <RecruiterHomeCard applicants={0} />
           {manager ? (
             <div className="grid gap-3 @3xl/main:grid-cols-3">
-              <Choice icon={BroomIcon} trace title={needs.length ? "Look at your roles" : "Add the role"} detail="What the work is, where and when" href={`${ROOT}/hiring-setup#roles`} />
+              <Choice icon={BroomIcon} trace title={needs.length ? "Look at your roles" : "Add the role"} detail="What the work is, where and when" href={`${ROOT}/playbook#roles`} />
               <Choice icon={FileText} title="Create application" detail="The questions people answer" onPress={create} />
               <Choice icon={UserPlusIcon} title="Bring people in" detail="One by one, or from a file" href={`${ROOT}/applicants?import=new`} />
             </div>
@@ -248,13 +248,13 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
 
       <nav aria-label="Everything else" className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-4">
         {people.held || rules?.screening.on ? <Door icon={PauseCircleIcon} title={`${people.held.toLocaleString("en-US")} on hold`} href={HOLD_LIST} /> : <Door icon={Users} title="Everyone" href={`${ROOT}/applicants`} />}
-        <Door icon={BroomIcon} title={only ? "The role" : roles.length ? `${roles.length} roles` : "Roles"} href={only ? `${ROOT}/hiring-setup?role=${only._id}#roles` : `${ROOT}/hiring-setup#roles`} />
+        <Door icon={BroomIcon} title={only ? "The role" : roles.length ? `${roles.length} roles` : "Roles"} href={only ? `${ROOT}/playbook?role=${only._id}#roles` : `${ROOT}/playbook#roles`} />
         {only && (rules?.screening.on || rules?.screening.available) ? (
-          <Door icon={ListChecks} title="What it requires" href={`${ROOT}/hiring-setup?role=${only._id}&section=screening#roles`} />
+          <Door icon={ListChecks} title="What it requires" href={`${ROOT}/playbook?role=${only._id}&section=screening#roles`} />
         ) : (
           <Door icon={CalendarIcon} title="Interviews" href={`${ROOT}/interviews`} />
         )}
-        <Door icon={Settings2} title="How it works" href={`${ROOT}/hiring-setup`} />
+        <Door icon={Settings2} title="How it works" href={`${ROOT}/playbook`} />
       </nav>
     </div>
   );

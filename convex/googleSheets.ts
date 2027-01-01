@@ -1,5 +1,5 @@
 /**
- * Settings › Integrations › Google Sheets: import business records from a spreadsheet the Owner chooses.
+ * Settings › Connected apps › Google Sheets: import business records from a spreadsheet the Owner chooses.
  *
  * The first release is one-time, reviewed imports. There is no live sync and nothing is written back to a sheet.
  *

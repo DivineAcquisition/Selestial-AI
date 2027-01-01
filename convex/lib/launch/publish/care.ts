@@ -55,7 +55,7 @@ async function ownInbox(env: Env): Promise<Outcome | null> {
   const inbox = rows.find((row) => row.status === "connected" && purposesOf(row).includes("care")) ?? rows.find((row) => row.status === "connected") ?? null;
   if (!inbox) {
     const lost = rows[0];
-    return lost ? needsYou(`${lost.address} needs to be connected again before Care can read it.`, "Reconnect Gmail", "/app/settings/integrations", { facts: [{ label: "Address", value: `${lost.address} (not connected)` }] }) : null;
+    return lost ? needsYou(`${lost.address} needs to be connected again before Care can read it.`, "Reconnect Gmail", "/app/settings/connected-apps", { facts: [{ label: "Address", value: `${lost.address} (not connected)` }] }) : null;
   }
   // They chose this inbox for customers, and allowed it. Care reads from now on: nothing already in the inbox.
   let changed = false;

@@ -61,7 +61,7 @@ describe("operations addresses", () => {
     expect(views.viewHref("/app/agents/prospector", new URLSearchParams("view=activity"), "overview", false)).toBe("/app/agents/prospector");
     // The server's "Review permissions" link opens the right agent's own permissions.
     expect(views.permissionsLinkFor("/app/settings/agents", "marketing")).toBe("/app/settings/agents?agent=marketing");
-    expect(views.permissionsLinkFor("/app/agents/marketing/setup", "marketing")).toBe("/app/agents/marketing/setup");
+    expect(views.permissionsLinkFor("/app/agents/marketing/playbook", "marketing")).toBe("/app/agents/marketing/playbook");
   });
 });
 
@@ -144,7 +144,7 @@ describe("one agent's Controls", () => {
   });
 });
 
-describe("Settings › Agents", () => {
+describe("Settings › Agent permissions", () => {
   it("lists every agent compactly with Manage, and keeps the team-wide stop apart", () => {
     path = "/app/settings/agents";
     data["permissions:list"] = permissions([]);
@@ -173,7 +173,7 @@ describe("Settings › Agents", () => {
 
 // With VISUAL_OUT set, the pages are written out for tests/visual/agent-operations.mjs to screenshot.
 describe.skipIf(!process.env.VISUAL_OUT)("visual snapshots", () => {
-  it("writes Marketing's Overview and Controls, and Settings › Agents", async () => {
+  it("writes Marketing's Overview and Controls, and Settings › Agent permissions", async () => {
     const { writeFileSync } = await import("node:fs");
     const { MarketingOverviewScreen } = await import("../marketing/overview");
     const out = process.env.VISUAL_OUT!;

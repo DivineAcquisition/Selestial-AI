@@ -46,12 +46,12 @@ export const CHECKLIST: Record<Row, ChecklistRow> = {
     repair: "Fill in the missing answer, then approve again.", home: { label: "Agreement templates", href: "/app/agreements/templates" },
   },
   sales: {
-    title: "Booking pages", agent: "sales",
+    title: "Booking forms", agent: "sales",
     outcome: "Two links you can send today: one for homes, one for businesses.",
     source: "bookingExperiences, bookingExperienceVersions", handledBy: "lib/launch/publish/forms.ts",
     operation: "bookingExperiences.publishDefinition",
     proof: "The published page opens from outside the app, and a test submission goes through every step.",
-    repair: "Fix what the page names, then publish again.", home: { label: "Booking pages", href: "/app/agents/sales/booking-forms" },
+    repair: "Fix what the page names, then publish again.", home: { label: "Booking forms", href: "/app/agents/sales/booking-forms" },
   },
   recruiter: {
     title: "Application pages", agent: "recruiter",
@@ -59,7 +59,7 @@ export const CHECKLIST: Record<Row, ChecklistRow> = {
     source: "applicationForms, hiringNeeds", handledBy: "lib/launch/publish/hiring.ts",
     operation: "Publish the form, attach it to its own role and open the role to the public",
     proof: "The role is open on its own address with its own published form, whichever form is the default.",
-    repair: "Answer what the role still needs, then open it.", home: { label: "Hiring roles", href: "/app/agents/recruiter/hiring-setup#roles" },
+    repair: "Answer what the role still needs, then open it.", home: { label: "Hiring roles", href: "/app/agents/recruiter/playbook#roles" },
   },
   workflows: {
     title: "Workflows", agent: null,
@@ -156,7 +156,7 @@ export function headline(items: readonly Counted[]): { ready: boolean; title: st
   const states = ROWS.map((row) => rowState(items.filter((item) => item.row === row)));
   const apply = states.filter((state) => state !== "not_applicable");
   const rowsReady = apply.filter((state) => state === "ready").length;
-  // Without booking pages nobody can book, whatever else is done: a company with no plan is not ready.
+  // Without booking forms nobody can book, whatever else is done: a company with no plan is not ready.
   const canSell = !items.some((item) => item.row === "sales" && item.state === "not_on_plan");
   const ready = apply.length > 0 && rowsReady === apply.length && canSell;
   return { ready, title: ready ? "Your business is ready" : "Your setup is in progress", rowsReady, rowsThatApply: apply.length, notOnPlan: items.filter((item) => item.state === "not_on_plan").length, working: items.filter((item) => MOVING.includes(item.state)).length, needsYou: items.filter((item) => item.state === "needs_you").length };

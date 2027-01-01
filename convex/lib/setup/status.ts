@@ -165,7 +165,7 @@ function onRecord(s: Snapshot): Record<OutcomeId, { label: string; href: string 
       ...(s.sales.openInquiries ? [{ label: n(s.sales.openInquiries, "open inquiry", "open inquiries"), href: "/app/agents/sales/pipeline" }] : []),
     ],
     recruiter: [
-      ...(s.recruiter.openNeeds ? [{ label: n(s.recruiter.openNeeds, "open role"), href: "/app/agents/recruiter/hiring-setup" }] : s.recruiter.draftNeedId ? [{ label: "A draft role", href: "/app/agents/recruiter/hiring-setup" }] : []),
+      ...(s.recruiter.openNeeds ? [{ label: n(s.recruiter.openNeeds, "open role"), href: "/app/agents/recruiter/playbook" }] : s.recruiter.draftNeedId ? [{ label: "A draft role", href: "/app/agents/recruiter/playbook" }] : []),
       ...(s.recruiter.applications ? [{ label: n(s.recruiter.applications, "application"), href: "/app/agents/recruiter/applicants" }] : []),
     ],
     dispatch: [
@@ -177,8 +177,8 @@ function onRecord(s: Snapshot): Record<OutcomeId, { label: string; href: string 
       ...(s.retention.activePlans ? [{ label: n(s.retention.activePlans, "recurring plan"), href: "/app/agents/retention" }] : []),
     ],
     marketing: w?.marketing.campaignId ? [{ label: w.marketing.campaignName ?? "A campaign", href: `/app/agents/marketing/campaigns/${w.marketing.campaignId}` }] : [],
-    prospector: w && (w.prospector.status === "draft" || w.prospector.status === "active") ? [{ label: w.prospector.status === "active" ? "A confirmed strategy" : "A draft strategy", href: "/app/agents/prospector/strategy" }] : [],
-    care: w?.care.playbookSaved ? [{ label: "A saved Care playbook", href: "/app/agents/customer-care/care-setup" }] : [],
+    prospector: w && (w.prospector.status === "draft" || w.prospector.status === "active") ? [{ label: w.prospector.status === "active" ? "A confirmed strategy" : "A draft strategy", href: "/app/agents/prospector/playbook" }] : [],
+    care: w?.care.playbookSaved ? [{ label: "A saved Care playbook", href: "/app/agents/customer-care/playbook" }] : [],
     quality: w?.quality.standardId ? [{ label: w.quality.standardName ?? "A quality standard", href: "/app/agents/quality/standards" }] : [],
   };
 }

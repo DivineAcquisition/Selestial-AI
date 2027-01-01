@@ -215,7 +215,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
       {/* Top bar */}
       <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
-          <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+          <Link href={ROOT} aria-label="All booking forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
           {/* The name is a field here, so the page's heading is said only to a screen reader. */}
@@ -282,7 +282,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         </Notice>
       ) : null}
       {save.kind === "error" ? <FormError message={`Not saved: ${save.message}`} /> : null}
-      {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking experiences. You can look around.</Notice> : null}
+      {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking forms. You can look around.</Notice> : null}
 
       {/* Small screens: switch between editing and the preview. */}
       <SegmentedControl

@@ -59,7 +59,7 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         title: hiring ? "Your hiring inbox needs reconnecting" : "Your inbox needs reconnecting",
         affected: hiring ? "Recruiter can't check new applications. Your existing applicants are saved." : "Agents can't read new mail in this inbox. Everything already read is saved.",
         done: selestialDid(incident, ""),
-        action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/integrations?tool=gmail" },
+        action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/connected-apps?tool=gmail" },
         places: ["home", "integrations"],
         tone: "action",
       };
@@ -69,7 +69,7 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         title: "We're having trouble reading your inbox",
         affected: "New mail may reach your agents late. Everything already read is saved.",
         done: selestialDid(incident, "Selestial is reading it again every 10 minutes"),
-        action: { kind: "link", label: "Review the inbox", href: "/app/settings/integrations?tool=gmail" },
+        action: { kind: "link", label: "Review the inbox", href: "/app/settings/connected-apps?tool=gmail" },
         places: ["home", "integrations"],
         tone: "info",
       };
@@ -78,7 +78,7 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         title: "Google needs reconnecting",
         affected: incident.impact,
         done: selestialDid(incident, ""),
-        action: { kind: "link", label: "Reconnect Google", href: "/app/settings/integrations#google" },
+        action: { kind: "link", label: "Reconnect Google", href: "/app/settings/connected-apps#google" },
         places: ["home", "integrations"],
         tone: "action",
       };
@@ -87,7 +87,7 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         title: "A Google task couldn't finish",
         affected: "One piece of work with Google stopped after its retries. Nothing else is affected.",
         done: incident.state === "waiting_owner" ? "It waits for Google to be reconnected." : selestialDid(incident, ""),
-        action: incident.state === "waiting_owner" ? { kind: "link", label: "Reconnect Google", href: "/app/settings/integrations#google" } : { kind: "none" },
+        action: incident.state === "waiting_owner" ? { kind: "link", label: "Reconnect Google", href: "/app/settings/connected-apps#google" } : { kind: "none" },
         places: ["home", "integrations"],
         tone: incident.state === "waiting_owner" ? "action" : "info",
       };
@@ -105,12 +105,12 @@ export function ownerCard(incident: Doc<"incidents">): OwnerCard | null {
         title: "QuickBooks needs reconnecting",
         affected: "Selestial can't reach your QuickBooks company until you reconnect it. Nothing in QuickBooks was changed.",
         done: selestialDid(incident, ""),
-        action: { kind: "link", label: "Reconnect QuickBooks", href: "/app/settings/integrations/quickbooks" },
+        action: { kind: "link", label: "Reconnect QuickBooks", href: "/app/settings/connected-apps/quickbooks" },
         places: ["home", "integrations"],
         tone: "action",
       };
     case "company_account_stopped": {
-      const at = { highlevel: { label: "Reconnect HighLevel", href: "/app/settings/integrations/highlevel" }, quo: { label: "Open Quo settings", href: "/app/settings/integrations/quo" }, square: { label: "Reconnect Square", href: "/app/finance/setup" } }[incident.provider as "highlevel" | "quo" | "square"];
+      const at = { highlevel: { label: "Reconnect HighLevel", href: "/app/settings/connected-apps/highlevel" }, quo: { label: "Open Quo settings", href: "/app/settings/connected-apps/quo" }, square: { label: "Reconnect Square", href: "/app/finance/setup" } }[incident.provider as "highlevel" | "quo" | "square"];
       if (!at) return null;
       return {
         title: incident.provider === "quo" ? incident.title.replace("the company's", "your").replace("The company's", "Your") : incident.title,

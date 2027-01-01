@@ -62,7 +62,7 @@ const resultsOf = async (s: S, tool: string) =>
       .map((row) => ({ status: row.status, summary: row.summary ?? null, data: row.result ? (JSON.parse(row.result) as Record<string, unknown>) : null })),
   );
 
-describe("Booking Experiences in Company Chat", () => {
+describe("Booking forms in Company Chat", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

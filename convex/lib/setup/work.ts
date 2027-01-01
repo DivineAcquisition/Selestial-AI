@@ -81,7 +81,7 @@ export async function salesWork(ctx: QueryCtx, company: Doc<"companies">, readin
     href: `/app/agents/sales/pipeline?opportunity=${row._id}`,
   }));
   const used = [services.length ? `${plural(services.length, "published service")}` : "No published service yet", `${plural(open.length, "open inquiry", "open inquiries")}`];
-  if (bookingDraft) used.push(`The booking page draft "${bookingDraft.name}"`);
+  if (bookingDraft) used.push(`The booking form draft "${bookingDraft.name}"`);
   const uncertain = gapsOf(readiness);
   // Readiness already says so when it counts the missing service; say it once.
   if (!services.length && !uncertain.some((line) => /service/i.test(line))) uncertain.push("Without a published service and price, Sales takes quote requests instead of quoting firmly.");
@@ -93,7 +93,7 @@ export async function salesWork(ctx: QueryCtx, company: Doc<"companies">, readin
         ? { words: `Decide the next step for ${plural(attention.length, "inquiry", "inquiries")}`, href: "/app/agents/sales/pipeline" }
         : !services.length
           ? { words: "Publish one service so Sales can quote", href: "/app/services" }
-          : { words: "Share your booking page to start taking inquiries", href: "/app/agents/sales/booking-forms" };
+          : { words: "Share your booking form to start taking inquiries", href: "/app/agents/sales/booking-forms" };
 
   return {
     status: open.length || waiting.length ? "ready_for_review" : "waiting",
@@ -155,7 +155,7 @@ export async function recruiterWork(ctx: QueryCtx, company: Doc<"companies">, re
         : screening > 0
           ? { words: `Review ${plural(screening, "application")} waiting`, href: "/app/agents/recruiter/screening" }
           : !hasInbox
-            ? { words: "Connect the hiring inbox to find people who already applied", href: "/app/agents/recruiter/hiring-setup" }
+            ? { words: "Connect the hiring inbox to find people who already applied", href: "/app/agents/recruiter/playbook" }
             : { words: "Share where people can apply", href: "/app/agents/recruiter/hiring-needs" };
 
   return {

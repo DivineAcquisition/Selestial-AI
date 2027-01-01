@@ -18,10 +18,10 @@ export const SALES_BOOKING_TOOLS: AgentTool[] = [
   defineTool({
     name: "publish_booking_form",
     agent: "sales",
-    description: "Publish a booking form (booking experience) you prepared, so customers can book from it. The Owner always approves first. Build or change it before this with use_app_action (create_booking_experience, edit_booking_experience).",
+    description: "Publish a booking form you prepared, so customers can book from it. The Owner always approves first. Build or change it before this with use_app_action (create_booking_experience, edit_booking_experience).",
     risk: "internal_write",
     action: "sales.publish_booking_form",
-    input: { type: "object", properties: { experienceId: idField("booking experience") } },
+    input: { type: "object", properties: { experienceId: idField("booking form") } },
     async review(ctx, input) {
       const experience = await own(ctx, "bookingExperiences", input.experienceId);
       if (!experience) return { summary: "Publish a booking form", refuse: "There is no such booking form." };

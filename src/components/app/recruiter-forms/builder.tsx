@@ -404,7 +404,7 @@ function SharePanel({ screening, roles, careersUrl, published, onSend, canSend }
             {role.publicApply && role.url ? <Snippets url={role.url} /> : <p className="text-xs text-muted-foreground">Turn on the public page for this role in Application forms.</p>}
             {screening ? (
               <p className="text-xs text-muted-foreground">
-                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/hiring-setup?role=${role.id}&section=screening#roles`}>Choose what {role.title} requires</Link>, and how its answers are screened.
+                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/playbook?role=${role.id}&section=screening#roles`}>Choose what {role.title} requires</Link>, and how its answers are screened.
               </p>
             ) : null}
           </div>

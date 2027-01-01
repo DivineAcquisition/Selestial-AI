@@ -149,7 +149,7 @@ function QuoPanel({ data }: { data: Playbook }) {
     <div className="grid gap-3 p-4">
       <p className="text-sm text-foreground">Quality reads calls, transcripts Quo has finished, Quo&rsquo;s own summaries and incoming texts through the same Quo connection your agents text through: one key, one setup. Selestial never copies recordings, changes recording settings, or sends anything to read.</p>
       {!shared ? (
-        <p className="text-sm text-muted-foreground">Quo isn&rsquo;t connected. {owner ? <Link className="font-medium text-brand-300 underline-offset-4 hover:underline" href="/app/settings/integrations/quo">Connect it in Settings › Integrations › Quo</Link> : "The Owner connects it in Settings › Integrations › Quo."}</p>
+        <p className="text-sm text-muted-foreground">Quo isn&rsquo;t connected. {owner ? <Link className="font-medium text-brand-300 underline-offset-4 hover:underline" href="/app/settings/connected-apps/quo">Connect it in Settings › Connected apps › Quo</Link> : "The Owner connects it in Settings › Connected apps › Quo."}</p>
       ) : (
         <>
           <p className="text-xs text-muted-foreground">Connected numbers: {shared.numbers.length ? shared.numbers.join(", ") : "none chosen yet"}{shared.webhook ? "" : " · Quo's notices aren't set up yet, so new calls arrive only when Quality next checks"}</p>

@@ -97,7 +97,7 @@ export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
             {shared === "post" ? "Post copied" : "Share a hiring post"}
           </Button>
           {checklist.inbox.connected || !state.owner ? null : (
-            <Button variant="outline" size="sm" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
+            <Button variant="outline" size="sm" render={<Link href="/app/agents/recruiter/playbook#inbox" />}>
               <IntegrationMark id="gmail" size="xs" />
               Connect Gmail
             </Button>

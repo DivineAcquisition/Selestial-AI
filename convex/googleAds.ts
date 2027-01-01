@@ -223,7 +223,7 @@ async function adsAccount(ctx: MutationCtx, companyId: Id<"companies">, accountI
   const id = adsCustomerId(accountId);
   const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "ads_account")).take(20);
   const row = rows.find((r) => adsCustomerId(r.externalId) === id && r.access !== "lost");
-  if (!row) throw userError("That ad account is not authorized. The Owner chooses ad accounts under Integrations › Google.");
+  if (!row) throw userError("That ad account is not authorized. The Owner chooses ad accounts under Settings › Connected apps › Google.");
   return row;
 }
 

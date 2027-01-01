@@ -13,7 +13,7 @@ import { stateName } from "../usStates";
 export type Piece = { key: string; row: Row; kind: string; title: string; order: number; about: Record<string, string>; after: string[]; needs: Authorize | null };
 
 export const LINE_WORDS: Record<Line, { form: string; role: string; who: string }> = {
-  residential: { form: "Home booking page", role: "Home cleaner application", who: "homes" },
+  residential: { form: "Home booking form", role: "Home cleaner application", who: "homes" },
   commercial: { form: "Commercial walkthrough page", role: "Commercial cleaner application", who: "businesses" },
 };
 
@@ -37,7 +37,7 @@ export const STARTERS: readonly Starter[] = [
   { key: "completed_work", area: "Quality and Care", title: "Review completed work", by: "workflow", template: "review_work" },
   { key: "failed_inspection", area: "Quality and Care", title: "Handle a failed inspection", by: "agent", agent: "quality", does: "A visit that misses your standard opens a case in Quality, with a correction for you to approve.", href: "/app/agents/quality/cases" },
   { key: "support_request", area: "Quality and Care", title: "Work a support request", by: "agent", agent: "customer-care", does: "Care reads what a client writes, answers what your Playbook covers and brings you the rest.", href: "/app/agents/customer-care" },
-  { key: "urgent", area: "Quality and Care", title: "Escalate something urgent", by: "agent", agent: "customer-care", does: "A safety, damage or theft report goes to your escalation contact at once, day or night.", href: "/app/agents/customer-care/care-setup" },
+  { key: "urgent", area: "Quality and Care", title: "Escalate something urgent", by: "agent", agent: "customer-care", does: "A safety, damage or theft report goes to your escalation contact at once, day or night.", href: "/app/agents/customer-care/playbook" },
   { key: "bad_experience", area: "Quality and Care", title: "Recover a bad experience", by: "workflow", template: "recover_experience" },
   { key: "recurring_check", area: "Retention", title: "Check in with recurring customers", by: "workflow", template: "check_in_recurring" },
   { key: "referral", area: "Retention", title: "Ask a happy customer for a referral", by: "workflow", template: "ask_referral" },

@@ -89,7 +89,7 @@ function GoogleCard({ data }: { data: Connections }) {
       ) : null}
       <p className="text-xs text-muted-foreground">Google&apos;s permission can&apos;t be limited to reading. Selestial&apos;s code reads here, and changes only campaigns Selestial created, from each campaign&apos;s own page. If you never want that, give the Google user you connect Read only access to the ad account in Google Ads.</p>
       {data.canConnect && g.available ? (
-        <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/integrations?tool=ads" />}>
+        <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/connected-apps?tool=ads" />}>
           {g.connected ? "Manage in Connected apps" : "Connect in Connected apps"}
         </Button>
       ) : null}

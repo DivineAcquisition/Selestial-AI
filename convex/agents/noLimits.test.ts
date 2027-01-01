@@ -84,7 +84,7 @@ describe("agents take events by default, and the workflows pick up whenever they
     expect(await s.event(1)).toMatchObject({ outcome: "started" });
     expect(await s.covered()).toEqual({ kind: "paused", by: "run" });
     expect((await s.uncovered()).kind).toBe("level");
-    // Settings › Agents shows it working on its own.
+    // Settings › Agent permissions shows it working on its own.
     const overview = await s.as.query(api.agentRuntime.overview, { companyId: s.companyId });
     expect(overview.agents.find((a) => a.agent === "dispatch")).toMatchObject({ enabled: true, chatOn: true });
   });
@@ -178,7 +178,7 @@ describe("work a person asks for", () => {
     const runs = await t.run((ctx) => ctx.db.query("agentRuns").collect());
     expect(runs.find((run) => run.trigger.name === "agent.routine")).toMatchObject({ requestedBy: { via: "person" } });
 
-    // Stopped from Settings › Agents: nothing more starts.
+    // Stopped from Settings › Agent permissions: nothing more starts.
     await owner.mutation(api.agentRuntime.stopRoutine, { companyId, routineId: routine._id });
     vi.setSystemTime(after.nextAt);
     await t.mutation(internal.agents.runtime.routines.fire, { routineId: routine._id });

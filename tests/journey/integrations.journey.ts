@@ -1,4 +1,4 @@
-/** Settings › Integrations as an Owner opens it: what works, what only connects, what isn't built, and a Jobber connection from before. */
+/** Settings › Connected apps as an Owner opens it: what works, what only connects, what isn't built, and a Jobber connection from before. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { newOwner } from "../onboardingHarness";
@@ -22,7 +22,7 @@ describe("Integrations", () => {
     });
     for (const [name, options] of [["desk", {}], ["phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]] as const) {
       const { page, context } = await j.open("owner-a", options);
-      await page.goto("/app/settings/integrations");
+      await page.goto("/app/settings/connected-apps");
       const ask = page.getByRole("region", { name: "Request an integration" }).or(page.locator("section", { has: page.getByRole("heading", { name: "Request an integration" }) })).first();
       await ask.waitFor({ timeout: 15_000 });
       expect(await page.locator("main").innerText()).not.toMatch(/coming soon|early access/i);

@@ -567,9 +567,9 @@
       },
       "blockers": [
         {
-          "href": "/app/settings/integrations",
+          "href": "/app/settings/connected-apps",
           "key": "mailbox",
-          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations."
+          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Connected apps."
         }
       ],
       "budget": {
@@ -625,7 +625,7 @@
           "address": null,
           "ok": false,
           "state": "none",
-          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations."
+          "words": "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Connected apps."
         },
         "scheduled": 0,
         "today": null

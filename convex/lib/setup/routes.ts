@@ -20,13 +20,13 @@ export type HandoffKind = "integration" | "inbox" | "import" | "migration" | "re
 
 /** `family` allows the page and everything under it; otherwise only the page itself. */
 const RULES: Rule[] = [
-  // Integrations, and where every OAuth provider returns (Google returns to /app/settings/integrations).
+  // Integrations, and where every OAuth provider returns (Google returns to /app/settings/connected-apps).
   { path: "/app/integrations", family: true, kind: "integration" },
-  { path: "/app/settings/integrations", family: true, kind: "integration" },
+  { path: "/app/settings/connected-apps", family: true, kind: "integration" },
   { path: "/app/settings/connections", family: true, kind: "integration" },
   // The recruiting-only hiring inbox connection and the hiring role.
   { path: "/app/agents/recruiter/applicants", family: false, kind: "inbox" },
-  { path: "/app/agents/recruiter/hiring-setup", family: false, kind: "review" },
+  { path: "/app/agents/recruiter/playbook", family: false, kind: "review" },
   { path: "/app/agents/recruiter/hiring-needs", family: false, kind: "review" },
   { path: "/app/agents/recruiter/forms", family: true, kind: "review" },
   // Imports and migration.
@@ -54,9 +54,9 @@ const RULES: Rule[] = [
   { path: "/app/agents/marketing", family: false, kind: "review" },
   { path: "/app/agents/marketing/campaigns", family: true, kind: "review" },
   { path: "/app/agents/prospector", family: false, kind: "review" },
-  { path: "/app/agents/prospector/strategy", family: false, kind: "review" },
+  { path: "/app/agents/prospector/playbook", family: false, kind: "review" },
   { path: "/app/agents/customer-care", family: false, kind: "review" },
-  { path: "/app/agents/customer-care/care-setup", family: false, kind: "review" },
+  { path: "/app/agents/customer-care/playbook", family: false, kind: "review" },
   { path: "/app/agents/quality", family: false, kind: "review" },
   { path: "/app/agents/quality/standards", family: false, kind: "review" },
   // What each agent may do, and resuming one that is paused: named as a blocker's fix.
@@ -138,12 +138,12 @@ export const RECRUITER_SETUP_ROOT = "/app/recruiter-start";
 const RECRUITER_RULES: { path: string; family: boolean }[] = [
   { path: RECRUITER_SETUP_ROOT, family: false },
   { path: "/app/settings/billing", family: true },
-  { path: "/app/settings/integrations", family: true },
+  { path: "/app/settings/connected-apps", family: true },
   { path: "/app/integrations", family: true },
   { path: "/app/help", family: true },
   { path: "/app/agreements", family: true },
   { path: "/app/agents/recruiter/forms", family: true },
-  { path: "/app/agents/recruiter/hiring-setup", family: false },
+  { path: "/app/agents/recruiter/playbook", family: false },
 ];
 
 export function allowedDuringRecruiterSetup(pathname: string): boolean {

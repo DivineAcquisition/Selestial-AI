@@ -27,7 +27,7 @@ const CONNECTION: readonly QuoFailure["kind"][] = ["key_rejected", "no_credits",
 
 export async function sendThroughQuo(ctx: ActionCtx, messageId: Id<"messages">, claim: QuoClaim): Promise<SendResult> {
   const found = await keyFor(ctx, claim.connectionId);
-  if (!found) return { ok: false, retryable: false, problem: "The Quo connection's key isn't available. The Owner can reconnect Quo in Settings › Integrations." };
+  if (!found) return { ok: false, retryable: false, problem: "The Quo connection's key isn't available. The Owner can reconnect Quo in Settings › Connected apps." };
   if (found.connection.status !== "ready") return { ok: false, retryable: false, problem: found.connection.problem?.words ?? "The Quo connection isn't ready, so nothing was sent through it." };
 
   if (claim.agentWritten && !claim.operational) {

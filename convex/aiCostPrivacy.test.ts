@@ -1,6 +1,6 @@
 /**
  * Selestial's own AI provider cost is internal economics (convex/economics.ts, staff only). A company member,
- * Office included, can read Settings › AI & usage, so that answer must carry no cost or token figure.
+ * Office included, can read Settings › Plan & usage, so that answer must carry no cost or token figure.
  *
  * @vitest-environment edge-runtime
  */

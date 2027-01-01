@@ -78,7 +78,7 @@ export function HiringModeSettings() {
           <ul className="grid gap-1.5" aria-label="Roles">
             {view.roles.map((row) => (
               <li key={row.needId} className="flex flex-wrap items-center gap-2">
-                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/hiring-setup?role=${row.needId}&section=path#roles`}>{row.title}</Link>
+                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/playbook?role=${row.needId}&section=path#roles`}>{row.title}</Link>
                 <span className="text-muted-foreground">{row.pathName}{row.paused ? ", paused" : ""} · {row.screening ? "screening by your rules" : "no screening rules"}</span>
               </li>
             ))}
@@ -300,7 +300,7 @@ function Choose({ needId, view, timezone, onDone, onCancel }: { needId: Id<"hiri
           <div className="grid gap-3">
             <Permission testId="permit-offers" title="Send the offer for me" on={offers} disabled={!view.canApprove || !shown?.binding || shown.blockers.length > 0} onChange={setOffers} detail={shown?.binding ? <>{shown.allows[0]}. Nobody reviews each one first.</> : "To everyone who meets every requirement"} />
             {agreement && (agreement.standing || (agreement.available && agreement.asked)) ? (
-              <Link href={`/app/agents/recruiter/hiring-setup?role=${needId}&section=agreement#roles`} className={cn("flex min-h-19 items-center gap-4 rounded-3xl px-5 py-4", WHITE, FOCUS)}>
+              <Link href={`/app/agents/recruiter/playbook?role=${needId}&section=agreement#roles`} className={cn("flex min-h-19 items-center gap-4 rounded-3xl px-5 py-4", WHITE, FOCUS)}>
                 <span className="min-w-0 flex-1">
                   <span className="block text-base leading-tight font-semibold tracking-[-0.02em] text-strong">Sign the agreement for me</span>
                   <span className="mt-1 block text-sm leading-snug text-muted-foreground">{signed ? `On: signed ahead by ${signed.signer}` : "Off: sign it once, ahead, to turn this on"}</span>

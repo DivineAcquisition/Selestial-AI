@@ -78,7 +78,7 @@ export const setupFixture = (overrides: Partial<Setup> = {}): Setup =>
     ],
     readiness: {
       items: [
-        { key: "role", label: "Hiring role", status: "needs_info", words: "Needs information", blockers: ["Choose contractor or employee."], href: "/app/agents/recruiter/hiring-setup" },
+        { key: "role", label: "Hiring role", status: "needs_info", words: "Needs information", blockers: ["Choose contractor or employee."], href: "/app/agents/recruiter/playbook" },
         { key: "application", label: "Application", status: "ready", words: "Ready to review", blockers: [], href: "/app/agents/recruiter/forms/f1" },
         { key: "messages", label: "Recruiting messages", status: "ready", words: "Using Recruiter's standard wording", blockers: [], href: null },
         { key: "inbox", label: "Inbox connection", status: "optional", words: "Not connected. Optional: the application link works without it", blockers: [], href: null },

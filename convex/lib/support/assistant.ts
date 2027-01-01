@@ -155,7 +155,7 @@ export async function addSpend(ctx: MutationCtx, at: number, micros: number, new
 type Served = { model: ChatModel; label: string; entry: ModelEntry };
 export type AssistantModel = (Served & { fallback: Served | null }) | { model: null; why: string };
 
-/** Whether the Owner allows models from other providers (Settings › AI & usage). Unset counts as allowed. */
+/** Whether the Owner allows models from other providers (Settings › Plan & usage). Unset counts as allowed. */
 export function otherProvidersAllowed(company: Pick<Doc<"companies">, "aiFeatures">): boolean {
   return company.aiFeatures?.otherChatModels !== false;
 }

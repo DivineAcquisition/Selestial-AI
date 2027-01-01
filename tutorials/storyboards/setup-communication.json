@@ -54,7 +54,7 @@
       "narration": "Connecting Gmail lets agents reply from your own address, in the same thread. Where it shows Setup needed, Selestial switches it on for your account first.",
       "capture": {
         "kind": "playwright",
-        "start": "/app/settings/integrations",
+        "start": "/app/settings/connected-apps",
         "scrollTo": "text=Connect your company's Gmail",
         "scrollBy": -160,
         "actions": [
@@ -78,7 +78,7 @@
       "narration": "For texting, choose Connect texting number. Selestial gives your company a local number and handles the carrier registration.",
       "capture": {
         "kind": "playwright",
-        "start": "/app/settings/integrations",
+        "start": "/app/settings/connected-apps",
         "actions": [
           {
             "do": "scroll",

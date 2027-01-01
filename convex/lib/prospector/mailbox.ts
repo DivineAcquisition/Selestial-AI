@@ -92,7 +92,7 @@ export function otherInboxWords(row: Pick<Doc<"mailboxConnections">, "address" |
 }
 
 export function mailboxView(connection: Doc<"mailboxConnections"> | null): MailboxView {
-  if (!connection) return { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations." };
+  if (!connection) return { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Connected apps." };
   if (connection.provider === "microsoft") return { state: "not_supported", address: connection.address, ok: false, words: `${connection.address} is a Microsoft 365 mailbox. Sending from Microsoft 365 isn't available yet, so emails wait.` };
   if (connection.status !== "connected") return { state: "needs_reconnect", address: connection.address, ok: false, words: `${connection.address} needs reconnecting before anything is sent.` };
   return { state: "connected", address: connection.address, ok: true, words: `Sending from ${connection.address}, your own mailbox.` };

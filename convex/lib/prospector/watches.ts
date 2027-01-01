@@ -87,7 +87,7 @@ export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number, 
   // Reading X is billed for each post with no limit on how many, so only the web is watched for now (lib/research/grok.ts).
   if (kind === "x_requests" && research.via !== "grok") return { ok: false, reason: "Watching X isn't available right now. The other watches still run." };
   const places = await placesFor(ctx, company);
-  if (!places.length) return { ok: false, reason: "Add your business address in Settings › Business, so Prospector knows where to look." };
+  if (!places.length) return { ok: false, reason: "Add your business address in Settings › Company profile, so Prospector knows where to look." };
   return { ok: true, credits: price.credits, settings: settings!, places };
 }
 

@@ -881,7 +881,7 @@ export const playbook = companyQuery({
       const row = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", provider)).take(5)).find((c) => c.status !== "disconnected");
       return row ? { id: row._id, status: row.status, problem: row.problem ?? null, label: row.label, numbers: row.numbers, capabilities: row.capabilities, lastSuccessAt: row.lastSuccessAt ?? null, lastSyncAt: row.lastSyncAt ?? null, readFrom: row.readFrom, failures: row.failures } : null;
     };
-    // Quo: the company's one Quo connection (Settings › Integrations › Quo), which Quality reads when allowed.
+    // Quo: the company's one Quo connection (Settings › Connected apps › Quo), which Quality reads when allowed.
     const shared = await quoConnectionOf(ctx, ctx.companyId);
     return {
       settings,

@@ -159,7 +159,7 @@ export function FormsHome() {
             {data.roles.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No roles yet.{" "}
-                <Link href="/app/agents/recruiter/hiring-setup" className="font-medium underline">
+                <Link href="/app/agents/recruiter/playbook" className="font-medium underline">
                   Open a role in Recruiter&apos;s Playbook
                 </Link>
                 .

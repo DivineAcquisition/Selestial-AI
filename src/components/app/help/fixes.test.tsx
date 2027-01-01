@@ -88,7 +88,7 @@ describe("Help & Support fixes", () => {
 
     data["operations:issues"] = {
       open: [
-        { id: "inc1", title: "Your inbox needs reconnecting", affected: "Agents can't read new mail in this inbox.", tone: "action", action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/integrations?tool=gmail" } },
+        { id: "inc1", title: "Your inbox needs reconnecting", affected: "Agents can't read new mail in this inbox.", tone: "action", action: { kind: "link", label: "Reconnect Gmail", href: "/app/settings/connected-apps?tool=gmail" } },
         { id: "inc2", title: "We're checking whether a message was sent", affected: "One text isn't confirmed.", tone: "info", action: { kind: "none" } },
       ],
       fixed: [],
@@ -98,7 +98,7 @@ describe("Help & Support fixes", () => {
     const html = renderToStaticMarkup(<OpenIssues companyId={companyId} />);
     expect(html).toContain("Open issues");
     expect(html).toContain("Your inbox needs reconnecting");
-    expect(html).toContain('href="/app/settings/integrations?tool=gmail"');
+    expect(html).toContain('href="/app/settings/connected-apps?tool=gmail"');
     expect(html).toContain("Selestial is handling it");
     expect(html).toContain("Fixes you can make");
     expect(html).toContain("Make a booking page");

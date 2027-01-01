@@ -229,7 +229,7 @@
      "details": [],
      "finding": null,
      "fix": {
-      "href": "/app/settings/integrations?tool=gmail",
+      "href": "/app/settings/connected-apps?tool=gmail",
       "label": "Connect email"
      },
      "guide": "help-connect-email",
@@ -267,7 +267,7 @@
      "details": [],
      "finding": null,
      "fix": {
-      "href": "/app/settings/integrations",
+      "href": "/app/settings/connected-apps",
       "label": "Open connected apps"
      },
      "guide": "help-connection-problems",
@@ -807,7 +807,7 @@
      "details": [],
      "finding": null,
      "fix": {
-      "href": "/app/settings/integrations?tool=gmail",
+      "href": "/app/settings/connected-apps?tool=gmail",
       "label": "Connect email"
      },
      "guide": "help-connect-email",
@@ -845,7 +845,7 @@
      "details": [],
      "finding": null,
      "fix": {
-      "href": "/app/settings/integrations",
+      "href": "/app/settings/connected-apps",
       "label": "Open connected apps"
      },
      "guide": "help-connection-problems",

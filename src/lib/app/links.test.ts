@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { forwardTo } from "./forward";
+import { forwardTo } from "./forward-to";
 
 const ROOT = path.resolve(__dirname, "../../..");
 

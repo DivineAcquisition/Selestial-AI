@@ -43,8 +43,8 @@ would add a library and licence review for no gain.
 ## Done
 
 **Navigation and copy**
-- Every agent's rules tab now reads **Playbook**. The addresses are unchanged (`care-setup`,
-  `hiring-setup`, `setup`), so links keep working. In-product mentions now read "Recruiter's Playbook",
+- Every agent's rules tab now reads **Playbook**. The addresses were kept then; from
+  January 1, 2027 each is `/playbook` and the old ones redirect (docs/glossary.md). In-product mentions now read "Recruiter's Playbook",
   "Care's Playbook" and "Marketing's Playbook". Growth / Operations / Team is unchanged.
 
 **Sales** (`screens/sales-agent/playbook.tsx`)

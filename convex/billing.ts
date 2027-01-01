@@ -1114,7 +1114,7 @@ async function tellPlanRequestLost(ctx: MutationCtx, intent: Doc<"billingIntents
     companyId: intent.companyId,
     kind: "needs_information",
     headline: cancel ? "Your plan may still renew" : "Your plan may still end",
-    summary: cancel ? "You asked to cancel it and billing never confirmed that. Look at Settings › Billing, and cancel it again if it shows no end date." : "You asked to keep it and billing never confirmed that. Look at Settings › Billing, and ask again if it shows an end date.",
+    summary: cancel ? "You asked to cancel it and billing never confirmed that. Look at Settings › Plan & usage, and cancel it again if it shows no end date." : "You asked to keep it and billing never confirmed that. Look at Settings › Plan & usage, and ask again if it shows an end date.",
     key: `plan_request_lost:${intent._id}`,
   });
 }
@@ -1959,7 +1959,7 @@ export const entitlements = companyQuery({
   },
 });
 
-/** Settings → Plan & Usage. The Owner only. */
+/** Settings → Plan & usage. The Owner only. */
 /**
  * What moving to a cheaper plan changes here, screen by screen, shown with the confirmation (lib/billing/planChange.ts).
  * Null for a move up or to the same plan: an upgrade removes nothing.

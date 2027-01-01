@@ -104,7 +104,7 @@ export async function noticeIfReady(ctx: MutationCtx, companyId: Id<"companies">
     agent: "recruiter",
     headline: facts.length === 1 ? "Your role's application is live" : `Your ${facts.length} roles' applications are live`,
     summary: facts.map((f) => `${f.title}: application live, ${f.engagement === "employee" ? "offer letter" : "contractor agreement"} draft ready for review.`).join(" "),
-    target: { table: "companies", id: companyId, label: "Recruiter roles", href: "/app/agents/recruiter/hiring-setup#roles" },
+    target: { table: "companies", id: companyId, label: "Recruiter roles", href: "/app/agents/recruiter/playbook#roles" },
     key: `recruiter_roles_ready:${key}`,
   });
   return "planned";

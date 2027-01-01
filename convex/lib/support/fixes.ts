@@ -62,7 +62,7 @@ export const FIX_KINDS: Record<FixKind, { label: string; who: "owner" | "manager
 
 const BUILD_LABELS: Record<Extract<FixTarget, { kind: "retry_build_item" }>["item"], string> = {
   services: "Services and pricing",
-  booking: "Booking page",
+  booking: "Booking form",
   agreements: "Service agreement",
   standards: "Cleaning standards",
 };

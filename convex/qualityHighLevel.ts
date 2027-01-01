@@ -12,7 +12,7 @@ import { entitledBuilders } from "./lib/builders";
 
 const { ownerMutation } = entitledBuilders({ agent: "quality" });
 
-/** Starts the shared install; the Owner finishes setup (agents, history) in Settings › Integrations › HighLevel. */
+/** Starts the shared install; the Owner finishes setup (agents, history) in Settings › Connected apps › HighLevel. */
 export const start = ownerMutation({
   args: { returnTo: v.optional(v.string()) },
   handler: async (ctx, args) => beginInstall(ctx, args.returnTo),

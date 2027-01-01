@@ -136,7 +136,7 @@ function Targets({ targets }: { targets: ResultsView["targets"] }) {
   if (targets.costPerQualifiedCents === null && targets.costPerBookedCents === null)
     return (
       <p className="text-sm text-muted-foreground">
-        No targets set, so results are shown without a verdict. <OpenLink href={`${MARKETING_PATH}/setup`}>Set a target cost per qualified lead</OpenLink>
+        No targets set, so results are shown without a verdict. <OpenLink href={`${MARKETING_PATH}/playbook`}>Set a target cost per qualified lead</OpenLink>
       </p>
     );
   return (

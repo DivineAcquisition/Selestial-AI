@@ -157,7 +157,7 @@ describe("Acquisition objectives: end to end", () => {
     const s = await setup({ plan: "operate" });
     const request = { kind: "prospector.walkthroughs" as const, target: 2, deadline: { kind: "days" as const, days: 45 } };
     const closed = await s.as.query(api.objectives.preview, { companyId: s.companyId, request });
-    expect(closed).toMatchObject({ ok: true, card: { canStart: false, needs: expect.arrayContaining([expect.objectContaining({ kind: "setup", href: "/app/agents/prospector/strategy" })]) } });
+    expect(closed).toMatchObject({ ok: true, card: { canStart: false, needs: expect.arrayContaining([expect.objectContaining({ kind: "setup", href: "/app/agents/prospector/playbook" })]) } });
 
     const memberId = await s.t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!._id);
     await s.t.run((ctx) =>

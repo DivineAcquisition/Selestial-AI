@@ -100,7 +100,7 @@ const SHARED: Record<string, string> = {
   stop_test_complaint_handling: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
   stop_test_return_offers: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
   prepare_configuration_plan: "A configuration plan; each change it applies is checked by its own function.",
-  share_gmail_with_agents: "The Owner's own inbox setting, as in Settings › Integrations (convex/inboxes.ts); each agent's sending is checked by its own permission and plan.",
+  share_gmail_with_agents: "The Owner's own inbox setting, as in Settings › Connected apps (convex/inboxes.ts); each agent's sending is checked by its own permission and plan.",
   hand_to_agent: "Opens a chat with the named agent, refused unless the plan includes it (agents/chat/start.ts availability).",
   plan_objective: "Objectives: each objective's steps are limited to the agents on the plan (lib/objectives/plan.ts authorityFor).",
   start_objective: "Objectives: as above, and the plan's concurrent-objective limit (lib/subscriptions/limits.ts).",

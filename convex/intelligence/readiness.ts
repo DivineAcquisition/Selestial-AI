@@ -237,7 +237,7 @@ async function recruiterConnections(ctx: QueryCtx, companyId: Doc<"companies">["
     .take(50);
   return [
     { key: "form", ok: forms.some((form) => form.publishedVersion !== undefined), okWords: "Your application link is ready to share.", missingWords: "Publish your application form to get a link to share.", href: "/app/agents/recruiter/forms", blocks: false },
-    { key: "inbox", ok: mailboxes.some((row) => row.status === "connected"), okWords: "Recruiter reads your hiring inbox for new applications.", missingWords: "Connect your hiring inbox to find existing applications.", href: "/app/settings/integrations?tool=gmail", blocks: false },
+    { key: "inbox", ok: mailboxes.some((row) => row.status === "connected"), okWords: "Recruiter reads your hiring inbox for new applications.", missingWords: "Connect your hiring inbox to find existing applications.", href: "/app/settings/connected-apps?tool=gmail", blocks: false },
   ];
 }
 
@@ -273,7 +273,7 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, agent: 
     name: AGENT_CATALOG[id]?.name ?? agent,
     plan: access.state,
     planLabel: access.label,
-    setup: agent === "recruiter" && onboarding ? { done: setupDone, words: setupDone ? "Hiring setup is finished." : "Finish hiring setup: the role, the application form and the agreement.", href: "/app/agents/recruiter/hiring-setup" } : null,
+    setup: agent === "recruiter" && onboarding ? { done: setupDone, words: setupDone ? "Hiring setup is finished." : "Finish hiring setup: the role, the application form and the agreement.", href: "/app/agents/recruiter/playbook" } : null,
     connections: agent === "recruiter" ? await recruiterConnections(ctx, company._id) : [],
     actions,
     runtime: { offered: runtimeOffered(agent), enabled: await runtimeEnabled(ctx, company._id, agent) },
