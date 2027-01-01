@@ -8,7 +8,6 @@ import { expect, it } from "vitest";
 
 const OLDER = /\b(VioletPanel|onViolet|onVioletQuiet)\b|import \{[^}]*\b(GLASS|PLATE)\b[^}]*\} from "@\/components\/app\/glass"/;
 const STILL = [
-  "src/components/app/approvals/desk.tsx",
   "src/components/app/cleaners/person.tsx",
   "src/components/app/cleaners/shelves.tsx",
   "src/components/app/marketing/builder.tsx",

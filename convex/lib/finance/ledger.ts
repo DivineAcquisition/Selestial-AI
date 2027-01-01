@@ -1,11 +1,12 @@
 /**
- * The one place an invoice's totals are written. Every change to a payment, refund or credit calls
+ * The one place an invoice's totals are written. Every change to a payment, refund, credit or lost dispute calls
  * `recompute`, which adds the invoice up again from its rows, so the totals can never drift from the
  * records they summarize.
  */
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { keptCents } from "./invoiceState";
 import { totalsFor } from "./money";
 import type { InvoiceTotals } from "./schema";
 
@@ -73,7 +74,7 @@ export async function invoicesCovering(ctx: QueryCtx | MutationCtx, job: Pick<Do
 }
 
 export function sums(rows: { payments: Doc<"payments">[]; refunds: Doc<"refunds">[]; credits: Doc<"invoiceCredits">[] }) {
-  const paidCents = rows.payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + p.amountCents, 0);
+  const paidCents = rows.payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + keptCents(p), 0);
   // A card payment in flight. A started payment the customer has not finished is not money on its way.
   const processingCents = rows.payments.filter((p) => p.status === "processing").reduce((sum, p) => sum + p.amountCents, 0);
   const refundedCents = rows.refunds.filter((r) => REFUND_COUNTS.includes(r.status)).reduce((sum, r) => sum + r.amountCents, 0);
@@ -92,7 +93,7 @@ export async function recompute(ctx: MutationCtx, invoiceId: Id<"invoices">): Pr
     status = "paid";
     paidAt = now;
   } else if (invoice.status === "paid" && totals.balanceCents > 0) {
-    // A refund or a reversed credit means money is owed again.
+    // A refund, a lost dispute or a reversed credit means money is owed again.
     status = "open";
     paidAt = undefined;
   }

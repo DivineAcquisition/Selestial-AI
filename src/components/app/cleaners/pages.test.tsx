@@ -14,9 +14,11 @@ import { profileAnswers } from "../../../../tests/visual/profile-fixture";
 const NOW = Date.UTC(2026, 11, 14, 15);
 let search = "";
 let answers: Record<string, unknown> = {};
+let paged: { results: unknown[]; status: string } = { results: [], status: "LoadingFirstPage" };
 
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : answers[getFunctionName(ref)]),
+  usePaginatedQuery: () => ({ ...paged, loadMore: () => undefined }),
   useMutation: () => async () => undefined,
   useConvex: () => ({}),
 }));
@@ -26,6 +28,7 @@ vi.mock("@/components/app/use-now", () => ({ useNow: () => NOW }));
 const { CleanersScreen } = await import("./directory");
 const { CleanerProfileScreen } = await import("./profile-screen");
 const { OnboardingHome } = await import("./onboarding-home");
+const { CrewsScreen } = await import("./crews");
 const { missingWords } = await import("./shelves");
 const { waysIn, standing } = await import("./person");
 
@@ -118,5 +121,33 @@ describe("onboarding", () => {
   it("offers making someone active to managers only", () => {
     answers = fixture;
     expect(page(<OnboardingHome />, "", "office")).not.toContain("Make Theo James active");
+  });
+});
+
+describe("the crew builder's jobs", () => {
+  const job = (index: number, openPlaces: number) => ({ jobId: `j${index}`, customer: `Client ${index}`, serviceType: "standard", startsAt: NOW + index * 60_000, requiredCrew: 1, acceptedCrew: 1 - openPlaces, offersOut: 0, openPlaces });
+  const builder = (results: unknown[], status: string) => {
+    answers = { "crews:list": [] };
+    paged = { results, status };
+    return text(page(<CrewsScreen />));
+  };
+  const ALL_STAFFED = "Every scheduled job in the next two weeks has the cleaners it needs.";
+  const staffed = Array.from({ length: 200 }, (_, index) => job(index + 1, 0));
+
+  it("says every job is staffed only when every job was read", () => {
+    for (const status of ["LoadingFirstPage", "CanLoadMore", "LoadingMore"]) expect(builder(staffed, status), status).not.toContain(ALL_STAFFED);
+    expect(builder(staffed, "CanLoadMore")).toContain("Still checking the later jobs.");
+    expect(builder(staffed, "Exhausted")).toContain(ALL_STAFFED);
+    const found = builder([...staffed, job(201, 1)], "Exhausted");
+    expect(found).toContain("Client 201");
+    expect(found).not.toContain(ALL_STAFFED);
+  });
+
+  it("stops at enough open jobs, says later ones aren't checked, and offers to check them", () => {
+    const open = Array.from({ length: 30 }, (_, index) => job(index + 1, 1));
+    const words = builder(open, "CanLoadMore");
+    expect(words).toContain("These are the first 30 jobs with open places. Later jobs aren’t checked yet.");
+    expect(words).toContain("Check later jobs");
+    expect(builder(open, "Exhausted")).not.toContain("Check later jobs");
   });
 });

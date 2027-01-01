@@ -16,7 +16,7 @@ import { giveCredit, usableCredits } from "./lib/booking/credit";
 import { userError } from "./lib/errors";
 import { areaBuilders, booksQuery } from "./lib/builders";
 import { requireFinance } from "./lib/finance/authority";
-import { amountRequested, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { amountRequested, invoiceState, keptCents, STATE_WORDS } from "./lib/finance/invoiceState";
 import { invoiceRows, liveInvoiceForJob, paidByFee, REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
 
@@ -50,7 +50,7 @@ export const summary = booksQuery({
       const rows = await invoiceRows(ctx, invoice);
       for (const p of rows.payments) {
         if (p.status !== "succeeded") continue;
-        collected += p.amountCents;
+        collected += keptCents(p);
         methods.add(METHOD_WORDS[p.method]);
       }
       for (const r of rows.refunds) if (REFUND_COUNTS.includes(r.status)) refunded += r.amountCents;
