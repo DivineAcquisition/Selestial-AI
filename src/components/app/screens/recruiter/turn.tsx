@@ -32,6 +32,7 @@ import { CLOSURE_WORDS, type ApplicationDetail } from "./shared";
 
 export const REVIEWABLE = ["screening", "interview", "decision_pending"];
 export const isOpen = (detail: Pick<ApplicationDetail, "closure" | "stage">) => !detail.closure && detail.stage !== "closed" && detail.stage !== "withdrawn";
+const APPLIED = [...REVIEWABLE, "offer_sent", "accepted", "onboarding_handoff"];
 const NEEDS_ADDRESS = ["relay_unverified", "notification_only", "missing", "conflict"];
 
 const Fact = ({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) => (
@@ -50,7 +51,10 @@ export function YourTurn({ detail, now, timezone, className }: { detail: Applica
   const who = callName(detail.applicant?.name ?? detail.name);
   const finding = findings?.find((row) => row.status === "ready" || row.status === "needs_attention" || row.status === "scheduled") ?? null;
   // A decision is said once: what a person decides about them is asked below, not repeated as something Recruiter found.
-  const prepared = finding && finding.kind !== "decision_needed" ? finding : null;
+  const found = finding && finding.kind !== "decision_needed" ? finding : null;
+  // What Recruiter does later takes nobody's turn. Once they have applied, their decision or offer is what shows, and the plan is said beside it.
+  const planned = found?.status === "scheduled" && APPLIED.includes(detail.stage) ? found : null;
+  const prepared = planned ? null : found;
   const live = detail.route && !["activated", "manual", "ended"].includes(detail.route.state) ? detail.route : null;
   const routed = live && live.who !== "office" && live.state !== "exception";
   const box = (over: string, title: string, children: React.ReactNode, mine: boolean) => (
@@ -89,7 +93,7 @@ export function YourTurn({ detail, now, timezone, className }: { detail: Applica
   if (live && routed) return box("Recruiter is on it", said, <>{list}<RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} inside /></>, false);
   if (REVIEWABLE.includes(detail.stage))
     return manager ? (
-      <Decide detail={detail} who={who} now={now} timezone={timezone} className={className} route={live ? <RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} /> : null} />
+      <Decide detail={detail} who={who} planned={planned?.prepared?.kind === "interview_reminder" ? (planned.scheduledFor ?? null) : null} now={now} timezone={timezone} className={className} route={live ? <RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} /> : null} />
     ) : (
       box("Waiting for a decision", "An Owner or Manager decides.", null, false)
     );
@@ -111,7 +115,7 @@ const HoldToOffer = ({ busy, disabled, onConfirm }: { busy: boolean; disabled: b
 );
 
 /** Offer, interview, hold or not a fit. The offer is held, because it reaches them the moment the Owner lets go. */
-function Decide({ detail, who, now, timezone, className, route }: { detail: ApplicationDetail; who: string; now: number; timezone: string; className?: string; route: React.ReactNode }) {
+function Decide({ detail, who, planned, now, timezone, className, route }: { detail: ApplicationDetail; who: string; /** When Recruiter reminds them of their interview. */ planned: number | null; now: number; timezone: string; className?: string; route: React.ReactNode }) {
   const { companyId } = useCompany();
   const applicationId = detail.applicationId as Id<"applications">;
   const terms = useQuery(api.hiringOffers.forApplicant, { companyId, applicationId });
@@ -175,6 +179,7 @@ function Decide({ detail, who, now, timezone, className, route }: { detail: Appl
             <ul className="grid gap-2.5">
               <Fact icon={CircleDollarSign}>{terms.pay ?? <Link className="underline underline-offset-4" href={`/app/agents/recruiter/hiring-setup?role=${terms.needId}#roles`}>Approve this role’s pay first</Link>}</Fact>
               {interview?.status === "confirmed" && interview.startsAt ? <Fact icon={CalendarIcon}>Interview {interview.startsAt > now ? "" : "was "}{whenLabel(interview.startsAt, now, timezone)}</Fact> : null}
+              {planned ? <Fact icon={Mail}>Recruiter reminds {who} {whenLabel(planned, now, timezone)}</Fact> : null}
               {mode === "words" ? null : <Fact icon={CalendarIcon}>{expect}</Fact>}
               <Fact icon={BroomIcon}>{terms.openingsLeft === 1 ? "1 opening left" : `${terms.openingsLeft} openings left`}</Fact>
             </ul>
