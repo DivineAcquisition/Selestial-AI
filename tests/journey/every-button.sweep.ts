@@ -83,7 +83,8 @@ it("every button does something, and nothing breaks", async () => {
         try {
           await open(at!, page);
           await page.evaluate(count);
-          const inside = page.locator(pattern === "/app" ? "body" : "main#content").first();
+          // The setup screens stand alone, without the app's frame: as `controls` counted them.
+          const inside = page.locator(pattern !== "/app" && (await page.locator("main#content").count()) ? "main#content" : "body").first();
           const named = control.aria ? inside.locator(SELECTOR).and(page.getByLabel(control.aria, { exact: true })) : null;
           const item = named && (await named.count()) === 1 ? named : inside.locator(SELECTOR).nth(control.at);
           const before = page.url();

@@ -218,6 +218,8 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
+          {/* The name is a field here, so the page's heading is said only to a screen reader. */}
+          <h1 className="sr-only">{data.experience.name}</h1>
           <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.experience.publishedVersion ? (

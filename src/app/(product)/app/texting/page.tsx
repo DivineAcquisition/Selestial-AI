@@ -12,8 +12,7 @@ export default function Page() {
     <>
       <IssueCards place="texting" className="mb-5" />
       <HelpSuggestion place="texting" className="mb-5" />
-      <TextingWorkspace />
-      <NeedHelp area="phone_texting" words="Registration stuck or a number not working?" className="mt-6" />
+      <TextingWorkspace help={<NeedHelp area="phone_texting" words="Registration stuck or a number not working?" />} />
     </>
   );
 }
