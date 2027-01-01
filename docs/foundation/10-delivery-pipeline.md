@@ -11,7 +11,7 @@ what was changed for speed without weakening any of them (December 14, 2026).
 merge to main ──┬── GitHub Actions: CI (.github/workflows/ci.yml), every job in parallel
                 │     Change scope · Lint · Type-check the app · Type-check the Convex backend ·
                 │     Tests (1/8)…(8/8) → Every test file ran · Build (deploys nothing) and smoke ·
-                │     Interactions in a browser · Backend journeys (once their key exists)
+                │     Interactions in a browser · Browser journeys · Backend journeys · A new owner's first day
                 │     └─► Release readiness  (the one aggregate check)
                 │
                 └── Vercel production build (scripts/build.mjs)
