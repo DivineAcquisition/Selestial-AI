@@ -362,7 +362,7 @@ export const shareVisitLink = managerMutation({
     const url = await careLinkUrl(link);
     if (!url) {
       await revokeCareLink(ctx, link, "Links are not set up.", byMember(ctx));
-      throw userError("Customer links are not set up on this deployment yet.");
+      throw userError("Customer links are not set up yet.");
     }
     return { url, expiresAt: link.expiresAt, linkId: link._id };
   },

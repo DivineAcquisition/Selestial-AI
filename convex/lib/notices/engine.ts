@@ -38,6 +38,7 @@ import { OPEN_STATES } from "./schema";
 import { noticeSettingsOf, ruleOf, running, stateOf, wordsOf, type Rule } from "./settings";
 import { linksFor, stillTrue } from "./truth";
 import { compose, LINK, type Vars } from "./words";
+import { oneStop } from "../text";
 
 const SYSTEM: Actor = { kind: "system" };
 const MINUTE = 60_000;
@@ -229,7 +230,7 @@ async function plan(ctx: MutationCtx, company: Doc<"companies">, row: Obligation
     ...(carries && links.actionLinkId ? { linkId: links.actionLinkId } : {}),
     obligationId: row._id,
     to: way.to ?? undefined,
-    body: filled.body,
+    body: oneStop(filled.body),
     dedupeKey: `notice:${row.key}:${way.channel}:${fresh.attempts + 1}`,
     status: start.status,
     attempts: 0,

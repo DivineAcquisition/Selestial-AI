@@ -475,7 +475,7 @@ describe("a visit open over the day it belongs to", () => {
 
   it("works by keyboard alone, and without a map", async () => {
     const page = await open("", { map: false });
-    await page.getByText("The map is not set up on this site").waitFor();
+    await page.getByText("The map isn't available right now").waitFor();
     // The keyboard goes to the visit it opens, stays in it, and comes back to the same card.
     await card(page, v.brandt).focus();
     await page.keyboard.press("Enter");
@@ -507,8 +507,10 @@ describe("a visit open over the day it belongs to", () => {
     expect(await panel(page).getAttribute("aria-labelledby")).toBe(await name(page).getAttribute("id"));
     for (let i = 0; i < 24; i += 1) {
       await page.keyboard.press("Tab");
-      await page.waitForTimeout(40);
-      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))), "the keyboard stays in the visit").toBe(true);
+      // Past either end it is on the dialog's own edge for one frame, which a busy machine can take its time over, and then back. Never on the page behind.
+      const where = () => page.evaluate(() => (document.activeElement?.closest('[role="dialog"]') ? "in the visit" : document.activeElement?.hasAttribute("data-base-ui-focus-guard") ? "at its edge" : `on ${document.activeElement?.tagName}`));
+      expect(["in the visit", "at its edge"], "the keyboard stays in the visit").toContain(await where());
+      await expect.poll(where, { message: "the keyboard comes back into the visit", timeout: 5_000 }).toBe("in the visit");
     }
     expect(j.problems).toEqual([]);
   });

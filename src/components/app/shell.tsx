@@ -93,23 +93,23 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <PaletteButton className={cn(HEADER_LINK, "max-sm:w-9 max-sm:justify-center max-sm:px-0")} />
+              <PaletteButton className={cn(HEADER_LINK, ON_A_PHONE)} />
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
+                <Link href={schedule} aria-label="Calendar" className={cn(HEADER_LINK, ON_A_PHONE)}>
                   <ScheduleIcon className="size-4" aria-hidden />
-                  <span>Calendar</span>
+                  <span className="max-sm:hidden">Calendar</span>
                 </Link>
               ) : null}
               {approvals ? (
                 <Link
                   href={approvals}
                   aria-label={`Approvals, ${decisionCount ?? 0} waiting`}
-                  className={HEADER_LINK}
+                  className={cn(HEADER_LINK, "max-sm:px-2")}
                 >
                   <Hand className="size-4" aria-hidden />
-                  <span>Approvals</span>
+                  <span className="max-sm:hidden">Approvals</span>
                   <span
                     className={cn(
                       "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-meta",
@@ -148,6 +148,9 @@ export function AppShell({
  */
 const HEADER_LINK =
   "glass-control relative inline-flex h-9 items-center gap-1.5 px-3 type-button text-strong pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 focus-visible:outline-2 focus-visible:outline-brand-500";
+
+/** A phone shows the icon alone, so everything in the header, the account button last, stays on the screen. */
+const ON_A_PHONE = "max-sm:w-9 max-sm:justify-center max-sm:px-0";
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {

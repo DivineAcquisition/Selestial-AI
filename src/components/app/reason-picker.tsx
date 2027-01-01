@@ -131,7 +131,7 @@ export function ReasonPicker({
       ) : null}
       {picked?.remember ? <CheckboxRow density="compact" checked={remember} onCheckedChange={setRemember} title={picked.remember} description="You can remove it later under Standing rules on Approvals." /> : null}
       <FormError message={error} />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" size="sm" loading={busy} disabled={!ready}>
           {confirm}
         </Button>

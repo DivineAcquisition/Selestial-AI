@@ -17,14 +17,13 @@ import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/selection/combobox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 
 type View = NonNullable<FunctionReturnType<typeof api.quickbooksSync.status>>;
 type Kind = "income" | "deposit" | "tax";
 
-/** "2026-12-01" as "Dec 1, 2026". */
-const dayWords = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 const day = (at: number, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(at);
 
 export function QuickBooksCopying() {
@@ -61,7 +60,7 @@ function Copying({ view }: { view: View }) {
         </span>
       </div>
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
-        {[["Invoices issued from", dayWords(sync.from)], ["Sales go to", sync.income.name], ["Money received goes to", sync.deposit.name], ["Sales tax goes to", sync.tax?.name ?? "Not chosen. An invoice with tax waits for it."]].map(([label, value]) => (
+        {[["Invoices issued from", calendarDate(sync.from)], ["Sales go to", sync.income.name], ["Money received goes to", sync.deposit.name], ["Sales tax goes to", sync.tax?.name ?? "Not chosen. An invoice with tax waits for it."]].map(([label, value]) => (
           <div key={label} className="sm:contents">
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="text-strong">{value}</dd>

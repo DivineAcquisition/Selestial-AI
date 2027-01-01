@@ -25,7 +25,10 @@ export type Finding = {
   noticed: string;
   /** What Selestial recommends, in one sentence. */
   recommend: string;
+  /** The first few. */
   records: FindingRecord[];
+  /** All of them, so a card that shows three says how many it leaves out. */
+  recordCount: number;
   /** The one action the card offers. Every one opens a real record or a real form. */
   action: { label: string; kind: "open_invoice" | "invoice_jobs" | "open_setup" | "filter_invoices" | "team_pay" | "expenses"; filter?: "overdue" | "drafts" | "review" | "approved" | "started" | "owed_back" };
   totalCents: number | null;
@@ -88,6 +91,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `A customer's bank is disputing ${plural(disputed.length, "payment")} totaling ${money(disputed.reduce((s, p) => s + (p.dispute?.amountCents ?? 0), 0))}.`,
       recommend: "Respond in your Stripe Dashboard before Stripe's deadline; Selestial keeps the payment marked until Stripe settles it.",
       records: disputed.slice(0, 5).map((p) => ({ kind: "payment", id: p._id, invoiceId: p.invoiceId, label: input.customerName(p.customerId), detail: `Disputed ${money(p.dispute?.amountCents ?? 0)}`, amountCents: p.amountCents })),
+      recordCount: disputed.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: disputed.reduce((s, p) => s + p.amountCents, 0),
     });
@@ -105,6 +109,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${name} didn't give a clear answer for ${plural(checking.length, "payment")}. Selestial is asking again with the same request, so nothing can be charged twice.`,
       recommend: `Nothing to do yet. If it stays unconfirmed, check the payment in your ${name} Dashboard before asking the customer to pay again.`,
       records: checking.slice(0, 5).map((p) => ({ kind: "payment", id: p._id, invoiceId: p.invoiceId, label: input.customerName(p.customerId), detail: `Checking with ${name}`, amountCents: p.amountCents })),
+      recordCount: checking.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: checking.reduce((s, p) => s + p.amountCents, 0),
     });
@@ -120,6 +125,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: odd.length === 1 ? (odd[0].problem ?? "Square's record of this payment doesn't match what was asked for.") : "Square's records of these payments don't match what was asked for: a different amount, or more than one payment on one checkout.",
       recommend: "Open the payment in your Square Dashboard. If the customer paid too much, refund the difference from the invoice.",
       records: odd.slice(0, 5).map((p) => ({ kind: "payment", id: p._id, invoiceId: p.invoiceId, label: input.customerName(p.customerId), detail: p.problem ?? "Check in Square", amountCents: p.amountCents })),
+      recordCount: odd.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: odd.reduce((s, p) => s + p.amountCents, 0),
     });
@@ -135,6 +141,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(failed.length, "attempt")} totaling ${money(failed.reduce((s, p) => s + p.amountCents, 0))} ${failed.length === 1 ? "was" : "were"} declined or couldn't be started. The invoices are still unpaid and the pay links still work.`,
       recommend: "Let the customer know the payment didn't go through and share the pay link again.",
       records: failed.slice(0, 5).map((p) => ({ kind: "payment", id: p._id, invoiceId: p.invoiceId, label: input.customerName(p.customerId), detail: p.problem ?? "Declined", amountCents: p.amountCents })),
+      recordCount: failed.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: failed.reduce((s, p) => s + p.amountCents, 0),
     });
@@ -153,6 +160,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(total)} is still owed after the 3-day, 1, 7 and 14-day reminders went out. Selestial won't prepare more on its own.`,
       recommend: "Call the customer, agree a plan, or decide whether to keep pursuing it.",
       records: exhausted.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(amountRequested(invoice))} due`, amountCents: amountRequested(invoice) })),
+      recordCount: exhausted.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: total,
     });
@@ -167,6 +175,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(total)} is past due across ${plural(overdue.length, "invoice")}. The oldest was due ${Math.max(1, Math.floor((now - (overdue[0].dueAt ?? now)) / 86_400_000))} days ago.`,
       recommend: "Review the reminders Selestial prepared under Ready for you, or prepare one from the invoice.",
       records: overdue.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(amountRequested(invoice))} due`, amountCents: amountRequested(invoice) })),
+      recordCount: overdue.length,
       action: { label: "See overdue invoices", kind: "filter_invoices", filter: "overdue" },
       totalCents: total,
     });
@@ -185,6 +194,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(held)} was paid on ${paidVoid.length === 1 ? "an invoice that is void" : "invoices that are void"}. The customer owes nothing on ${paidVoid.length === 1 ? "it" : "them"}.`,
       recommend: "Refund the payment, or record it against the invoice that replaced it after checking with the customer.",
       records: paidVoid.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.paidCents - invoice.totals.refundedCents)} received after it was voided`, amountCents: invoice.totals.paidCents - invoice.totals.refundedCents })),
+      recordCount: paidVoid.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: held,
     });
@@ -200,6 +210,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(-overpaid.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} was paid beyond the invoice total.`,
       recommend: "Review the payments and refund the difference, or keep it if the customer asked you to.",
       records: overpaid.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `Overpaid ${money(-invoice.totals.balanceCents)}`, amountCents: -invoice.totals.balanceCents })),
+      recordCount: overpaid.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: -overpaid.reduce((s, invoice) => s + invoice.totals.balanceCents, 0),
     });
@@ -215,6 +226,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(input.uninvoicedJobs.length, "visit")} finished with a price of ${money(priced)} in total and no invoice yet.`,
       recommend: "Create the invoices from the visits. Each starts as a draft you review before the customer sees anything.",
       records: input.uninvoicedJobs.slice(0, 5).map((row) => ({ kind: "job", id: row.job._id, label: row.customer, detail: row.label, amountCents: row.job.priceCents ?? null })),
+      recordCount: input.uninvoicedJobs.length,
       action: { label: "Review visits", kind: "invoice_jobs" },
       totalCents: priced,
     });
@@ -231,6 +243,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(readyForBalance.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} is left after the deposits on ${plural(readyForBalance.length, "invoice")}. The customer isn't asked for it until you request it.`,
       recommend: "Open the invoice and request the balance.",
       records: readyForBalance.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.balanceCents)} left`, amountCents: invoice.totals.balanceCents })),
+      recordCount: readyForBalance.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: readyForBalance.reduce((s, invoice) => s + invoice.totals.balanceCents, 0),
     });
@@ -246,6 +259,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(ahead.reduce((s, invoice) => s + invoice.totals.balanceCents, 0))} will be left to collect.`,
       recommend: "Nothing to do yet. Request the balance once the visit is finished.",
       records: ahead.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.balanceCents)} left`, amountCents: invoice.totals.balanceCents })),
+      recordCount: ahead.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: ahead.reduce((s, invoice) => s + invoice.totals.balanceCents, 0),
     });
@@ -261,6 +275,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(unshared.length, "customer")} ${unshared.length === 1 ? "hasn't" : "haven't"} been given a pay link yet, as far as Selestial knows.`,
       recommend: "Send it from the invoice by email or text, or copy the link and mark it sent if you shared it yourself.",
       records: unshared.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.balanceCents)} requested`, amountCents: invoice.totals.balanceCents })),
+      recordCount: unshared.length,
       action: { label: "Open the invoice", kind: "open_invoice" },
       totalCents: null,
     });
@@ -276,6 +291,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(drafts.length, "draft")} totaling ${money(drafts.reduce((s, invoice) => s + invoice.totals.totalCents, 0))} ${drafts.length === 1 ? "has" : "have"} been waiting more than two days.`,
       recommend: "Review each draft and issue it, or discard it.",
       records: drafts.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.totalCents)} draft`, amountCents: invoice.totals.totalCents })),
+      recordCount: drafts.length,
       action: { label: "See drafts", kind: "filter_invoices", filter: "drafts" },
       totalCents: drafts.reduce((s, invoice) => s + invoice.totals.totalCents, 0),
     });
@@ -295,6 +311,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `Selestial worked out ${money(total)} for ${plural(new Set(team.review.map((row) => row.earning.cleanerId)).size, "cleaner")}${missing ? `; ${plural(missing, "job")} can't be worked out yet` : ""}.${flagged.length ? ` ${plural(flagged.length, "job")} ${flagged.length === 1 ? "has" : "have"} something to check, such as hours or a changed amount.` : ""}`,
       recommend: flagged.length ? "Check the flagged jobs first, then approve. Approving agrees the amount; it doesn't pay anyone." : "Approve them. Approving agrees the amount; it doesn't pay anyone.",
       records: [...flagged, ...team.review.filter((row) => !flagged.includes(row))].slice(0, 5).map((row) => ({ kind: "earning", id: row.earning._id, label: row.cleaner, detail: row.job, amountCents: row.earning.totalCents })),
+      recordCount: [...flagged, ...team.review.filter((row) => !flagged.includes(row))].length,
       action: { label: "Review team pay", kind: "team_pay", filter: "review" },
       totalCents: total,
     });
@@ -310,6 +327,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(team.unpaid.length, "job")} for ${plural(new Set(team.unpaid.map((row) => row.earning.cleanerId)).size, "cleaner")} ${team.unpaid.length === 1 ? "was" : "were"} approved more than two days ago and no payment is recorded.`,
       recommend: "Pay them the way you usually do, then record it, so their statement shows it.",
       records: team.unpaid.slice(0, 5).map((row) => ({ kind: "earning", id: row.earning._id, label: row.cleaner, detail: row.job, amountCents: row.earning.totalCents })),
+      recordCount: team.unpaid.length,
       action: { label: "See who's owed", kind: "team_pay", filter: "approved" },
       totalCents: total,
     });
@@ -325,6 +343,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(total)} was recorded as on its way more than three days ago and hasn't been confirmed as paid.`,
       recommend: "Confirm each one once it arrived, or cancel it with a reason if it didn't go through.",
       records: team.started.slice(0, 5).map((row) => ({ kind: "cleaner", id: row.payment.cleanerId, label: row.cleaner, detail: `${money(row.payment.amountCents)} started`, amountCents: row.payment.amountCents })),
+      recordCount: team.started.length,
       action: { label: "See started payments", kind: "team_pay", filter: "started" },
       totalCents: total,
     });
@@ -339,6 +358,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(team.noPay.reduce((s, row) => s + row.jobs, 0), "completed job")} can't be worked out because ${team.noPay.length === 1 ? "this cleaner has" : "these cleaners have"} no pay method.`,
       recommend: "Set how each one is paid: a tier, their own %, a fixed amount per job, or hourly for employees.",
       records: team.noPay.slice(0, 5).map((row) => ({ kind: "cleaner", id: row.cleanerId, label: row.cleaner, detail: plural(row.jobs, "job"), amountCents: null })),
+      recordCount: team.noPay.length,
       action: { label: "Review team pay", kind: "team_pay", filter: "review" },
       totalCents: null,
     });
@@ -355,6 +375,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${plural(ex.repeats.length, "expense")} waiting for review ${ex.repeats.length === 1 ? "has" : "have"} the same amount within three days of one already added.`,
       recommend: "Open each one: void it if it's the same purchase, or say it isn't a repeat and record it.",
       records: ex.repeats.slice(0, 5).map(expenseRecord),
+      recordCount: ex.repeats.length,
       action: { label: "Review expenses", kind: "expenses", filter: "review" },
       totalCents: ex.repeats.reduce((s, e) => s + (e.amountCents ?? 0), 0),
     });
@@ -371,6 +392,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${money(known.reduce((s, e) => s + (e.amountCents ?? 0), 0))} from receipts and statement rows Selestial prepared${suggested ? `; ${plural(suggested, "has a category", "have a category")} suggested` : ""}${plainReview.length > known.length ? `; ${plural(plainReview.length - known.length, "has no amount", "have no amount")} yet` : ""}.`,
       recommend: "Check each one and record it. Suggested categories are only suggestions until you accept them.",
       records: plainReview.slice(0, 5).map(expenseRecord),
+      recordCount: plainReview.length,
       action: { label: "Review expenses", kind: "expenses", filter: "review" },
       totalCents: known.reduce((s, e) => s + (e.amountCents ?? 0), 0),
     });
@@ -385,6 +407,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `You paid ${plural(ex.owedBack.length, "expense")} personally more than two weeks ago, and the business hasn't paid you back yet as far as Selestial knows.`,
       recommend: "Pay yourself back from the business account, then mark them paid back.",
       records: ex.owedBack.slice(0, 5).map(expenseRecord),
+      recordCount: ex.owedBack.length,
       action: { label: "See what's owed back", kind: "expenses", filter: "owed_back" },
       totalCents: total,
     });
@@ -400,6 +423,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: `${square.problem ?? "Square stopped accepting Selestial's access to your account."}${square.openLinksAtLoss ? ` ${plural(square.openLinksAtLoss, "Square checkout was", "Square checkouts were")} still open; payments made on them show here once you reconnect, and meanwhile in your Square Dashboard.` : ""}`,
       recommend: "Reconnect the same Square account in Payments setup.",
       records: [],
+      recordCount: 0,
       action: { label: "Reconnect Square", kind: "open_setup" },
       totalCents: null,
     });
@@ -412,6 +436,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: square.locationProblem ?? "Square is connected, but no location is chosen to take your customers' payments, so they can't pay online yet.",
       recommend: "Choose the Square location payments should go to.",
       records: [],
+      recordCount: 0,
       action: { label: "Choose a location", kind: "open_setup" },
       totalCents: null,
     });
@@ -424,6 +449,7 @@ export function findings(input: FindingInput): Finding[] {
       noticed: "Square takes your new payment requests, but Square isn't connected, so customers can only pay you outside Selestial.",
       recommend: "Connect your Square account, or choose Stripe for new payment requests.",
       records: [],
+      recordCount: 0,
       action: { label: "Set up payments", kind: "open_setup" },
       totalCents: null,
     });
@@ -443,6 +469,7 @@ export function findings(input: FindingInput): Finding[] {
             : "Customers can only pay you outside Selestial right now. You can still record those payments here.",
       recommend: input.stripe.state === "restricted" ? "Open Stripe and give it what it asks for." : "Connect your own Stripe account. The money goes to you; Selestial never holds it.",
       records: [],
+      recordCount: 0,
       action: { label: input.stripe.state === "not_connected" || input.stripe.state === "disconnected" ? "Set up payments" : "Continue in Stripe", kind: "open_setup" },
       totalCents: null,
     });

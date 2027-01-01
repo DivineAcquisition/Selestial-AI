@@ -4,6 +4,7 @@
  * Whoever runs a domain's sign-in can sign in as anyone with an address on it, in any company. So nothing is made at the
  * sign-in service until the domain's own DNS carries the code this company was given, which only its holder can do.
  */
+import { environment } from "../environment";
 
 /** Addresses anyone can have. Nobody can prove these, and saying so at once is kinder than a DNS step that can't work. */
 const PUBLIC_MAIL = new Set([
@@ -15,12 +16,15 @@ const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a
 export type DomainCheck = { ok: true; domain: string } | { ok: false; words: string };
 
 /** A domain as typed: an address or a website is taken for its domain. */
+/** The one address of Selestial's own that single sign-on is tried with, on a backend known not to be production. Nobody has email there. */
+const TEST_DOMAIN = "sso-test.selestial.io";
+
 export function domainFrom(input: string): DomainCheck {
   const typed = input.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "");
   const domain = (typed.includes("@") ? typed.slice(typed.lastIndexOf("@") + 1) : typed).replace(/\.$/, "");
   if (!DOMAIN.test(domain)) return { ok: false, words: "Enter the part after the @ in your team's email addresses, like brightside.com." };
   if (PUBLIC_MAIL.has(domain)) return { ok: false, words: `Anyone can have an address at ${domain}, so it can't have single sign-on. Use your company's own domain.` };
-  if (domain === "selestial.io" || domain.endsWith(".selestial.io")) return { ok: false, words: "That domain is Selestial's." };
+  if ((domain === "selestial.io" || domain.endsWith(".selestial.io")) && !(domain === TEST_DOMAIN && environment() === "non_production")) return { ok: false, words: "That domain is Selestial's." };
   return { ok: true, domain };
 }
 

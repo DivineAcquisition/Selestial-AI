@@ -22,6 +22,7 @@ import { startingState } from "../messaging/planning";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { careLinkState, careLinkUrl } from "../retention/links";
 import { routeFor } from "../inbox/mailboxes";
+import { oneStop } from "../text";
 import type { Request } from "./requests";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -118,7 +119,7 @@ export async function queueCareReply(ctx: MutationCtx, planned: PlannedCareReply
     ...(planned.actor.kind === "member" ? { authorId: planned.actor.memberId } : {}),
     about: { table: "careRequests", id: request._id, label: request.summary.slice(0, 120) },
     to: status === "not_sent" ? undefined : to,
-    body: signature ? `${planned.body}\n\n${signature}` : planned.body,
+    body: oneStop(signature ? `${planned.body}\n\n${signature}` : planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,

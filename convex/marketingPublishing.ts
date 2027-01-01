@@ -50,7 +50,7 @@ export const startConnect = ownerMutation({
     if (ctx.support) throw userError("Only the Owner can connect where Marketing publishes.");
     const app = metaApp();
     const redirectUri = pagesRedirectUri();
-    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Publishing to Facebook and Instagram isn't available on this deployment yet. Copy approved posts out and post them yourself.");
+    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Publishing to Facebook and Instagram isn't available yet. Copy approved posts out and post them yourself.");
     const state = await randomToken();
     const now = Date.now();
     const origin = returnOrigin(args.returnTo);

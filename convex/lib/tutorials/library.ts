@@ -235,12 +235,12 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     id: "help-import-records",
     title: "Import records",
     purpose: "Your clients, properties and visits from another system or spreadsheet in Selestial, checked before anything is created.",
-    prerequisites: ["CSV files exported from your current system or spreadsheet.", "Published services, so imported visits can be matched to them."],
+    prerequisites: ["Excel or CSV files exported from your current system or spreadsheet.", "Published services, so imported visits can be matched to them."],
     role: "The Owner or a Manager imports. Only the Owner turns workflows on or undoes an import.",
     plan: "Operate. On the Recruiter plan, records can be viewed and exported but not imported.",
     steps: [
       "Open Settings › Import & Migration. Under Where is your data now?, choose the software you use, or Other software or a spreadsheet.",
-      "Drop your CSV files on the page, or download a template to fill in.",
+      "Drop your Excel or CSV files on the page, or download a template to fill in.",
       "In Organize your information, check each Selestial field against the column in your file and its first values. Choose Not in my file where it isn't. Say how your files write dates, confirm your time zone and match your services.",
       "In Review & fix, certain duplicates are already matched for you. Work through the ones that still ask, records that need your review and records that need correction. You can keep a duplicate as is, create it as a separate record, import anyway, skip, or undo your choice.",
       "Choose Start the import. Rows still flagged are left out, not imported wrongly. Importing contacts no one.",
@@ -248,14 +248,14 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     ],
     format: "Clients, properties and visits in Clients & Properties and on the schedule.",
     limitations: [
-      "Up to 12 files, 5 MB each, 2,000 rows per file and 5,000 rows in total.",
+      "Up to 12 files and 5,000 rows in one round. A list of more than 2,000 rows is split into several files for you; its columns are confirmed once.",
       "Workflows such as reminders stay off until the Owner reviews them and turns them on.",
     ],
     sources: IN_PRODUCT("Move to Selestial", "/app/migration"),
     action: { kind: "open", label: "Open your import", href: "/app/migration" },
     errors: [
       { problem: "“That kind of spreadsheet can't be read.”", fix: "Older Excel (.xls) and Numbers files aren't read. Save it as Excel (.xlsx) or CSV, then add it." },
-      { problem: "A file has more than 2,000 rows.", fix: "Split it into files of 2,000 rows or fewer." },
+      { problem: "You have more than 5,000 rows.", fix: "Import your clients first. When that round is in, choose Start another round on the Verify step and add the rest." },
       { problem: "“You have no live services yet.”", fix: "Publish your services in Services & Pricing, then match them." },
     ],
     library: {

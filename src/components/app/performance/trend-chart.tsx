@@ -15,6 +15,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/utils";
+import { calendarDate } from "@/lib/app/finance";
 
 export type ChartSeries = {
   id: string;
@@ -154,7 +155,7 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
     active === null
       ? ""
       : `${x[active]!.label}: ${series
-          .map((s) => `${s.label}${s.dates?.[active] ? ` (${s.dates[active]})` : ""} ${s.values[active] === null || s.values[active] === undefined ? "no data" : format(s.values[active]!)}`)
+          .map((s) => `${s.label}${s.dates?.[active] ? ` (${calendarDate(s.dates[active])})` : ""} ${s.values[active] === null || s.values[active] === undefined ? "no data" : format(s.values[active]!)}`)
           .join("; ")}${limit ? `; ${limit.label} ${format(limit.values[active] ?? 0)}` : ""}`;
   const tipLeft = active === null ? 0 : Math.min(Math.max(cx(active) - 90, 4), width - 184);
 
@@ -295,7 +296,7 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
                 <div key={s.id} className="flex items-baseline justify-between gap-2 type-meta">
                   <dt className="truncate text-muted-foreground">
                     {s.label}
-                    {s.dates?.[active] ? <span className="block text-[11px]">{s.dates[active]}</span> : null}
+                    {s.dates?.[active] ? <span className="block text-[11px]">{calendarDate(s.dates[active])}</span> : null}
                   </dt>
                   <dd className="shrink-0 font-semibold tabular-nums text-strong">{s.values[active] === null || s.values[active] === undefined ? "No data" : format(s.values[active]!)}</dd>
                 </div>
@@ -347,7 +348,7 @@ export function TrendChart({ title, summary, x, series, format, limit, yMax, hei
                   {series.map((s) => (
                     <td key={s.id} className="px-3 py-1.5 text-right tabular-nums">
                       {s.values[i] === null || s.values[i] === undefined ? "—" : format(s.values[i]!)}
-                      {s.dates?.[i] ? <span className="block type-meta text-muted-foreground">{s.dates[i]}</span> : null}
+                      {s.dates?.[i] ? <span className="block type-meta text-muted-foreground">{calendarDate(s.dates[i])}</span> : null}
                     </td>
                   ))}
                   {limit ? <td className="px-3 py-1.5 text-right tabular-nums">{format(limit.values[i] ?? 0)}</td> : null}

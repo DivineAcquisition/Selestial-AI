@@ -14,6 +14,8 @@ import { Select } from "@/components/ui/selection";
 import { aboutHours, roundDollars } from "@/lib/app/service-words";
 import { millicentsFrom, newId, rateText, SERVICES_ROOT } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
+import { useCompany } from "@/components/app/company";
+import { todayKey } from "@/lib/app/finance";
 
 import { shortCents, usualJob } from "../../../../convex/lib/services/card";
 import { quote, scheduleFacts, type QuoteInput } from "../../../../convex/lib/services/engine";
@@ -298,7 +300,8 @@ function Monthly({ p, edit, off }: Fields & { p: P<"recurring_package"> }) {
   const set = setter(edit);
   const was = useWas(p);
   const facts = scheduleFacts(p.schedule);
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const { timezone } = useCompany();
+  const [today] = useState(() => todayKey(timezone));
   return (
     <>
       <ul>

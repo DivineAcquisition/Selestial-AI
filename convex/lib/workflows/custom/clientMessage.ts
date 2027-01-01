@@ -15,6 +15,7 @@ import { messageByKey, type SendIntent } from "../../messaging/outbox";
 import { startingState } from "../../messaging/planning";
 import { checkSend, type PolicyCode } from "../../messaging/policy";
 import { textingProvider } from "../../quo/route";
+import { oneStop } from "../../text";
 
 export type ClientMessage = {
   company: Doc<"companies">;
@@ -78,7 +79,7 @@ export async function queueClientUpdate(ctx: MutationCtx, planned: ClientMessage
     ...(planned.visitAt !== undefined ? { visitAt: planned.visitAt } : {}),
     workflowRunId: planned.workflowRunId,
     to: start.status === "not_sent" ? undefined : (to ?? undefined),
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status: start.status,
     attempts: 0,

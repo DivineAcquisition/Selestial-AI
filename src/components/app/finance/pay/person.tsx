@@ -163,7 +163,7 @@ function StatementDialog({ person: c, onClose }: { person: Person; onClose: () =
   if (send) return <SendStatementDialog cleanerId={c.id} channel={send} onClose={onClose} />;
   return (
     <Modal open onClose={onClose} title={`${first(c.name)}'s statement`} description="A private page showing only their own jobs, pay and payments for the last 90 days.">
-      {!c.statement.configured ? <p className="text-sm text-muted-foreground">Private links aren&apos;t switched on for this deployment yet.</p> : (
+      {!c.statement.configured ? <p className="text-sm text-muted-foreground">Private links aren&apos;t switched on yet.</p> : (
         <div className="grid gap-3">
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" disabled={!c.channels.sms.address} onClick={() => setSend("sms")}><MessageSquareText aria-hidden /> Text it</Button>

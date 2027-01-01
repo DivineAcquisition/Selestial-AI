@@ -19,6 +19,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { EmailInput, formatUsPhone, NumberField, PhoneInput } from "@/components/ui/fields";
+import { calendarDate } from "@/lib/app/finance";
 
 /**
  * The parts of trust and compliance, each shown where an owner looks for it: legal identity in
@@ -727,7 +728,7 @@ export function AgreementsPanel() {
               <Badge variant={status.terms.current ? "success" : "warning"}>{status.terms.current ? "Accepted" : "Not accepted"}</Badge>
             </div>
             <p className="text-muted-foreground">
-              Version in effect from {status.terms.effectiveOn}.{" "}
+              Version in effect from {calendarDate(status.terms.effectiveOn)}.{" "}
               {status.terms.latestAcceptance ? `Last accepted by ${status.terms.latestAcceptance.acceptedByName} on ${when(status.terms.latestAcceptance.at)}.` : "Nobody has accepted it yet."}{" "}
               <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-brand-600 underline-offset-2 hover:underline">
                 Read the Terms

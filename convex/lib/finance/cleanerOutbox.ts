@@ -14,7 +14,7 @@ import { recordEvent, type Actor } from "../events";
 import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyCode } from "../messaging/policy";
-import { isEmail } from "../text";
+import { isEmail, oneStop } from "../text";
 import { liveStatementLink, statementToken, statementUrl } from "./statementLinks";
 import { startingState } from "../messaging/planning";
 
@@ -64,7 +64,7 @@ export async function queueCleanerStatement(
     replyTo: channel === "email" && isEmail(input.replyTo) ? input.replyTo : undefined,
     cleanerId: cleaner._id,
     to: status === "not_sent" ? undefined : (to ?? undefined),
-    body: input.body,
+    body: oneStop(input.body),
     dedupeKey: input.dedupeKey,
     status,
     attempts: 0,

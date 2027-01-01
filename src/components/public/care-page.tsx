@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Checkbox, ChoiceChips, RadioButtonGroup } from "@/components/ui/selection";
+import { phoneWords } from "@/lib/app/client-words";
 
 type View = NonNullable<FunctionReturnType<typeof api.retentionCare.view>>;
 type Active = Extract<View, { state: "active"; customerName: string }>;
@@ -547,7 +548,7 @@ export function CarePage({ token }: { token: string }) {
     return (
       <Page company={view.company.name} title={view.state === "expired" ? "This link has expired" : "This link is no longer active"}>
         <Notice tone="warn" title={view.state === "expired" ? "This link has expired" : "This link was closed"} testId={`state-${view.state}`}>
-          Nothing was changed. Ask {view.company.name} for a new link{view.company.phone ? `, or call ${view.company.phone}` : ""}.
+          Nothing was changed. Ask {view.company.name} for a new link{view.company.phone ? `, or call ${phoneWords(view.company.phone)}` : ""}.
         </Notice>
       </Page>
     );
@@ -558,7 +559,7 @@ export function CarePage({ token }: { token: string }) {
       <About view={view} />
       {view.purpose === "visit" ? <Visit token={token} view={view} /> : view.purpose === "feedback" || view.purpose === "issue" ? <Feedback token={token} view={view} /> : view.purpose === "remedy" ? <Remedy token={token} view={view} /> : view.purpose === "confirm" ? <Confirm token={token} view={view} /> : <Manage token={token} view={view} />}
       <p className="text-center text-xs text-muted-foreground">
-        Questions? {view.company.phone ? `Call ${view.company.name} on ${view.company.phone}.` : view.company.email ? `Email ${view.company.email}.` : `Contact ${view.company.name}.`}
+        Questions? {view.company.phone ? `Call ${view.company.name} on ${phoneWords(view.company.phone)}.` : view.company.email ? `Email ${view.company.email}.` : `Contact ${view.company.name}.`}
       </p>
     </Page>
   );

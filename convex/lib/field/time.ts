@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { clock } from "../time";
+import { knownFirstName } from "../greeting";
 import type { TimeVia } from "./schema";
 
 const MINUTE = 60_000;
@@ -107,7 +108,7 @@ async function refuseOverlap(ctx: MutationCtx, loaded: Loaded) {
   const other = await ctx.db.get(open.jobId);
   const customer = other ? await ctx.db.get(other.customerId) : null;
   throw userError(
-    `You are still checked in at ${customer ? `${customer.name.split(/\s+/)[0]}'s` : "another"} visit since ${clock(open.startedAt, loaded.company.timezone)}. Check out there first, or ask the office to correct your time.`,
+    `You are still checked in at ${customer ? `${knownFirstName(customer.name) ?? customer.name}'s` : "another"} visit since ${clock(open.startedAt, loaded.company.timezone)}. Check out there first, or ask the office to correct your time.`,
     "invalid",
   );
 }

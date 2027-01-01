@@ -115,7 +115,7 @@ export function squareBlockers(config: SquareConfig | null, sealingReady: boolea
     out.push(
       environmentOf(id) === "production"
         ? { words: "This is a test backend, so it never uses Selestial's live Square app.", settings: ["SQUARE_APPLICATION_ID (a Sandbox ID here)"] }
-        : { words: "Selestial's Square app isn't set up on this backend.", settings: ["SQUARE_APPLICATION_ID"] },
+        : { words: "Selestial's Square app isn't set up yet.", settings: ["SQUARE_APPLICATION_ID"] },
     );
     return out;
   }
