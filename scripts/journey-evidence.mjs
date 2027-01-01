@@ -29,7 +29,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 /** The checks each script defines (`await check(` in its source, `await step(` in tests/trial-owner/day.ts); scripts/journey-evidence.test.mjs keeps these in step. */
-export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9, "first-day": 18 };
+export const MIN_CHECKS = { journeys: 14, "redesign-journeys": 9, "first-day": 19 };
 /** A report older than this is not evidence for this run. */
 export const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
