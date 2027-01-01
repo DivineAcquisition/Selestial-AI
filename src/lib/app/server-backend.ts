@@ -24,8 +24,10 @@ export function isLiveBackend(url: string): boolean {
  */
 export function serverBackendUrl(url: string | undefined = process.env.NEXT_PUBLIC_CONVEX_URL, vercelEnv: string | undefined = process.env.VERCEL_ENV): string | null {
   const address = url?.trim();
-  if (!address || !/^https:\/\//.test(address)) return null;
   const where = vercelEnv?.trim();
+  // Encrypted always, except to a throwaway backend on this same machine (tests/trial-owner/stack.mjs). Never on Vercel.
+  const onThisMachine = !where && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(address ?? "");
+  if (!address || !(onThisMachine || /^https:\/\//.test(address))) return null;
   if (where && where !== "production" && isLiveBackend(address)) return null;
   return address;
 }

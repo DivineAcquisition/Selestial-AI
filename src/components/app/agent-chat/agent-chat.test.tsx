@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CompanyProvider } from "@/components/app/company";
 
-vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined }));
+vi.mock("convex/react", () => ({ useQuery: () => undefined, useQueries: () => ({}), useMutation: () => async () => undefined }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/retention", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const { RunBlock, nowDoing, wordsOf } = await import("./run");

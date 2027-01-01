@@ -488,7 +488,7 @@ describe("the CI workflow and the gate agree", () => {
   it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {
     const release = workflow.slice(workflow.indexOf("\n  readiness:\n"), workflow.indexOf("\n  report:\n"));
     const needs = /needs: \[([^\]]+)\]/.exec(release)?.[1].split(",").map((job) => job.trim());
-    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "browser-journeys", "journeys-config", "journeys"]));
+    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "browser-journeys", "journeys-config", "journeys", "first-day"]));
     expect(release).toMatch(/if: always\(\)/);
     // A skip only counts when the change-scope job planned it, and never on a push to main.
     expect(release).toContain("node scripts/release-readiness.mjs");

@@ -430,6 +430,31 @@ describe("Recruiter's screens", () => {
     for (const text of ["Applicant brief", "Next actions", "Dana-Cole-resume.pdf"]) expect(documents, text).toContain(text);
   });
 
+  it("once somebody decides to interview them, booking it leads, and what was booked is said", () => {
+    fill();
+    const turn = (interview: Record<string, unknown>) => {
+      data["applications:get"] = { ...(data["applications:get"] as object), stage: "interview", interviews: [{ _id: "i2", ...interview }] };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      return page;
+    };
+    const asked = />\s*Interview\s*<\/button>/;
+    const toBook = turn({ status: "awaiting_slots" });
+    for (const text of ["Book Dana’s interview.", "Book the interview", "Offer the role anyway", "Recruiter suggested an interview"]) expect(toBook, text).toContain(text);
+    expect(toBook).not.toMatch(asked);
+    expect(toBook).not.toContain("Offer Dana the role?");
+    const choosing = turn({ status: "proposed" });
+    for (const text of ["Dana is choosing a time.", "Set a time yourself"]) expect(choosing, text).toContain(text);
+    expect(choosing).not.toMatch(asked);
+    const booked = turn({ status: "confirmed", startsAt: Date.UTC(2030, 0, 7, 16) });
+    for (const text of ["Offer Dana the role?", "Hold to offer", "Mon, Jan 7"]) expect(booked, text).toContain(text);
+    expect(booked).toMatch(/Interview (?:<!-- -->)*[^<]*(?:<!-- -->)*[^<]*at 10:00/);
+    expect(booked).not.toMatch(asked);
+    // One that fell through can be asked for again.
+    expect(turn({ status: "cancelled" })).toMatch(asked);
+  });
+
   it("an offer can't be made without approved pay, a way to reach them and the words that go in it", () => {
     fill();
     const press = (terms: Record<string, unknown>) => {

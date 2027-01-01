@@ -9,14 +9,16 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { InterviewForm } from "@/components/app/calendar/create-forms";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
+import { Modal } from "@/components/app/modal";
 import { BroomIcon, CalendarIcon, CircleDollarSign, Mail, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { until } from "@/lib/app/format";
+import { until, whenLabel } from "@/lib/app/format";
 import { callName } from "@/lib/app/recruiter/front";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -87,7 +89,7 @@ export function YourTurn({ detail, now, timezone, className }: { detail: Applica
   if (live && routed) return box("Recruiter is on it", said, <>{list}<RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} inside /></>, false);
   if (REVIEWABLE.includes(detail.stage))
     return manager ? (
-      <Decide detail={detail} who={who} className={className} route={live ? <RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} /> : null} />
+      <Decide detail={detail} who={who} now={now} timezone={timezone} className={className} route={live ? <RouteCard applicationId={applicationId} route={live} now={now} timezone={timezone} /> : null} />
     ) : (
       box("Waiting for a decision", "An Owner or Manager decides.", null, false)
     );
@@ -109,7 +111,7 @@ const HoldToOffer = ({ busy, disabled, onConfirm }: { busy: boolean; disabled: b
 );
 
 /** Offer, interview, hold or not a fit. The offer is held, because it reaches them the moment the Owner lets go. */
-function Decide({ detail, who, className, route }: { detail: ApplicationDetail; who: string; className?: string; route: React.ReactNode }) {
+function Decide({ detail, who, now, timezone, className, route }: { detail: ApplicationDetail; who: string; now: number; timezone: string; className?: string; route: React.ReactNode }) {
   const { companyId } = useCompany();
   const applicationId = detail.applicationId as Id<"applications">;
   const terms = useQuery(api.hiringOffers.forApplicant, { companyId, applicationId });
@@ -123,7 +125,12 @@ function Decide({ detail, who, className, route }: { detail: ApplicationDetail; 
   // An offer leads only when nothing stands in its way. Otherwise what is open does, and the offer is one press further.
   const asked = standing === "needs_information" && detail.nextAction?.by === "applicant";
   const [anyway, setAnyway] = useState(false);
-  const lead = anyway ? "offer" : standing === "needs_information" ? "ask" : standing === "mismatch" || standing === "conflict" || standing === "person" ? "look" : "offer";
+  // Deciding to interview them leaves one thing to do: a time. Until there is one, that leads, and asking again is not offered.
+  const interview = detail.interviews.find((row) => ["awaiting_slots", "proposed", "reserving", "confirmed"].includes(row.status)) ?? null;
+  const toBook = interview !== null && interview.status !== "confirmed";
+  const [booking, setBooking] = useState(false);
+  const onInterview = interview ? null : () => void run(() => decide({ companyId, applicationId, decision: "interview" }));
+  const lead = anyway ? "offer" : toBook ? "book" : standing === "needs_information" ? "ask" : standing === "mismatch" || standing === "conflict" || standing === "person" ? "look" : "offer";
   const [mode, setMode] = useState<"words" | "hold" | "no" | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   if (terms === undefined) return <Skeleton className={`min-h-56 rounded-3xl ${className ?? ""}`} />;
@@ -133,7 +140,7 @@ function Decide({ detail, who, className, route }: { detail: ApplicationDetail; 
   const ready = Boolean(terms?.pay && terms.to && start.trim() && expect.trim()) && !waiting;
   return (
     <Box over={asked && !anyway ? `Waiting for ${who}` : "Your turn"} trace={!asked || anyway} className={className} label="Your turn" testId="your-turn">
-      <h2 className="mt-2.5 text-[1.35rem] leading-tight font-semibold tracking-[-0.035em] text-balance text-strong">{waiting ? "The Owner has this offer to approve." : lead === "ask" ? (asked ? `${who} has your question.` : `Ask ${who} for what’s missing?`) : lead === "look" ? (standing === "mismatch" ? `${who} doesn’t meet everything.` : standing === "conflict" ? `Two of ${who}’s answers disagree.` : `${who} needs a check first.`) : `Offer ${who} the role?`}</h2>
+      <h2 className="mt-2.5 text-[1.35rem] leading-tight font-semibold tracking-[-0.035em] text-balance text-strong">{waiting ? "The Owner has this offer to approve." : lead === "book" ? (interview?.status === "awaiting_slots" ? `Book ${who}’s interview.` : `${who} is choosing a time.`) : lead === "ask" ? (asked ? `${who} has your question.` : `Ask ${who} for what’s missing?`) : lead === "look" ? (standing === "mismatch" ? `${who} doesn’t meet everything.` : standing === "conflict" ? `Two of ${who}’s answers disagree.` : `${who} needs a check first.`) : `Offer ${who} the role?`}</h2>
       {mode === "hold" ? (
         <div className="mt-4">
           <HoldForm applicationId={applicationId} plain={!detail.byRules} onDone={() => setMode(null)} />
@@ -143,15 +150,20 @@ function Decide({ detail, who, className, route }: { detail: ApplicationDetail; 
       ) : lead !== "offer" ? (
         <div className="mt-3 flex flex-1 flex-col gap-4">
           <p className="text-sm leading-relaxed text-muted-foreground">
-            {lead === "ask" ? (asked ? "Their answer comes back here by itself. You can still decide without it." : "One email with their own link, asking only what they left out.") : standing === "mismatch" ? `${unmet ? `Not met: ${unmet.label.charAt(0).toLowerCase()}${unmet.label.slice(1)}. ` : ""}Nobody is turned down until you say so.` : "Settle it under Must have, or call and ask."}
+            {lead === "book" ? (interview?.status === "awaiting_slots" ? `${who} is told the time once you set it.` : "The time they choose shows here and on your Calendar. You can still set one yourself.") : lead === "ask" ? (asked ? "Their answer comes back here by itself. You can still decide without it." : "One email with their own link, asking only what they left out.") : standing === "mismatch" ? `${unmet ? `Not met: ${unmet.label.charAt(0).toLowerCase()}${unmet.label.slice(1)}. ` : ""}Nobody is turned down until you say so.` : "Settle it under Must have, or call and ask."}
           </p>
           <div className="mt-auto grid gap-3">
+            {lead === "book" ? (
+              <Button variant={interview?.status === "awaiting_slots" ? "primary" : "outline"} size="lg" className="w-full" onClick={() => setBooking(true)}>
+                {interview?.status === "awaiting_slots" ? "Book the interview" : "Set a time yourself"}
+              </Button>
+            ) : null}
             {lead === "ask" && !asked ? (
               <Button variant="primary" size="lg" className="w-full" loading={busy} onClick={() => void run(async () => setSaid((await ask({ companyId, applicationId })).detail))}>
                 Ask {who}
               </Button>
             ) : null}
-            <Others busy={busy} onInterview={() => void run(() => decide({ companyId, applicationId, decision: "interview" }))} onHold={() => setMode("hold")} onNo={() => setMode("no")} />
+            <Others busy={busy} onInterview={onInterview} onHold={() => setMode("hold")} onNo={() => setMode("no")} />
             <button type="button" onClick={() => setAnyway(true)} className="min-h-10 justify-self-center text-sm font-medium text-brand-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-500">
               Offer the role anyway
             </button>
@@ -162,6 +174,7 @@ function Decide({ detail, who, className, route }: { detail: ApplicationDetail; 
           {terms ? (
             <ul className="grid gap-2.5">
               <Fact icon={CircleDollarSign}>{terms.pay ?? <Link className="underline underline-offset-4" href={`/app/agents/recruiter/hiring-setup?role=${terms.needId}#roles`}>Approve this role’s pay first</Link>}</Fact>
+              {interview?.status === "confirmed" && interview.startsAt ? <Fact icon={CalendarIcon}>Interview {interview.startsAt > now ? "" : "was "}{whenLabel(interview.startsAt, now, timezone)}</Fact> : null}
               {mode === "words" ? null : <Fact icon={CalendarIcon}>{expect}</Fact>}
               <Fact icon={BroomIcon}>{terms.openingsLeft === 1 ? "1 opening left" : `${terms.openingsLeft} openings left`}</Fact>
             </ul>
@@ -197,22 +210,27 @@ function Decide({ detail, who, className, route }: { detail: ApplicationDetail; 
                 </button>
               </YesMeans>
             ) : null}
-            <Others busy={busy} onInterview={() => void run(() => decide({ companyId, applicationId, decision: "interview" }))} onHold={() => setMode("hold")} onNo={() => setMode("no")} />
+            <Others busy={busy} onInterview={onInterview} onHold={() => setMode("hold")} onNo={() => setMode("no")} />
           </div>
         </div>
       )}
       {said ? <p role="status" className="mt-3 text-sm font-medium text-strong">{said}</p> : null}
       <FormError message={error} />
       {route ? <div className="mt-4">{route}</div> : null}
+      <Modal open={booking} onClose={() => setBooking(false)} title="Book an interview">
+        <InterviewForm day={null} interviewId={interview?._id} onDone={() => setBooking(false)} />
+      </Modal>
     </Box>
   );
 }
 
-const Others = ({ busy, onInterview, onHold, onNo }: { busy: boolean; onInterview: () => void; onHold: () => void; onNo: () => void }) => (
-  <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
-    <Button variant="outline" size="lg" className="px-2" loading={busy} onClick={onInterview}>
-      Interview
-    </Button>
+const Others = ({ busy, onInterview, onHold, onNo }: { busy: boolean; /** Null once an interview is on its way or booked: it was already asked for. */ onInterview: (() => void) | null; onHold: () => void; onNo: () => void }) => (
+  <div className={onInterview ? "grid grid-cols-[1fr_1fr_auto] gap-2" : "grid grid-cols-[1fr_auto] gap-2"}>
+    {onInterview ? (
+      <Button variant="outline" size="lg" className="px-2" loading={busy} onClick={onInterview}>
+        Interview
+      </Button>
+    ) : null}
     <Button variant="outline" size="lg" className="px-2" onClick={onHold}>
       Hold
     </Button>
