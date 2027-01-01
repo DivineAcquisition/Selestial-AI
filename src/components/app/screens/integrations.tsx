@@ -332,7 +332,7 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
 
 /** What a connected QuickBooks can't do yet, said before anyone signs in to Intuit and wherever the card is shown. */
 const connectsOnly = (integration: Integration, overview: Overview | undefined) => integration.id === "quickbooks-online" && overview?.quickbooksCopies === false;
-const ONLY_CONNECTS = "Connection only. Invoices, payments and refunds aren't copied to QuickBooks yet.";
+const ONLY_CONNECTS = "Connection only. Nothing is copied to your books yet.";
 
 /** The ones that aren't built: one short list of what an Owner can ask for, apart from the tools that work. */
 function RequestList({ integrations, overview }: { integrations: readonly Integration[]; overview: Overview | undefined }) {

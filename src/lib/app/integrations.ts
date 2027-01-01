@@ -54,7 +54,7 @@ export const CATEGORIES: readonly { id: IntegrationCategory; label: string; lead
   { id: "microsoft", label: "Microsoft 365", lead: "For companies on Microsoft instead of Google: the same jobs with Outlook and OneDrive." },
   { id: "reviews", label: "Reviews", lead: "Retention invites every customer to leave a review, never only the happy ones, and drafts replies for your approval." },
   { id: "communication", label: "Texting", lead: "Texts to customers, cleaners and applicants go through one sending policy: consent, quiet hours and limits." },
-  { id: "accounting", label: "Accounting", lead: "Invoices, payments and fees land in your books without retyping." },
+  { id: "accounting", label: "Accounting", lead: "The books your company keeps, connected to Selestial." },
 ];
 
 const planned = (phase: number): IntegrationStatus => ({ kind: "planned", phase });
