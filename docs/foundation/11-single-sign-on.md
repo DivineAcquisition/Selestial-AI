@@ -72,8 +72,9 @@ To try it sooner on a backend with sandbox billing, set `UNRELEASED_FEATURES=sin
 
 1. On the sandbox backend, set `CLERK_SECRET_KEY` to the **Selestial Sandbox** app's own key (`sk_test_…`), and add
    `api.clerk.com`, `cloudflare-dns.com` and `dns.google` to `SANDBOX_ALLOWED_HOSTS`.
-2. Offer it to a test company there, and go through the four steps with a free Okta or Entra developer account and a domain
-   you hold.
+2. Offer it to a test company there, and go through the four steps with a free Okta or Entra developer account and the
+   domain `sso-test.selestial.io`, which is accepted nowhere in production. Its TXT record goes in GoDaddy, where
+   selestial.io's DNS is.
 3. Sign in as someone on the domain. Then try their password: it should be refused.
 4. Turn the provider off, and sign in as the Owner with an emailed code.
 5. Turn it off in Settings, and check a password works again.
