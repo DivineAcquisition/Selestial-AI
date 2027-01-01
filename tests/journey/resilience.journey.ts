@@ -212,11 +212,15 @@ describe("setup keeps its word", () => {
     const { page } = await j.open("owner-a");
     const gone = page.getByText("This section couldn't load right now");
     j.bridge.broken.set("billing:planAndUsage", "busy once");
+    // And two of the workspace's own around it, which only go missing until they are answered.
+    for (const read of ["agentChat:unread", "billing:entitlements"]) j.bridge.broken.set(read, "busy once");
     await page.goto("/app/settings/billing");
     await page.getByText("This is taking longer than usual").waitFor({ timeout: 20_000 });
     expect(await gone.count(), "nothing for the person to do yet").toBe(0);
     await page.getByText("Active plan").first().waitFor({ timeout: 15_000 });
     expect(await gone.count()).toBe(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __entries: () => string[] }).__entries()), { timeout: 15_000 }).toEqual([]);
+    expect([...j.bridge.broken.keys()], "each was asked for, and was busy").toEqual([]);
 
     j.bridge.broken.set("billing:planAndUsage", "fails");
     await page.reload();
