@@ -57,7 +57,7 @@ class ControlsBoundary extends Component<{ children: React.ReactNode }, { failed
         </LoadProblem>
       );
     return (
-      <p role="alert" className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
+      <p role="alert" className="rounded-2xl white-box p-4 text-sm text-muted-foreground">
         Your access doesn&apos;t include Agent Controls. Ask your company&apos;s Owner.
       </p>
     );
@@ -68,7 +68,7 @@ export function AgentControls({ agent, name }: { agent: Agent; name: string }) {
   const { role } = useCompany();
   if (!canManage(role))
     return (
-      <section aria-labelledby={`${agent}-controls`} className="grid gap-2 rounded-2xl border border-border bg-card p-4 text-sm sm:p-5">
+      <section aria-labelledby={`${agent}-controls`} className="grid gap-2 rounded-3xl white-box p-4 text-sm sm:p-5">
         <h2 id={`${agent}-controls`} className="font-heading type-section text-strong">
           What {name} can do without asking
         </h2>
@@ -105,7 +105,7 @@ function ScopedControls({ agent, name }: { agent: Agent; name: string }) {
 
   return (
     <div className="grid min-w-0 gap-6">
-      <section aria-labelledby={`${agent}-controls`} className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby={`${agent}-controls`} className="grid gap-4 rounded-3xl white-box p-4 sm:p-5">
         <div className="grid gap-1">
           <h2 id={`${agent}-controls`} className="font-heading type-section text-strong">
             What {name} can do without asking you
@@ -158,10 +158,10 @@ function ScopedControls({ agent, name }: { agent: Agent; name: string }) {
         </dl>
 
         {blocked.length ? (
-          <ul className="grid gap-1.5 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm" aria-label="Needs setup">
+          <ul className="grid gap-1.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm" aria-label="Needs setup">
             {blocked.slice(0, 3).map((action) => (
               <li key={action.key} className="flex flex-wrap items-start gap-x-2 gap-y-0.5">
-                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-strong">{action.label}:</span> <span className="text-muted-foreground">{action.status?.reason}</span>
                 </span>
@@ -218,7 +218,7 @@ function ScopedControls({ agent, name }: { agent: Agent; name: string }) {
         <h2 id={`${agent}-advanced`} className="font-heading type-section text-strong">
           Advanced settings
         </h2>
-        <div className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <div className="divide-y divide-border rounded-2xl white-box">
           <Advanced title="Connections and setup" hint="What this agent can do now, what stops more, and the fixes.">
             {readiness ? <ReadinessView readiness={{ ...readiness, checks: readiness.checks.map((check) => (check.action ? { ...check, action: { ...check.action, href: permissionsLinkFor(check.action.href, agent) } } : check)) }} /> : <Skeleton className="h-24" />}
           </Advanced>

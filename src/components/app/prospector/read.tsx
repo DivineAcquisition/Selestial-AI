@@ -37,7 +37,7 @@ export function EmailPaper({ email, target, large, className }: { email: Draft; 
   const marked = email.facts.length > 0 && email.parts.opening.trim().length > 0 && letter!.includes(email.parts.opening) ? email.parts.opening : null;
   const checked = Boolean(email.recipient?.email);
   return (
-    <div className={cn("min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-sm)", large ? "p-5 sm:p-8" : "p-5 sm:p-6", className)}>
+    <div className={cn("min-w-0 rounded-3xl white-box", large ? "p-5 sm:p-8" : "p-5 sm:p-6", className)}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <BuildingThumb target={target} />
         <div className="min-w-0 flex-1">
@@ -98,7 +98,7 @@ export function EmailEditor({ campaignId, email, onDone }: { campaignId: Id<"pro
   const [parts, setParts] = useState(email.parts);
   return (
     <form
-      className="grid min-w-0 gap-4 rounded-[1.75rem] border border-brand-500/50 bg-card p-5 sm:p-6"
+      className="grid min-w-0 gap-4 rounded-3xl white-box border-brand-500/50 p-5 sm:p-6"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -168,7 +168,7 @@ export function AboutEmail({ email }: { email: Draft }) {
       {email.needsReview ? <p className="text-warning-foreground">{email.needsReview}</p> : null}
       {email.problems.length ? <p className="text-destructive-foreground">{email.problems.join(" ")}</p> : null}
       {open ? (
-        <div className="grid gap-1.5 rounded-2xl border border-border bg-card p-4">
+        <div className="grid gap-1.5 rounded-2xl white-box p-4">
           <p className="text-foreground">{email.why}</p>
           {email.facts.length ? (
             <ul className="grid gap-1 text-muted-foreground">
@@ -197,7 +197,7 @@ export function OfferPicker({ campaign, onPick, busy }: { campaign: CampaignView
   const offers = OFFERS(campaign);
   const chosen = offers.find((offer) => offer.key === campaign.ask)!;
   return (
-    <fieldset className="min-w-0 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5" disabled={busy || !campaign.canManage}>
+    <fieldset className="min-w-0 rounded-3xl white-box p-4 sm:p-5" disabled={busy || !campaign.canManage}>
       <legend className="float-left mb-3 text-base font-semibold tracking-[-0.015em] text-strong">What should it offer?</legend>
       <div className="clear-both grid gap-2">
         {offers.map(({ key, icon: Icon, title }) => {
@@ -290,7 +290,7 @@ export function ReadIt({ campaign, onBack, onNext }: { campaign: CampaignView; o
               ) : null}
             </>
           ) : (
-            <div className="grid justify-items-start gap-4 rounded-[1.75rem] border border-dashed border-border bg-card p-6 sm:p-8">
+            <div className="grid justify-items-start gap-4 rounded-3xl white-box p-6 sm:p-8">
               <p className="text-base text-foreground">{campaign.review.recipients ? "Prospector writes one for each business you chose. Reading them sends nothing." : "Choose a few businesses first, and Prospector writes to each of them here."}</p>
               {campaign.review.recipients ? (
                 <Button size="lg" variant="primary" loading={busy} disabled={!campaign.canManage} onClick={() => void write()}>
@@ -340,7 +340,7 @@ export function ReadIt({ campaign, onBack, onNext }: { campaign: CampaignView; o
             <Door icon={MessagesSquare} title="Tell Prospector" detail={campaign.guidance ? `“${campaign.guidance}”` : "“Mention we work evenings”"} onPress={() => setPart(part === "tell" ? null : "tell")} expanded={part === "tell"} current={part === "tell"} />
             {part === "tell" ? (
               <form
-                className="grid gap-3 rounded-[1.35rem] border border-border bg-card p-4"
+                className="grid gap-3 rounded-2xl white-box p-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void write({ guidance }).then(() => setPart(null));
@@ -356,7 +356,7 @@ export function ReadIt({ campaign, onBack, onNext }: { campaign: CampaignView; o
             ) : null}
             {others.length ? <Door icon={ListChecks} title={others.length === 1 ? "Read the other one" : `Read the other ${others.length}`} detail="Each one is written for that business" onPress={() => setPart(part === "others" ? null : "others")} expanded={part === "others"} current={part === "others"} /> : null}
             {part === "others" && others.length ? (
-              <ul className="grid max-h-[28rem] gap-1 overflow-y-auto rounded-[1.35rem] border border-border bg-card p-2">
+              <ul className="grid max-h-[28rem] gap-1 overflow-y-auto rounded-2xl white-box p-2">
                 {others.map((row) => (
                   <li key={row.organizationId}>
                     <button

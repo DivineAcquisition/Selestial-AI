@@ -74,7 +74,7 @@ function Steps({ steps, onRetry, busy }: { steps: CareDetail["steps"]; onRetry: 
   return (
     <ol className="grid gap-2.5">
       {steps.map((s) => (
-        <li key={s.id} className={cn("grid gap-2 rounded-xl border bg-background p-3.5", s.status === "partial" || s.status === "failed" || s.status === "uncertain" ? "border-warning/40" : "border-border")}>
+        <li key={s.id} className={cn("grid gap-2 rounded-xl border bg-background p-3.5", s.status === "partial" || s.status === "failed" || s.status === "uncertain" ? "border-brand-500/35" : "border-border")}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <p className="min-w-0 text-sm font-medium text-strong [overflow-wrap:anywhere]">{s.summary}</p>
             <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">{s.statusWords}</span>
@@ -140,7 +140,7 @@ function LogCall({ requestId, onDone }: { requestId: Id<"careRequests">; onDone:
       onDone();
     });
   return (
-    <div className="grid gap-3 rounded-xl border border-border bg-card p-3.5">
+    <div className="grid gap-3 rounded-xl white-box p-3.5">
       <Field label="How did the call go?" required>
         <RadioGroup value={outcome} onValueChange={setOutcome} options={CALL_OUTCOMES} density="compact" />
       </Field>
@@ -292,7 +292,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
         </div>
         {calling ? <LogCall requestId={requestId} onDone={() => setCalling(false)} /> : null}
         {closing ? (
-          <div className="grid gap-2 rounded-xl border border-border bg-card p-3.5">
+          <div className="grid gap-2 rounded-xl white-box p-3.5">
             <Field label={prompts[closing]}>
               <TextArea value={words} onChange={(event) => setWords(event.target.value)} rows={2} maxLength={400} />
             </Field>
@@ -337,7 +337,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
         <div className="grid content-start gap-6">
           {r.pending ? (
             <Section title="Waiting for the client">
-              <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3.5 text-sm">
+              <div className="grid gap-1.5 rounded-xl white-box p-3.5 text-sm">
                 <p className="font-medium text-strong">{r.pending.question}</p>
                 {r.pending.options.length ? <p className="text-muted-foreground">Offered: {r.pending.options.join(" · ")}</p> : null}
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -382,7 +382,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
               <ul className="grid gap-2">
                 {detail.linked.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm hover:border-brand-500/50">
+                    <Link href={l.href} className="flex flex-wrap items-center justify-between gap-2 rounded-xl white-box px-3.5 py-2.5 text-sm hover:border-brand-500/50">
                       <span className="min-w-0">
                         <span className="block text-xs text-muted-foreground">{l.kind}</span>
                         <span className="block font-medium text-strong [overflow-wrap:anywhere]">{l.label}</span>

@@ -125,7 +125,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
   };
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 md:p-5" aria-labelledby="booking-rules">
+    <section className="rounded-2xl white-box p-4 md:p-5" aria-labelledby="booking-rules">
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 id="booking-rules" className="font-heading text-lg tracking-tight text-strong">Booking rules</h2>

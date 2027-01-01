@@ -30,7 +30,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("grid justify-items-center gap-1 text-center", inline ? "px-1 py-6" : "rounded-2xl border border-dashed border-border bg-card px-5 py-8 in-data-[surface=panel]:border-transparent in-data-[surface=panel]:bg-transparent in-data-[surface=panel]:py-6", className)}>
+    <div className={cn("grid justify-items-center gap-1 text-center", inline ? "px-1 py-6" : "rounded-2xl white-box px-5 py-8 in-data-[surface=panel]:border-transparent in-data-[surface=panel]:bg-transparent in-data-[surface=panel]:shadow-none in-data-[surface=panel]:py-6", className)}>
       {caughtUp || art ? (
         (() => {
           const Art = art ? SPOT_ART[art] : AllClearIcon;

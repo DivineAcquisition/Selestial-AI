@@ -51,7 +51,7 @@ function Setup() {
     return (
       <>
         <PageHeader title="Payments setup" />
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">Payments setup is for the company&apos;s Owner.</p>
+        <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">Payments setup is for the company&apos;s Owner.</p>
       </>
     );
   }

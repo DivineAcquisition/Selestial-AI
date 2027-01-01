@@ -59,8 +59,8 @@ export function Assistant() {
           <h3 className="text-xs font-semibold text-muted-foreground">What I found</h3>
           <ul className="grid gap-2">
             {findings.map((note) => (
-              <li key={note.key} className={cn("flex gap-2 rounded-lg px-3 py-2 text-xs", note.tone === "attention" ? "bg-warning/10 text-strong" : note.tone === "done" ? "bg-success/10 text-strong" : "bg-muted/50 text-strong")}>
-                {note.tone === "attention" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden /> : note.tone === "done" ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+              <li key={note.key} className={cn("flex gap-2 rounded-lg px-3 py-2 text-xs", note.tone === "attention" ? "bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : note.tone === "done" ? "bg-success/10 text-strong" : "bg-muted/50 text-strong")}>
+                {note.tone === "attention" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden /> : note.tone === "done" ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 <span>{note.words}</span>
               </li>
             ))}

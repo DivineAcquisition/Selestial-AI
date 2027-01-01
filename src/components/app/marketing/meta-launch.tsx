@@ -61,7 +61,7 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
   const canMake = owner && (!e || e.state === "failed");
   const v = preview.view;
   return (
-    <section aria-labelledby="run-meta" className="grid min-w-0 gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="run-meta" className="grid min-w-0 gap-5 rounded-3xl white-box p-4 sm:p-6">
       <div>
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <IntegrationMark id="meta" size="sm" /> Meta, through Selestial{preview.simulated ? " (simulated)" : ""}
@@ -157,8 +157,8 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
       {data.findings.length ? (
         <ul className="grid gap-1.5">
           {data.findings.map((f) => (
-            <li key={f.key} className="flex items-start gap-2 rounded-xl bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden /> {f.says}
+            <li key={f.key} className="flex items-start gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> {f.says}
             </li>
           ))}
         </ul>

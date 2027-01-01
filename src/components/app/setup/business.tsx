@@ -94,7 +94,7 @@ function OutputCard({ card, canEdit }: { card: Card; canEdit: boolean }) {
           This couldn&apos;t be prepared: {card.error ?? "something went wrong"}. Everything else is unaffected.
         </p>
       ) : null}
-      {card.changed ? <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">Your answers changed since this was prepared. Prepare it again to update the drafts you haven&apos;t changed.</p> : null}
+      {card.changed ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Your answers changed since this was prepared. Prepare it again to update the drafts you haven&apos;t changed.</p> : null}
 
       {card.items.length ? (
         <ul className="grid gap-1.5">

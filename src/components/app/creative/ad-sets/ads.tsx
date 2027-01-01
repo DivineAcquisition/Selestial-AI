@@ -105,7 +105,7 @@ function AdCard({ set, item, index, size, changing, onEdit, onError }: { set: Cr
   const content = item.content;
   if (!content) return null;
   return (
-    <li data-ad={index + 1} data-style={item.style} className={cn("flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-(--elevation-xs)", item.approved ? "border-success/60" : "border-border")}>
+    <li data-ad={index + 1} data-style={item.style} className="flex min-w-0 flex-col overflow-hidden rounded-3xl white-box">
       <div className={cn("mx-auto w-full overflow-hidden", mine === "9x16" && "max-w-[19rem]")}>
         {final ? <MadeFile item={item} size={mine} /> : <LiveAd set={set} item={item} content={content} size={mine} onFit={setOver} label={`Ad ${index + 1}, ${item.styleName}`} />}
       </div>
@@ -127,7 +127,7 @@ function AdCard({ set, item, index, size, changing, onEdit, onError }: { set: Cr
         </div>
         {item.disclosure ? <p className="rounded-xl bg-muted px-3 py-2 text-sm text-strong">Says “{item.disclosure}” on the ad.{item.mixed ? " It also shows real work." : ""}</p> : null}
         {item.next ? (
-          <div className="grid gap-2 rounded-2xl bg-warning/12 p-3 text-sm text-strong">
+          <div className="grid gap-2 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
             <p className="font-medium">{item.next}</p>
             {can ? (
               <span className="flex flex-wrap gap-2">
@@ -154,10 +154,10 @@ function AdCard({ set, item, index, size, changing, onEdit, onError }: { set: Cr
           </div>
         ) : null}
         {item.problems.length ? (
-          <ul className="grid gap-1.5 rounded-2xl bg-warning/12 p-3 text-sm text-strong">
+          <ul className="grid gap-1.5 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
             {item.problems.map((p) => (
               <li key={p} className="flex gap-2">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
                 <span>{p}</span>
               </li>
             ))}
@@ -285,7 +285,7 @@ export function AdsScreen({ set, changing, onStep }: { set: CreativeSet; changin
         <div className="mx-auto grid max-w-5xl gap-2.5">
           {error ? <FormError message={error} /> : null}
           {fewer ? (
-            <div role="group" aria-label="Go on with fewer ads" className="grid gap-2 rounded-2xl bg-warning/12 p-3 text-sm text-strong">
+            <div role="group" aria-label="Go on with fewer ads" className="grid gap-2 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
               <p>
                 {blocked.length === 1 ? "One ad isn't" : `${blocked.length} ads aren't`} ready to make: {blocked.map((b) => b.styleName.toLowerCase()).join(", ")}. Make the other {set.items.length - blocked.length} now? The rest stay here as drafts.
               </p>

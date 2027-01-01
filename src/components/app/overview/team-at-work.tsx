@@ -95,7 +95,7 @@ export function TeamAtWork({ departments, now, timezone, onOpen }: { departments
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       {departments.map((department) => (
-        <section key={department.id} className="flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <section key={department.id} className="flex flex-col rounded-3xl white-box p-4 sm:p-5">
           <header>
             <h3 className="font-heading text-base tracking-tight text-strong">{department.name}</h3>
             <p className="mt-0.5 text-sm text-muted-foreground">{department.summary}</p>

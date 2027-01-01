@@ -206,7 +206,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
         </Notice>
       ) : null}
 
-      <section aria-label="Expenses summary" className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3">
+      <section aria-label="Expenses summary" className="grid grid-cols-1 overflow-hidden rounded-2xl white-box sm:grid-cols-3">
         {[
           { label: `Spent · ${data.period.label}`, value: t.spentCents, sub: t.spentCount ? `Job costs ${usd(t.jobCostCents)} · Overhead ${usd(t.overheadCents)}` : "Nothing recorded in this period", filter: "recorded" as const },
           { label: "To review", value: t.reviewCents, sub: `${t.reviewCount} waiting${t.reading ? ` · ${t.reading} being read` : ""}${t.reviewMissing - t.reading > 0 ? ` · ${t.reviewMissing - t.reading} with no amount yet` : ""}${t.repeats ? ` · ${t.repeats} possible repeat${t.repeats === 1 ? "" : "s"}` : ""}`, tone: t.reviewCount ? "warning" : undefined, filter: "review" as const },
@@ -246,7 +246,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
           </div>
           {recordResult ? <Notice tone="success" title={recordResult} action={<Button size="xs" variant="ghost" onClick={() => setRecordResult(null)}>Dismiss</Button>} /> : null}
           <FormError message={error} />
-          <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Expenses">
+          <section className="overflow-hidden rounded-2xl white-box" aria-label="Expenses">
             {data.rows.length === 0 ? (
               <EmptyState inline icon={ReceiptIcon} title={filter === "review" ? "Nothing waiting" : "Nothing here"} detail={filter === "review" ? "Snap or upload a receipt, add an expense by hand, or import a bank or card statement. Selestial prepares each one for you to check." : filter === "owed_back" ? "Expenses you paid personally show here until the business pays you back." : "No expenses in this view for the period."} />
             ) : (
@@ -364,7 +364,7 @@ function ExpenseRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
 function CategoryBreakdown({ data }: { data: Overview }) {
   const max = Math.max(1, ...data.byCategory.map((c) => c.cents));
   return (
-    <section className="rounded-2xl border border-border bg-card" aria-labelledby="where-title">
+    <section className="rounded-2xl white-box" aria-labelledby="where-title">
       <header className="border-b border-border px-4 py-3">
         <h2 id="where-title" className="font-heading text-base tracking-tight text-strong">
           Where it went
@@ -670,7 +670,7 @@ function ExpenseEditor({ e, onClose }: { e: Detail; onClose: () => void }) {
         </Notice>
       ) : null}
       {e.repeat && editable ? (
-        <section aria-label="Possible repeat" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/6 p-3.5 text-sm">
+        <section aria-label="Possible repeat" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5 text-sm">
           <p className="font-medium text-strong">Same amount within a few days of this one:</p>
           <p className="text-strong">
             {e.repeat.vendor ?? "No vendor"} · {calendarDate(e.repeat.spentOn)} · {e.repeat.amountCents === null ? "—" : usd(e.repeat.amountCents)} <span className="text-muted-foreground">({e.repeat.statusWords}, {e.repeat.sourceWords.toLowerCase()})</span>

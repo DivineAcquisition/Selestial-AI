@@ -60,7 +60,7 @@ export function Numbers({ data, open }: { data: PayView; open: (id: Id<"cleaners
   const t = data.totals;
   return (
     <>
-      <dl className="divide-y divide-border rounded-xl border border-border bg-card px-3.5">
+      <dl className="divide-y divide-border rounded-xl white-box px-3.5">
         {[
           { label: "Ready to pay", value: t.readyCents, sub: "Approved, verified, not paused" },
           { label: "Waiting for approval", value: t.pendingReviewCents, sub: "Approve in Jobs first" },
@@ -77,7 +77,7 @@ export function Numbers({ data, open }: { data: PayView; open: (id: Id<"cleaners
       {data.contractors.length ? (
         <section aria-label="Everyone" className="grid gap-1.5">
           <h3 className="text-sm font-semibold text-strong">Everyone</h3>
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <ul className="divide-y divide-border overflow-hidden rounded-xl white-box">
             {data.contractors.map((w) => (
               <li key={w.cleanerId}>
                 <OpenButton onClick={() => open(w.cleanerId)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">

@@ -81,9 +81,9 @@ export function ServicesGuard({ children }: { children: React.ReactNode }) {
 export function Notice({ tone = "info", title, children, className }: { tone?: "info" | "warning" | "critical" | "success"; title?: string; children: React.ReactNode; className?: string }) {
   const tones = {
     info: "border-brand-500/25 bg-brand-500/[0.05]",
-    warning: "border-warning/40 bg-warning/10",
+    warning: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15",
     critical: "border-destructive/35 bg-destructive/[0.06]",
-    success: "border-success/35 bg-success/[0.07]",
+    success: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15",
   } as const;
   return (
     <div role={tone === "critical" ? "alert" : "note"} className={cn("rounded-xl border px-3.5 py-2.5 text-sm text-strong", tones[tone], className)}>

@@ -10,7 +10,8 @@ import { base, browser, close, root } from "./app-server.mjs";
 
 const only = process.argv.slice(2);
 const source = readFileSync(path.join(root, "tests/visual/app.mjs"), "utf8");
-const list = new Function(`return ${source.slice(source.indexOf("const SCREENS = [") + 16, source.indexOf("].filter(([name])") + 1)}`)();
+// The list names what app.mjs sets above it, so those lines come along.
+const list = new Function("readFileSync", "path", "root", `${source.slice(source.indexOf("const SERVICES ="), source.indexOf("const SCREENS = ["))} return ${source.slice(source.indexOf("const SCREENS = [") + 16, source.indexOf("].filter(([name])") + 1)}`)(readFileSync, path, root);
 const NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 /** Softer than this against what is around it, and it reads as a soft line. */
 const LIMIT = 2;

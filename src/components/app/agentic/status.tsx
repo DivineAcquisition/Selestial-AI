@@ -95,7 +95,7 @@ export function RunCard({
   diagnostics?: React.ReactNode;
 }) {
   return (
-    <article className="grid gap-2 rounded-xl border border-border bg-card p-3.5" aria-busy={state === "running" || undefined}>
+    <article className="grid gap-2 rounded-xl white-box p-3.5" aria-busy={state === "running" || undefined}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="min-w-0 text-sm font-semibold text-strong">{title}</h3>
         <RunBadge state={state} label={stateLabel} />

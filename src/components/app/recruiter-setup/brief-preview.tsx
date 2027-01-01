@@ -52,7 +52,7 @@ export function ShareLink({ setup }: { setup: Setup }) {
   const applicants = setup.role?.applicants ?? 0;
   if (!url) {
     return (
-      <div className="rounded-xl border border-border bg-card p-4 text-sm">
+      <div className="rounded-xl white-box p-4 text-sm">
         <p className="font-medium text-strong">{setup.link.why ?? "The link works once you publish."}</p>
         {setup.link.why?.includes("Booking rules") ? (
           <Button size="sm" variant="outline" className="mt-2" render={<Link href="/app/settings" />}>
@@ -63,7 +63,7 @@ export function ShareLink({ setup }: { setup: Setup }) {
     );
   }
   return (
-    <div className="grid gap-2 rounded-xl border border-success/30 bg-success/5 p-4">
+    <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4">
       <p className="text-sm font-semibold text-strong">{applicants === 0 ? "Your application is ready. Share the link where you're hiring." : `${applicants} applicant${applicants === 1 ? "" : "s"} so far. The application is live.`}</p>
       <p className="break-all rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground">{url}</p>
       <div className="flex flex-wrap gap-2">
@@ -113,7 +113,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
         </div>
       </header>
 
-      <div className="rounded-xl border border-border bg-card px-4">
+      <div className="rounded-xl white-box px-4">
         <Section title="Who you're hiring">
           {role ? (
             <>
@@ -176,7 +176,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
       </div>
 
       {role ? (
-        <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="grid gap-2 rounded-xl white-box p-4">
           <p className="text-sm font-semibold text-strong">Next steps</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled aria-label="Drafts are saved automatically">
@@ -233,7 +233,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
       {role && role.status !== "draft" ? <ShareLink setup={setup} /> : null}
 
       {setup.changes.length ? (
-        <details className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+        <details className="rounded-xl white-box px-4 py-3 text-sm">
           <summary className="cursor-pointer select-none font-semibold text-strong">What changed recently</summary>
           <ul className="mt-2 grid gap-1.5 text-xs text-muted-foreground">
             {setup.changes.map((change) => (

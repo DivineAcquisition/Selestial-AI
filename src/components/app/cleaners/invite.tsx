@@ -82,9 +82,9 @@ export function InviteCleanerDialog({ onClose, onDone, onAddManually }: { onClos
             </Field>
           </div>
           {matches && matches.length > 0 ? (
-            <div className="grid gap-2 rounded-xl border border-warning/60 bg-warning/8 px-3 py-2.5" role="status">
+            <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5" role="status">
               <p className="flex items-center gap-2 text-sm font-medium text-strong">
-                <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
+                <TriangleAlert className="size-4 text-brand-300" aria-hidden />
                 {matches[0].name} may already be in your record ({matches[0].why})
               </p>
               <a href={profilePath(matches[0].cleanerId)} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
@@ -138,8 +138,8 @@ export function InviteCleanerDialog({ onClose, onDone, onAddManually }: { onClos
                 Sent to {form.phone.trim() ? "their phone by text" : "their email"}. The link works for {preview.linkDays} days and can be sent again from their profile.
               </p>
               {preview.missing.map((line) => (
-                <p key={line} className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/8 px-3 py-2 text-sm">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+                <p key={line} className="flex items-start gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
                   {line}
                 </p>
               ))}

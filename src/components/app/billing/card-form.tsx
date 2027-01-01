@@ -89,7 +89,7 @@ export function CardForm({ companyId, resume, onClose, onFallback, makeDefault =
   };
 
   return (
-    <div role={bare ? undefined : "dialog"} aria-label={title} className={bare ? undefined : "rounded-2xl border border-brand-500/40 bg-card p-4"}>
+    <div role={bare ? undefined : "dialog"} aria-label={title} className={bare ? undefined : "rounded-2xl white-box border-brand-500/40 p-4"}>
       {bare ? null : (
       <div className="flex items-start justify-between gap-3">
         <div>

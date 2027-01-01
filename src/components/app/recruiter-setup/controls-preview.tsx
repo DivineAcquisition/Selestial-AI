@@ -41,7 +41,7 @@ function ControlCard({ control, owner }: { control: Control; owner: boolean }) {
   };
   const name = `mode-${control.action}`;
   return (
-    <fieldset className={cn("grid gap-2 rounded-xl border bg-card p-4", control.fixedRequirementDecline ? "border-warning/40" : "border-border")} disabled={!owner || busy || control.paused || !control.implemented}>
+    <fieldset className={cn("grid gap-2 rounded-xl white-box p-4", control.fixedRequirementDecline ? "border-brand-500/35" : "")} disabled={!owner || busy || control.paused || !control.implemented}>
       <legend className="-ml-1 px-1 text-xs font-semibold text-strong">{control.words}</legend>
       {!control.implemented ? <p className="text-xs text-muted-foreground">{control.unavailable ?? "Recruiter can't do this yet."}</p> : null}
       {control.paused ? <p className="text-xs text-warning-foreground">Recruiter is paused for this company. Resume it in Recruiter to change this.</p> : null}
@@ -58,7 +58,7 @@ function ControlCard({ control, owner }: { control: Control; owner: boolean }) {
       </div>
       <p className="text-xs text-muted-foreground">{MEANING[pending ?? control.level]}</p>
       {pending ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/8 p-3 text-xs text-warning-foreground">
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-xs text-strong">
           <TriangleAlert className="size-3.5" aria-hidden />
           <span className="min-w-0 flex-1">
             {control.fixedRequirementDecline ? "Recruiter would turn applicants down on a fixed requirement without asking you. Rules on automated hiring decisions differ by state; have counsel review this first." : "Recruiter would do this without waiting for you. You can switch it back any time."}
@@ -112,7 +112,7 @@ export function ControlsPreview({ setup, owner }: { setup: Setup; owner: boolean
         </div>
       ) : null}
       {live ? (
-        <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="grid gap-2 rounded-xl white-box p-4">
           <h3 className="text-xs font-semibold text-strong">This role</h3>
           <p className="text-xs text-muted-foreground">{role.status === "open" ? "Pausing stops Recruiter matching or inviting people for it. People already applying keep their links, and emails already sent aren't recalled." : "Paused. Resuming lets Recruiter pick the waiting applications back up."}</p>
           <Button size="sm" variant="outline" className="justify-self-start" loading={busy} disabled={!owner || role.status === "closed"} onClick={() => void run(async () => { await setStatus({ companyId, status: role.status === "open" ? "paused" : "open" }); return { ok: true }; })}>

@@ -255,7 +255,7 @@ function Attention({ items, waiting, manager, timezone, now, onOpen, onMove, onB
   const outside = (waiting?.googleChanges ?? []).filter((row) => !items.some((item) => item.key === row.key));
   const count = items.length + (waiting?.interviews.length ? 1 : 0) + (waiting?.corrections.length ? 1 : 0) + (outside.length ? 1 : 0);
   return (
-    <section aria-labelledby="calendar-attention" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="calendar-attention" className="rounded-2xl white-box">
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <h2 id="calendar-attention" className="flex items-center gap-1.5 text-sm font-semibold text-strong">
           <TriangleAlert className={cn("size-4", count ? "text-destructive-foreground" : "text-muted-foreground")} aria-hidden />
@@ -510,7 +510,7 @@ export function CalendarScreen() {
       </header>
 
       {filtersOpen ? (
-        <section id="calendar-filters" aria-label="Filters" className="grid gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4">
+        <section id="calendar-filters" aria-label="Filters" className="grid gap-3 rounded-2xl white-box p-3 sm:p-4">
           <fieldset className="flex flex-wrap gap-1.5">
             <legend className="mb-1.5 text-2xs font-medium text-muted-foreground">Show</legend>
             {LAYER_IDS.filter((layer) => allowed.includes(layer)).map((layer) => {
@@ -578,7 +578,7 @@ export function CalendarScreen() {
       ) : null}
 
       <div className={cn("grid gap-3 lg:min-h-0 lg:flex-1", rail && "@7xl/main:grid-cols-[minmax(0,1fr)_18rem]")}>
-        <section ref={viewRegion} id={`${tabsId}-panel`} role="tabpanel" tabIndex={-1} aria-label={`${VIEW_LABEL[state.view]} view, ${range?.label ?? ""}`} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-brand-500">
+        <section ref={viewRegion} id={`${tabsId}-panel`} role="tabpanel" tabIndex={-1} aria-label={`${VIEW_LABEL[state.view]} view, ${range?.label ?? ""}`} className="flex min-w-0 flex-col overflow-hidden rounded-2xl white-box focus-visible:outline-2 focus-visible:outline-brand-500">
           <div className="min-h-0 flex-1">
           {data === undefined || !range ? (
             <div className="grid gap-2 p-5" aria-busy="true">

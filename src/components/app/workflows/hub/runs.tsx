@@ -142,7 +142,7 @@ function RunsPage({ args, first, last, filtered, onClear, openId, onOpen, onMore
     <>
       {page.rows.map((row) => (
         <li key={row.id}>
-          <button type="button" aria-current={openId === row.id ? "true" : undefined} onClick={() => onOpen(row.id)} className={`grid w-full cursor-pointer gap-1 rounded-xl border bg-card px-4 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-500 ${openId === row.id ? "border-brand-500" : "border-border hover:border-brand-soft"}`}>
+          <button type="button" aria-current={openId === row.id ? "true" : undefined} onClick={() => onOpen(row.id)} className={`grid w-full cursor-pointer gap-1 rounded-xl white-box px-4 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-500 ${openId === row.id ? "border-brand-500" : "hover:border-brand-soft"}`}>
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-medium break-words text-strong">{row.record.label}</span>
               <Badge variant={STATUS[row.status].tone}>{STATUS[row.status].label}</Badge>

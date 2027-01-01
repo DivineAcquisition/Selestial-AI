@@ -54,7 +54,7 @@ export function AddApplicant({ onClose }: { onClose: () => void }) {
   return (
     <form
       aria-label="Add an applicant"
-      className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3"
+      className="mb-4 flex flex-wrap items-end gap-2 rounded-xl white-box p-3"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {

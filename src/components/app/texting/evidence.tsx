@@ -72,7 +72,7 @@ function Asks({ companyId, data, rows }: { companyId: Id<"companies">; data: Cas
   return (
     <ul className="grid gap-2" aria-label="Asked by Selestial">
       {rows.map((row) => (
-        <li key={row.id} className="grid gap-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm">
+        <li key={row.id} className="grid gap-1.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={row.state === "waiting_owner" ? "warning" : "info"}>{row.state === "waiting_owner" ? "Needs you" : row.state === "waiting_provider" ? "Waiting on the provider" : "With Selestial"}</Badge>
             {row.field ? <span className="text-xs text-muted-foreground">About: {row.field}</span> : null}

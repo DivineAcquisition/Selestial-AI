@@ -205,7 +205,7 @@ export function FilterForm({ filter, onChange, roles, screening }: { filter: App
   const number = (value: number | undefined) => (value === undefined ? "" : String(value));
   const read = (text: string) => (text === "" ? undefined : Number(text));
   return (
-    <div id="applicant-filters" className="mb-4 grid gap-4 rounded-2xl border border-border bg-card p-4 text-sm" data-testid="applicant-filters">
+    <div id="applicant-filters" className="mb-4 grid gap-4 rounded-2xl white-box p-4 text-sm" data-testid="applicant-filters">
       <fieldset className="grid gap-2">
         <legend className="mb-1 font-medium text-strong">Can work</legend>
         <ChoiceChips density="compact" aria-label="Days" value={shift?.days ?? []} onValueChange={(days: string[]) => setShift(days, shift?.match ?? "all")} options={WEEKDAYS.map((day) => ({ value: day, label: day.slice(0, 3) }))} />

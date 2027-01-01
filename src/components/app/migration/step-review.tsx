@@ -59,8 +59,8 @@ export function ReviewStep() {
       <StepHeading eyebrow="Step 4 of 6" title="Review & fix" lead="Here's what will happen to every record before anything goes live. Fix what's flagged, or skip it; certain duplicates are already matched for you, and nothing in Selestial is overwritten without your choice." />
 
       {totals("questions") ? (
-        <button type="button" onClick={() => setFilter("questions")} className="flex items-center gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
-          <Sparkles className="size-4 text-warning" aria-hidden />
+        <button type="button" onClick={() => setFilter("questions")} className="flex items-center gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
+          <Sparkles className="size-4 text-brand-300" aria-hidden />
           <span className="text-sm text-strong">
             {view.inSupport ? (
               <>
@@ -340,8 +340,8 @@ function Detail({ row }: { row: Row }) {
       ) : null}
 
       {row.question ? (
-        <div className="flex gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-strong">
-          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+        <div className="flex gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-xs text-strong">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden />
           <span>
             <span className="font-semibold">Selestial Support asks:</span> {row.question.text}
             {!row.decision ? <span className="mt-0.5 block text-muted-foreground">Answer by choosing what happens to this record below.</span> : null}
@@ -369,7 +369,7 @@ function Detail({ row }: { row: Row }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <p className="text-xs font-semibold text-strong">In your file{file ? ` (${file.name}, row ${row.index + 2})` : ""}</p>
-          <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border border-border bg-card p-3 text-xs">
+          <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl white-box p-3 text-xs">
             {(file?.header ?? []).map((h, i) =>
               row.cells[i] ? (
                 <div key={i} className="contents">
@@ -383,7 +383,7 @@ function Detail({ row }: { row: Row }) {
         <div className="grid content-start gap-1.5">
           <p className="text-xs font-semibold text-strong">In Selestial</p>
           {importable ? (
-            <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
+            <div className="grid gap-2 rounded-xl white-box p-3">
               {row.kind === "customers" ? (
                 <label className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-xs">
                   <span className="text-muted-foreground">Client type</span>

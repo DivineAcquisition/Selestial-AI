@@ -99,7 +99,7 @@ export function HighLevelSetupScreen() {
       <PageHeader title="HighLevel" lead="Connect your own HighLevel sub-account so Selestial's agents understand your texts, emails and call transcriptions. HighLevel stays your inbox: nothing here replaces it." />
 
       {shown ? (
-        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
+        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
           {shown.words}
         </p>
       ) : null}
@@ -305,7 +305,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
             {active ? ` · on since ${when(setup.activatedAt!)}` : " · not turned on yet"}
           </p>
           {connection.problem ? (
-            <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-strong">
+            <p role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-strong">
               {connection.problem}
             </p>
           ) : null}
@@ -472,7 +472,7 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
     <Panel title="What Selestial writes into HighLevel">
       <div className="grid gap-3 text-sm">
         <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Writing these never adds a contact, deletes anything there or sends a message.</p>
-        {missing.length ? <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
+        {missing.length ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
         <label className="flex items-start gap-2">
           <Checkbox checked={current.notes} disabled={!can || busy} onCheckedChange={(checked) => edit({ notes: checked })} />
           <span>

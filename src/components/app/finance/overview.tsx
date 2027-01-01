@@ -114,7 +114,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
     },
   ];
   return (
-    <section aria-label="Money summary" className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section aria-label="Money summary" className="overflow-hidden rounded-2xl white-box">
       {/* One column on the narrowest phones, where two full dollar amounts side by side would not fit. */}
       <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4">
         {cells.map((cell, i) => {
@@ -163,7 +163,7 @@ function TeamPayRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string
     { key: "paid", label: `Paid · ${data.period.label}`, cents: t.paidInPeriodCents, sub: `${t.paidInPeriodCount} payment${t.paidInPeriodCount === 1 ? "" : "s"} you confirmed`, filter: "paid" },
   ];
   return (
-    <section aria-label="Team pay" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
+    <section aria-label="Team pay" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl white-box sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 sm:border-r sm:border-b-0 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-500/10 text-info-foreground">
           <Users className="size-4" aria-hidden />
@@ -203,7 +203,7 @@ function ExpensesRow({ data, onOpen }: { data: Overview; onOpen: (filter?: strin
     { key: "owed", label: role === "owner" ? "Owed back to you" : "Owed back to the Owner", cents: x.owedBackCents, sub: role === "owner" ? "What you paid personally" : "What they paid personally", filter: "owed_back" },
   ];
   return (
-    <section aria-label="Expenses" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
+    <section aria-label="Expenses" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl white-box sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 sm:border-r sm:border-b-0 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-500/10 text-info-foreground">
           <ReceiptIcon className="size-4" aria-hidden />
@@ -244,7 +244,7 @@ type Nav = FinanceNav & { set: (c: Record<string, string | null>, push?: boolean
 function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Finding[]; checkedAt: number; nav: Nav; hasInvoices: boolean }) {
   const { timezone, role } = useCompany();
   return (
-    <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="attention-title" className="rounded-2xl white-box">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-pressed dark:text-brand-200">
           <Sparkles className="size-4" aria-hidden />

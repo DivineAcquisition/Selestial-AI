@@ -97,7 +97,7 @@ export function VisitList() {
         {first ? (
           <div className={cn("grid min-w-0 gap-4 @3xl/main:gap-5", mapped > 0 && "@3xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]")}>
             {mapped > 0 ? <TripSketch stops={stops} className="aspect-[6/5] w-full @3xl/main:aspect-auto @3xl/main:min-h-[30rem]" /> : null}
-            <section aria-label="Stops in order" className="flex min-w-0 flex-col rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+            <section aria-label="Stops in order" className="flex min-w-0 flex-col rounded-3xl white-box p-4 sm:p-5">
               <ol className="grid divide-y divide-border">
                 {stops.map((stop, i) => (
                   <li key={stop.id} className="flex min-w-0 items-center gap-3 py-3 first:pt-1">
@@ -258,7 +258,7 @@ export function VisitOne({ id }: { id: string }) {
           <p className="text-sm">{address.town}</p>
         </Street>
         <div className="grid min-w-0 content-start gap-4">
-          <section className="min-w-0 rounded-[1.75rem] border border-border bg-card p-6 shadow-(--elevation-xs)">
+          <section className="min-w-0 rounded-3xl white-box p-6">
             <p className="text-sm font-medium text-muted-foreground">Ask for</p>
             <h2 className={cn(BIG, "mt-1")}>{brief.askFor.name}</h2>
             {brief.askFor.title ? <p className="mt-1 text-base text-muted-foreground">{brief.askFor.title}</p> : null}
@@ -272,7 +272,7 @@ export function VisitOne({ id }: { id: string }) {
               </a>
             ) : null}
           </section>
-          <section aria-labelledby="look-for" className="min-w-0 rounded-[1.75rem] border border-border bg-card p-5 shadow-(--elevation-xs) sm:p-6">
+          <section aria-labelledby="look-for" className="min-w-0 rounded-3xl white-box p-5 sm:p-6">
             <h2 id="look-for" className="text-sm font-medium text-muted-foreground">
               Look for
             </h2>
@@ -292,7 +292,7 @@ export function VisitOne({ id }: { id: string }) {
           else router.push(next ? doorHref(next.id) : VISITS_PATH);
         }}
       />
-      <section className="min-w-0 rounded-[1.75rem] border border-border bg-card p-6">
+      <section className="min-w-0 rounded-3xl white-box p-6">
         <GoodToKnow brief={brief} />
       </section>
     </div>

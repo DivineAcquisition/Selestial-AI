@@ -156,7 +156,7 @@ function Discard({ asking }: { asking: Asking }) {
         event.stopPropagation();
         asking.keep();
       }}
-      className="mt-2 grid gap-2 rounded-xl border border-warning/50 bg-warning/10 p-3"
+      className="mt-2 grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3"
     >
       <p id={words} className="text-sm text-strong">
         What you typed here isn’t saved.
@@ -494,7 +494,7 @@ function TextCleaner({ member, label }: { member: Member; label: string }) {
         event.stopPropagation();
         back();
       }}
-      className="grid w-full gap-2 rounded-xl border border-brand-500/30 bg-card p-3"
+      className="grid w-full gap-2 rounded-xl white-box border-brand-500/30 p-3"
     >
       <p className="text-sm text-strong">
         Text {name} now? It asks them to check in, send a new ETA, or say they can’t come. Only {name} gets it.

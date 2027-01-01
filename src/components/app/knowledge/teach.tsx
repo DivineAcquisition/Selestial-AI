@@ -45,12 +45,12 @@ export function TeachSelestial() {
             return (
               <li key={m.id}>
                 {locked ? (
-                  <div className="h-full rounded-2xl border border-dashed border-border bg-card px-4 py-3.5 opacity-70">
+                  <div className="h-full rounded-2xl white-box px-4 py-3.5 opacity-70">
                     <p className="text-sm font-semibold text-strong">{m.label}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Owners and Managers add sources. You can write entries and use templates.</p>
                   </div>
                 ) : (
-                  <Link href={teachPath(m.id)} className="block h-full rounded-2xl border border-border bg-card px-4 py-3.5 transition-all hover:-translate-y-px hover:border-brand-500/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500/40">
+                  <Link href={teachPath(m.id)} className="block h-full rounded-2xl white-box px-4 py-3.5 transition-all hover:-translate-y-px hover:border-brand-500/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500/40">
                     <p className="text-sm font-semibold text-strong">{m.label}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{m.hint}</p>
                   </Link>
@@ -113,7 +113,7 @@ function WriteTeach() {
       router.push(entryPath(made.entryId));
     });
   return (
-    <form className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5" onSubmit={(e) => (e.preventDefault(), void go(false))}>
+    <form className="grid max-w-3xl gap-4 rounded-2xl white-box px-4 py-4 sm:px-5" onSubmit={(e) => (e.preventDefault(), void go(false))}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Collection">
           <Select value={collection} options={frame.collections.map((c) => ({ value: c.id as string, label: c.name }))} onValueChange={setCollectionId} />
@@ -143,7 +143,7 @@ function WriteTeach() {
 
 function ChatTeach() {
   return (
-    <div className="grid max-w-3xl gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-sm sm:px-5">
+    <div className="grid max-w-3xl gap-3 rounded-2xl white-box px-4 py-4 text-sm sm:px-5">
       <p className="text-strong">
         Open Chat and explain it the way you would to a new manager, for example: <em>&ldquo;Teach Selestial our lockout policy: if a client isn&apos;t home…&rdquo;</em>
       </p>
@@ -173,7 +173,7 @@ function UploadTeach() {
   return (
     <div className="grid max-w-3xl gap-4">
       <form
-        className="grid gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+        className="grid gap-4 rounded-2xl white-box px-4 py-4 sm:px-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (!file) return;
@@ -230,7 +230,7 @@ export function SupportMatrix() {
     ["Older Word (.doc), Excel (.xls), PowerPoint", "Not read. Save as .docx, .xlsx or PDF.", "—"],
   ];
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section className="rounded-2xl white-box">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h3 className="font-heading text-sm tracking-tight text-strong">What Selestial can read</h3>
         <p className="text-xs text-muted-foreground">Failed reading is never charged. Reading a file again that hasn&apos;t changed is free.</p>
@@ -270,7 +270,7 @@ function PasteTeach() {
   const { busy, error, run } = useRun();
   return (
     <form
-      className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+      className="grid max-w-3xl gap-4 rounded-2xl white-box px-4 py-4 sm:px-5"
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
@@ -318,7 +318,7 @@ function TemplatesTeach() {
           const on = chosen.includes(t.key);
           return (
             <li key={t.key}>
-              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border bg-card px-4 py-3", on ? "border-brand-500/50 bg-brand-950/40" : "border-border")}>
+              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl white-box px-4 py-3", on ? "border-brand-500/50 bg-brand-950/40" : "")}>
                 <Checkbox checked={on} onCheckedChange={(next: boolean) => setChosen(next ? [...chosen, t.key] : chosen.filter((k) => k !== t.key))} />
                 <span className="grid gap-0.5">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">

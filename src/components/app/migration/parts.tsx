@@ -32,7 +32,7 @@ export function Section({ title, lead, action, children }: { title: string; lead
 export function Note({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warning" | "done" }) {
   const Icon = tone === "warning" ? TriangleAlert : tone === "done" ? CheckCircle2 : Info;
   return (
-    <p className={cn("flex gap-2 rounded-xl px-3 py-2.5 text-xs", tone === "warning" ? "bg-warning/10 text-warning-foreground" : tone === "done" ? "bg-success/10 text-success-foreground" : "bg-muted/60 text-muted-foreground")}>
+    <p className={cn("flex gap-2 rounded-xl px-3 py-2.5 text-xs", tone === "warning" ? "bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : tone === "done" ? "bg-success/10 text-success-foreground" : "bg-muted/60 text-muted-foreground")}>
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <span>{children}</span>
     </p>

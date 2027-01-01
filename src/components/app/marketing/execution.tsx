@@ -73,7 +73,7 @@ export function RunInGoogleAds({ campaignId, approved, onLimit }: { campaignId: 
     { label: "Turn it on", done: live },
   ];
   return (
-    <section aria-labelledby="run-google" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="run-google" className="grid gap-5 rounded-3xl white-box p-4 sm:p-6">
       <div>
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <IntegrationMark id="google-ads" size="sm" /> Google Ads, through Selestial
@@ -267,7 +267,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
             </p>
             <h2 className={cn(BIG, "mt-1")}>{owner ? "You set the limit." : "The Owner sets the limit."}</h2>
           </div>
-          <div className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @md/main:grid-cols-2 sm:p-5">
+          <div className="grid gap-4 rounded-3xl white-box p-4 @md/main:grid-cols-2 sm:p-5">
             <Field label="Most in a calendar month ($)">
               <TextInput inputMode="decimal" value={monthly} onChange={(event) => setMonthly(event.target.value)} />
             </Field>
@@ -287,7 +287,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
               <TextInput inputMode="decimal" value={stopAfter} onChange={(event) => setStopAfter(event.target.value)} />
             </Field>
           </div>
-          <details className="rounded-[1.35rem] border border-border bg-card px-4 py-1.5" open={owner ? undefined : true}>
+          <details className="rounded-2xl white-box px-4 py-1.5" open={owner ? undefined : true}>
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-strong">What this lets Marketing do</summary>
             <div className="grid gap-3 pb-3">
               {(Object.keys(OPERATION_WORDS) as Operation[]).map((op) => (
@@ -305,7 +305,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
       </fieldset>
 
       {owner ? (
-        <section aria-label="What you are allowing" className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:grid-cols-[minmax(0,1fr)_auto] @3xl/main:items-center sm:p-5">
+        <section aria-label="What you are allowing" className="grid gap-4 rounded-3xl white-box p-4 @3xl/main:grid-cols-[minmax(0,1fr)_auto] @3xl/main:items-center sm:p-5">
           <div className="min-w-0">
             {preview?.problem ? (
               <p className="text-sm font-medium text-strong">{preview.problem}</p>
@@ -340,7 +340,7 @@ function LimitForm({ campaignId, name, data, owner, timezone, onDone }: { campai
       )}
       <FormError message={error} />
 
-      <section aria-labelledby="limit-now" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby="limit-now" className="rounded-3xl white-box p-4 sm:p-5">
         <h3 id="limit-now" className="flex items-center gap-2 text-base font-semibold text-strong">
           <ShieldCheck className="size-4.5 text-brand-300" aria-hidden /> {auth ? "In force now" : "Nothing may be spent now"}
         </h3>
@@ -417,8 +417,8 @@ function Findings({ data }: { data: Execution }) {
       {data.findings.length ? (
         <ul className="grid gap-1.5">
           {data.findings.map((f) => (
-            <li key={f.key} className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+            <li key={f.key} className="flex items-start gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
               <span>
                 {f.says}
                 {f.handTo ? <span className="block text-xs text-muted-foreground">For {f.handTo === "sales" ? "Sales" : f.handTo === "recruiter" ? "Recruiter" : f.handTo === "dispatch" ? "Dispatch" : "Retention"}. More spend won&apos;t fix this.</span> : null}
@@ -436,7 +436,7 @@ export function ChangeLog({ campaignId, channel, timezone }: { campaignId: Id<"m
   const { companyId } = useCompany();
   const data = useQuery(api.marketingExecution.campaign, runs(channel) ? { companyId, campaignId } : "skip");
   return (
-    <div className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-6">
+    <div className="rounded-3xl white-box p-4 sm:p-6">
       {data?.steps.length ? <Steps steps={data.steps} timezone={timezone} /> : <p className="text-sm text-muted-foreground">{runs(channel) && data === undefined ? "Loading…" : "Selestial has changed nothing on this ad. You run it in the ad platform, and what you change there isn't recorded here."}</p>}
     </div>
   );
@@ -497,7 +497,7 @@ export function StopAdvertising() {
   const on = overview.running.filter((c) => c.state === "active");
   const most = on.reduce((total, c) => total + c.dailyCents, 0);
   return (
-    <section aria-labelledby="stop-ads" className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+    <section aria-labelledby="stop-ads" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <span aria-hidden className={cn("grid size-11 shrink-0 place-items-center rounded-2xl", on.length ? "bg-success/12 text-success-foreground" : "bg-muted text-muted-foreground")}>
           {on.length ? <Play className="size-5" /> : <PauseCircleIcon className="size-5" />}

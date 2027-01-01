@@ -78,7 +78,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
       <p role="status" aria-live="polite" className="sr-only">
         {status ?? ""}
       </p>
-      {status ? <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">{status}</p> : null}
+      {status ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">{status}</p> : null}
       <FormError message={error} />
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -138,7 +138,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.excluded}</p>
                   <p className="text-xs text-muted-foreground">{standingWords(data.kind).excluded}</p>
                 </li>
-                <li className={data.standing.exceptions ? "rounded-xl bg-warning/10 p-3" : "rounded-xl bg-muted/50 p-3"}>
+                <li className={data.standing.exceptions ? "rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3" : "rounded-xl bg-muted/50 p-3"}>
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.exceptions}</p>
                   <p className="text-xs text-muted-foreground">{standingWords(data.kind).exceptions}</p>
                 </li>

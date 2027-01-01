@@ -368,7 +368,7 @@ export function Availability({ inputs }: { inputs: Inputs }) {
             <TextArea value={zips} disabled={disabled} onChange={(e) => { setZips(e.target.value); dirty(); }} onBlur={() => (cleared ? undefined : typed.join() !== areasWere.join() ? saveZips(typed) : undefined)} placeholder="78701, 78702, 78703" rows={2} />
           </Field>
           {cleared ? (
-            <div className="grid gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-strong" role="alert">
+            <div className="grid gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong" role="alert">
               <p>Your {areasWere.length} saved ZIP code{areasWere.length === 1 ? " is" : "s are"} still in use. Remove {areasWere.length === 1 ? "it" : "them"} and accept bookings from everywhere?</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="xs" variant="outline" onClick={() => setZips(areasWere.join(", "))}>Keep my ZIP codes</Button>

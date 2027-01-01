@@ -182,7 +182,7 @@ function Remedy({ remedy }: { remedy: { label: string; href: string } }) {
  */
 export function TileSurface({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-(--elevation-xs)">
+    <div className="overflow-hidden rounded-2xl white-box">
       <div className={cn("-mr-px -mb-px grid", className)}>{children}</div>
     </div>
   );

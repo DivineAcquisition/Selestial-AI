@@ -26,9 +26,9 @@ export class HelpBoundary extends Component<Props, { error: unknown; attempt: nu
     if (this.props.quiet) return null;
     const said = words(this.state.error);
     return (
-      <div role="alert" className={cn("rounded-2xl border border-warning/40 bg-warning/5 text-sm", this.props.compact ? "m-1 p-3" : "my-4 p-5")}>
+      <div role="alert" className={cn("rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-sm", this.props.compact ? "m-1 p-3" : "my-4 p-5")}>
         <p className="flex items-center gap-2 font-semibold text-strong">
-          <TriangleAlert className="size-4 text-warning" aria-hidden /> {said.title}
+          <TriangleAlert className="size-4 text-brand-300" aria-hidden /> {said.title}
         </p>
         <p className="mt-1.5 leading-relaxed text-muted-foreground">{said.body}</p>
         <div className="mt-3 flex gap-2">

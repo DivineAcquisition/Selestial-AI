@@ -163,7 +163,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
           </h3>
           <ul className="grid gap-2">
             {rest.map((item) => (
-              <li key={item.key} className={cn("grid gap-2 rounded-xl border bg-card p-3", item.state === "failed" ? "border-destructive/30" : "border-border")}>
+              <li key={item.key} className={cn("grid gap-2 rounded-xl white-box p-3", item.state === "failed" ? "border-destructive/30" : "")}>
                 <div className="flex flex-wrap items-center gap-2">
                   {item.agent ? <AgentAvatar agent={item.agent as AgentId} size="xs" /> : null}
                   <p className="min-w-0 flex-1 text-sm font-medium text-strong">{item.title}</p>

@@ -19,7 +19,7 @@ export function LoadProblem({ title, children, card = false, busy, onRetry = aga
   return (
     <div
       role="alert"
-      className={cn(card ? "mx-auto grid w-full max-w-lg gap-3 rounded-2xl border border-border bg-card px-5 py-8 text-center" : "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-warning/50 bg-warning/5 px-4 py-3", className)}
+      className={cn(card ? "mx-auto grid w-full max-w-lg gap-3 rounded-2xl white-box px-5 py-8 text-center" : "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3", className)}
     >
       <div className="min-w-0">
         <p className={cn("font-semibold text-strong", card ? "text-base" : "text-sm")}>{title}</p>

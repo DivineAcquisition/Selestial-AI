@@ -46,7 +46,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
       {later.length ? <TaskGroup title={`Prepared, but waiting on something · ${later.length}`} tasks={later} muted /> : null}
 
       {preview.budget ? (
-        <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3.5 text-sm">
+        <div className="grid gap-1.5 rounded-xl white-box p-3.5 text-sm">
           <p className="flex items-center gap-2 font-medium text-strong">
             <Coins className="size-4 text-brand-600" aria-hidden />
             What this may use
@@ -56,7 +56,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
         </div>
       ) : null}
 
-      <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3.5 text-sm text-muted-foreground">
+      <div className="grid gap-1.5 rounded-xl white-box p-3.5 text-sm text-muted-foreground">
         <p className="flex items-center gap-2 font-medium text-strong">
           <ShieldCheck className="size-4 text-brand-600" aria-hidden />
           What stays yours
@@ -83,7 +83,7 @@ function TaskGroup({ title, tasks, muted }: { title: string; tasks: PreviewTask[
       <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       <ul className="grid gap-2">
         {tasks.map((task) => (
-          <li key={task.template} className={cn("grid gap-2 rounded-xl border border-border bg-card p-3.5", muted && "bg-muted/30")}>
+          <li key={task.template} className={cn("grid gap-2 rounded-xl white-box p-3.5", muted && "bg-muted/30")}>
             <div className="flex flex-wrap items-start gap-3">
               <AgentAvatar agent={task.agent as AgentId} size="sm" />
               <div className="min-w-0 flex-1">

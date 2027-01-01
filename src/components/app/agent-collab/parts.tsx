@@ -55,7 +55,7 @@ export function Deadline({ row }: { row: Pick<ConversationRow, "dueAt" | "status
   );
 }
 
-const rowLook = "group grid w-full gap-1.5 rounded-2xl border bg-card p-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500";
+const rowLook = "group grid w-full gap-1.5 rounded-2xl white-box p-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500";
 
 function RowBody({ row }: { row: ConversationRow }) {
   const { timezone } = useCompany();
@@ -114,7 +114,7 @@ export function AnswerQuestion({ conversationId, waiting, compact = false }: { c
   const late = now > 0 && waiting.dueAt < now;
   return (
     <form
-      className="grid gap-2.5 rounded-2xl border border-warning/40 bg-warning/5 p-3.5"
+      className="grid gap-2.5 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5"
       onSubmit={(event) => {
         event.preventDefault();
         if (!text.trim()) return;

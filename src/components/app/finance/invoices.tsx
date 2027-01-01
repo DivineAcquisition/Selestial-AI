@@ -60,7 +60,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
         </p>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Invoices">
+      <section className="overflow-hidden rounded-2xl white-box" aria-label="Invoices">
         {!data ? (
           <div className="grid gap-2 p-4">
             {[0, 1, 2, 3].map((i) => (

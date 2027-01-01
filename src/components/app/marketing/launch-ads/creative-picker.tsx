@@ -68,8 +68,8 @@ export function CreativePicker({ launch, editing, can }: { launch: Launch; editi
       ) : null}
 
       {set && meta && !pick ? (
-        <p className="flex gap-2 rounded-2xl bg-warning/12 p-3 text-sm text-strong">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+        <p className="flex gap-2 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
           <span>{set.ready ? `${set.ready} of ${set.rows.length} can run here. Until you pick one, this launch keeps the photo it had, if it had one.` : "None of these can run from Selestial yet. The set is kept, and what is approved can be downloaded."}</span>
         </p>
       ) : null}

@@ -70,7 +70,7 @@ function AllCampaigns() {
   const currency = data.account.currency;
   return (
     <div className="grid min-w-0 gap-5">
-      <section aria-label="The ad account" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+      <section aria-label="The ad account" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-3xl white-box p-4 sm:p-5">
         <IntegrationMark id="meta" />
         <div className="min-w-0 flex-[1_1_12rem]">
           <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{data.account.name || data.account.id}</p>
@@ -95,7 +95,7 @@ function AllCampaigns() {
           <ul className="grid gap-3 @2xl/main:grid-cols-2">
             {followed.map((c) => (
               <li key={c.externalId} className="min-w-0">
-                <Link href={`${META_CAMPAIGNS_PATH}&campaign=${c.campaignId}`} className="group grid h-full gap-2.5 rounded-[1.35rem] border border-border bg-card p-4 shadow-(--elevation-xs) transition-colors hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                <Link href={`${META_CAMPAIGNS_PATH}&campaign=${c.campaignId}`} className="group grid h-full gap-2.5 rounded-2xl white-box p-4 transition-colors hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
                   <span className="flex flex-wrap items-start justify-between gap-2">
                     <span className="min-w-0 flex-1 text-base leading-tight font-semibold text-strong [overflow-wrap:anywhere]">{c.name}</span>
                     <StatusPill tone={statusTone(c.status)} label={c.statusWords} />
@@ -124,7 +124,7 @@ function Follow({ rows, currency, canEdit, first }: { rows: Row[]; currency: str
   const [picked, setPicked] = useState<Record<string, { channel: Channel; alias: string }>>({});
   const chosen = Object.entries(picked);
   return (
-    <section aria-labelledby="found" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <section aria-labelledby="found" className="min-w-0 rounded-3xl white-box">
       <div className="p-4 sm:p-5">
         <h3 id="found" className="text-base font-semibold text-strong">{first ? "Campaigns in your account" : "Not followed"}</h3>
         <p className="mt-0.5 text-sm text-muted-foreground">Following counts who asked, booked and paid. It changes nothing in Meta. Spending of the others is never mixed in.</p>
@@ -206,7 +206,7 @@ function Ignored({ rows, canEdit }: { rows: Row[]; canEdit: boolean }) {
   const ignore = useMutation(api.marketingAdCampaigns.ignore);
   const { busy, error, run } = useRun();
   return (
-    <details className="rounded-[1.35rem] border border-border bg-card px-4 py-1.5">
+    <details className="rounded-2xl white-box px-4 py-1.5">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-strong">Set aside ({rows.length})</summary>
       <ul className="grid gap-1 pb-3">
         {rows.map((c) => (
@@ -319,7 +319,7 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           ))}
         </ul>
       ) : null}
-      <section aria-labelledby="figures" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+      <section aria-labelledby="figures" className="rounded-3xl white-box p-4 sm:p-6">
         <h4 id="figures" className="text-base font-semibold text-strong">What it costs you</h4>
         <dl className="mt-3 grid gap-x-8 gap-y-3.5 @2xl/main:grid-cols-2">
           {d.figures.map((f) => (
@@ -348,7 +348,7 @@ function People({ d, timezone }: { d: Detail; timezone: string }) {
   const people = d.people.filter((p) => p.kind === "inquiry" || p.requested || p.bookings.length > 0);
   const lookers = d.people.length - people.length;
   return (
-    <section aria-labelledby="people" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <section aria-labelledby="people" className="min-w-0 rounded-3xl white-box">
       <div className="p-4 sm:px-6 sm:py-5">
         <h4 id="people" className="text-base font-semibold text-strong">The people behind the numbers</h4>
         <p className="text-sm text-muted-foreground">
@@ -396,7 +396,7 @@ function LinkAndSettings({ d, campaignId }: { d: Detail; campaignId: Id<"marketi
   const [saved, setSaved] = useState(false);
   if (d.campaign.channel !== "meta_to_booking") return null;
   return (
-    <section aria-labelledby="link" className="grid min-w-0 gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="link" className="grid min-w-0 gap-4 rounded-3xl white-box p-4 sm:p-6">
       <div>
         <h4 id="link" className="text-base font-semibold text-strong">The tracked link</h4>
         <p className="text-sm text-muted-foreground">Bookings and walkthrough requests count for this campaign when people arrive through it.</p>
@@ -464,7 +464,7 @@ function Parts({ d }: { d: Detail }) {
       </div>
     ) : null;
   return (
-    <details className="rounded-[1.75rem] border border-border bg-card px-4 py-2 shadow-(--elevation-xs) sm:px-6">
+    <details className="rounded-3xl white-box px-4 py-2 sm:px-6">
       <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-strong">Ad sets and ads, as Meta reports them</summary>
       <div className="grid gap-5 pb-4">
         {table("Ad sets", d.adSets)}

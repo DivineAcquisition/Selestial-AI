@@ -128,7 +128,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Row({ label, detail, href }: { label: string; detail: string; href: string }) {
   return (
-    <Link href={href} className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={href} className="flex min-w-0 items-start gap-3 rounded-xl white-box px-3.5 py-3 text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-strong">{label}</span>
         <span className="block text-muted-foreground">{detail}</span>

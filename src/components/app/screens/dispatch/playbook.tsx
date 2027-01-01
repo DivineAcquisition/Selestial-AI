@@ -419,7 +419,7 @@ function Templates({ canEdit }: { canEdit: boolean }) {
       )}
       {editing ? (
         <form
-          className="grid gap-3 rounded-xl border border-brand-500/30 bg-card p-3"
+          className="grid gap-3 rounded-xl white-box border-brand-500/30 p-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (problems.length) return;

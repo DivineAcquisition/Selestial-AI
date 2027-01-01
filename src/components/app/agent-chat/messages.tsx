@@ -61,7 +61,7 @@ function Said({ message }: { message: Message }) {
         <ul className="flex flex-wrap justify-end gap-1.5">
           {message.files.map((file, index) => (
             <li key={file.url}>
-              <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500">
+              <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl white-box px-3 text-sm text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500">
                 <FileText className="size-3.5 text-muted-foreground" aria-hidden />
                 {file.contentType === "application/pdf" ? "PDF" : file.contentType.startsWith("text/") ? "Text file" : "Word file"} {message.files.length > 1 ? index + 1 : ""}
               </a>

@@ -125,9 +125,9 @@ export function AddCleanerDialog({ onClose, onAdded }: { onClose: () => void; on
         </div>
 
         {matches && matches.length > 0 ? (
-          <div className={cn("grid gap-2 rounded-xl border px-3 py-2.5", strong ? "border-warning/60 bg-warning/8" : "border-border bg-muted/40")} role="status">
+          <div className={cn("grid gap-2 rounded-xl border px-3 py-2.5", strong ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-muted/40")} role="status">
             <p className="flex items-center gap-2 text-sm font-medium text-strong">
-              <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
+              <TriangleAlert className="size-4 text-brand-300" aria-hidden />
               {strong ? "This may be someone already in the record" : "Someone with a similar name is already here"}
             </p>
             <ul className="grid gap-1 text-sm">

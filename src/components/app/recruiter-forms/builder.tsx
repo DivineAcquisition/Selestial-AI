@@ -176,7 +176,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
 
   return (
     <div className="grid gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Link href={FORMS_ROOT} aria-label="All application forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
@@ -246,7 +246,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
       </div>
 
       <div className="grid gap-3 @5xl/main:grid-cols-[260px_minmax(0,1fr)_360px]">
-        <nav aria-label="Form sections and settings" className={cn("space-y-4 rounded-2xl border border-border bg-card p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
+        <nav aria-label="Form sections and settings" className={cn("space-y-4 rounded-2xl white-box p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Form">
             <RailItem active={selected === "look"} onClick={() => select("look")} icon={<Palette aria-hidden className="size-4" />} label="Layout and look" />
             <RailItem active={selected === "copy"} onClick={() => select("copy")} icon={<TextAa aria-hidden className="size-4" />} label="Page words" />
@@ -336,7 +336,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           </div>
         </section>
 
-        <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
+        <aside aria-label="Controls" className={cn("rounded-2xl white-box p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the links to copy stay usable; sending has its own permission. */}
           {selected === "share" ? (
             <SharePanel screening={data.screening} roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />

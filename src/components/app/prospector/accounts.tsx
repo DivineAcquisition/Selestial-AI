@@ -121,10 +121,10 @@ export function ProspectorAccountsScreen() {
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <p className="rounded-[1.5rem] border border-dashed border-border bg-card px-5 py-10 text-center text-base text-muted-foreground">{term ? "Nothing matches." : EMPTY[filter]}</p>
+            <p className="rounded-3xl white-box px-5 py-10 text-center text-base text-muted-foreground">{term ? "Nothing matches." : EMPTY[filter]}</p>
           ) : (
             <>
-              <ul className="overflow-hidden rounded-[1.5rem] border border-border bg-card shadow-(--elevation-xs)">
+              <ul className="overflow-hidden rounded-3xl white-box">
                 {rows.map((row) => (
                   <li key={row.id} className="border-b border-border last:border-b-0">
                     <button type="button" onClick={() => open(row.id)} className="group flex w-full min-w-0 items-center gap-3 px-3.5 py-3 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:gap-4 sm:px-5">

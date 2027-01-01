@@ -334,8 +334,8 @@ function SetupBlocker({ agent }: { agent: Agent }) {
   if (!readiness || readiness.status !== "needs_setup") return null;
   const fix = readiness.checks.find((row) => row.state === "blocked" && row.action)?.action;
   return (
-    <section aria-label="Needs setup" className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-2xl border border-warning/35 bg-warning/5 px-4 py-3 text-sm">
-      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+    <section aria-label="Needs setup" className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm">
+      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
       <div className="min-w-0 flex-1">
         <p className="font-medium text-strong">{readiness.headline}</p>
         {readiness.blockers[0] ? <p className="text-muted-foreground">{readiness.blockers[0]}</p> : null}

@@ -3405,6 +3405,24 @@ textarea.bk-input {
 }
 
 /*
+ * The one box of the app: White Glass (docs/design-system/11-white-glass.md). It is a utility so that a class beside it, such as
+ * the violet outline on the thing to do next, always wins over it.
+ */
+@utility white-box {
+  border-width: 1px;
+  border-color: white;
+  background-color: rgb(255 255 255 / 0.75);
+  box-shadow:
+    0 0 0 1px rgb(33 26 53 / 0.075),
+    0 14px 26px -22px rgb(33 26 53 / 0.34);
+  &:is(.dark *) {
+    border-color: rgb(255 255 255 / 0.1);
+    background-color: rgb(255 255 255 / 0.045);
+    box-shadow: none;
+  }
+}
+
+/*
  * Overlay layers, lowest first. Every floating thing takes one of these instead of its own number, so
  * a collision is fixed by choosing the right layer, never by a bigger z-index.
  *

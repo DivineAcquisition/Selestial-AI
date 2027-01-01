@@ -95,10 +95,10 @@ function Opened({ view }: { view: ConversationView }) {
 function Standing({ view }: { view: ConversationView }) {
   const stuck = view.status === "blocked" || view.delivery !== null || Boolean(view.off && view.status !== "resolved" && view.status !== "cancelled");
   return (
-    <section aria-label="Outcome and next step" className={cn("grid gap-2 rounded-2xl border p-4", stuck ? "border-warning/40 bg-warning/5" : "border-brand-500/25 bg-brand-500/5")}>
+    <section aria-label="Outcome and next step" className={cn("grid gap-2 rounded-2xl border p-4", stuck ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-brand-500/25 bg-brand-500/5")}>
       {view.outcome ? <p className="text-sm leading-relaxed whitespace-pre-line text-strong">{view.outcome}</p> : null}
       <p className={cn("flex items-start gap-2 text-sm", view.outcome ? "text-muted-foreground" : "font-medium text-strong")}>
-        {stuck ? <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" /> : <ArrowRight aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />}
+        {stuck ? <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" /> : <ArrowRight aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />}
         <span>
           <span className="sr-only">Next: </span>
           {nextWords(view)}
@@ -128,7 +128,7 @@ function Approvals({ view }: { view: ConversationView }) {
   return (
     <section aria-label="Waiting in Approvals" className="grid gap-2">
       {view.approvals.map((row) => (
-        <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-3.5">
+        <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl white-box p-3.5">
           <div className="min-w-0">
             <p className="text-sm font-medium text-strong">{row.summary}</p>
             <p className="text-xs text-muted-foreground">Nothing happens until someone decides{now && row.decideBy ? `, by ${whenLabel(row.decideBy, now, timezone)}` : ""}.</p>
@@ -147,7 +147,7 @@ function Milestones({ view }: { view: ConversationView }) {
   const { timezone } = useCompany();
   const now = useNow();
   return (
-    <section aria-label="What the recovery still needs" className="grid gap-2 rounded-2xl border border-border bg-card p-4">
+    <section aria-label="What the recovery still needs" className="grid gap-2 rounded-2xl white-box p-4">
       <ol className="grid gap-2.5 @xl/record:grid-cols-3">
         {view.milestones.map((row) => (
           <li key={row.key} className="flex items-start gap-2 text-sm">
@@ -213,8 +213,8 @@ function Message({ message }: { message: ConversationMessage }) {
           ) : null}
         </p>
         {held ? (
-          <p className="flex items-start gap-1.5 rounded-lg border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-xs text-strong">
-            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning-foreground" />
+          <p className="flex items-start gap-1.5 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
+            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-brand-300" />
             <span>
               <span className="font-medium">No longer holds.</span> {message.outdated!.why}
             </span>
@@ -361,7 +361,7 @@ function TakePart({ view, settled }: { view: ConversationView; settled: boolean 
   const asking = chosen !== "note" ? (further.find((row) => row.id === chosen) ?? null) : null;
   const words = cancelWords(view);
   return (
-    <section aria-label="Take part" className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+    <section aria-label="Take part" className="grid gap-3 rounded-2xl white-box p-4">
       {chosen ? (
         <form
           className="grid gap-2.5"

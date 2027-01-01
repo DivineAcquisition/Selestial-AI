@@ -121,7 +121,7 @@ function Resume({ who }: { who: Recipient }) {
   return (
     <section aria-label={`Recent conversations with ${nameOf(who)}`} className="w-full text-left">
       <h2 className="mb-1.5 text-center text-sm font-medium text-muted-foreground">Or go on with a recent one</h2>
-      <ul className="overflow-hidden rounded-xl border border-(--glass-line) bg-card">
+      <ul className="overflow-hidden rounded-xl white-box">
         {found.rows.map((row) => (
           <li key={row.key} className="border-line-subtle not-first:border-t">
             <Link href={rowHref(row)} className="flex min-h-11 items-center gap-3 px-3.5 py-2 text-sm hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
@@ -217,7 +217,7 @@ export function NewChat() {
             </p>
           </div>
           {nobody ? (
-            <div className="w-full rounded-2xl border border-(--glass-line) bg-card p-5 text-center" role="status">
+            <div className="w-full rounded-3xl white-box p-5 text-center" role="status">
               <p className="font-medium text-strong">Nobody is available to message right now.</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{general?.why ?? "Your agents are off or paused."} Your earlier conversations are still here to read.</p>
               {role === "owner" ? (

@@ -195,7 +195,7 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
           </p>
           {!data.enabled ? <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Selestial switches Workflows on for your company when your rollout starts. Until then you can draft and test here, and Dispatch keeps covering drop-outs exactly as it does today.</p> : null}
           {data.draft?.stale ? (
-            <div role="status" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm text-strong">
+            <div role="status" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm text-strong">
               <p>What is live changed since this draft started: it was published, or the answer time was changed in Coverage &amp; Escalations. Your draft keeps its own values; the changes below are measured against what is live now.</p>
               {data.canEdit ? (
                 <div>
@@ -371,10 +371,10 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
             </form>
           </Panel>
         ) : (
-          <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Only the Owner publishes. Your saved and tested draft is waiting for them here.</p>
+          <p className="rounded-xl white-box px-4 py-3 text-sm text-muted-foreground">Only the Owner publishes. Your saved and tested draft is waiting for them here.</p>
         )
       ) : published ? (
-        <p role="status" className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-strong">
+        <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           Revision {published} is live. Dispatch uses it from the next drop-out.
         </p>
       ) : null}

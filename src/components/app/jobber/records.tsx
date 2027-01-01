@@ -60,7 +60,7 @@ export function RecordsPanel() {
       ) : data.rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No {KIND_TABS.find((t) => t.id === kind)!.label.toLowerCase()} came over from Jobber.</p>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl white-box">
           <table className="w-full text-sm">
             <thead className="bg-[#f8f9fc] text-left text-xs text-muted-foreground dark:bg-muted/30">
               <tr>
@@ -141,7 +141,7 @@ export function ReviewPanel() {
 
   return (
     <div className="grid gap-4">
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <section className="rounded-3xl white-box p-5">
         <h3 className="flex items-center gap-2 font-heading text-base text-strong">
           <Users className="size-4 text-brand-500 dark:text-brand-300" aria-hidden />
           Clients that may already be in Selestial
@@ -185,7 +185,7 @@ export function ReviewPanel() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <section className="rounded-3xl white-box p-5">
         <h3 className="flex items-center gap-2 font-heading text-base text-strong">
           <UserCheckIcon className="size-4 text-brand-500 dark:text-brand-300" aria-hidden />
           Jobber team members

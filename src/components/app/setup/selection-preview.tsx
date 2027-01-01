@@ -48,7 +48,7 @@ function Sheet({ row, onOpen }: { row: Row; onOpen: () => void }) {
         <span className="relative z-10 inline-flex rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${colour}` }}>
           <AgentAvatar agent={agent} size="md" />
         </span>
-        <span className={cn("-mt-5 grid w-full content-start gap-2.5 rounded-2xl border bg-card px-4 pt-10 pb-5 shadow-(--panel-shadow) transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transform-none sm:px-5", at.tone === "off" ? "border-dashed border-border" : "border-border")} aria-hidden>
+        <span className={cn("-mt-5 grid w-full content-start gap-2.5 rounded-2xl white-box bg-card px-4 pt-10 pb-5 transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transform-none sm:px-5", at.tone === "off" ? "border-dashed border-border" : "")} aria-hidden>
           {[70, 96, 84, 100, 62].map((width, i) => (
             <span key={i} className="block h-1.5 rounded-full" style={{ width: `${width}%`, backgroundColor: at.tone === "off" ? "var(--border)" : colour, opacity: i === 0 || at.tone === "off" ? 1 : 0.28 }} />
           ))}
@@ -68,7 +68,7 @@ export function PreviewDetail({ row, onEdit, onAside }: { row: Row; onEdit: (ste
           <p className="text-xs font-semibold text-brand-700">Preview from your details</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {row.sections.map((section) => (
-              <div key={section.heading} className={cn("rounded-xl border border-border bg-card px-3.5 py-3", section.heading === "Draft message" && "sm:col-span-2")}>
+              <div key={section.heading} className={cn("rounded-xl white-box px-3.5 py-3", section.heading === "Draft message" && "sm:col-span-2")}>
                 <h4 className="text-xs font-semibold text-muted-foreground">{section.heading}</h4>
                 <ul className="mt-1.5 grid gap-1 text-sm break-words text-strong">
                   {section.lines.map((line) => (
@@ -81,7 +81,7 @@ export function PreviewDetail({ row, onEdit, onAside }: { row: Row; onEdit: (ste
         </>
       ) : null}
       {row.decisions.length ? (
-        <div className="rounded-xl bg-warning/10 px-3.5 py-3 text-sm">
+        <div className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm">
           <p className="font-medium text-strong">{row.decisions.length === 1 ? "1 decision still open" : `${row.decisions.length} decisions still open`}</p>
           <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-muted-foreground">
             {row.decisions.map((item) => (

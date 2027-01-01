@@ -132,7 +132,7 @@ function RowButton({ number, icon, eyebrow, title, detail, mark, locked, changed
       aria-current={on ? "true" : undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 cursor-pointer gap-3 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
+        "flex w-full min-w-0 cursor-pointer gap-3 rounded-xl white-box px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
         on || run === "here" ? "border-brand-500 ring-3 ring-brand-500/15" : mark?.tone === "problem" ? "border-destructive/50" : changed ? "border-brand-400" : "border-border hover:border-brand-soft",
         run === "not" && "opacity-50",
       )}

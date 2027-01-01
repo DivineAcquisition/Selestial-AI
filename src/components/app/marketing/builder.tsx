@@ -126,10 +126,10 @@ function Workspace({ detail, campaignId, tab, setTab }: { detail: CampaignDetail
         </div>
       </header>
       <div className="grid min-w-0 gap-5">
-        {!detail.access.workspace.ok ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">{detail.access.workspace.reason}</p> : null}
+        {!detail.access.workspace.ok ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{detail.access.workspace.reason}</p> : null}
         {current?.note && current.state === "draft" ? (
-          <p className="flex items-start gap-2.5 rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">
-            <Hand className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+          <p className="flex items-start gap-2.5 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
+            <Hand className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
             <span>
               <b className="font-semibold">Sent back to change:</b> {current.note}
             </span>
@@ -330,7 +330,7 @@ function Steps({ detail, campaignId, canEdit, go, tab }: ViewProps & { tab: Stag
               ))}
             </nav>
           ) : null}
-          <div className="mt-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+          <div className="mt-5 rounded-3xl white-box p-4 sm:p-6">
             <LiveAd.Provider value={{ typed: (more) => setTyping((before) => ({ on: version, change: { ...(before.on === version ? before.change : {}), ...more } })), next: { label: next === "review" ? NEXT_WORDS.review : NEXT_WORDS[next], go: () => go(next) } }}>
               <StageEditor key={`${version}:${tab}`} tab={tab} detail={detail} campaignId={campaignId} canEdit={canEdit} locked={locked} />
             </LiveAd.Provider>
@@ -531,7 +531,7 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
 
       {current.state === "in_review" && canEdit && sending ? (
         <form
-          className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5"
+          className="grid gap-3 rounded-3xl white-box p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void run(() => sendBack({ companyId, campaignId, versionId: current.id, note: back }));
@@ -547,15 +547,15 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
       ) : null}
 
       {blocks.length || warns.length ? (
-        <section aria-labelledby="review-left" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="review-left" className="rounded-3xl white-box p-4 sm:p-5">
           <h2 id="review-left" className="font-heading type-section text-strong">
             {blocks.length ? `${plural(blocks.length, "thing")} to fix before approval` : "Worth checking"}
           </h2>
           <ul className="mt-3 grid gap-1.5">
             {[...blocks, ...warns].map((p) => (
               <li key={`${p.stage}:${p.words}`}>
-                <Link href={`${campaignPath(campaignId)}?stage=${p.stage}`} className={cn("flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm hover:brightness-97 focus-visible:outline-2 focus-visible:outline-brand-500", p.level === "block" ? "bg-warning/10" : "bg-muted/60")}>
-                  {p.level === "block" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                <Link href={`${campaignPath(campaignId)}?stage=${p.stage}`} className={cn("flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm hover:brightness-97 focus-visible:outline-2 focus-visible:outline-brand-500", p.level === "block" ? "bg-brand-500/[.06] dark:bg-brand-500/15" : "bg-muted/60")}>
+                  {p.level === "block" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0">
                     <span className="font-semibold text-strong">{detail.stageWords[p.stage].label}: </span>
                     <span className={p.level === "block" ? "text-strong" : "text-muted-foreground"}>{p.words}</span>
@@ -567,7 +567,7 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
         </section>
       ) : null}
 
-      <section aria-labelledby="own-check" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby="own-check" className="rounded-3xl white-box p-4 sm:p-5">
         <h2 id="own-check" className="font-heading type-section text-strong">
           Your own check
         </h2>
@@ -651,7 +651,7 @@ function Launch({ detail, campaignId, room, timezone, go }: ViewProps & { timezo
       />
       {c.state !== "ended" && c.state !== "archived" ? <RecordLaunch campaignId={campaignId} pkg={pkg} launch={c.launch} canEdit={canEdit} timezone={timezone} /> : null}
       {c.state === "launched" && canEdit ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl white-box p-4 sm:p-5">
           <p className="min-w-0 flex-1 basis-64 text-sm text-strong">Stopped it in the ad platform? Mark it ended here. Results stay; nothing is changed on the platform.</p>
           <Button variant="outline" className="max-sm:h-11 max-sm:w-full" loading={busy} onClick={() => void run(() => end({ companyId, campaignId }))}>
             Mark ended
@@ -682,7 +682,7 @@ function VersionsTab({ detail, campaignId, canEdit, now }: { detail: CampaignDet
           const isCurrent = ver.id === detail.current?.id;
           const isApproved = ver.id === detail.approved?.id;
           return (
-            <li key={ver.id} className={cn("grid gap-1 rounded-[1.35rem] border bg-card px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "border-border")}>
+            <li key={ver.id} className={cn("grid gap-1 rounded-2xl white-box px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "")}>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-strong">
                   Version {ver.number} · {STATE[ver.state] ?? ver.state}

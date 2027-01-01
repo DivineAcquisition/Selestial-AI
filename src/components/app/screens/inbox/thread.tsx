@@ -150,7 +150,7 @@ export function Banners({ thread }: { thread: Thread }) {
         </p>
       ) : null}
       {thread.blocked ? (
-        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning-foreground sm:mx-4">
+        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong sm:mx-4">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
           <span>
             {thread.blocked}{" "}
@@ -402,7 +402,7 @@ function RecordCard({ card }: { card: NonNullable<TextItem["card"]> }) {
   const kind = CARD_KIND[card.kind] ?? CARD_KIND.link!;
   const Icon = kind.icon;
   return (
-    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl border border-[var(--panel-border)] bg-card text-left">
+    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl white-box text-left">
       <div className="flex gap-3 p-3">
         <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg", kind.tile)}>
           <Icon aria-hidden className="size-4" />

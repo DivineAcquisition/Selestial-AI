@@ -76,7 +76,7 @@ function Preview({ item, body, onBody, editing, disabled }: { item: Item; body: 
         </div>
       </details>
       {item.stale ? (
-        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+        <p className="flex items-start gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>This no longer applies and will not be sent: {item.stale}</span>
         </p>
@@ -140,7 +140,7 @@ type BatchMessaging = Extract<Waiting["firstBatch"], { decided: false }>["messag
 /** The bulk preview: who gets a message and who can't, segments, cost against the balance and the batch limit, and no AI credits. */
 function BatchCost({ preview }: { preview: NonNullable<BatchMessaging> }) {
   return (
-    <div className={cn("rounded-xl border px-3.5 py-3 text-sm", preview.overLimit ? "border-destructive/40 bg-destructive/10" : preview.problem ? "border-warning/40 bg-warning/10" : "border-border bg-card")} role="status">
+    <div className={cn("rounded-xl border px-3.5 py-3 text-sm", preview.overLimit ? "border-destructive/40 bg-destructive/10" : preview.problem ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card")} role="status">
       <p className={eyebrow}>Before you send</p>
       <p className="mt-1 text-strong">{preview.words}</p>
       {preview.problem ? <p className="mt-1 font-medium text-strong">{preview.problem}</p> : null}
@@ -174,11 +174,11 @@ function FirstBatch({ batchId, items, owner, messaging }: { batchId: Id<"salesBa
 
   if (done) {
     return (
-      <div className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-strong" role="status">
+      <div className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong" role="status">
         <p className="font-semibold">First review done: {plural(done.sent, "message")} sent, {done.skipped} set aside.</p>
         <p className="mt-1 text-muted-foreground">From here Sales acts under the permissions in Settings. Nothing about those changed.</p>
         {done.problems.map((problem) => (
-          <p key={problem} className="mt-1 text-warning-foreground">
+          <p key={problem} className="mt-1 text-strong">
             {problem}
           </p>
         ))}
@@ -328,9 +328,9 @@ export function NeedsYou({ attention, onOpen, now }: { attention: readonly Atten
         {total === 0 ? "Nothing needs you" : total === 1 ? "One needs you" : `${total} need you`}
       </h2>
       {total === 0 ? (
-        <p className="rounded-[1.35rem] border border-border bg-card px-5 py-4 text-sm text-muted-foreground">No opportunity is waiting on a person. Sales is waiting on customers, or on a reminder’s time.</p>
+        <p className="rounded-2xl white-box px-5 py-4 text-sm text-muted-foreground">No opportunity is waiting on a person. Sales is waiting on customers, or on a reminder’s time.</p>
       ) : (
-        <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+        <ul className="rounded-3xl white-box px-3 py-1 sm:px-4">
           {batch ? (
             <NeedRow name="First messages" words={`Sales wrote its first ${plural(batch.items.length, "message")} and sent none of them.`} open={openId === "batch"} onToggle={() => toggle("batch")} action="Review them">
               <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} />

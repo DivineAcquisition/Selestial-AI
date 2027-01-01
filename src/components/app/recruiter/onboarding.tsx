@@ -25,7 +25,7 @@ import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 export type OnboardingState = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOnboarding.state>>>;
 type Live = Extract<OnboardingState, { exists: true }>;
 
-const card = "rounded-2xl border border-border bg-card p-5 shadow-(--panel-shadow) sm:p-7";
+const card = "rounded-3xl white-box p-5 shadow-(--panel-shadow) sm:p-7";
 
 // ── Preparation status ──────────────────────────────────────────────────────────────────────────
 
@@ -92,7 +92,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
       {rows.map((row) => {
         const Icon = row.icon;
         return (
-          <li key={row.key} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+          <li key={row.key} className="flex items-start gap-3 rounded-xl white-box p-3 sm:p-4">
             <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full ${row.done ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground"}`}>
               {row.done ? <Check weight="bold" className="size-4" /> : <Icon className="size-4" />}
             </span>

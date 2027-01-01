@@ -69,9 +69,9 @@ export function ImpactPreview({ cleanerId, change, firstName }: { cleanerId: str
 
 function ClashRow({ row }: { row: Clash }) {
   return (
-    <li className={cn("rounded-lg border px-2.5 py-1.5", row.alreadyClashing ? "border-border bg-card" : "border-warning/40 bg-warning/5")}>
+    <li className={cn("rounded-lg border px-2.5 py-1.5", row.alreadyClashing ? "border-border bg-card" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
       <span className="flex flex-wrap items-center gap-1.5">
-        <TriangleAlert className="size-3.5 shrink-0 text-warning-foreground" aria-hidden />
+        <TriangleAlert className="size-3.5 shrink-0 text-brand-300" aria-hidden />
         <span className="font-medium text-strong">{row.label}</span>
         <Badge variant={row.status === "accepted" ? "success" : "info"} size="sm">
           {row.status === "accepted" ? "Accepted" : "Offered"}

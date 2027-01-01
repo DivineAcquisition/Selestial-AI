@@ -66,7 +66,7 @@ function Records({ data, ...props }: Props & { data?: Work }) {
         const key = record.href + "-" + record.action + "-" + index;
         const expanded = selected === key;
         return (
-          <article key={key} className="grid gap-2 rounded-xl border border-border bg-card p-4 text-sm">
+          <article key={key} className="grid gap-2 rounded-xl white-box p-4 text-sm">
             {record.urgent && <span className="font-medium text-warning-foreground">Urgent</span>}
             <strong className="font-semibold text-strong">{record.title}</strong>
             {record.detail && <span>{record.detail}</span>}

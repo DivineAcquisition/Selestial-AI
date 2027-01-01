@@ -7,7 +7,7 @@ import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 export function NotSetUp({ title, body, items, action }: { title: string; body: string; items?: string[]; action?: { label: string; href: string } }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 sm:p-8">
+      <div className="w-full max-w-md rounded-3xl white-box p-6 sm:p-8">
         <Link href="/" aria-label="Selestial home" className="inline-flex">
           <Logo />
         </Link>

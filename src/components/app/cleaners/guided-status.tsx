@@ -32,7 +32,7 @@ export function GuidedStatusCard({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
   const { busy, error, run } = useRun();
   if (!data) return null;
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Guided onboarding">
+    <section className="grid gap-3 rounded-3xl white-box p-4 sm:p-5" aria-label="Guided onboarding">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold text-strong">Guided steps</h3>

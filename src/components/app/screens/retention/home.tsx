@@ -120,7 +120,7 @@ export function RetentionHome({ overview, now, actions, onOpen, heading, childre
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <SmallHeadline heading={heading} over={overview.paused ? "Retention. Paused" : "Retention"} title={items.length === 0 ? "Nobody is waiting on you." : more ? "Clients to look after." : `${plural(clients, "client")} to look after.`} actions={actions} />
-      {overview.paused ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm text-strong">Retention is paused. It reads nothing and sends nothing; completed visits and customer texts wait until you resume it.</p> : null}
+      {overview.paused ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">Retention is paused. It reads nothing and sends nothing; completed visits and customer texts wait until you resume it.</p> : null}
       {ways.length > 1 ? <Pills label="Show" options={pills} value={chosen} onChange={setWay} /> : null}
       {items.length ? (
         <Rows label="Who to look after">

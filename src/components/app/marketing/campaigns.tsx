@@ -252,7 +252,7 @@ export function CampaignsScreen() {
         }
       />
       <div className="grid gap-5">
-        {list && !list.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{list.access.reason}</p> : null}
+        {list && !list.access.ok ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">{list.access.reason}</p> : null}
         {!list ? (
           <div className="grid gap-4 @2xl/main:grid-cols-3" aria-busy="true" aria-label="Loading campaigns">
             {[0, 1, 2].map((key) => (
@@ -323,7 +323,7 @@ function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
         const value = o.amountCents !== null ? `${dollars(o.amountCents)} off` : o.percent !== null ? `${o.percent}% off` : o.addOn ? `Free ${o.addOn}` : null;
         return (
           <li key={c.id}>
-            <Link href={`${campaignPath(c.id)}?stage=offer`} className="flex h-full flex-col rounded-[1.75rem] border border-border bg-card p-5 shadow-(--elevation-xs) hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+            <Link href={`${campaignPath(c.id)}?stage=offer`} className="flex h-full flex-col rounded-3xl white-box p-5 hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
               <span className="font-heading text-[2rem] leading-none font-semibold tracking-[-0.05em] text-strong [overflow-wrap:anywhere]">{value ?? o.kindWords ?? "Offer"}</span>
               {o.headline ? <span className="mt-2.5 text-base leading-snug font-medium text-strong">{o.headline}</span> : null}
               <span className="mt-1.5 text-sm text-muted-foreground">

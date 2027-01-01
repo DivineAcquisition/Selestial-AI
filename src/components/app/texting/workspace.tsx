@@ -191,7 +191,7 @@ export function TextingFrame({ help }: { help?: React.ReactNode }) {
         </nav>
 
         <main className="min-w-0">
-          <div className="grid gap-5 rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="grid gap-5 rounded-3xl white-box p-5 sm:p-7">
             {locked && step !== "progress" && !(view.numberOnly && step === "number") ? (
               <p className="flex gap-2 rounded-xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -214,7 +214,7 @@ export function TextingFrame({ help }: { help?: React.ReactNode }) {
             {view.config.reopened
               .filter((row) => row.step === step)
               .map((row) => (
-                <p key={row.step} role="status" className="rounded-xl bg-warning/10 px-3 py-2.5 text-xs text-warning-foreground">
+                <p key={row.step} role="status" className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-xs text-strong">
                   Reopened because Selestial&apos;s registration requirements changed: {row.words} Everything else you filled in is unchanged.
                 </p>
               ))}
@@ -224,7 +224,7 @@ export function TextingFrame({ help }: { help?: React.ReactNode }) {
             </fieldset>
             <FormError message={error} />
           </div>
-          <details className="mt-4 rounded-2xl border border-border bg-card @5xl/main:hidden">
+          <details className="mt-4 rounded-2xl white-box @5xl/main:hidden">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-strong focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial&apos;s notes and preview
@@ -236,7 +236,7 @@ export function TextingFrame({ help }: { help?: React.ReactNode }) {
         </main>
 
         <aside className="sticky top-app-sticky hidden max-h-app-sticky overflow-y-auto @5xl/main:block" aria-label="Selestial's notes and preview">
-          <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="rounded-3xl white-box p-5">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-strong">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial

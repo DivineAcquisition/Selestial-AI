@@ -142,7 +142,7 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
       </Doors>
 
       {part === "numbers" ? (
-        <section aria-label="The numbers" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 sm:p-6">
+        <section aria-label="The numbers" className="grid gap-5 rounded-3xl white-box p-4 sm:p-6">
           {f.readiness.why ? <p className="rounded-2xl bg-muted/60 px-3.5 py-2.5 text-sm text-strong">{f.readiness.why}</p> : null}
           <div className="grid gap-5 @3xl/main:grid-cols-2">
             <section aria-labelledby="reported" className="grid content-start gap-2">
@@ -187,12 +187,12 @@ export function CampaignResults({ detail, campaignId, room, timezone, now, onLim
         </section>
       ) : null}
       {part === "reviews" ? (
-        <div className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-6">
+        <div className="rounded-3xl white-box p-4 sm:p-6">
           <CampaignReviews reviews={detail.reviews} campaignId={campaignId} canEdit={detail.canEdit} canReview={canReview} />
         </div>
       ) : null}
       {part === "asked" ? (
-        <section aria-labelledby="handoffs" className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 sm:p-6">
+        <section aria-labelledby="handoffs" className="grid gap-3 rounded-3xl white-box p-4 sm:p-6">
           <h3 id="handoffs" className="text-base font-semibold text-strong">
             Asked of other agents
           </h3>

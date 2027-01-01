@@ -26,7 +26,7 @@ const OUTPUT_WORDS = { image: "Picture", carousel: "Carousel", video: "Video" } 
 type Bundle = Studio["bundles"][number];
 
 function Stepper({ count, onMore, onLess, busy, name, full }: { count: number; onMore: () => void; onLess: () => void; busy: boolean; name: string; full: boolean }) {
-  const press = cn("grid size-11 place-items-center rounded-xl border border-border bg-card text-strong hover:bg-state-hover disabled:opacity-45", focusRing);
+  const press = cn("grid size-11 place-items-center rounded-xl white-box text-strong hover:bg-state-hover disabled:opacity-45", focusRing);
   return (
     <div role="group" aria-label={`How many: ${name}`} className="flex items-center gap-1.5">
       <button type="button" aria-label={`One less: ${name}`} disabled={busy} onClick={onLess} className={press}>
@@ -52,7 +52,7 @@ function StyleTile({ style, studio, set, busy, full, onAdd, onLess, onClear, onT
   const way = ways.find((w) => w.id === how)!;
   const outputs = [...new Set(spec.treatments.map((t) => OUTPUT_WORDS[t.output]))];
   return (
-    <li className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-(--elevation-xs) transition-shadow motion-reduce:transition-none", on ? "border-brand-500 ring-3 ring-brand-500" : "border-border")}>
+    <li className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-3xl white-box transition-shadow motion-reduce:transition-none", on ? "border-brand-500 ring-3 ring-brand-500" : "")}>
       <button type="button" onClick={() => onPreview(style)} aria-label={`How it works: ${spec.name}`} className="group relative block w-full focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-brand-500">
         <StyleArt style={style} />
         <span className="flex min-h-11 items-center justify-between gap-2 border-b border-line-subtle px-4 text-sm">
@@ -108,7 +108,7 @@ function Summary({ set, changing, onNext }: { set: CreativeSet | null; changing:
       ) : (
         <ol className="grid gap-1.5">
           {items.map((item, i) => (
-            <li key={item.id} className="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 pl-2">
+            <li key={item.id} className="flex items-center gap-2 rounded-2xl white-box p-1.5 pl-2">
               <StyleArt small style={item.style} className="size-11 shrink-0 rounded-xl" />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block text-sm font-semibold text-strong">{item.styleName}</span>
@@ -177,7 +177,7 @@ function Summary({ set, changing, onNext }: { set: CreativeSet | null; changing:
 function BundleCard({ bundle, busy, onUse }: { bundle: Bundle; busy: boolean; onUse: (mix: MixRow[]) => void }) {
   const [swap, setSwap] = useState(false);
   return (
-    <li className={cn("flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-[1.5rem] border bg-card p-4 shadow-(--elevation-xs) sm:w-80", bundle.recommended ? "border-brand-500/60" : "border-border")}>
+    <li className={cn("flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-3xl white-box p-4 sm:w-80", bundle.recommended ? "border-brand-500/60" : "")}>
       <div className="flex gap-1.5" aria-hidden>
         {bundle.mix.map((m, i) => (
           <StyleArt small key={i} style={m.style} className="min-w-0 flex-1 rounded-xl" />
@@ -248,7 +248,7 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
           <ul className="flex snap-x gap-2.5 overflow-x-auto p-1 pb-2">
             {studio.sets.map((row) => (
               <li key={row.id} className="shrink-0 snap-start">
-                <button type="button" onClick={() => onSet(row.id, row.drafted ? "ads" : undefined)} className={cn("flex min-h-16 max-w-72 items-center gap-3 rounded-2xl border border-border bg-card p-2 pr-4 text-left hover:border-brand-500/45", focusRing)}>
+                <button type="button" onClick={() => onSet(row.id, row.drafted ? "ads" : undefined)} className={cn("flex min-h-16 max-w-72 items-center gap-3 rounded-2xl white-box p-2 pr-4 text-left hover:border-brand-500/45", focusRing)}>
                   <StyleArt small style={row.styles[0]} className="size-12 shrink-0 rounded-xl" />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-strong">{row.name}</span>
@@ -303,7 +303,7 @@ export function ChooseScreen({ studio, changing, launchId, pending, onSet, onNex
         </div>
         <ul className="-mx-1 flex snap-x gap-3.5 overflow-x-auto px-1 pt-1 pb-3">
           {studio.presets.map((p) => (
-            <li key={p.id} className="flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-[1.5rem] border border-border bg-card p-4 sm:w-80">
+            <li key={p.id} className="flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-3xl white-box p-4 sm:w-80">
               <div className="flex gap-1.5" aria-hidden>
                 {p.mix.slice(0, 4).map((m, i) => (
                   <StyleArt small key={i} style={m.style} className="min-w-0 flex-1 rounded-xl" />

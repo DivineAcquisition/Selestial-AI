@@ -82,7 +82,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
   const table = item.breakdown ?? { columns: ["Name", item.unit && item.unit !== "%" ? item.unit.charAt(0).toUpperCase() + item.unit.slice(1) : "Value"], rows: item.points.map((point) => [point.label, `${point.value}${item.unit === "%" ? "%" : ""}`]) };
   const cell = "px-3 py-2 first:pl-0 last:pr-0 not-first:text-right";
   return (
-    <figure className="overflow-hidden rounded-2xl border border-border bg-card">
+    <figure className="overflow-hidden rounded-2xl white-box">
       <figcaption className="px-4 pt-3.5">
         <span className="block text-sm font-semibold text-strong">{item.title}</span>
         {item.period ? <span className="block text-xs text-muted-foreground">{item.period}</span> : null}

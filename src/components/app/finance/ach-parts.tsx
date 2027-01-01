@@ -88,7 +88,7 @@ export function FundingLine({ plan, transfers, checked, fees }: { plan: FundingP
   const unknown = plan.shortfallCents === null, short = !unknown && plan.shortfallCents! > 0;
   const Icon = unknown || short ? Hand : CheckCircle2;
   return (
-    <div className="rounded-xl border border-border bg-card px-3.5">
+    <div className="rounded-xl white-box px-3.5">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-13 w-full items-center gap-2.5 rounded-md py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
         <Icon aria-hidden className="size-4 shrink-0 text-brand-300" />
         <span className="min-w-0 flex-1">

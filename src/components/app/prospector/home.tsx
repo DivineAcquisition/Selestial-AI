@@ -119,7 +119,7 @@ function FirstUse({ home }: { home: Home }) {
       <>
       <FormError message={error} />
       <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="prospector-start">
+        <section className="relative overflow-hidden rounded-2xl white-box" aria-labelledby="prospector-start">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_16%,transparent),transparent_70%)]" />
           <div className="relative grid gap-5 p-5 sm:p-7">
             <h2 id="prospector-start" className="max-w-xl font-heading text-lg text-strong">
@@ -195,7 +195,7 @@ function WithCampaigns({ home }: { home: Home }) {
       overview={
         <div className="grid min-w-0 gap-6">
           <Ways home={home} />
-          {lead.pausedReason ? <p className="rounded-[1.35rem] border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-strong">{lead.name} is paused. {lead.pausedReason}</p> : null}
+          {lead.pausedReason ? <p className="rounded-[1.35rem] border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{lead.name} is paused. {lead.pausedReason}</p> : null}
           <CampaignList home={home} />
           {!home.readiness.can.send || !home.readiness.can.find ? (
             <Panel title="What works right now">

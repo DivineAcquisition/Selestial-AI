@@ -197,7 +197,7 @@ export function ReturnBanner() {
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
     // data-surface lets content inside drop a frame of its own (an empty state), so a box never sits in a box.
-    <section data-surface="panel" className={cn("min-w-0 rounded-2xl border border-border bg-card shadow-[var(--glass-lift,0_0_#0000)]", className)}>
+    <section data-surface="panel" className={cn("min-w-0 rounded-3xl white-box", className)}>
       {title || action ? (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : <span />}
@@ -235,7 +235,7 @@ export function PageSection({ title, meta, lead, action, children, className }: 
 /** For a part of the product that does not exist yet. It says so, and says what will be there. */
 export function NotBuilt({ title, body, points }: { title: string; body: string; points?: string[] }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center sm:px-10">
+    <div className="rounded-2xl white-box px-5 py-10 text-center sm:px-10">
       <p className="text-base font-semibold text-strong">{title}</p>
       <p className="mx-auto mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">{body}</p>
       {points ? (

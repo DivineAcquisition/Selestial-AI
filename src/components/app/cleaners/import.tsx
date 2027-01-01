@@ -101,7 +101,7 @@ export function ImportScreen() {
       </ol>
 
       {step === 1 ? (
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <section className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-8 text-center hover:border-brand-500/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500">
             <Upload className="size-6 text-muted-foreground" aria-hidden />
             <span className="text-sm font-medium text-strong">Choose an Excel or CSV file</span>
@@ -135,7 +135,7 @@ export function ImportScreen() {
       ) : null}
 
       {step === 2 && columns ? (
-        <section className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <section className="grid gap-4 rounded-3xl white-box p-4 sm:p-5">
           <p className="text-sm text-muted-foreground">Which column holds each detail? Only a name is required. A missing relationship type is read as independent contractor.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {IMPORT_FIELDS.map((field) => (
@@ -196,7 +196,7 @@ export function ImportScreen() {
               const skipped = skip.includes(row.index);
               const anyway = addAnyway.includes(row.index);
               return (
-                <li key={row.index} className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-4 py-3", problem ? "border-destructive/30" : similar && !anyway ? "border-warning/50" : "border-border", skipped && "opacity-60")}>
+                <li key={row.index} className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl white-box px-4 py-3", problem ? "border-destructive/30" : similar && !anyway ? "border-brand-500/35" : "", skipped && "opacity-60")}>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-strong">
                       <span className="mr-2 text-xs tabular-nums text-muted-foreground">Row {row.index + 2}</span>
@@ -245,7 +245,7 @@ export function ImportScreen() {
       ) : null}
 
       {step === 4 && result ? (
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-5" role="status">
+        <section className="grid gap-3 rounded-3xl white-box p-5" role="status">
           <p className="flex items-center gap-2 text-base font-semibold text-strong">
             <Check className="size-5 text-success-foreground" aria-hidden />
             {result.summary}

@@ -67,7 +67,7 @@ export function HelpHome({ overview, onPick, guides = true, health }: { overview
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </>
           );
-          const classes = "flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500";
+          const classes = "flex w-full items-center gap-3 rounded-2xl white-box p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500";
           return (
             <li key={entry.id}>
               <button type="button" onClick={() => onPick(entry.id)} className={classes}>

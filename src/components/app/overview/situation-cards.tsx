@@ -63,7 +63,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
   const shortDays = situation.days.filter((day) => day.shortMinutes > 0);
 
   return (
-    <article className={cn("rounded-2xl border bg-card p-4 sm:p-5", urgent ? "border-warning/35" : "border-border")} data-situation={situation.situationId}>
+    <article className={cn("rounded-3xl white-box p-4 sm:p-5", urgent ? "border-brand-500/35" : "")} data-situation={situation.situationId}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <span aria-hidden className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full", urgent ? "bg-warning/12 text-warning-foreground" : "bg-brand-500/10 text-brand-600")}>
           {urgent ? <Clock className="size-4" /> : <ShieldCheck className="size-4" />}

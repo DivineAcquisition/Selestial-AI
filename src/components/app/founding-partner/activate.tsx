@@ -38,7 +38,7 @@ const REFUSED: Record<Exclude<Activation["status"], "activating" | "active">, { 
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff] dark:bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff] dark:bg-brand-subtle" : tone === "warn" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
@@ -177,7 +177,7 @@ export function FoundingPartnerActivation() {
             <p>{outcome?.status === "wrong_account" ? `The invitation was sent to ${outcome.emailHint}. ${refused.body}` : refused.body}</p>
           </Card>
         ) : null}
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-6">
+        <section className="grid gap-3 rounded-3xl white-box p-6">
           <h2 className="font-heading text-xl tracking-tight text-strong">Activate for {name}</h2>
           <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay. A card is required to verify: we place a temporary $1 hold and release it right away.</p>
           <p className="text-sm leading-relaxed text-muted-foreground">

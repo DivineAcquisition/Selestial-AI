@@ -157,7 +157,7 @@ export function TutorialPreview({ placement, platform, onUpload }: { placement: 
   if (!offer.tutorial) return null;
   const tutorial = offer.tutorial;
   return (
-    <button type="button" onClick={() => open(tutorial.id, placement, { onUpload })} className="group flex w-full items-center gap-3 rounded-xl border border-border bg-card p-2 text-left text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <button type="button" onClick={() => open(tutorial.id, placement, { onUpload })} className="group flex w-full items-center gap-3 rounded-xl white-box p-2 text-left text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="relative grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
         {tutorial.media ? (
           // eslint-disable-next-line @next/next/no-img-element -- a remote poster, loaded lazily

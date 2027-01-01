@@ -288,7 +288,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             <BookingActions n={5} data={data} working={working} setBody={setBody} summary={summary} flush={flush} revision={revision} saving={state.kind !== "saved"} />
           </div>
           <aside className="hidden @4xl/main:block" aria-label="Live summary">
-            <div className="sticky top-app-sticky max-h-app-sticky overflow-y-auto">
+            <div className="sticky top-app-sticky -mx-5 max-h-app-sticky overflow-y-auto px-5 pt-1 pb-8">
               <BookingSummary data={data} working={working} summary={summary} saving={state.kind === "saving" || state.kind === "dirty"} />
             </div>
           </aside>

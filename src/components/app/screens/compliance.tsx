@@ -766,7 +766,7 @@ export function AgreementsPanel() {
 /** A link from the main Settings page. */
 export function ComplianceLink() {
   return (
-    <Link href="/app/settings/compliance" className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-4 transition-colors hover:border-brand-500/40 sm:px-5">
+    <Link href="/app/settings/compliance" className="group flex items-center justify-between gap-3 rounded-2xl white-box px-4 py-4 transition-colors hover:border-brand-500/40 sm:px-5">
       <span>
         <span className="flex items-center gap-2 font-heading text-base text-strong">
           <ShieldCheck className="size-4.5 text-brand-600" aria-hidden />

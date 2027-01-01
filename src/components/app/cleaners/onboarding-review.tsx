@@ -213,7 +213,7 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
   const signIns = (data.myWork ?? []).filter((row) => row.revokedAt === null);
   const live = data.links.find((link) => link.purpose === "portal" && link.state === "active") ?? null;
   return (
-    <section className="rounded-2xl border border-border bg-card" aria-label="Portal access">
+    <section className="rounded-2xl white-box" aria-label="Portal access">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 className="font-heading text-base tracking-tight text-strong">Portal and messages</h2>
         {profile.status !== "ended" ? (
@@ -393,7 +393,7 @@ export function SkillClaims({ profile }: { profile: Profile }) {
   const { busy, error, run } = useRun();
   if (profile.skillClaims.length === 0) return null;
   return (
-    <div className="grid gap-2 rounded-xl border border-warning/50 bg-warning/5 p-3">
+    <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
       <p className="text-sm font-medium text-strong">They told us about {profile.skillClaims.length === 1 ? "a skill" : "skills"} to confirm</p>
       <ul className="grid gap-1.5">
         {profile.skillClaims.map((claim) => (

@@ -325,7 +325,7 @@ export function PlanScreen({ launch, editing, onStep, timezone }: { launch: Laun
             { id: "meta", label: "Facebook and Instagram", note: "People nearby, with your photo", marks: ["meta"] },
             { id: "both", label: "Both", note: "One budget, split between them", marks: ["google", "meta"] },
           ].map((o) => (
-            <button key={o.id} type="button" role="radio" aria-checked={where === o.id} disabled={editing.busy} onClick={() => (where === o.id ? undefined : pick(o.id))} className={cn("min-h-14 rounded-2xl border bg-card px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60", where === o.id ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border hover:border-brand-500/45")}>
+            <button key={o.id} type="button" role="radio" aria-checked={where === o.id} disabled={editing.busy} onClick={() => (where === o.id ? undefined : pick(o.id))} className={cn("min-h-14 rounded-2xl white-box px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60", where === o.id ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border hover:border-brand-500/45")}>
               <span className="flex items-center gap-2 text-base font-semibold text-strong">
                 <span className="flex shrink-0 gap-1">
                   {o.marks.map((id) => (

@@ -27,7 +27,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
   if (role !== "owner") return null;
   const id = `knowledge-${agent}`;
   return (
-    <section aria-label={`What ${name} knows`} className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className)}>
+    <section aria-label={`What ${name} knows`} className={cn("rounded-3xl white-box p-4 sm:p-5", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
         <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-300">
           <BookOpen className="size-4" />

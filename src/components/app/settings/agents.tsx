@@ -24,7 +24,7 @@ function ComingSoon() {
   const [open, setOpen] = useState(false);
   if (later.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section className="rounded-2xl white-box">
       <button
         type="button"
         aria-expanded={open}

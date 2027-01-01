@@ -27,11 +27,11 @@ export type Snapshot = { at: number; rows: SnapshotRow[] };
 const CHECK_WINDOW_MS = 3 * 60_000;
 
 const TONE: Record<Tone, { icon: typeof CheckCircle2; words: string; text: string; ring: string }> = {
-  good: { icon: CheckCircle2, words: "Working", text: "text-success-foreground", ring: "border-border" },
-  working: { icon: Clock, words: "In progress", text: "text-brand-300", ring: "border-border" },
-  attention: { icon: AlertTriangle, words: "Needs a look", text: "text-warning-foreground", ring: "border-warning/40" },
+  good: { icon: CheckCircle2, words: "Working", text: "text-success-foreground", ring: "" },
+  working: { icon: Clock, words: "In progress", text: "text-brand-300", ring: "" },
+  attention: { icon: AlertTriangle, words: "Needs a look", text: "text-warning-foreground", ring: "border-brand-500/35" },
   problem: { icon: AlertTriangle, words: "Needs action", text: "text-destructive-foreground", ring: "border-destructive/40" },
-  neutral: { icon: MinusCircle, words: "Not set up", text: "text-muted-foreground", ring: "border-border" },
+  neutral: { icon: MinusCircle, words: "Not set up", text: "text-muted-foreground", ring: "" },
 };
 
 /** The Help & Support area to report a problem in, from the part of the account it's about. */
@@ -120,7 +120,7 @@ function HealthRowView({ companyId, role, row, now, compact, onReport }: { compa
   }
 
   return (
-    <section aria-labelledby={`${id}-label`} className={cn("grid gap-2 rounded-2xl border bg-card p-3.5", TONE[row.tone].ring)}>
+    <section aria-labelledby={`${id}-label`} className={cn("grid gap-2 rounded-2xl white-box p-3.5", TONE[row.tone].ring)}>
       <div className="flex items-start gap-2.5">
         <ToneMark tone={row.tone} className="mt-0.5" />
         <div className="grid min-w-0 flex-1 gap-0.5">
@@ -215,11 +215,11 @@ export function HealthSummary({ companyId, onOpen }: { companyId: Id<"companies"
   if (health === undefined) return null;
   const needs = health.rows.filter((row) => row.tone === "problem" || row.tone === "attention");
   return (
-    <section aria-label="Account health" className={cn("grid gap-2 rounded-2xl border p-3", needs.length ? "border-warning/40 bg-warning/5" : "border-border bg-card")}>
+    <section aria-label="Account health" className={cn("grid gap-2 rounded-2xl border p-3", needs.length ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card")}>
       {needs.length ? (
         <>
           <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-            <AlertTriangle className="size-4 text-warning-foreground" aria-hidden />
+            <AlertTriangle className="size-4 text-brand-300" aria-hidden />
             {needs.length === 1 ? "One part of your account needs a look" : `${needs.length} parts of your account need a look`}
           </p>
           <ul className="grid gap-1 pl-6 text-sm">

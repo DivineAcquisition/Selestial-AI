@@ -454,7 +454,7 @@ function Services() {
     { label: "Reading emails", on: true, words: overview.connections.reader === "rules" ? "Job-board notices by Selestial's rules; AI reading isn't switched on" : "Job-board notices by rules first, other emails by AI (1 credit each)" },
   ];
   return (
-    <details className="rounded-2xl border border-border bg-card p-4">
+    <details className="rounded-2xl white-box p-4">
       <summary className="cursor-pointer text-sm font-medium text-strong">Services Recruiter uses</summary>
       <ul className="mt-3 grid gap-1.5 text-sm">
         {rows.map((row) => (

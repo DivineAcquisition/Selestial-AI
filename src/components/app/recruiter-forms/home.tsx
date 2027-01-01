@@ -95,7 +95,7 @@ export function FormsHome() {
             <p className="text-sm text-muted-foreground">No forms yet. The Owner or a manager makes the first one.</p>
           )}
           {data.forms.map((form) => (
-            <article key={form.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+            <article key={form.id} className="flex flex-col gap-3 rounded-2xl white-box p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link href={`${FORMS_ROOT}/${form.id}`} className="font-heading text-base font-medium tracking-tight text-strong hover:underline">

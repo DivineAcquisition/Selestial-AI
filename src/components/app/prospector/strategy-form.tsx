@@ -138,7 +138,7 @@ function Setting({ title, value, needed, open, hint, children }: { title: string
 /** One of the numbers that decide the pace, with what it comes to under it. */
 function Dial({ label, note, children }: { label: string; note?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="grid min-w-0 content-start gap-2 rounded-[1.35rem] border border-border bg-card p-4 shadow-(--elevation-xs)">
+    <div className="grid min-w-0 content-start gap-2 rounded-2xl white-box p-4">
       <p className="text-base font-semibold tracking-[-0.015em] text-strong">{label}</p>
       {children}
       {note ? <div className={quiet}>{note}</div> : null}
@@ -248,7 +248,7 @@ export function StrategyFields({
       ) : null}
 
       {lines ? (
-        <div className="overflow-hidden rounded-[1.35rem] border border-border bg-card shadow-(--elevation-xs)">
+        <div className="overflow-hidden rounded-2xl white-box">
           {has("targets") ? (
             <Setting title="What each kind means" value={`${segments.filter((row) => row.suggested).length || "None"} fit your services`}>
               <ul className="grid gap-x-6 gap-y-2.5 text-sm @2xl/main:grid-cols-2">
@@ -416,7 +416,7 @@ export function StrategyFields({
             const key = view.provider === "data_axle" ? "dataAxle" : "hunter";
             const ready = view.state === "available" || view.state === "connected";
             return (
-              <div key={view.provider} className="rounded-[1.35rem] border border-border bg-card px-4 py-3">
+              <div key={view.provider} className="rounded-2xl white-box px-4 py-3">
                 <SwitchRow
                   title={
                     <span className="flex flex-wrap items-center gap-2">

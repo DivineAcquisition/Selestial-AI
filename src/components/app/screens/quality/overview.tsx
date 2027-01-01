@@ -105,8 +105,8 @@ export function QualityOverviewScreen() {
           <Panel flush title="Connections and work that need attention">
             <ul className="grid gap-2 p-4 sm:p-5">
               {overview.problems.map((p) => (
-                <li key={p.words} className="flex flex-wrap items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+                <li key={p.words} className="flex flex-wrap items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
                   <span className="min-w-0 flex-1 text-strong">{p.words}</span>
                   {p.action ? <OpenLink href={p.action.href}>{p.action.label}</OpenLink> : null}
                 </li>

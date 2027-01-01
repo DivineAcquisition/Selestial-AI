@@ -246,7 +246,7 @@ export const Composer = forwardRef<
 
       {editing && !isNote ? (
         stale ? (
-          <div role="status" className="mb-2 grid gap-1.5 rounded-lg bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
+          <div role="status" className="mb-2 grid gap-1.5 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
             <span>The {editing.agent} agent&apos;s draft was already decided, so “Send my version” can&apos;t replace it. Nothing was sent from here.</span>
             <span className="flex flex-wrap gap-1.5">
               <Button type="button" size="xs" variant="outline" onClick={() => setEditing(null)}>

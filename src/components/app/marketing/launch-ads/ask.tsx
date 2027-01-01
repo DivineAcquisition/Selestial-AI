@@ -107,7 +107,7 @@ function Earlier({ rows, onReuse, busy }: { rows: Row[]; onReuse?: (id: Row["id"
         {rows.map((row) => {
           const look = STATE[row.state];
           return (
-            <li key={row.id} data-launch={row.state} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[1.35rem] border border-border bg-card p-3.5 sm:p-4">
+            <li key={row.id} data-launch={row.state} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl white-box p-3.5 sm:p-4">
               <span className="min-w-0 flex-1 basis-56">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-base font-semibold tracking-[-0.015em] text-strong [overflow-wrap:anywhere]">{row.name}</span>

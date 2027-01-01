@@ -75,9 +75,9 @@ export function TestPanel({
           </p>
         ) : null}
         {result ? (
-          <div role="status" className={cn("grid gap-1 rounded-xl border px-3 py-2.5 text-sm", stale ? "border-warning/40 bg-warning/10" : result.passed ? "border-success/40 bg-success/5" : "border-destructive/40 bg-destructive/5")}>
+          <div role="status" className={cn("grid gap-1 rounded-xl border px-3 py-2.5 text-sm", stale ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : result.passed ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-destructive/40 bg-destructive/5")}>
             <p className="flex items-center gap-1.5 font-medium text-strong">
-              {result.passed && !stale ? <CheckCircle2 aria-hidden className="size-4 text-success" /> : <AlertTriangle aria-hidden className="size-4" />}
+              {result.passed && !stale ? <CheckCircle2 aria-hidden className="size-4 text-brand-300" /> : <AlertTriangle aria-hidden className="size-4" />}
               {stale ? "You changed it since this test" : result.passed ? `${result.cases.length} of ${result.cases.length} came out right` : result.cases.length ? `${failed} of ${result.cases.length} went wrong` : "It can't be tested yet"}
             </p>
             {result.problems.length ? (
@@ -114,7 +114,7 @@ export function TestPanel({
               </h3>
               <ul className="grid gap-1.5">
                 {rows.map((row) => (
-                  <li key={row.id} className={cn("rounded-xl border bg-card", row.passed ? "border-border" : "border-destructive/50")}>
+                  <li key={row.id} className={cn("rounded-xl white-box", row.passed ? "" : "border-destructive/50")}>
                     <button
                       type="button"
                       aria-expanded={chosen === row.id}

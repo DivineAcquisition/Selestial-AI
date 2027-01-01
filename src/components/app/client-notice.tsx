@@ -28,7 +28,7 @@ export function NoticeWords({ channel, message, className }: { channel: "sms" | 
         <Icon aria-hidden className="size-3.5" />
         {channel === "email" ? "The email they would get" : "The text they would get"}
       </figcaption>
-      <blockquote className="rounded-xl border border-border bg-card px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-line text-strong">
+      <blockquote className="rounded-xl white-box px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-line text-strong">
         {message.subject ? <span className="mb-1 block font-semibold">{message.subject}</span> : null}
         {message.body}
       </blockquote>

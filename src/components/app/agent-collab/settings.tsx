@@ -31,7 +31,7 @@ export function CollaborationSettings() {
   const away = settings.agents.filter((row) => !row.ok);
   const budgets = [...new Set([...BUDGETS.filter((amount) => amount <= settings.maxBudgetDollars), settings.budgetDollars])].sort((a, b) => a - b);
   return (
-    <section aria-labelledby="agents-together" className="grid gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="agents-together" className="grid gap-5 rounded-3xl white-box p-4 sm:p-5">
       <div className="max-w-2xl">
         <h2 id="agents-together" className="text-base font-semibold text-strong">
           Agents working together

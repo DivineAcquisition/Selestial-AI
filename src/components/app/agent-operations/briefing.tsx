@@ -9,7 +9,7 @@ export type BriefingChip = { key: string; label: string; ok: boolean | null; det
 
 export function OperationsBriefing({ lines, next, action, chips, children, className }: { lines: string[]; next?: React.ReactNode; action?: React.ReactNode; chips?: BriefingChip[]; children?: React.ReactNode; className?: string }) {
   return (
-    <section aria-label="Where things stand" className={cn("divide-y divide-border rounded-2xl border border-border bg-card", className)}>
+    <section aria-label="Where things stand" className={cn("divide-y divide-border rounded-2xl white-box", className)}>
       <div className="grid gap-1 px-4 py-3 sm:px-5">
         {lines.map((line) => (
           <p key={line} className="text-sm leading-relaxed text-foreground">

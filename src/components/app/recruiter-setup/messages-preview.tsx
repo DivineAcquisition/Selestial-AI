@@ -100,7 +100,7 @@ function Timing({ setup }: { setup: Setup }) {
     return run(() => save({ companyId, followUpHours: hours.length ? hours : [first], maxFollowUps: n, sendFromMinute: Number(from) * 60, sendUntilMinute: Number(until) * 60, sendDays: sendDays.map(Number) }));
   };
   return (
-    <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
+    <div className="grid gap-2 rounded-xl white-box p-4">
       <h3 className="text-xs font-semibold text-strong">Reminder timing</h3>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted-foreground">
@@ -165,7 +165,7 @@ export function MessagesPreview({ setup, owner, ask }: { setup: Setup; owner: bo
         <span>Preview only, written for a sample applicant, Jordan Sample. Nothing here has been sent to anyone.</span>
       </p>
       <SegmentedControl label="Message" hideLabel density="compact" value={which} onChange={(value) => { setWhich(value); setEditing(false); }} options={setup.messages.previews.map((row) => ({ id: row.key, label: row.title }))} />
-      <article className="rounded-xl border border-border bg-card p-4">
+      <article className="rounded-xl white-box p-4">
         {editing ? (
           <Editor key={message.key} message={message} variables={setup.messages.variables} onDone={() => setEditing(false)} />
         ) : (
@@ -188,7 +188,7 @@ export function MessagesPreview({ setup, owner, ask }: { setup: Setup; owner: bo
           </>
         )}
       </article>
-      <dl className="divide-y divide-border/70 rounded-xl border border-border bg-card px-4 py-1">
+      <dl className="divide-y divide-border/70 rounded-xl white-box px-4 py-1">
         <Row label="From">{message.sender}</Row>
         <Row label="Replies go to">{message.replyTo}</Row>
         <Row label="Sent when">{message.trigger}</Row>

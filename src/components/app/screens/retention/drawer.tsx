@@ -74,7 +74,7 @@ function Quote({ children }: { children: string }) {
 function Timeline({ entries, now, timezone }: { entries: Entry[]; now: number; timezone: string }) {
   const KIND: Record<Entry["kind"], string> = { evidence: "Evidence", diagnosis: "Diagnosis", action: "Action", handoff: "Handoff", verification: "Verification", outcome: "Outcome", note: "Note", agent: "Retention" };
   return (
-    <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+    <ol className="divide-y divide-border overflow-hidden rounded-xl white-box">
       {entries.map((entry) => (
         <li key={entry.id} className="grid gap-1 px-3.5 py-2 text-sm leading-snug">
           <span className="flex items-start gap-2">
@@ -117,7 +117,7 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
   const when = action.visit?.when ? `${action.visit.when}, ${action.visit.minutes} minutes` : null;
   const minutes = until(action.approval?.decideBy ?? now, now).text;
   return (
-    <li className="overflow-hidden rounded-xl border border-border bg-card">
+    <li className="overflow-hidden rounded-xl white-box">
       {/* One line: what it is and the press it waits for. Violet only while it waits on a person. */}
       <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5", waits && "bg-brand-500/[.07] dark:bg-brand-500/20")}>
         <div className="min-w-0 flex-1 basis-60">
@@ -289,7 +289,7 @@ function ProposeRemedy({ detail, timezone }: { detail: Detail; timezone: string 
       setReason("");
     });
   return (
-    <details className="rounded-xl border border-border bg-card">
+    <details className="rounded-xl white-box">
       <summary className="cursor-pointer px-3.5 py-2 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">Propose a different step</summary>
       <div className="grid gap-3 border-t border-border p-3.5">
         <Field label="What">
@@ -643,7 +643,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         </div>
         <ul className="grid gap-2">
           {relationship.sites.map((row) => (
-            <li key={row.propertyId} className={cn("rounded-xl border bg-card px-3.5 py-2", row.propertyId === site?.propertyId ? "border-brand-500/40" : "border-border")}>
+            <li key={row.propertyId} className={cn("rounded-xl white-box px-3.5 py-2", row.propertyId === site?.propertyId ? "border-brand-500/40" : "")}>
               <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="font-semibold text-strong">
                   {row.name}

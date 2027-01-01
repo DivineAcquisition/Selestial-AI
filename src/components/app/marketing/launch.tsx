@@ -57,7 +57,7 @@ const press = "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 
 function CopyRow({ label, value, note, done, next, onDone }: { label: string; value: string; note?: string; done: boolean; next: boolean; onDone: () => void }) {
   const { state, copy } = useCopy(1800);
   return (
-    <li className={cn("flex min-w-0 items-start gap-3 rounded-[1.35rem] border bg-card p-3 sm:gap-4 sm:p-4", next ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border")}>
+    <li className={cn("flex min-w-0 items-start gap-3 rounded-2xl white-box p-3 sm:gap-4 sm:p-4", next ? "border-brand-500 ring-2 ring-brand-500/45" : "")}>
       <span aria-hidden className={cn("mt-1.5 grid size-7 shrink-0 place-items-center rounded-full", done ? "bg-[#19916b] text-white" : next ? "ring-2 ring-brand-500 ring-inset" : "ring-2 ring-line-strong ring-inset")}>
         {done ? <Check className="size-4" /> : null}
       </span>
@@ -144,7 +144,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         <div className="grid min-w-0 gap-4 @4xl/main:sticky @4xl/main:top-20">
           {aside}
           {rest.length ? (
-            <section aria-labelledby="launch-settings" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+            <section aria-labelledby="launch-settings" className="rounded-3xl white-box p-4 sm:p-5">
               <h3 id="launch-settings" className="text-base font-semibold text-strong">
                 Settings to choose there
               </h3>
@@ -166,7 +166,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         </div>
       </div>
       <div className="grid gap-5 @3xl/main:grid-cols-2">
-        <section aria-labelledby="launch-guide" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-guide" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-guide" className="text-base font-semibold text-strong">
             Step by step
           </h3>
@@ -181,7 +181,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
             ))}
           </ol>
         </section>
-        <section aria-labelledby="launch-checklist" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-checklist" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-checklist" className="text-base font-semibold text-strong">
             Before you turn it on ({done.size} of {pkg.checklist.length})
           </h3>
@@ -220,7 +220,7 @@ export function RecordLaunch({ campaignId, pkg, launch, canEdit, timezone }: { c
   const split = (text: string) => text.split(/[,\s]+/).map((part) => part.trim()).filter(Boolean);
   const organic = pkg.platform === "organic";
   return (
-    <section aria-labelledby="record-launch" className="grid gap-4 rounded-[1.75rem] border border-brand-500/35 bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="record-launch" className="grid gap-4 rounded-3xl white-box border-brand-500/35 p-4 sm:p-6">
       <div className="flex items-start gap-2">
         <Rocket className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
         <div>

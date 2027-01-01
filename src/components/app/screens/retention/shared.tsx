@@ -92,7 +92,7 @@ export const STATE_WORDS: Record<Overview["state"], string> = { paused: "Paused"
 export function NotConnected({ items }: { items: { key: string; title: string; words: string }[] }) {
   if (!items.length) return null;
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-dashed border-border bg-card">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl white-box">
       {items.map((item) => (
         <li key={item.key} className="px-3.5 py-2 text-[13px] leading-snug text-muted-foreground">
           <span className="font-medium text-strong">{item.title}</span>, not connected. {item.words}

@@ -93,7 +93,7 @@ function AttentionPanel({ items, rows, onOpen }: { items: Attention[]; rows: Row
   const byId = useMemo(() => new Map(rows.map((row) => [row.cleanerId as string, row])), [rows]);
   const shown = all ? items : items.slice(0, 5);
   return (
-    <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="attention-title" className="rounded-2xl white-box">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 id="attention-title" className="font-heading text-base tracking-tight text-strong">
           Needs attention
@@ -198,7 +198,7 @@ function readinessDetail(row: Row): string | null {
 
 function CleanerTable({ rows, timezone, onOpen, openId = null }: { rows: Row[]; timezone: string; onOpen: (row: Row) => void; openId?: string | null }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+    <div className="overflow-x-auto rounded-2xl white-box">
       <table className="w-full min-w-[760px] text-left text-sm">
         <caption className="sr-only">Cleaners</caption>
         <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
@@ -472,7 +472,7 @@ function NotFree({ free, rows }: { free: NonNullable<FunctionReturnType<typeof a
   const not = free.filter((row) => !row.available && names.has(row.cleanerId));
   if (not.length === 0) return null;
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div className="rounded-xl white-box">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         Why {plural(not.length, "other is", "others are")} not free
         <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />

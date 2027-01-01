@@ -32,7 +32,7 @@ const NOT_ELIGIBLE: Record<Extract<FoundingStep, { kind: "not_eligible" }>["reas
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-brand-500/30 bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : tone === "wait" ? "border-brand-500/30 bg-brand-subtle" : tone === "warn" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>

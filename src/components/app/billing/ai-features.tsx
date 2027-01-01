@@ -64,7 +64,7 @@ export function AiFeatures() {
             <li
               key={item.key}
               className={cn(
-                "relative flex flex-col gap-3 overflow-hidden rounded-2xl border bg-card p-4 transition-colors",
+                "relative flex flex-col gap-3 overflow-hidden rounded-2xl white-box p-4 transition-colors",
                 on && available ? "border-brand-500/40 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-brand-500)_15%,transparent),0_8px_24px_-12px_color-mix(in_oklab,var(--color-brand-500)_45%,transparent)]" : "border-border",
               )}
             >

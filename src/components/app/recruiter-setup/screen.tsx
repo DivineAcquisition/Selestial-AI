@@ -134,7 +134,7 @@ export function RecruiterSetupScreen() {
   }
   if (!data.access.ok) {
     return (
-      <div className="mx-auto mt-10 max-w-md rounded-2xl border border-border bg-card p-6 text-center">
+      <div className="mx-auto mt-10 max-w-md rounded-3xl white-box p-6 text-center">
         <Lock className="mx-auto size-6 text-muted-foreground" aria-hidden />
         <p className="mt-2 text-base font-semibold text-strong">Recruiter isn&apos;t part of your plan</p>
         <p className="mt-1 text-sm text-muted-foreground">{data.access.message}</p>
@@ -146,7 +146,7 @@ export function RecruiterSetupScreen() {
   }
   if (!owner) {
     return (
-      <div className="mx-auto mt-10 max-w-md rounded-2xl border border-border bg-card p-6 text-center">
+      <div className="mx-auto mt-10 max-w-md rounded-3xl white-box p-6 text-center">
         <p className="text-base font-semibold text-strong">The Owner sets up Recruiter</p>
         <p className="mt-1 text-sm text-muted-foreground">Roles, pay, publishing and what Recruiter may do on its own are the Owner&apos;s. You can still see roles and applicants in Recruiter.</p>
         <Button className="mt-4" variant="outline" render={<Link href="/app/agents/recruiter" />}>

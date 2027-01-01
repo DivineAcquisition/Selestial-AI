@@ -164,7 +164,7 @@ export function StandardEditor({ standardId, parentId, onDone }: { standardId: I
         {own.length === 0 ? <p className="text-sm text-muted-foreground">{inherits ? "Nothing added. The company default applies as shown above." : "No requirements yet. Add one below."}</p> : null}
         <ul className="grid gap-2">
           {own.map((r) => (
-            <li key={r.id} className="rounded-xl border border-border bg-card p-3">
+            <li key={r.id} className="rounded-xl white-box p-3">
               <RequirementCard r={r} editable={editable} onChange={(patch) => setDraft(updateOwn(reqs, r.id, patch))} onRemove={() => setDraft(reqs.filter((x) => x.id !== r.id))} />
             </li>
           ))}
@@ -245,7 +245,7 @@ export function QualityStandardsScreen() {
             <PageSection title="Start from a template" lead={companyDraft ? "A company draft is open above. Publish or finish it before starting from another template." : "Each one is a starting point you edit before anything is published."}>
               <div className="grid gap-3 md:grid-cols-2">
                 {data.templates.map((t) => (
-                  <div key={t.id} className="grid content-start gap-2 rounded-xl border border-border bg-card p-4">
+                  <div key={t.id} className="grid content-start gap-2 rounded-xl white-box p-4">
                     <p className="text-sm font-semibold text-strong">{t.name}</p>
                     <p className="text-xs text-muted-foreground">{t.lead}</p>
                     <ul className="list-disc pl-4 text-xs text-foreground">{t.requirements.map((r) => <li key={r.id}>{r.label} <span className="text-muted-foreground">({r.level})</span></li>)}</ul>

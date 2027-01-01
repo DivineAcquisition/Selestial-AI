@@ -72,7 +72,7 @@ function AssistantsInner() {
   const resume = useRun();
   const [creating, setCreating] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  if (!canManage(role)) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">Only Owners and Managers can connect an assistant.</p>;
+  if (!canManage(role)) return <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">Only Owners and Managers can connect an assistant.</p>;
   if (data === undefined) return <Skeleton className="h-72 rounded-2xl" />;
   const owner = role === "owner";
   // "waiting": the person chose what it may see but hasn't been seen to finish approving it.
@@ -82,7 +82,7 @@ function AssistantsInner() {
   return (
     <div className="grid gap-5">
       {data.blocked ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-5 py-4">
           <div className="min-w-0">
             <p className="font-semibold text-strong">{data.blocked === "stopped" && !owner ? "The Owner stopped assistant access" : BLOCKED[data.blocked].title}</p>
             <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{data.blocked === "stopped" && !owner ? "Every assistant is refused until the Owner turns it back on." : BLOCKED[data.blocked].body}</p>
@@ -177,7 +177,7 @@ function AssistantsInner() {
       ) : null}
 
       {owner && (data.blocked === null || data.blocked === "stopped") ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-5 py-4">
           <div className="min-w-0">
             <p className="font-medium text-strong">Managers: {data.managersAllowed ? "may connect their own" : "not allowed"}</p>
             <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">Each Manager&rsquo;s assistant sees only what that Manager can, never the dollar amounts on your objectives. You see and can revoke every one here.</p>
@@ -199,7 +199,7 @@ function AssistantsInner() {
       ) : null}
 
       {owner && data.blocked === null && active.length ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-5 py-4">
           <div className="min-w-0">
             <p className="font-medium text-strong">Stop all assistant access</p>
             <p className="mt-0.5 text-sm text-muted-foreground">Every assistant is refused at once until you turn it back on. Nothing is revoked.</p>
@@ -241,7 +241,7 @@ function AccessCard({ row, timezone, idleDays }: { row: Access; timezone: string
   const soon = row.expiresAt !== null && now > 0 && row.expiresAt - now < 3 * 86_400_000;
   const signedIn = row.kind === "connection";
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-start">
+    <li className="grid gap-3 rounded-2xl white-box p-4 sm:grid-cols-[1fr_auto] sm:items-start">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {/* Only what signed in as itself has a logo: a token's name is whatever the person typed. */}

@@ -190,7 +190,7 @@ function SentFiles({ applicationId, inBrief, price }: { applicationId: Id<"appli
   const waiting = (detail?.attachments ?? []).filter((file) => !inBrief.includes(file.fileName));
   if (waiting.length === 0) return null;
   return (
-    <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3 text-sm">
+    <div className="grid gap-1.5 rounded-xl white-box p-3 text-sm">
       <p className="font-medium text-strong">Files they sent with their application</p>
       {waiting.map((file) => (
         <div key={file.attachmentId} className="flex flex-wrap items-center justify-between gap-2">
@@ -219,7 +219,7 @@ function HeldFiles({ batch, applicationId }: { batch: Batch; applicationId: Id<"
   const held = batch.groups.filter((group) => !group.appliedTo);
   if (held.length === 0) return null;
   return (
-    <div className="grid gap-2 rounded-xl border border-warning/30 bg-warning/8 p-3 text-sm">
+    <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
       <p className="font-medium text-strong">Check before adding</p>
       {held.map((group) => (
         <div key={group.key} className="grid gap-1">
@@ -266,7 +266,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
   if (!view.brief) {
     const reading = view.pending > 0;
     return (
-      <section className="grid gap-2 rounded-2xl border border-border bg-card p-4 text-sm sm:p-5" aria-label="Applicant brief">
+      <section className="grid gap-2 rounded-3xl white-box p-4 text-sm sm:p-5" aria-label="Applicant brief">
         <h3 className="font-heading text-base tracking-tight text-strong">Applicant brief</h3>
         <p className="text-muted-foreground">
           {reading
@@ -299,7 +299,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
 
       {brief.proposals.length ? <Proposals proposals={brief.proposals} applicationId={applicationId} revision={brief.revision} onSource={onSource} /> : null}
       {conflicts.length ? (
-        <p className="rounded-xl border border-warning/30 bg-warning/8 px-3 py-2 text-sm text-warning-foreground">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {conflicts.length} {conflicts.length === 1 ? "detail differs" : "details differ"} between files. Choose the right one below, or ask the applicant.
         </p>
       ) : null}
@@ -309,7 +309,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
       ))}
 
       {view.review.length ? (
-        <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <div className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
           <h3 className="font-heading text-base tracking-tight text-strong">
             Against the role
             {view.application.role ? `: ${view.application.role.title}` : ""}
@@ -331,7 +331,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
         </div>
       ) : null}
 
-      <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
         <h3 className="font-heading text-base tracking-tight text-strong">Needs clarification</h3>
         {view.questions.length ? (
           <ul className="grid gap-1.5 text-sm">
@@ -349,7 +349,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
       <NextActions view={view} applicationId={applicationId} onSource={onSource} />
 
       {chat ? (
-        <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <div className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
           <h3 className="flex items-center gap-1.5 font-heading text-base tracking-tight text-strong">
             <MessageCircleQuestion className="size-4 text-[#6838ef] dark:text-brand-300" aria-hidden /> Ask Recruiter about this applicant
           </h3>
@@ -365,7 +365,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
       ) : null}
 
       {view.others.length ? (
-        <details className="rounded-2xl border border-border bg-card p-4 text-sm sm:p-5">
+        <details className="rounded-3xl white-box p-4 text-sm sm:p-5">
           <summary className="cursor-pointer font-medium text-strong">Other people named in the files · {view.others.length}</summary>
           <p className="mt-1 text-xs text-muted-foreground">References, employers and contacts are kept apart from the applicant&apos;s own details and are never contacted by Recruiter.</p>
           <ul className="mt-2 grid gap-1">
@@ -379,7 +379,7 @@ export function BriefPanel({ view, applicationId, onSource, now, timezone }: { v
       ) : null}
 
       {brief.dismissed.length ? (
-        <details className="rounded-2xl border border-border bg-card p-4 text-sm sm:p-5">
+        <details className="rounded-3xl white-box p-4 text-sm sm:p-5">
           <summary className="cursor-pointer font-medium text-strong">Dismissed · {brief.dismissed.length}</summary>
           <ul className="mt-2 grid gap-1 text-muted-foreground">
             {brief.dismissed.map((item) => (
@@ -456,7 +456,7 @@ function SectionBlock({ section, applicationId, revision, onSource }: { section:
   const fields = ADD_FIELDS[section.section] ?? [{ value: "note", label: "Detail" }];
   const [adding, setAdding] = useState<{ field: string; value: string } | null>(null);
   return (
-    <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-heading text-base tracking-tight text-strong">{section.label}</h3>
         {adding ? null : (
@@ -651,7 +651,7 @@ function NextActions({ view, applicationId, onSource }: { view: BriefView; appli
   const [openKind, setOpenKind] = useState<string | null>(null);
   if (view.application.redacted) return null;
   return (
-    <div className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <div className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
       <h3 className="font-heading text-base tracking-tight text-strong">Next actions</h3>
       <p className="text-xs text-muted-foreground">Nothing is sent because a file was read. Each of these waits for you, and messages go through the same permission, sending-hours and opt-out checks as every other message.</p>
       <ul className="grid gap-2">
@@ -911,7 +911,7 @@ function SourceViewer({ documentId, source, onClose }: { documentId: Id<"applica
         }
       : null;
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4" aria-label={`Source: ${doc.fileName}`}>
+    <section className="grid gap-3 rounded-2xl white-box p-4" aria-label={`Source: ${doc.fileName}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="grid min-w-0 gap-0.5">
           <h3 className="truncate font-heading text-sm tracking-tight text-strong">{doc.fileName}</h3>

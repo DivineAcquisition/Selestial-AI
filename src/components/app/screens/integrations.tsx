@@ -309,7 +309,7 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
         onClick={onOpen}
         aria-haspopup="dialog"
         className={cn(
-          "group flex h-full w-full items-start gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:border-brand-500/40 hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-muted/40",
+          "group flex h-full w-full items-start gap-3 rounded-xl white-box p-3 text-left transition-colors hover:border-brand-500/40 hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-muted/40",
           live?.state === "connected" ? "border-success/40" : "border-border",
         )}
       >
@@ -338,7 +338,7 @@ const ONLY_CONNECTS = "Connection only. Nothing is copied to your books yet.";
 function RequestList({ integrations, overview }: { integrations: readonly Integration[]; overview: Overview | undefined }) {
   return (
     <PageSection title="Request an integration" lead="Selestial doesn't work with these yet. Ask for the ones you use: the most-requested are built first, and there are no dates to promise.">
-      <ul className="divide-y divide-line-subtle rounded-xl border border-line-subtle bg-card">
+      <ul className="divide-y divide-line-subtle rounded-xl white-box">
         {integrations.map((integration) => (
           <li key={integration.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             <IntegrationMark id={integration.id} size="sm" />
@@ -366,7 +366,7 @@ const JOBBER: Record<NonNullable<Overview["jobber"]>, { dot: string; word: strin
 function JobberRow({ health }: { health: NonNullable<Overview["jobber"]> }) {
   return (
     <PageSection title="Your Jobber connection" lead="Open to companies that already have it. New ones bring their records in under Import & Migration.">
-      <Link href="/app/settings/jobber" className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+      <Link href="/app/settings/jobber" className="group flex items-center gap-3 rounded-xl white-box p-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
         <IntegrationMark id="jobber" size="md" />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-sm font-medium text-strong">Jobber</span>
@@ -399,7 +399,7 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
           action={<CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />}
         />
       ) : null}
-      {connectsOnly(integration, overview) ? <p className="rounded-lg bg-warning/10 p-3 text-sm font-medium text-strong">{ONLY_CONNECTS}</p> : null}
+      {connectsOnly(integration, overview) ? <p className="rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm font-medium text-strong">{ONLY_CONNECTS}</p> : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
@@ -457,7 +457,7 @@ function ConnectionSummary({ overview }: { overview: Overview | undefined }) {
   // Nothing connected or under way yet: a welcome with Selestial's connect illustration, not a row of zeros.
   if (connected === 0 && needYou === 0 && settingUp === 0)
     return (
-      <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line-subtle bg-card px-5 py-4 shadow-(--elevation-xs)">
+      <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl white-box px-5 py-4">
         <ConnectArt className="size-20 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="font-heading text-lg font-semibold tracking-tight text-strong">Connect your first tool</p>
@@ -471,7 +471,7 @@ function ConnectionSummary({ overview }: { overview: Overview | undefined }) {
     { label: "Being set up", value: settingUp, tone: settingUp ? "bg-warning" : "bg-muted-foreground/40" },
   ];
   return (
-    <dl className="mb-5 grid grid-cols-3 divide-x divide-line-subtle rounded-xl border border-line-subtle bg-card shadow-(--elevation-xs)">
+    <dl className="mb-5 grid grid-cols-3 divide-x divide-line-subtle rounded-xl white-box">
       {figures.map((figure) => (
         <div key={figure.label} className="min-w-0 px-4 py-3">
           <dt className="flex items-center gap-1.5 type-meta text-fg-secondary">

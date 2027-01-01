@@ -168,7 +168,7 @@ function ApprovalCard({ step }: { step: Step }) {
     }
   };
   return (
-    <div className="mt-2 rounded-xl border border-brand-500/30 bg-card p-3.5">
+    <div className="mt-2 rounded-xl white-box border-brand-500/30 p-3.5">
       <p className="flex items-center gap-1.5 text-2xs font-semibold text-warning-foreground">
         <Hand className="size-3.5" aria-hidden /> Needs your approval
       </p>
@@ -223,7 +223,7 @@ function WorkLog({ steps: all }: { steps: Step[] }) {
   const shared = steps.flatMap((step) => (step.tool === "ask_team" && step.status === "done" ? (sharedOf(step) ?? []) : []));
   return (
     <div className="grid gap-2">
-    <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl white-box">
       <button type="button" onClick={() => setExpanded(!shown)} aria-expanded={shown} className={cn("flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500", shown && "border-b border-border")}>
         <Sparkles className="size-3.5 text-brand-300" aria-hidden />
         <span className={cn("font-medium text-strong", working && "live-shimmer-text")}>{working ? "Working" : `${steps.length} step${steps.length === 1 ? "" : "s"}`}</span>
@@ -311,7 +311,7 @@ function HandoffCard({ handoff }: { handoff: Handoff }) {
   const words = activity === "working" ? "Working on it…" : status === "waiting_reply" ? "Waiting for another agent" : activity === "waiting" ? "Waiting on your approval" : status === "done" ? "Done" : "Stopped";
   const answer = status === "done" ? run?.result : null;
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-(--panel-border) bg-card p-3">
+    <div className="flex items-start gap-3 rounded-2xl white-box p-3">
       <AgentOrb agent={handoff.agent} activity={activity} size="md" />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
@@ -336,7 +336,7 @@ const ARTIFACT_STATE: Record<string, string> = { draft: "Draft", terms_approved:
 function AgreementCard({ agreement, version }: { agreement: AgreementCardData | undefined; version: number }) {
   if (!agreement) return null;
   return (
-    <Link href={`/app/agreements/${agreement.agreementId}`} className="group flex w-full items-center gap-3 rounded-xl border border-brand-500/30 bg-card px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={`/app/agreements/${agreement.agreementId}`} className="group flex w-full items-center gap-3 rounded-xl white-box border-brand-500/30 px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-300" aria-hidden>
         <FileText className="size-4.5" />
       </span>
@@ -358,7 +358,7 @@ function ArtifactCard({ artifact, version }: { artifact: Artifact | undefined; v
   const { openArtifact } = useChat();
   if (!artifact) return null;
   return (
-    <button type="button" onClick={() => openArtifact(artifact.artifactId)} className="group flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <button type="button" onClick={() => openArtifact(artifact.artifactId)} className="group flex w-full items-center gap-3 rounded-xl white-box px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-300" aria-hidden>
         <FileText className="size-4.5" />
       </span>
@@ -550,7 +550,7 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
   }
   return (
     <form
-      className="mt-2 grid gap-2 rounded-xl border border-border bg-card p-3"
+      className="mt-2 grid gap-2 rounded-xl white-box p-3"
       aria-label="Remember this for next time"
       onSubmit={(event) => {
         event.preventDefault();

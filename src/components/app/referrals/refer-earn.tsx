@@ -47,7 +47,7 @@ export function rewardSentence(rules: Rules): string {
   return `Earn ${pct(rules.rateBps)} of what a business you refer pays for its first ${rules.paidInvoices} paid plan invoices, after discounts and before tax.`;
 }
 
-const card = "relative overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04)]";
+const card = "relative overflow-hidden rounded-3xl white-box";
 const eyebrow = "text-xs font-semibold text-brand-300";
 
 export function ReferEarnPage({ linkOrigin, termsHref, portalHref }: { linkOrigin: string | null; termsHref: string; portalHref: string }) {
@@ -135,7 +135,7 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
           </div>
           <ol aria-label="How a referral becomes cash" className="relative grid gap-2.5">
             {JOURNEY.map((step, i) => (
-              <li key={step.title} className="flex gap-3 rounded-xl border border-border bg-card/80 p-3 backdrop-blur-sm">
+              <li key={step.title} className="flex gap-3 rounded-xl white-box p-3">
                 <span className="relative flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
                   <step.icon size={18} weight="duotone" aria-hidden />
                   {i < JOURNEY.length - 1 ? <span aria-hidden className="absolute top-full left-1/2 h-3.5 w-px bg-brand-500/25" /> : null}
@@ -284,8 +284,8 @@ function StatusNotice({ partner }: { partner: NonNullable<Me["partner"]> }) {
             ? "Your partner account is paused while our team reviews it. Anything you've already earned is kept."
             : "Payouts are on hold for your partner account while our team reviews it. Your earnings are kept.";
   return (
-    <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-warning/40 bg-warning/[0.07] px-4 py-3 text-sm text-strong">
-      {partner.status === "applied" ? <HourglassMedium size={18} weight="duotone" className="mt-0.5 shrink-0 text-warning-foreground" aria-hidden /> : <Warning size={18} weight="duotone" className="mt-0.5 shrink-0 text-warning-foreground" aria-hidden />}
+    <p role="status" className="flex items-start gap-2.5 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
+      {partner.status === "applied" ? <HourglassMedium size={18} weight="duotone" className="mt-0.5 shrink-0 text-brand-300" aria-hidden /> : <Warning size={18} weight="duotone" className="mt-0.5 shrink-0 text-brand-300" aria-hidden />}
       <span>{words}</span>
     </p>
   );
@@ -392,7 +392,7 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
         {copied?.endsWith(":failed") ? <p className="mt-2 text-sm text-warning-foreground">Your browser didn&rsquo;t allow copying. Select the text and copy it yourself.</p> : null}
 
         {showQr ? (
-          <div id="referral-qr" className="mt-4 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-4">
+          <div id="referral-qr" className="mt-4 flex flex-wrap items-center gap-4 rounded-xl white-box p-4">
             {qr ? (
               // eslint-disable-next-line @next/next/no-img-element -- a generated data URL, not a remote image
               <img src={qr} alt="QR code for your referral link" width={144} height={144} className="rounded-lg border border-border" />
@@ -602,8 +602,8 @@ function Payouts({ me, partner, overview }: { me: Me; partner: NonNullable<Me["p
       <h2 id="payouts-title" className="font-heading text-base tracking-tight text-strong">
         Cash payouts
       </h2>
-      <div className={cn("mt-4 flex items-start gap-3 rounded-xl p-3.5", r.key === "ready" ? "bg-success/[0.08]" : r.key === "action" ? "bg-warning/[0.09]" : "bg-brand-subtle")}>
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-card", r.key === "ready" ? "text-success-foreground" : r.key === "action" ? "text-warning-foreground" : "text-brand-300")}>
+      <div className={cn("mt-4 flex items-start gap-3 rounded-xl p-3.5", r.key === "ready" || r.key === "action" ? "bg-brand-500/[.06] dark:bg-brand-500/15" : "bg-brand-subtle")}>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-card", r.key === "ready" ? "text-strong" : r.key === "action" ? "text-strong" : "text-brand-300")}>
           <Icon size={18} weight="duotone" aria-hidden />
         </span>
         <div className="min-w-0">

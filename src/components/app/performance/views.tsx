@@ -54,7 +54,7 @@ export function Facts({ rows, className }: { rows: { label: string; value: strin
 
 export function Restricted({ what }: { what: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-line bg-card p-5">
+    <div className="flex items-start gap-3 rounded-3xl white-box p-5">
       <Lock aria-hidden className="mt-0.5 size-5 text-fg-tertiary" />
       <div>
         <p className="type-ui font-medium text-strong">{what} isn&apos;t part of your access</p>
@@ -418,7 +418,7 @@ export function AgentsView({ args, owner }: { args: ScopeArgs; owner: boolean })
       </PanelFrame>
       {/* What was paid beside what was done is company-wide spending: the Owner's, in Plan & usage. */}
       {owner ? (
-        <Link href="/app/settings/billing?tab=impact" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-5 py-4 transition-colors duration-150 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <Link href="/app/settings/billing?tab=impact" className="flex items-center justify-between gap-3 rounded-2xl white-box px-5 py-4 transition-colors duration-150 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
           <span className="min-w-0">
             <span className="block type-ui font-semibold text-strong">Your AI team&apos;s impact</span>
             <span className="block type-support text-muted-foreground">The work your agents completed, the estimated effort to do it by hand, and what you paid Selestial.</span>

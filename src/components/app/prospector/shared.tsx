@@ -131,9 +131,9 @@ export function Figure({ label, value, hint }: { label: string; value: React.Rea
 /** A plain note with an icon, for blockers and honest states. */
 export function Note({ tone = "info", children, action }: { tone?: "info" | "warning"; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-sm", tone === "warning" ? "border-warning/40 bg-warning/5 text-strong" : "border-border bg-background/60 text-foreground")}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-sm", tone === "warning" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "border-border bg-background/60 text-foreground")}>
       <p className="flex min-w-0 flex-1 items-start gap-2">
-        <TriangleAlert className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-warning-foreground" : "text-muted-foreground")} aria-hidden />
+        <TriangleAlert className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-brand-300" : "text-muted-foreground")} aria-hidden />
         <span className="min-w-0">{children}</span>
       </p>
       {action}
@@ -145,7 +145,7 @@ export function NotSetUp({ title }: { title: string }) {
   return (
     <>
       <PageHeader title={title} crumbs={[{ label: "Prospector", href: PROSPECTOR_PATH }, { label: title }]} />
-      <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">
         Prospector isn&apos;t set up yet.{" "}
         <Link className="font-medium text-brand-300 hover:underline" href={PROSPECTOR_PATH}>
           Set it up

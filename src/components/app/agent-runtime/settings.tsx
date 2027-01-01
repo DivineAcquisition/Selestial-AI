@@ -31,7 +31,7 @@ function AgentCard({ row, owner, readiness }: { row: AgentRow; owner: boolean; r
   const dirty = budget !== (row.dailyBudgetDollars === null ? "" : String(row.dailyBudgetDollars)) || cap !== (row.dailySendCap === null ? "" : String(row.dailySendCap)) || tone !== row.toneNotes;
   const sends = row.tools.filter((t) => t.risk === "external_send").length;
   return (
-    <li className="grid gap-3 rounded-xl border border-border bg-card p-4">
+    <li className="grid gap-3 rounded-xl white-box p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-strong">{agentName(row.agent)}</p>
@@ -294,7 +294,7 @@ export function TeamRuntime() {
   if (!overview) return <Skeleton className="h-40" />;
   const owner = role === "owner";
   return (
-    <section aria-labelledby="team-runtime" className="grid gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="team-runtime" className="grid gap-5 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-2xl">
           <h2 id="team-runtime" className="text-base font-semibold text-strong">

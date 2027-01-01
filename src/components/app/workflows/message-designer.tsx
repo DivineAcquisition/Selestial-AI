@@ -194,7 +194,7 @@ export function MessageDesigner({
         <RadioGroup<MessageMode> value={mode} onValueChange={(next) => onChange(switchMode(clean, next, spec))} options={modeOptions} disabled={disabled} density="compact" />
       </Field>
       {usesAi && !ai.ready ? (
-        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-strong">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           {ai.why ?? "AI writing can’t run yet."} Until it can, {mode === "personalize" ? "the message goes without the personal line" : "the agent’s standard wording goes"}. You can still draft and test this.
         </p>
       ) : null}
@@ -293,7 +293,7 @@ function Body({ body, example }: { body: string; example: string | null }) {
 
 function EmailPreview({ facts, subject, body, example, footer }: { facts: MessageFacts; subject: string; body: string; example: string | null; footer?: string }) {
   return (
-    <figure className={cn("grid gap-2 rounded-xl border bg-card p-3 text-sm", example === "body" ? "border-info/50" : "border-border")}>
+    <figure className={cn("grid gap-2 rounded-xl white-box p-3 text-sm", example === "body" ? "border-info/50" : "")}>
       <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
         <dt className="text-muted-foreground">From</dt>
         <dd className="text-strong">{facts.sender}</dd>
@@ -319,7 +319,7 @@ function SmsPreview({ body, example, footer }: { body: string; example: string |
   return (
     <figure className="grid gap-1">
       {example === "body" ? <p className="text-xs font-medium text-info-foreground">Example of AI’s words, a labeled fixture. Nothing here was written by AI.</p> : null}
-      <blockquote className={cn("max-w-sm rounded-2xl rounded-bl-md border bg-card px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line text-strong", example === "body" ? "border-info/50" : "border-border")}>
+      <blockquote className={cn("max-w-sm rounded-2xl rounded-bl-md white-box px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line text-strong", example === "body" ? "border-info/50" : "")}>
         <Body body={body} example={example} />
         {footer ? `\n${footer}` : null}
       </blockquote>

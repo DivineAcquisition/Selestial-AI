@@ -69,7 +69,7 @@ export function DecisionCard({
       data-decision={decision.ref.id}
       aria-current={focused || undefined}
       className={cn(
-        "live-enter relative overflow-hidden rounded-2xl border bg-card shadow-(--panel-shadow)",
+        "live-enter relative overflow-hidden rounded-2xl white-box",
         compact ? "p-4" : "p-4 sm:p-5",
         // Urgency is the deadline badge's words. Only a missed deadline repeats it on the edge; a coming one is the badge
         // alone, so a page of decisions isn't a page of orange frames.

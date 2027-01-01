@@ -32,7 +32,7 @@ export function Section({ title, lead, children }: { title: string; lead?: React
 
 export function Note({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warning" }) {
   return (
-    <p className={cn("flex gap-2 rounded-xl px-3 py-2.5 text-xs", tone === "warning" ? "bg-warning/10 text-warning-foreground" : "bg-muted/60 text-muted-foreground")}>
+    <p className={cn("flex gap-2 rounded-xl px-3 py-2.5 text-xs", tone === "warning" ? "bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "bg-muted/60 text-muted-foreground")}>
       {tone === "warning" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
       <span>{children}</span>
     </p>

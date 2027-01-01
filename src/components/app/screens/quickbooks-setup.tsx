@@ -113,7 +113,7 @@ export function QuickBooksSetupScreen() {
       {pendingToken ? <ConfirmPending token={pendingToken} onDone={setAnswered} /> : null}
 
       {shown ? (
-        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
+        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
           {shown.words}
         </p>
       ) : null}
@@ -128,7 +128,7 @@ export function QuickBooksSetupScreen() {
         <Panel title="Connect QuickBooks">
           <div className="grid gap-3 text-sm">
             <p className="text-muted-foreground">You&apos;ll sign in to Intuit, choose your QuickBooks company, and allow Selestial to use its accounting records. You come straight back here.</p>
-            {view.copies ? null : <p className="rounded-lg bg-warning/10 p-3 font-medium text-strong">For now this only connects. Invoices, payments and refunds aren&apos;t copied to QuickBooks yet, so keep entering them there.</p>}
+            {view.copies ? null : <p className="rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 p-3 font-medium text-strong">For now this only connects. Invoices, payments and refunds aren&apos;t copied to QuickBooks yet, so keep entering them there.</p>}
             {view.environment === "sandbox" ? <p className="text-xs text-muted-foreground">This connects to a QuickBooks sandbox (test) company.</p> : null}
             {view.canManage ? (
               <div>
@@ -161,7 +161,7 @@ export function QuickBooksSetupScreen() {
               </div>
             ) : null}
             {view.connection.status === "needs_reconnect" ? (
-              <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-strong">
+              <p role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-strong">
                 {view.connection.problem ?? "QuickBooks ended Selestial's access."} Reconnect to continue. Nothing in QuickBooks was changed.
               </p>
             ) : null}

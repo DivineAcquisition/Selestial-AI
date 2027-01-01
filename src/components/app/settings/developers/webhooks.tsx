@@ -114,7 +114,7 @@ function EndpointCard({ endpoint, timezone, onSecret, onHistory }: { endpoint: E
   const state = endpointState(endpoint);
   const id = endpoint.id as Id<"webhookEndpoints">;
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+    <li className="grid gap-3 rounded-2xl white-box p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid min-w-0 gap-1">
           <p className="font-mono text-sm break-all text-strong">{endpoint.url}</p>

@@ -201,7 +201,7 @@ function Running({ campaign: c, crumbs }: { campaign: CampaignView; crumbs: { la
         ) : null}
 
         {replies.length ? (
-          <section aria-labelledby="campaign-replies" className="min-w-0 rounded-[1.5rem] border border-border bg-card px-4 py-2 shadow-(--elevation-xs) sm:px-5">
+          <section aria-labelledby="campaign-replies" className="min-w-0 rounded-3xl white-box px-4 py-2 sm:px-5">
             <h2 id="campaign-replies" className="sr-only">
               Replies
             </h2>

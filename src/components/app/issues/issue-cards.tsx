@@ -87,7 +87,7 @@ function IssueCard({ card, page }: { card: Card; page: string }) {
   }
 
   return (
-    <article className={cn("rounded-2xl border bg-card p-4 sm:p-5", card.tone === "action" ? "border-warning/35" : "border-border")}>
+    <article className={cn("rounded-3xl white-box p-4 sm:p-5", card.tone === "action" ? "border-brand-500/35" : "")}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <span aria-hidden className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full", card.tone === "action" ? "bg-warning/12 text-warning-foreground" : "bg-brand-500/10 text-brand-600")}>
           {card.tone === "action" ? <Clock className="size-4" /> : <ShieldCheck className="size-4" />}
@@ -225,7 +225,7 @@ function UncertainMessages({ incidentId }: { incidentId: Id<"incidents"> }) {
 function Fixed({ rows }: { rows: Issues["fixed"] }) {
   const { timezone } = useCompany();
   return (
-    <div className="rounded-2xl border border-border bg-card px-4 py-3 sm:px-5">
+    <div className="rounded-2xl white-box px-4 py-3 sm:px-5">
       <p className="text-xs font-medium text-muted-foreground">Fixed recently</p>
       <ul className="mt-1.5 grid gap-1">
         {rows.slice(0, 3).map((row) => (

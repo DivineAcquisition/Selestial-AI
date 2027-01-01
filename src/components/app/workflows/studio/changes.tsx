@@ -9,7 +9,7 @@ export function ChangeList({ changes }: { changes: readonly Change[] }) {
   return (
     <ul className="grid gap-2">
       {changes.map((change, index) => (
-        <li key={index} className="grid gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+        <li key={index} className="grid gap-1 rounded-xl white-box px-3 py-2.5 text-sm">
           <p className="font-medium break-words text-strong">{change.label}</p>
           {change.label === "Added" ? (
             <p className="text-xs break-words whitespace-pre-line text-strong">{change.after}</p>

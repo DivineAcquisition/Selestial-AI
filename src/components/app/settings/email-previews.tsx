@@ -63,7 +63,7 @@ export function Frame({ html, width, title }: { html: string; width: Width; titl
 function InboxRow({ preview, subject, preheader }: { preview: Preview; subject: string; preheader: string }) {
   const sender = preview.from.replace(/\s*<[^>]+>$/, "").replace(/^"|"$/g, "");
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <div className="flex items-start gap-3 rounded-xl white-box px-4 py-3">
       <span aria-hidden className={cn("mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold", preview.kind === "platform" ? "bg-brand-500/10 text-brand-600" : "bg-emerald-600/10 text-success-foreground")}>
         {sender.slice(0, 1)}
       </span>
@@ -163,7 +163,7 @@ export function EmailPreviews() {
         {view === "email" ? (
           <Frame key={`${preview.id}-${width}-${scheme}-${origin}`} html={inScheme(mail.html, scheme)} width={width} title={`${preview.name} email preview`} />
         ) : (
-          <pre className="max-w-[680px] overflow-x-auto rounded-xl border border-border bg-card p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-strong">{mail.text}</pre>
+          <pre className="max-w-[680px] overflow-x-auto rounded-xl white-box p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-strong">{mail.text}</pre>
         )}
         <p className="max-w-[680px] text-xs text-muted-foreground">
           Previews use sample names and numbers. Real emails use your records at the moment they&apos;re sent, and leave out anything that isn&apos;t known. Links in previews don&apos;t go anywhere.

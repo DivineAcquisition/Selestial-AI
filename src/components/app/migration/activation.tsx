@@ -44,7 +44,7 @@ export function ActivationReview() {
         {review.workflows.filter((w) => w.count > 0 || w.released).map((w) => {
           const on = pick(w.id);
           return (
-            <div key={w.id} className={cn("grid gap-3 rounded-2xl border p-4", w.released ? "border-success/40 bg-success/5" : on ? "border-brand-500 bg-brand-500/[0.05]" : "border-border bg-card")}>
+            <div key={w.id} className={cn("grid gap-3 rounded-2xl border p-4", w.released ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : on ? "border-brand-500 bg-brand-500/[0.05]" : "border-border bg-card")}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="grid gap-0.5">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong">

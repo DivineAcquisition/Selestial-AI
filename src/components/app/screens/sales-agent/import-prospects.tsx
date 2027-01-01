@@ -56,7 +56,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
   if (result) {
     return (
       <div className="grid gap-3">
-        <p className="rounded-xl border border-success/40 bg-success/10 px-3.5 py-3 text-sm text-strong" role="status">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           {result.added} {result.added === 1 ? "prospect was" : "prospects were"} added{result.existing > 0 ? `, and ${result.existing} already on record ${result.existing === 1 ? "was" : "were"} left as ${result.existing === 1 ? "it is" : "they are"}` : ""}.
         </p>
         <p className="text-sm text-muted-foreground">Each one is in the pipeline under New, waiting on you. Open it, and add the inquiry’s details and how the person agreed to be contacted. Sales writes to nobody until then.</p>
@@ -89,7 +89,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((row, index) => (
-                <tr key={`${row.name}-${index}`} className={row.problem ? "bg-warning/10" : ""}>
+                <tr key={`${row.name}-${index}`} className={row.problem ? "bg-brand-500/[.06] dark:bg-brand-500/15" : ""}>
                   <td className="px-3 py-1.5 text-strong">{row.name || "—"}</td>
                   <td className="px-3 py-1.5 text-muted-foreground">{row.problem ? <span className="font-medium text-warning-foreground">Skipped: {row.problem.toLowerCase()}</span> : [row.phone, row.email].filter(Boolean).join(" · ")}</td>
                   <td className="px-3 py-1.5 text-muted-foreground">{row.note}</td>

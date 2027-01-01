@@ -67,7 +67,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         <ul className="grid gap-2 sm:grid-cols-2" aria-label="Tutorials">
           {shown.map((tutorial) => (
             <li key={tutorial.id}>
-              <button type="button" onClick={() => open(tutorial.id, "help")} className="flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+              <button type="button" onClick={() => open(tutorial.id, "help")} className="flex h-full w-full items-start gap-3 rounded-2xl white-box p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
                 <PlayCircle className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
                 <span className="grid gap-1">
                   <span className="text-xs text-muted-foreground">
@@ -82,12 +82,12 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
           ))}
         </ul>
       ) : (
-        <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground" role="status">
+        <p className="rounded-2xl white-box p-4 text-sm text-muted-foreground" role="status">
           {query.trim() ? "No tutorial matches that. Try another word." : "Walkthroughs are being checked and will appear here once verified. Until then, migration help is below."}
         </p>
       )}
 
-      <section className="grid gap-2 rounded-2xl border border-border bg-card p-4 text-sm" aria-labelledby="more-help">
+      <section className="grid gap-2 rounded-2xl white-box p-4 text-sm" aria-labelledby="more-help">
         <h2 id="more-help" className="font-semibold text-strong">
           Other help
         </h2>
@@ -117,7 +117,7 @@ function HelpLibrary() {
       <ul className="grid gap-2 sm:grid-cols-2">
         {guides.map((guide) => (
           <li key={guide.id}>
-            <button type="button" onClick={() => open(guide.id, "help")} className="flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+            <button type="button" onClick={() => open(guide.id, "help")} className="flex h-full w-full items-start gap-3 rounded-2xl white-box p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
               <BookOpen className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
               <span className="grid gap-1">
                 <span className="text-xs text-muted-foreground">For {audienceWords(guide.library!.audience)}</span>
@@ -160,7 +160,7 @@ function AgentGuides() {
       <ul className="grid gap-2 sm:grid-cols-2">
         {pages.map((page) => (
           <li key={page.id}>
-            <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+            <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex h-full w-full items-start gap-3 rounded-2xl white-box p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
               <BookOpen className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
               <span className="grid gap-1">
                 <span className="text-xs text-muted-foreground">{collectionById(page.collection)?.title}</span>

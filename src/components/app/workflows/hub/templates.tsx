@@ -56,7 +56,7 @@ export function Templates({ q, setQ, canDraft, here }: { q: string; setQ: (q: st
             <h2 className="text-sm font-semibold text-strong">{group}</h2>
             <ul className="grid gap-3 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3">
               {rows.map((row) => (
-                <li key={row.key} className="grid content-between gap-3 rounded-2xl border border-border bg-card p-4">
+                <li key={row.key} className="grid content-between gap-3 rounded-2xl white-box p-4">
                   <div className="grid gap-1">
                     <h3 className="text-sm font-semibold text-strong">{row.name}</h3>
                     <p className="text-sm text-muted-foreground">{row.description}</p>

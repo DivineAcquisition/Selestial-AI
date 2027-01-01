@@ -86,7 +86,7 @@ export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: {
                 aria-pressed={at === date}
                 aria-label={`${format(at, { weekday: "long", month: "long", day: "numeric" })}: ${visit.exception ?? (visit.tasks.map((task) => task.label).join(", ") || "no tasks due")}${visit.planned ? ", not booked yet" : ""}`}
                 onClick={() => setPicked(at)}
-                className={cn("flex min-h-14 flex-col items-center gap-1.5 rounded-xl border bg-card px-1 pt-1.5 pb-1.5 text-sm font-semibold text-strong tabular-nums transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @xl/main:min-h-22 @xl/main:items-start @xl/main:gap-2 @xl/main:rounded-2xl @xl/main:px-3 @xl/main:pt-2.5", at === date ? "border-brand-500 shadow-[0_0_0_1px_var(--color-brand-500),0_16px_26px_-18px_rgb(90_43_220/.7)]" : visit.planned ? "border-dashed border-border hover:border-brand-500/50" : "border-border hover:border-brand-500/50")}
+                className={cn("flex min-h-14 flex-col items-center gap-1.5 rounded-xl white-box px-1 pt-1.5 pb-1.5 text-sm font-semibold text-strong tabular-nums transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @xl/main:min-h-22 @xl/main:items-start @xl/main:gap-2 @xl/main:rounded-2xl @xl/main:px-3 @xl/main:pt-2.5", at === date ? "border-brand-500 shadow-[0_0_0_1px_var(--color-brand-500),0_16px_26px_-18px_rgb(90_43_220/.7)]" : visit.planned ? "border-dashed border-border hover:border-brand-500/50" : "border-border hover:border-brand-500/50")}
               >
                 {number}
                 <span aria-hidden className="flex flex-wrap justify-center gap-0.5 @xl/main:justify-start @xl/main:gap-1">
@@ -120,7 +120,7 @@ export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: {
             </div>
           </Glass>
         ) : null}
-        <ul className="divide-y divide-border rounded-[1.35rem] border border-border bg-card px-4" aria-label="Every task and when it is done">
+        <ul className="divide-y divide-border rounded-2xl white-box px-4" aria-label="Every task and when it is done">
           {tasks.map((task, at) => (
             <li key={task.id} className="flex items-center gap-3 py-2.5">
               <span aria-hidden className="size-5 shrink-0 rounded-md" style={{ background: taskColor(at) }} />

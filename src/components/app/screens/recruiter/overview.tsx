@@ -153,8 +153,8 @@ export function RecruiterOverviewScreen() {
             <p className="text-sm text-muted-foreground">Waiting for the first read of the hiring inbox</p>
           ) : null}
           {!overview.inboxConnected || broken ? (
-            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
-              <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
+            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+              <TriangleAlert className="size-4 text-brand-300" aria-hidden />
               {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
               <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/playbook#inbox" />} className="max-sm:h-11">
                 {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}

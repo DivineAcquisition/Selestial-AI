@@ -215,7 +215,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   return (
     <div className="grid gap-4">
       {/* Top bar */}
-      <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+      <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-3 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
           <Link href={ROOT} aria-label="All booking forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
@@ -323,7 +323,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
 
       <div className={cn("grid items-start gap-4", device === "mobile" ? "@5xl/main:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)_15rem]" : "@5xl/main:grid-cols-[minmax(0,1fr)_15rem]")}>
         {/* Everything that isn't a step's words */}
-        <nav aria-label="Settings" className={cn("order-3 space-y-4 rounded-[1.5rem] border border-border bg-card p-3", pane === "preview" && "@max-5xl/main:hidden")}>
+        <nav aria-label="Settings" className={cn("order-3 space-y-4 rounded-3xl white-box p-3", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Design & content">
             <RailItem active={selected === "theme"} onClick={() => select("theme")} icon={<Palette aria-hidden className="size-4" />} label="Brand & look" />
             <RailItem active={selected === "header"} onClick={() => select("header")} icon={<Globe aria-hidden className="size-4" />} label="Header" />
@@ -371,7 +371,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         </section>
 
         {/* Inspector */}
-        <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
+        <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-3xl white-box p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
             <Checklist items={data.items} onPayment={() => select("behavior")} onCard={select} />
@@ -465,7 +465,7 @@ function Checklist({ items, onPayment, onCard }: { items: { severity: "blocker" 
       </header>
       {blockers.length === 0 ? <Notice tone="success" title="Ready to publish">Nothing stops this experience from taking bookings.</Notice> : null}
       {[...blockers, ...warnings].map((item, i) => (
-        <div key={i} className={cn("rounded-xl border px-3.5 py-3 text-sm", item.severity === "blocker" ? "border-destructive/35 bg-destructive/[0.05]" : "border-warning/40 bg-warning/10")}>
+        <div key={i} className={cn("rounded-xl border px-3.5 py-3 text-sm", item.severity === "blocker" ? "border-destructive/35 bg-destructive/[0.05]" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
           <p className="flex items-start gap-2 text-strong">
             {item.severity === "blocker" ? <Warning aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />}
             <span>

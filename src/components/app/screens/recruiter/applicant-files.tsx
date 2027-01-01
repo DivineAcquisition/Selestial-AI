@@ -331,7 +331,7 @@ export function LocalRows({ uploads }: { uploads: Uploads }) {
         const words =
           item.state === "waiting" ? "Waiting to upload" : item.state === "uploading" ? `Uploading · ${pct}%` : item.state === "recording" ? "Uploaded · saving" : item.state === "refused" ? "Couldn't add this file" : "Upload stopped";
         return (
-          <li key={item.key} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+          <li key={item.key} className="flex min-w-0 items-center gap-3 rounded-xl white-box px-3 py-2">
             <FileMark name={item.file.name} preview={item.preview} />
             <div className="grid min-w-0 flex-1 gap-0.5">
               <p className="truncate text-sm font-medium text-strong">{item.file.name}</p>
@@ -416,7 +416,7 @@ export function DriveWaiting({ importId, files }: { importId: Id<"applicantImpor
   return (
     <ul className="grid gap-1.5" aria-label="Files from Google Drive">
       {files.map((file) => (
-        <li key={file.fileId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+        <li key={file.fileId} className="flex min-w-0 items-center gap-3 rounded-xl white-box px-3 py-2">
           <FileMark name={file.name} />
           <div className="grid min-w-0 flex-1 gap-0.5">
             <p className="truncate text-sm font-medium text-strong">{file.name}</p>
@@ -455,7 +455,7 @@ export function DocumentLine({ doc, batchSettled = true, onOpen, onReplace, sele
   const bad = doc.status === "unreadable" || doc.status === "unsupported";
   const pending = doc.status === "queued" || doc.status === "reading";
   return (
-    <li className={cn("grid min-w-0 gap-1 rounded-xl border bg-card px-3 py-2", selected ? "border-[#6838ef]/50 bg-[#f8f9fc] dark:bg-muted/30" : "border-border")}>
+    <li className={cn("grid min-w-0 gap-1 rounded-xl white-box px-3 py-2", selected ? "border-[#6838ef]/50 bg-[#f8f9fc] dark:bg-muted/30" : "")}>
       <div className="flex min-w-0 items-center gap-3">
         <FileMark name={doc.fileName} locked={doc.status === "sensitive"} />
         <div className="grid min-w-0 flex-1 gap-0.5">

@@ -18,7 +18,7 @@ function Related() {
     { href: "/app/settings/business#identity", label: "Legal details", detail: "The legal name, address and representative your registration uses, in Company profile." },
   ];
   return (
-    <section aria-labelledby="messaging-related" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="messaging-related" className="rounded-2xl white-box">
       <h2 id="messaging-related" className="border-b border-border px-4 py-2.5 text-sm font-semibold text-strong sm:px-5">
         Related
       </h2>

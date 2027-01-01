@@ -56,7 +56,7 @@ export function ExampleCampaign() {
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> An example. Every business, person and address here is made up. Nothing was searched, no credits were used and nothing is sent.
       </p>
       <div className="grid min-w-0 items-start gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="rounded-[1.5rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+        <div className="rounded-3xl white-box p-4 sm:p-5">
           <p className="font-heading text-xl font-semibold tracking-[-0.03em] text-strong">{e.name}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {e.selected} businesses selected. {e.verified} verified. {e.needContact} need a contact. {e.excluded} excluded.
@@ -76,7 +76,7 @@ export function ExampleCampaign() {
             ))}
           </ul>
         </div>
-        <div className="rounded-[1.5rem] border border-border bg-card p-4 shadow-(--elevation-sm) sm:p-6">
+        <div className="rounded-3xl white-box p-4 sm:p-6">
           <p className="text-sm text-muted-foreground">To {e.email.to}</p>
           <p className="text-sm text-muted-foreground">From {e.sender}</p>
           <p className="mt-3 font-heading text-xl leading-tight font-semibold tracking-[-0.03em] text-strong">{e.email.subject}</p>

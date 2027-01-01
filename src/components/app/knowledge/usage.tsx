@@ -43,7 +43,7 @@ export function AgentUsage() {
           </Link>
         ) : null}
       </div>
-      <section className="rounded-2xl border border-border bg-card">
+      <section className="rounded-2xl white-box">
         <header className="border-b border-border px-4 py-3 sm:px-5">
           <h2 className="font-heading text-base tracking-tight text-strong">By agent</h2>
           <p className="text-xs text-muted-foreground">Agents use knowledge at no extra charge. Only approved words they are allowed to read are ever used.</p>
@@ -75,7 +75,7 @@ export function AgentUsage() {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-card">
+        <section className="rounded-2xl white-box">
           <header className="border-b border-border px-4 py-3 sm:px-5">
             <h2 className="font-heading text-base tracking-tight text-strong">Most used entries</h2>
             {data.unused ? <p className="text-xs text-muted-foreground">{data.unused} approved entr{data.unused === 1 ? "y wasn't" : "ies weren't"} used in this period.</p> : null}
@@ -98,7 +98,7 @@ export function AgentUsage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border bg-card">
+        <section className="rounded-2xl white-box">
           <header className="border-b border-border px-4 py-3 sm:px-5">
             <h2 className="font-heading text-base tracking-tight text-strong">Recent use</h2>
           </header>

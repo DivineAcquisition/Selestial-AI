@@ -51,7 +51,7 @@ export function ReadyForYou({ onReview, onOpenInvoice }: { onReview: () => void;
   const ready = queue.waiting;
   const sendable = ready.filter((d) => d.canSend?.ok);
   return (
-    <section aria-labelledby="ready-title" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="ready-title" className="rounded-2xl white-box">
       {/* The rule under the header only when something sits below it; an empty rail is the header alone. */}
       <header className={cn("flex items-start gap-2.5 px-4 py-3.5 sm:px-5", (ready.length > 0 || queue.recent.length > 0) && "border-b border-border")}>
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-pressed dark:text-brand-200">
@@ -263,7 +263,7 @@ export function DraftCard({ draft, onOpenInvoice, compact }: { draft: Draft; onO
     });
 
   return (
-    <article className="rounded-2xl border border-border bg-card" aria-label={`${draft.stageWords} to ${draft.customer}`}>
+    <article className="rounded-2xl white-box" aria-label={`${draft.stageWords} to ${draft.customer}`}>
       <header className="flex flex-wrap items-start gap-3 border-b border-border px-4 py-3">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
           <Icon className="size-4" aria-hidden />

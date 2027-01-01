@@ -44,9 +44,9 @@ export function CoverageStatus({ companyId, propertyId, className }: { companyId
   if (coverage.state === "anywhere") return null;
   if (status.overridden && status.override) {
     return (
-      <div className={cn("grid gap-1 rounded-xl border border-warning/30 bg-warning/8 px-3 py-2 text-sm", className)} role="status">
+      <div className={cn("grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm", className)} role="status">
         <p className="flex items-start gap-1.5 text-strong">
-          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
           <span>
             <span className="font-semibold">Approved outside coverage</span> by the {status.override.role === "owner" ? "Owner" : "a Manager"} on {new Date(status.override.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}: “{status.override.reason}”
           </span>
@@ -72,9 +72,9 @@ export function CoverageStatus({ companyId, propertyId, className }: { companyId
   }
   const unknown = coverage.state === "unknown";
   return (
-    <div className={cn("grid gap-2 rounded-xl border px-3 py-2 text-sm", unknown ? "border-warning/30 bg-warning/8" : "border-destructive/30 bg-destructive/6", className)} role="status">
+    <div className={cn("grid gap-2 rounded-xl border px-3 py-2 text-sm", unknown ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-destructive/30 bg-destructive/6", className)} role="status">
       <p className="flex items-start gap-1.5 text-strong">
-        {unknown ? <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" /> : <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />}
+        {unknown ? <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" /> : <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />}
         <span>
           <span className="font-semibold">{unknown ? "Coverage can't be checked yet. " : "Outside your coverage. "}</span>
           {status.words}

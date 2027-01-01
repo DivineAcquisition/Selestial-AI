@@ -164,7 +164,7 @@ export function LiveScreen({ launch, onStep, timezone }: { launch: Launch; onSte
             {alerts.map((a) => {
               const Icon = a.tone === "stop" ? XCircle : AlertTriangle;
               return (
-                <li key={a.id} data-alert={a.id.split(":")[0]} className={cn("flex flex-wrap items-start gap-3 rounded-[1.35rem] border bg-card p-4", a.tone === "stop" ? "border-destructive/50" : "border-warning/40")}>
+                <li key={a.id} data-alert={a.id.split(":")[0]} className={cn("flex flex-wrap items-start gap-3 rounded-2xl white-box p-4", a.tone === "stop" ? "border-destructive/50" : "border-brand-500/35")}>
                   <Icon className={cn("mt-0.5 size-5 shrink-0", a.tone === "stop" ? "text-destructive-foreground" : "text-warning-foreground")} aria-hidden />
                   <span className="min-w-0 flex-1 basis-56">
                     <span className="block text-base font-semibold text-strong">{a.title}</span>

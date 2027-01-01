@@ -153,7 +153,7 @@ const RUN_STATE: Record<string, { state: SharedRunState; label: string }> = {
 export function RunTrace({ title, state, steps, error, result, onCancel, cancelling }: { title: string; state: string; steps: readonly RunStep[]; error: string | null; result?: string | null; onCancel?: () => void; cancelling?: boolean }) {
   const live = state === "queued" || state === "running";
   return (
-    <section aria-label={title} aria-busy={live} className={cn("rounded-2xl border bg-card", state === "failed" || state === "blocked" ? "border-warning/40" : live ? "border-brand-500/40" : "border-border")}>
+    <section aria-label={title} aria-busy={live} className={cn("rounded-2xl white-box", state === "failed" || state === "blocked" ? "border-brand-500/35" : live ? "border-brand-500/40" : "")}>
       <header className="flex flex-wrap items-center gap-2 px-4 pt-3.5 pb-2">
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-strong">{title}</h3>
         <span aria-live="polite">
@@ -207,7 +207,7 @@ export function OpenLink({ href, children }: { href: string; children: React.Rea
 /** A small number with what it counts. A dash means there is nothing to count yet, never zero by default. */
 export function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "warn" | "muted" }) {
   return (
-    <div className={cn("grid gap-0.5 rounded-xl border bg-card px-3.5 py-3", tone === "warn" ? "border-warning/40" : "border-border")}>
+    <div className={cn("grid gap-0.5 rounded-xl white-box px-3.5 py-3", tone === "warn" ? "border-brand-500/35" : "")}>
       <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       <span className={cn("text-xl font-semibold tabular-nums", tone === "muted" ? "text-muted-foreground" : "text-strong")}>{value}</span>
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
