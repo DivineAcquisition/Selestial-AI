@@ -225,7 +225,7 @@ function UncertainMessages({ incidentId }: { incidentId: Id<"incidents"> }) {
 function Fixed({ rows }: { rows: Issues["fixed"] }) {
   const { timezone } = useCompany();
   return (
-    <div className="rounded-2xl border border-border bg-card px-4 py-3 sm:px-5">
+    <div className="rounded-2xl white-box px-4 py-3 sm:px-5">
       <p className="text-xs font-medium text-muted-foreground">Fixed recently</p>
       <ul className="mt-1.5 grid gap-1">
         {rows.slice(0, 3).map((row) => (

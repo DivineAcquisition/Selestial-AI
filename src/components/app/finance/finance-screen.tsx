@@ -95,7 +95,7 @@ function Finance() {
     return (
       <>
         <PageHeader title="Revenue" />
-        <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+        <div className="rounded-2xl white-box px-5 py-10 text-center">
           <p className="text-base font-semibold text-strong">Revenue isn&rsquo;t part of your work here</p>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Invoices, payments and balances are for the Owner, and anyone they give Revenue to. Ask them if you need something from here.</p>
         </div>

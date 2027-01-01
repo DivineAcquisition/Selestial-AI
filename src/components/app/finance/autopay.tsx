@@ -56,7 +56,7 @@ export function Autopay() {
   const active = plan?.status === "active";
   const next = plan?.next[0];
   return (
-    <section aria-label="Autopay" className="rounded-2xl border border-border bg-card">
+    <section aria-label="Autopay" className="rounded-2xl white-box">
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="flex flex-wrap items-center gap-2 font-heading text-base tracking-tight text-strong">

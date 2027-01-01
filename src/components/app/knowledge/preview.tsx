@@ -37,7 +37,7 @@ export function TestKnowledge() {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid content-start gap-4">
         <form
-          className="grid gap-3 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+          className="grid gap-3 rounded-2xl white-box px-4 py-4 sm:px-5"
           aria-label="Test a question"
           onSubmit={(event) => {
             event.preventDefault();
@@ -85,7 +85,7 @@ function PreviewCard({ item, canKeep }: { item: Item; canKeep: boolean }) {
   const remove = useMutation(api.knowledgePreview.remove);
   const { busy, error, run } = useRun();
   return (
-    <li className="grid gap-2 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5">
+    <li className="grid gap-2 rounded-2xl white-box px-4 py-3.5 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="text-sm font-semibold text-strong">&ldquo;{item.question}&rdquo;</p>
         <span className="text-xs text-muted-foreground">

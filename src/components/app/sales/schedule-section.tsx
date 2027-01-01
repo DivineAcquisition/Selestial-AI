@@ -186,7 +186,7 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
 
       {/* Only a draft saved before the first day decided it can be apart. */}
       {apart ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/8 px-3 py-2.5 text-sm">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm">
           <span className="min-w-0">
             <span className="block font-medium text-strong">The first day isn’t one this repeats on</span>
             <span className="block text-xs text-muted-foreground">Saved as: {cadenceLabel(apart.cadence)}. No visit would be made for the first day.</span>
@@ -196,12 +196,12 @@ export function ScheduleSection({ n, data, working, setBody, summary, done, comp
       ) : null}
 
       {capacity ? (
-        <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-success/30 bg-success/6" : capacity.state === "tight" ? "border-warning/30 bg-warning/8" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
+        <div role="status" className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm", capacity.state === "fits" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : capacity.state === "tight" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : capacity.state === "unknown" ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/6")}>
           {capacity.state === "full" || capacity.state === "closed" ? <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" /> : null}
           <span>
             <span className="font-medium text-strong">{capacity.state === "fits" ? "Crew available" : capacity.state === "tight" ? (capacity.close ? "Close to another visit" : "Last crew available") : capacity.state === "full" ? "No crew free" : capacity.state === "closed" ? "Not bookable" : "Capacity not checked"}</span>
             <span className="block text-xs text-muted-foreground">{capacity.why}</span>
-            {capacity.calendarNote ? <span className="block text-xs text-warning-foreground">{capacity.calendarNote}</span> : null}
+            {capacity.calendarNote ? <span className="block text-xs text-strong">{capacity.calendarNote}</span> : null}
           </span>
         </div>
       ) : null}

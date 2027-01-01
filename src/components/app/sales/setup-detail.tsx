@@ -49,7 +49,7 @@ export function SetupDetail({ setupId }: { setupId: Id<"serviceSetups"> }) {
     <div className="mx-auto w-full min-w-0 max-w-(--app-width-detail)">
       <PageHeader title={`Service setup · ${data.proposal?.title ?? ""}`} lead={`Accepted version ${setup.version}${data.acceptedBy ? ` by ${data.acceptedBy.name}${data.acceptedBy.title ? `, ${data.acceptedBy.title}` : ""}` : ""}. Nothing is scheduled until each site's requirements are met.`} />
       {done ? (
-        <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="mb-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {done}
         </p>
       ) : null}

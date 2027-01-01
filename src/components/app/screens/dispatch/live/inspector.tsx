@@ -156,7 +156,7 @@ function Discard({ asking }: { asking: Asking }) {
         event.stopPropagation();
         asking.keep();
       }}
-      className="mt-2 grid gap-2 rounded-xl border border-warning/50 bg-warning/10 p-3"
+      className="mt-2 grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3"
     >
       <p id={words} className="text-sm text-strong">
         What you typed here isn’t saved.

@@ -523,7 +523,7 @@ function ReviewForm({ review, approvedBefore }: { review: Review; approvedBefore
         </div>
         <p className="text-xs text-muted-foreground">Ads, social posts, messages to people already on file, hiring decisions and cold outreach aren&apos;t part of this. Each has its own approval.</p>
         {missing.length ? (
-          <div className="grid gap-1 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-strong">
+          <div className="grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">
             <p className="font-medium">You can approve now. These parts wait for an answer:</p>
             <ul className="grid list-disc gap-0.5 pl-5">
               {missing.map((row) => (

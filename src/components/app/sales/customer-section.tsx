@@ -117,8 +117,8 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
           </Field>
         </div>
         {possible && possible.length ? (
-          <div role="status" className="rounded-lg border border-warning/30 bg-warning/8 p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-medium text-warning-foreground">
+          <div role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium text-strong">
               <TriangleAlert aria-hidden className="size-4" /> Possibly already a customer
             </p>
             <ul className="mt-2 grid gap-1.5">
@@ -137,7 +137,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
         ) : null}
         <AddressInputs value={address} onChange={setAddress} />
         {dupes ? (
-          <div role="alert" className="rounded-lg border border-warning/30 bg-warning/8 p-3 text-sm text-strong">
+          <div role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
             {dupes.map((d) => d.name).join(", ")} has the same {dupes[0]?.why}. Choose them above, or confirm this is a different customer.
             <div className="mt-2">
               <Button size="sm" onClick={() => create(true)} disabled={busy}>
@@ -172,7 +172,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
       {results && results.length ? (
         <ul className="grid gap-2" aria-label="Matching clients">
           {results.map((customer) => (
-            <li key={customer._id} className="rounded-xl border border-border bg-card p-3">
+            <li key={customer._id} className="rounded-xl white-box p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-strong">{customer.name}</p>

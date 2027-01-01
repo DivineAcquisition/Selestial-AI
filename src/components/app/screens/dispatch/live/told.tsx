@@ -217,9 +217,9 @@ export function ClientKnows({ notices, now, timezone }: { notices: VisitNotices;
         {responsible ? <Line label="Whose move">{`${responsible.who}${responsible.dueAt ? `, by ${timeOf(responsible.dueAt, now, timezone)}` : ""}`}</Line> : null}
       </dl>
       {stuck ? (
-        <div className="grid gap-2 rounded-xl border border-warning/50 bg-warning/10 p-3">
+        <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
           <p className="flex items-start gap-2 text-sm font-medium text-strong">
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
             {stuck.label} · {stuck.name}
           </p>
           <Actions key={stuck.id} row={stuck} conversation={notices.conversation} />

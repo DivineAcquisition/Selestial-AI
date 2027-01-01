@@ -28,7 +28,7 @@ export function AccessLine({ access, compact = false }: { access: Overview["acce
   const { companyId } = useCompany();
   const { ask, checking, problem } = useBillingRefresh(companyId);
   return (
-    <div className="grid gap-2 rounded-xl border border-border bg-card px-3.5 py-3 text-sm" data-access={access.state}>
+    <div className="grid gap-2 rounded-xl white-box px-3.5 py-3 text-sm" data-access={access.state}>
       <p className="text-strong">
         <span className="font-medium">{access.words}</span>
         {access.trialEndsAt ? ` The trial ends ${day(access.trialEndsAt)}.` : ""}

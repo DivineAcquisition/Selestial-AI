@@ -50,7 +50,7 @@ export function ConfirmGoogle({ token, describe }: { token: string; describe: (r
     );
   }
   return (
-    <div role="group" aria-label="Confirm the Google account to connect" className="grid gap-3 rounded-xl border border-border bg-card p-4">
+    <div role="group" aria-label="Confirm the Google account to connect" className="grid gap-3 rounded-xl white-box p-4">
       <div className="flex items-start gap-3">
         <IntegrationMark id="google" />
         <div className="grid min-w-0 gap-1">

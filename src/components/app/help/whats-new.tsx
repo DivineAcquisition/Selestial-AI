@@ -79,7 +79,7 @@ export function NewsList({ feed }: { feed: NewsFeed | null }) {
       ) : (
         <ul className="grid gap-2">
           {feed.items.map((item) => (
-            <li key={item.id} className="grid min-w-0 gap-1.5 rounded-2xl border border-border bg-card p-4">
+            <li key={item.id} className="grid min-w-0 gap-1.5 rounded-2xl white-box p-4">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <time dateTime={item.date}>{formatShipped(item.date)}</time>
                 {item.category ? <span className="rounded-full bg-brand-500/10 px-2 py-0.5 font-medium text-brand-300">{item.category}</span> : null}

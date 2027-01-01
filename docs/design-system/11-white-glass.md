@@ -52,4 +52,7 @@ Live Jobs, hiring, booking forms, launching ads and the Creative Studio have jou
 `src/components/app/white-glass.test.ts` fails when a screen is drawn with an older look: the violet panel, or a box painted with a gradient.
 Two pictures are named there, because they are drawings and not boxes. The violet panel and the clear violet sheet are deleted.
 
-Still to change: boxes drawn by hand with a gray border instead of `WHITE`, and the orange notices.
+The box itself is drawn once, by `white-box` in `src/app/globals.css`; `WHITE` is its name in code. The same test fails when a box is
+drawn by hand with a gray edge, and when a whole box is orange or green. What floats over the page (a menu, a dialog, the box you type
+in) keeps a solid ground, so the words behind it don't show through. A dashed edge means nothing on a white box: an empty state is the
+same box with words in the middle.

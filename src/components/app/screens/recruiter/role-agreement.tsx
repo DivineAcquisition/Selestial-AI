@@ -41,8 +41,8 @@ export function RoleAgreement({ needId, timezone }: { needId: Id<"hiringNeeds">;
         {standing ? (
           <>
             {standing.problem ? (
-              <p role="alert" className="flex items-start gap-2 rounded-xl border border-warning/50 bg-warning/5 p-3 text-strong">
-                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+              <p role="alert" className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-strong">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
                 <span>{standing.problem.words} Until {standing.problem.kind === "stale" ? "the Owner reads it and signs ahead again" : "that's settled"}, your office prepares and signs each agreement.</span>
               </p>
             ) : (
@@ -100,7 +100,7 @@ function SignAhead({ needId, consent, earlier, onDone }: { needId: Id<"hiringNee
         </div>
       ) : null}
       {shown.problems.length ? (
-        <div role="alert" className="grid gap-1 rounded-xl border border-warning/50 bg-warning/5 p-3">
+        <div role="alert" className="grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
           <p className="font-medium text-strong">Before you can sign it</p>
           <ul className="grid gap-1">{shown.problems.map((words) => <li key={words}>{words}</li>)}</ul>
         </div>

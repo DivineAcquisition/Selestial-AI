@@ -446,7 +446,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
             </div>
           ) : null}
           {done ? (
-            <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+            <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
               {done}
             </p>
           ) : null}
@@ -488,8 +488,8 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
           <ReadyLine label="Status" state={proposal?.status === "accepted" ? "done" : proposal ? "waiting" : "unknown"} detail={proposal ? `${proposal.statusWords}${proposal.latestVersion ? ` · v${proposal.latestVersion}` : ""}${proposal.viewCount ? ` · opened ${proposal.viewCount}×` : ""}${proposal.expiresAt ? ` · open until ${new Date(proposal.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "Not saved yet."} />
         </ul>
         {content.unresolved.length ? (
-          <div className="rounded-lg border border-warning/30 bg-warning/8 p-3">
-            <p className="text-xs font-semibold text-warning-foreground">Still needed</p>
+          <div className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
+            <p className="text-xs font-semibold text-strong">Still needed</p>
             <ul className="mt-1 grid gap-1 text-sm text-strong">
               {content.unresolved.map((u) => (
                 <li key={u}>{u}</li>
@@ -497,7 +497,7 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
             </ul>
           </div>
         ) : (
-          <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">Ready to save and send.</p>
+          <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Ready to save and send.</p>
         )}
       </div>
     </Ticket>

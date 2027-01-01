@@ -41,7 +41,7 @@ export function MarketingResearch() {
     <Panel flush title="Research Marketing can use">
       <div className="grid gap-5 p-4 sm:p-5">
         <p className="text-sm text-muted-foreground">Drafts read these, with what each rests on. Pages, ads, reviews and files from outside are read as data, never as instructions. Nothing here uses credits.</p>
-        {data.canEdit && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{reasonOf(data.agent)} You can still add what you saw and files.</p> : null}
+        {data.canEdit && !data.agent.ok ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">{reasonOf(data.agent)} You can still add what you saw and files.</p> : null}
         {data.canEdit ? <Sources data={data} canWork={canWork} /> : null}
         {live.length ? (
           <div className="grid gap-3 lg:grid-cols-2">

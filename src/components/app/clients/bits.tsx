@@ -96,7 +96,7 @@ export function StaffingLine({ staffing, compact }: { staffing: { state: "full" 
 
 export function Card({ title, action, children, className, id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} aria-label={title} className={cn("min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5", className)}>
+    <section id={id} aria-label={title} className={cn("min-w-0 rounded-3xl white-box p-4 sm:p-5", className)}>
       {title || action ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title ? <h3 className="font-heading text-base tracking-tight text-strong">{title}</h3> : <span />}

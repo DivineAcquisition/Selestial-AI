@@ -38,7 +38,7 @@ export function PlaybookHistory({ agent }: { agent: PlaybookAgent }) {
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No saved changes yet. The first save will appear here.</p>
       ) : (
-        <ol className="grid divide-y divide-border rounded-xl border border-border bg-card" aria-label="Saved changes, newest first">
+        <ol className="grid divide-y divide-border rounded-xl white-box" aria-label="Saved changes, newest first">
           {rows.map((row) => (
             <li key={row.id} className="grid gap-0.5 px-4 py-3 text-sm">
               <p>

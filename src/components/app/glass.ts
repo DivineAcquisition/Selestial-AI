@@ -10,7 +10,8 @@
  */
 import { cn } from "@/lib/utils";
 
-export const WHITE = "border border-white bg-white/75 shadow-[0_0_0_1px_rgb(33_26_53/.075),0_14px_26px_-22px_rgb(33_26_53/.34)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[.045] dark:shadow-none";
+/** Drawn by `white-box` in globals.css, so a box written by hand is the same one. */
+export const WHITE = "white-box";
 export const TRACE = "shadow-[0_0_0_1.5px_var(--color-brand-500),0_14px_26px_-22px_rgb(33_26_53/.34)] dark:border-transparent dark:shadow-[0_0_0_1.5px_var(--color-brand-400)]";
 export const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 /** A white box that is itself a press. */

@@ -231,7 +231,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
   return (
     <div className="mt-4 grid gap-4">
       {said ? (
-        <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {said}
         </p>
       ) : null}

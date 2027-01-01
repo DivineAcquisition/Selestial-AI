@@ -106,7 +106,7 @@ function Group({ id, title, count, children }: { id: string; title: string; coun
 
 function Card({ outcome, children }: { outcome: Outcome; children?: React.ReactNode }) {
   return (
-    <li className="grid gap-2 rounded-xl border border-border bg-card p-3.5">
+    <li className="grid gap-2 rounded-xl white-box p-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <AgentAvatar agent={avatarOf(outcome)} size="xs" />
         <p className="min-w-0 flex-1 basis-40 text-sm font-medium text-strong">{outcome.title}</p>

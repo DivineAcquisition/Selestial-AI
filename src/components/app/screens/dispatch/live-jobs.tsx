@@ -265,12 +265,12 @@ function LiveJobs() {
       {data ? <Summary summary={data.summary} attention={state.filters.attention} onAttention={() => setFilters({ ...state.filters, attention: !state.filters.attention })} /> : null}
 
       {sms && sms.state !== "ready" ? (
-        <p role="status" className="mb-3 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
+        <p role="status" className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           Texting is not ready, so reminders and check-in texts do not reach cleaners: {sms.blockers.map((blocker) => blocker.words).join(" ")} Call them, and record what they tell you here.
         </p>
       ) : null}
-      {data?.dispatchPaused ? <p className="mb-3 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">Dispatch is paused: open places are not offered on their own.</p> : null}
-      {data?.qualityPaused ? <p className="mb-3 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">Quality is paused: submitted visits wait unreviewed, and none of them counts as passed.</p> : null}
+      {data?.dispatchPaused ? <p className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Dispatch is paused: open places are not offered on their own.</p> : null}
+      {data?.qualityPaused ? <p className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Quality is paused: submitted visits wait unreviewed, and none of them counts as passed.</p> : null}
       {data?.truncated ? (
         <div className="mb-3">
           <Incomplete what="visits" shown={data.visits.length} total={data.total} />
@@ -534,7 +534,7 @@ function Summary({ summary, attention, onAttention }: { summary: Day["summary"];
               {inner}
             </button>
           ) : (
-            <div key={d.key} title={d.def} className="rounded-xl border border-border bg-card px-3 py-2">
+            <div key={d.key} title={d.def} className="rounded-xl white-box px-3 py-2">
               {inner}
             </div>
           );
@@ -690,7 +690,7 @@ function AddressAttention({ visits, manager }: { visits: Visit[]; manager: boole
   if (visits.length === 0) return null;
   const lookable = visits.filter((v) => v.field.unmapped && v.field.unmapped.why !== "address_incomplete");
   return (
-    <section aria-label="Address needs attention" className="grid gap-2 rounded-xl border border-border bg-card p-3">
+    <section aria-label="Address needs attention" className="grid gap-2 rounded-xl white-box p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-strong">Address needs attention · {visits.length}</h3>
         {manager && lookable.length ? (

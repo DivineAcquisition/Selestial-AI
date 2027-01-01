@@ -80,7 +80,7 @@ export function RequestList({ companyId, seesCompany, onOpen, onReport, compact 
         <ul className="grid gap-1.5" aria-label="Support requests">
           {rows.map((row) => (
             <li key={row.id}>
-              <button type="button" onClick={() => onOpen(row.id)} className="grid w-full gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+              <button type="button" onClick={() => onOpen(row.id)} className="grid w-full gap-1 rounded-xl white-box px-3 py-2.5 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
                 <span className="flex min-w-0 items-start gap-2">
                   {row.unread ? <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" aria-label="New reply" role="img" /> : null}
                   <span className={cn("min-w-0 flex-1 text-sm font-medium text-strong", compact ? "line-clamp-2" : "truncate")}>{row.subject}</span>

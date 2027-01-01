@@ -39,10 +39,10 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
     moveFocus.current = false;
     title.current?.focus();
   }, [open, applied]);
-  if (preview === undefined) return <div data-loading className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Checking this fix…</div>;
+  if (preview === undefined) return <div data-loading className="rounded-xl white-box p-3 text-sm text-muted-foreground">Checking this fix…</div>;
   if (!open && !applied) {
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl white-box p-3">
         <Wrench className="size-4 shrink-0 text-brand-300" aria-hidden />
         <span className="min-w-0 flex-1 text-sm font-medium text-strong">{preview.title}</span>
         {preview.state === "ready" ? null : <span className="text-xs text-muted-foreground">{preview.state === "not_allowed" ? "Needs someone else" : "Nothing to do"}</span>}

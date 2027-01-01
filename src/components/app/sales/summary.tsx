@@ -31,10 +31,10 @@ export function Lines({ visit, title }: { visit: NonNullable<Booking["visit"]>; 
 }
 
 export function NeedsList({ needs }: { needs: Need[] }) {
-  if (!needs.length) return <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">Nothing missing.</p>;
+  if (!needs.length) return <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Nothing missing.</p>;
   return (
-    <div className="rounded-lg border border-warning/30 bg-warning/8 p-3">
-      <p className="text-xs font-semibold text-warning-foreground">Still needed</p>
+    <div className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
+      <p className="text-xs font-semibold text-strong">Still needed</p>
       <ul className="mt-1.5 grid gap-1 text-sm">
         {needs.map((need) => (
           <li key={need.key}>
@@ -96,7 +96,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
         >
           <div className="grid gap-4">
             {summary.override ? (
-              <div className="rounded-lg border border-warning/30 bg-warning/8 p-2.5 text-xs">
+              <div className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-2.5 text-xs">
                 <p className="font-medium text-strong">Price changed by staff</p>
                 <p className="text-muted-foreground">
                   Calculated {summary.override.referenceCents !== null ? money(summary.override.referenceCents) : "—"} → proposed {money(summary.override.proposedCents)}. {summary.override.reason ? `Reason: ${summary.override.reason}` : "Needs a reason."}
@@ -148,7 +148,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
         </Ticket>
       </section>
       {summary.contribution ? (
-        <details className="rounded-2xl border border-border bg-card px-4 py-3">
+        <details className="rounded-2xl white-box px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-strong">Estimated costs (Owner only)</summary>
           <div className="mt-3 grid gap-1.5 text-sm">
             {summary.contribution.result ? (

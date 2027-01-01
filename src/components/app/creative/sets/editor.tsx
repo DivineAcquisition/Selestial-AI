@@ -168,7 +168,7 @@ export function AdEditor({ premium, item, brand, assets, library, canEdit, onSav
               const makes = shot.source.kind === "image" || shot.source.kind === "clip";
               const name = pair ? (index === 0 ? "Before" : "After") : item.format === "carousel" ? `Card ${index + 1}` : draft.shots.length === 1 ? "Picture" : `Shot ${index + 1}`;
               return (
-                <div key={shot.key} role="group" aria-label={name} className="grid gap-3 rounded-2xl border border-border bg-card p-3 sm:grid-cols-[4.5rem_minmax(0,1fr)]">
+                <div key={shot.key} role="group" aria-label={name} className="grid gap-3 rounded-2xl white-box p-3 sm:grid-cols-[4.5rem_minmax(0,1fr)]">
                   <div className="size-18 overflow-hidden rounded-xl bg-muted">
                     {asset?.url && asset.kind !== "video" ? (
                       // eslint-disable-next-line @next/next/no-img-element -- stored files, small preview

@@ -172,7 +172,7 @@ function RadiusCard({ radius, canEdit, onChange, onRemove }: { radius: Radius; c
   const [coordProblem, setCoordProblem] = useState<string | null>(null);
   const located = Number.isFinite(radius.lat) && Number.isFinite(radius.lng) && !(radius.lat === 0 && radius.lng === 0);
   return (
-    <li className="grid gap-4 rounded-2xl border border-border bg-card p-4 @3xl:grid-cols-[1fr_280px]">
+    <li className="grid gap-4 rounded-2xl white-box p-4 @3xl:grid-cols-[1fr_280px]">
       <div className="grid content-start gap-3">
         <div className="flex items-start justify-between gap-2">
           <Field label="Name" className="flex-1">
@@ -246,7 +246,7 @@ function Tester({ draft }: { draft: Coverage }) {
   const result = address.postalCode.trim() || address.lat !== undefined ? evaluateCoverage(draft, address) : null;
   // The same rule the public form uses, so the answer here is the one a customer gets.
   const online = result ? bookingArea(draft, address) : null;
-  const tone = !result ? "" : result.state === "in" || result.state === "anywhere" ? "border-success/30 bg-success/8" : result.state === "out" ? "border-destructive/30 bg-destructive/6" : "border-warning/30 bg-warning/8";
+  const tone = !result ? "" : result.state === "in" || result.state === "anywhere" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : result.state === "out" ? "border-destructive/30 bg-destructive/6" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15";
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 @lg:grid-cols-[1fr_140px]">

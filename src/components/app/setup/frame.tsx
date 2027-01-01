@@ -21,7 +21,7 @@ export function SetupLine({ steps, index }: { steps: readonly { label: string }[
 /** Something that can wait, one press away. */
 export function More({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <details className="group mx-auto w-full max-w-3xl rounded-2xl border border-border bg-card">
+    <details className="group mx-auto w-full max-w-3xl rounded-2xl white-box">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-[15px] font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500 sm:px-5">
         {title}
         {note ? <span className="shrink-0 rounded-full bg-warning/12 px-2.5 py-0.5 text-xs whitespace-nowrap font-semibold text-warning-foreground">{note}</span> : null}

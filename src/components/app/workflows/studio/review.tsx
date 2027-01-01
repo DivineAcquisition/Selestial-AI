@@ -159,8 +159,8 @@ export function ReviewSheet({
 
 function Check({ ok, words, children }: { ok: boolean; words: string; children?: React.ReactNode }) {
   return (
-    <li className={cn("flex gap-2.5 rounded-xl border px-3 py-2.5 text-sm", ok ? "border-border bg-card" : "border-warning/40 bg-warning/10")}>
-      {ok ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" /> : words.startsWith("This version hasn") ? <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />}
+    <li className={cn("flex gap-2.5 rounded-xl border px-3 py-2.5 text-sm", ok ? "border-border bg-card" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
+      {ok ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" /> : words.startsWith("This version hasn") ? <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />}
       <div className="grid min-w-0 gap-1">
         <p className="font-medium text-strong">
           <span className="sr-only">{ok ? "Done: " : "To do: "}</span>

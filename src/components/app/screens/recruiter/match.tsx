@@ -150,7 +150,7 @@ function Group({ title, rows, applicationId, open, points }: { title: string; ro
 function Line({ row, applicationId, open, points }: { row: Result; applicationId: Id<"applications">; open: boolean; points?: boolean }) {
   const look = STATE[row.state];
   return (
-    <li className="grid gap-1 rounded-xl border border-border bg-card px-3 py-2" data-testid={`result-${row.key}`}>
+    <li className="grid gap-1 rounded-xl white-box px-3 py-2" data-testid={`result-${row.key}`}>
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 font-medium text-strong">{row.label}</span>
         <span className={cn("flex shrink-0 items-center gap-1 text-xs font-medium", look.tone)}>

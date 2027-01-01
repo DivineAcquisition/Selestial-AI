@@ -140,7 +140,7 @@ export function FreeStartPaywall({ companyId, monthlyCents, freeCredits, card = 
             ) : method === "consent" && onFile ? (
               <>
                 <MethodRow card={onFile} />
-                <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm">
+                <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm">
                   <p className="text-strong">
                     Billing charges your default payment method. A card you add here becomes the default for {DEFAULT_CARD_USES}, in place of {methodName(onFile)}.
                   </p>

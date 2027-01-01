@@ -108,7 +108,7 @@ function LockedExport({ companyId }: { companyId: Id<"companies"> }) {
   const { busy, error, run } = useRun();
   const latest = rows?.find((row) => row.status === "ready" || row.status === "preparing") ?? null;
   return (
-    <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-export">
+    <section className="rounded-3xl white-box p-6" aria-labelledby="locked-export">
       <h2 id="locked-export" className="text-sm font-semibold text-strong">
         Your records are still yours
       </h2>
@@ -177,7 +177,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
 
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 sm:px-6">
         <div className="mx-auto mt-4 grid max-w-4xl gap-5 lg:mt-10 lg:grid-cols-[1.25fr_1fr]">
-          <section className="rounded-3xl border border-border bg-card p-6 shadow-[0_30px_80px_-40px_rgba(41,20,110,0.45)] sm:p-8" aria-labelledby="locked-title">
+          <section className="rounded-3xl white-box p-6 sm:p-8" aria-labelledby="locked-title">
             <div className="flex items-center gap-3">
               <span className="relative flex size-12 items-center justify-center rounded-2xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20" aria-hidden>
                 <Lock className="size-6" />
@@ -205,7 +205,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                   <span className="mt-1 block font-heading text-4xl tracking-tight text-strong tabular-nums">{amount}</span>
                 </span>
                 {daysLeft !== null ? (
-                  <span className="rounded-xl border border-border bg-card px-3 py-2 text-right">
+                  <span className="rounded-xl white-box px-3 py-2 text-right">
                     <span className="block text-xs text-muted-foreground">Agents stop in</span>
                     <span className="block text-sm font-semibold text-strong tabular-nums">
                       {daysLeft} day{daysLeft === 1 ? "" : "s"}
@@ -252,7 +252,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
           </section>
 
           <aside className="grid content-start gap-5">
-            <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-timeline">
+            <section className="rounded-3xl white-box p-6" aria-labelledby="locked-timeline">
               <h2 id="locked-timeline" className="text-sm font-semibold text-strong">
                 What happened
               </h2>
@@ -261,7 +261,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
               </div>
             </section>
 
-            <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-running">
+            <section className="rounded-3xl white-box p-6" aria-labelledby="locked-running">
               <h2 id="locked-running" className="text-sm font-semibold text-strong">
                 While it&rsquo;s locked
               </h2>

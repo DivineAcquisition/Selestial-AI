@@ -129,7 +129,7 @@ export function OpenPurchases() {
   }, [open, companyId, refresh, quietly]);
   if (!rows?.length) return null;
   return (
-    <section aria-label="Open purchases" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
+    <section aria-label="Open purchases" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3">
       <p className="text-sm font-semibold text-strong">Open purchases</p>
       <p className="text-xs text-muted-foreground">{rows.every((row) => row.state === "page_open") ? "You haven't paid for these yet. Finish one, or start over to choose something else." : "Billing hasn't finished confirming these. Please don't buy them again."}</p>
       <ul className="mt-2 grid gap-1.5">

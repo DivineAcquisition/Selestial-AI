@@ -202,7 +202,7 @@ function MoveStage({ detail, now }: { detail: Detail; now: number }) {
           </Field>
         ) : null}
         {blockers.length > 0 ? (
-          <ul className="grid gap-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground" role="alert">
+          <ul className="grid gap-1 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong" role="alert">
             {blockers.map((blocker) => (
               <li key={blocker}>{blocker}</li>
             ))}
@@ -287,7 +287,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
   return (
     <div className="grid gap-5">
       {detail.match.state === "needs_review" ? (
-        <div className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3.5" role="status">
+        <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5" role="status">
           <p className="text-sm font-semibold text-strong">Is this someone already on record?</p>
           <p className="text-xs text-muted-foreground">The contact details partly match a customer you have. Sales waits for your answer so one person never becomes two records, or two people one.</p>
           <ul className="grid gap-1.5">
@@ -319,7 +319,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
       ) : null}
 
       {detail.reach && !detail.reach.ok ? (
-        <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-warning-foreground" role="status">
+        <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Sales cannot message this person by {detail.reach.channel === "sms" ? "text" : "email"}: {detail.reach.words}
@@ -476,7 +476,7 @@ function QuoteTab({ detail, now }: { detail: Detail; now: number }) {
         {workspace ? <OpenLink href={workspace}>Open in the booking workspace</OpenLink> : null}
       </div>
       {quote.status === "awaiting_approval" ? (
-        <p className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-strong" role="status">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           This quote waits for a person before it goes out. Decide it in Approvals. To change it, edit the booking workspace and the agent quotes again.
         </p>
       ) : null}
@@ -488,7 +488,7 @@ function QuoteTab({ detail, now }: { detail: Detail; now: number }) {
         </div>
       ) : null}
       {quote.acceptance ? (
-        <p className="rounded-xl border border-success/40 bg-success/10 px-3.5 py-3 text-sm text-strong" role="status">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           {quote.acceptance.name} accepted {whenLabel(quote.acceptance.at, now, timezone)}. An acceptance is a yes to the price and scope. The booking is confirmed separately, under Booking.
         </p>
       ) : null}
@@ -571,7 +571,7 @@ function Slots({ detail, now }: { detail: Detail; now: number }) {
       </div>
       <FormError message={error} />
       {saved ? (
-        <p className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm text-strong" role="status">
+        <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong" role="status">
           Saved. The agent requests the booking for this time, and the booking checks capacity as it holds it.
         </p>
       ) : null}
@@ -663,9 +663,9 @@ function Booking({ detail, now }: { detail: Detail; now: number }) {
   if (booking.status === "confirmed") {
     return (
       <div className="grid gap-4">
-        <div className="rounded-xl border border-success/40 bg-success/10 p-4" role="status">
+        <div className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4" role="status">
           <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-            <CalendarCheckIcon className="size-4 text-success" aria-hidden />
+            <CalendarCheckIcon className="size-4 text-brand-300" aria-hidden />
             Booked{detail.timing.slot ? ` for ${whenLabel(detail.timing.slot.startsAt, now, timezone)}` : ""}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">The visit is with Dispatch, which finds and confirms the crew. A booking is not the same as a crew that has accepted: Dispatch shows that.</p>

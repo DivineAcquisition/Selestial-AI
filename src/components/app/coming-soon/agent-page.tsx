@@ -40,13 +40,13 @@ export function ComingSoonAgentPage({ agent }: { agent: ComingSoonAgent }) {
         </ul>
       </section>
       {agent.availableNow?.length ? (
-        <section aria-labelledby="now" className="grid gap-3 rounded-2xl border border-success/30 bg-success/[0.06] p-4 sm:p-5">
+        <section aria-labelledby="now" className="grid gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4 sm:p-5">
           <h2 id="now" className="flex items-center gap-2 text-sm font-semibold text-strong">
-            <CheckCircle2 aria-hidden className="size-4 text-success-foreground" />
+            <CheckCircle2 aria-hidden className="size-4 text-brand-300" />
             Available today
           </h2>
           {agent.availableNow.map((row) => (
-            <Link key={row.path} href={row.path} className="group flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40">
+            <Link key={row.path} href={row.path} className="group flex flex-wrap items-center justify-between gap-2 rounded-xl white-box px-4 py-3 hover:border-brand-500/40">
               <span>
                 <span className="block text-sm font-medium text-strong">{row.label}</span>
                 <span className="block text-sm text-muted-foreground">{row.detail}</span>
@@ -63,7 +63,7 @@ export function ComingSoonAgentPage({ agent }: { agent: ComingSoonAgent }) {
 
 function Hero({ agent }: { agent: ComingSoonAgent }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl border border-border bg-card px-5 py-8 sm:px-8 sm:py-10">
+    <section className="relative isolate overflow-hidden rounded-3xl white-box px-5 py-8 sm:px-8 sm:py-10">
       <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(70%_60%_at_15%_0%,color-mix(in_oklab,var(--color-brand-500)_22%,transparent),transparent)]" />
       <div aria-hidden className="absolute -right-24 -bottom-24 -z-10 size-72 rounded-full bg-brand-500/10 blur-3xl" />
       <div className="grid items-center gap-6 md:grid-cols-[auto_1fr_auto]">
@@ -100,7 +100,7 @@ function CapabilityCard({ capability, index }: { capability: Capability; index: 
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.4, delay: index * 0.07 }}
-      className="group grid content-start gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:border-brand-500/40"
+      className="group grid content-start gap-3 rounded-2xl white-box p-3 transition-colors hover:border-brand-500/40"
     >
       <div aria-hidden className="h-32 overflow-hidden rounded-xl border border-border bg-background p-3">
         <Mock kind={capability.mock} />
@@ -146,9 +146,9 @@ function RequestAccess({ agent }: { agent: ComingSoonAgent }) {
           ) : null}
         </div>
         {asked ? (
-          <div className="grid content-start gap-3 rounded-xl border border-success/40 bg-success/[0.07] p-4" role="status">
+          <div className="grid content-start gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4" role="status">
             <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-              <BellRing aria-hidden className="size-4 text-success-foreground" />
+              <BellRing aria-hidden className="size-4 text-brand-300" />
               {mine?.status === "declined" ? "Your request is on file" : "You're on the early access list"}
             </p>
             <p className="text-sm text-muted-foreground">

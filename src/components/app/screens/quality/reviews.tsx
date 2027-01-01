@@ -129,7 +129,7 @@ export function ReviewBody({ reviewId }: { reviewId: Id<"qualityReviews"> }) {
       ) : null}
       {review.case ? <p className="text-sm">Case: <OpenLink href={`${QUALITY_PATH}/cases?open=${review.case.id}`}>{review.case.title}</OpenLink></p> : null}
       {manage && !review.decision && review.status !== "superseded" ? (
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+        <section className="grid gap-3 rounded-2xl white-box p-4">
           <h3 className="text-sm font-semibold text-strong">Decide</h3>
           <TextArea placeholder={review.recommendation !== "approve" ? "Say why, if you approve against Quality's recommendation" : "Note (optional)"} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex flex-wrap gap-2">

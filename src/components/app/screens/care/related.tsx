@@ -26,7 +26,7 @@ export function CareOnRecord({ target, quietWhenEmpty = false, className }: { ta
   if (data === undefined) return null;
   if (data.rows.length === 0 && quietWhenEmpty) return null;
   return (
-    <section aria-label="Care" className={cn("grid content-start gap-2.5 rounded-2xl border border-border bg-card p-4", className)}>
+    <section aria-label="Care" className={cn("grid content-start gap-2.5 rounded-2xl white-box p-4", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-strong">
           <AgentAvatar agent="customer-care" size="xs" />

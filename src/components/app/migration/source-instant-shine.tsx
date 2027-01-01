@@ -175,7 +175,7 @@ export function InstantShinePanel() {
           </p>
         ) : null}
       </div>
-      {report?.consistent === false ? <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">Instant Shine changed while this export was taken. Take a new export before staging.</p> : null}
+      {report?.consistent === false ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Instant Shine changed while this export was taken. Take a new export before staging.</p> : null}
       <FormError message={error} />
 
       {report ? (
@@ -187,7 +187,7 @@ export function InstantShinePanel() {
           </div>
 
           {delta && delta.added.length + delta.changed.length + delta.removed.length ? (
-            <article className="grid gap-3 rounded-xl border border-warning/40 bg-warning/5 p-4" aria-labelledby="since-last">
+            <article className="grid gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4" aria-labelledby="since-last">
               <h3 id="since-last" className="text-sm font-semibold text-strong">
                 Since your last export
               </h3>

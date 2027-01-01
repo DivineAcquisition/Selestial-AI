@@ -27,7 +27,7 @@ export type Launch = NonNullable<FunctionReturnType<typeof api.marketingLaunches
 export type LaunchChannel = Launch["channels"][number];
 export type Step = "what" | "plan" | "review" | "live";
 export const LAUNCH_PATH = "/app/agents/marketing/launch";
-export const card = "rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6";
+export const card = "rounded-3xl white-box p-4 sm:p-6";
 export const isMeta = (channel: Channel) => channel.startsWith("meta");
 
 /** Which screen, kept in the address so a refresh, a phone or a link from someone else opens the same one. */

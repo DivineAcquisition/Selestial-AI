@@ -215,11 +215,11 @@ export function HealthSummary({ companyId, onOpen }: { companyId: Id<"companies"
   if (health === undefined) return null;
   const needs = health.rows.filter((row) => row.tone === "problem" || row.tone === "attention");
   return (
-    <section aria-label="Account health" className={cn("grid gap-2 rounded-2xl border p-3", needs.length ? "border-warning/40 bg-warning/5" : "border-border bg-card")}>
+    <section aria-label="Account health" className={cn("grid gap-2 rounded-2xl border p-3", needs.length ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card")}>
       {needs.length ? (
         <>
           <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-            <AlertTriangle className="size-4 text-warning-foreground" aria-hidden />
+            <AlertTriangle className="size-4 text-brand-300" aria-hidden />
             {needs.length === 1 ? "One part of your account needs a look" : `${needs.length} parts of your account need a look`}
           </p>
           <ul className="grid gap-1 pl-6 text-sm">

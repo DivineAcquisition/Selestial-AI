@@ -194,7 +194,7 @@ export function MessageDesigner({
         <RadioGroup<MessageMode> value={mode} onValueChange={(next) => onChange(switchMode(clean, next, spec))} options={modeOptions} disabled={disabled} density="compact" />
       </Field>
       {usesAi && !ai.ready ? (
-        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-strong">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           {ai.why ?? "AI writing can’t run yet."} Until it can, {mode === "personalize" ? "the message goes without the personal line" : "the agent’s standard wording goes"}. You can still draft and test this.
         </p>
       ) : null}

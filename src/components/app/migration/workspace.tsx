@@ -127,8 +127,8 @@ function Frame() {
       </header>
 
       {view.inSupport ? (
-        <p className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-strong">
-          <Sparkles className="size-3.5 text-warning" aria-hidden />
+        <p className="flex items-center gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
+          <Sparkles className="size-3.5 text-brand-300" aria-hidden />
           You&apos;re preparing this migration in a support session. Your changes are recorded as yours and shown to the company as Selestial Support. Leave questions on records you can&apos;t settle; the company&apos;s Owner or a Manager starts the import, and only the Owner releases it.
         </p>
       ) : view.migration.assisted.length ? (
@@ -181,7 +181,7 @@ function Frame() {
         </nav>
 
         <main className="min-w-0">
-          <div className="grid min-w-0 gap-5 rounded-2xl border border-border bg-card p-5 sm:p-7 [&>*]:min-w-0">
+          <div className="grid min-w-0 gap-5 rounded-3xl white-box p-5 sm:p-7 [&>*]:min-w-0">
             {locked && step !== "import" ? (
               <p className="flex gap-2 rounded-xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -197,7 +197,7 @@ function Frame() {
             {step === "source" ? <SourceStep /> : step === "files" ? <FilesStep /> : step === "organize" ? <OrganizeStep /> : step === "review" ? <ReviewStep /> : step === "import" ? <ImportStep /> : <VerifyStep />}
             <FormError message={error} />
           </div>
-          <details className="mt-4 rounded-2xl border border-border bg-card xl:hidden">
+          <details className="mt-4 rounded-2xl white-box xl:hidden">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-strong focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial&apos;s guide and findings
@@ -209,7 +209,7 @@ function Frame() {
         </main>
 
         <aside className="sticky top-20 hidden xl:block" aria-label="Selestial's guide and findings">
-          <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="rounded-3xl white-box p-5">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-strong">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial

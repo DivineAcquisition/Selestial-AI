@@ -51,7 +51,7 @@ export function MyWorkflows({ rows, filters, setFilters, powers, here, partial }
           <Select aria-label="Starts when" density="compact" value={filters.trigger || null} emptyLabel="Any start" placeholder="Any start" options={triggers} onValueChange={(trigger) => setFilters({ trigger: trigger ?? "" })} />
         </div>
       </div>
-      {partial ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-xs text-strong">{partial}</p> : null}
+      {partial ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-xs text-strong">{partial}</p> : null}
       {error ? (
         <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-2 text-xs text-destructive-foreground">
           {error}
@@ -67,7 +67,7 @@ export function MyWorkflows({ rows, filters, setFilters, powers, here, partial }
       ) : shown.length === 0 ? (
         <NoMatches onClear={clear} />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl white-box">
           <table className="w-full text-left text-sm" aria-label="Workflows">
             <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground max-md:sr-only">
               <tr>

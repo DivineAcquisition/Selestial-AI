@@ -39,7 +39,7 @@ export function RightNow() {
     .map(({ item }) => item);
   if (!top.length) return null;
   return (
-    <section aria-labelledby="right-now-title" className="rounded-2xl border border-border bg-card p-4">
+    <section aria-labelledby="right-now-title" className="rounded-2xl white-box p-4">
       <h2 id="right-now-title" className="text-sm font-semibold text-strong">
         Right now
       </h2>

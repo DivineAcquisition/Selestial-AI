@@ -159,10 +159,10 @@ export function SecretReveal({ open, onClose, title, what, value, notes }: { ope
           />
           {value ? <CopySecret value={value} what={what} /> : null}
         </div>
-        <ul className="grid gap-2 rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm">
+        <ul className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
           {notes.map((note) => (
             <li key={note} className="flex items-start gap-2">
-              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
               <span className="text-strong">{note}</span>
             </li>
           ))}
@@ -190,7 +190,7 @@ export const SECRET_NOTES = [
 /** A tile with a label and a number, written in words for screen readers too. */
 export function Figure({ label, value, hint, tone }: { label: string; value: string | number; hint?: string; tone?: "attention" }) {
   return (
-    <div className="min-w-0 rounded-xl border border-border bg-card px-4 py-3">
+    <div className="min-w-0 rounded-xl white-box px-4 py-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={cn("mt-0.5 font-heading text-xl tracking-tight tabular-nums", tone === "attention" ? "text-warning-foreground" : "text-strong")}>{value}</dd>
       {hint ? <dd className="mt-0.5 text-xs text-muted-foreground">{hint}</dd> : null}
@@ -201,7 +201,7 @@ export function Figure({ label, value, hint, tone }: { label: string; value: str
 /** Shown on Keys, Webhooks and Usage before access is granted. */
 export function NotYetGranted() {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+    <div className="rounded-2xl white-box px-5 py-10 text-center">
       <p className="text-base font-semibold text-strong">Developer access isn&rsquo;t active</p>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
         Developer access is by invitation. Ask for it on the{" "}

@@ -314,8 +314,8 @@ function SearchAuthorization(props: {
   const { per, count, ceiling } = props;
   if (props.done) {
     return (
-      <p className="flex items-start gap-2 rounded-xl border border-success/30 bg-success/8 px-3.5 py-3 text-sm text-foreground">
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> Started. Businesses appear on the next screen as they are checked; none is written to until you approve the campaign.
+      <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-foreground">
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> Started. Businesses appear on the next screen as they are checked; none is written to until you approve the campaign.
       </p>
     );
   }

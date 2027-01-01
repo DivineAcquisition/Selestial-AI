@@ -39,7 +39,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
 
   return (
     <section aria-labelledby="objectives-title" className="grid gap-3">
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="rounded-3xl white-box p-4 sm:p-5">
         <h2 id="objectives-title" className="font-heading text-lg tracking-tight text-strong">
           {agent ? "What should Recruiter accomplish?" : "What would you like your team to accomplish?"}
         </h2>
@@ -91,7 +91,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
       </div>
 
       {rows && rows.length > 0 ? (
-        <div className="rounded-2xl border border-border bg-card">
+        <div className="rounded-2xl white-box">
           <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
             <h3 className="font-heading text-base tracking-tight text-strong">Active objectives</h3>
             <Link href="/app/objectives" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">

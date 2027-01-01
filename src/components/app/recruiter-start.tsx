@@ -124,7 +124,7 @@ export function RecruiterStart() {
   const notice = (
     <>
       {linkProblem ? (
-        <p role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+        <p role="alert" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           {linkProblem}
         </p>
       ) : null}

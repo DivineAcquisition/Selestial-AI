@@ -161,12 +161,12 @@ function StepRow({ plan, step, checked, onToggle }: { plan: Plan; step: Step; ch
             </p>
           ) : null}
           {step.why && step.state !== "done" ? (
-            <p role={step.state === "failed" || step.state === "blocked" ? "alert" : undefined} className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
+            <p role={step.state === "failed" || step.state === "blocked" ? "alert" : undefined} className="mt-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
               {step.why}
             </p>
           ) : null}
           {step.result ? (
-            <div className="mt-2 grid gap-1 rounded-lg border border-success/30 bg-success/5 px-2.5 py-2 text-xs">
+            <div className="mt-2 grid gap-1 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-2 text-xs">
               <p className="font-medium text-strong">{step.result.summary}</p>
               {step.result.verified ? (
                 <p className={step.result.verified.ok ? "text-success" : "text-destructive"}>

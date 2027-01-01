@@ -290,7 +290,7 @@ export function Warnings({ warnings }: { warnings: { code: string; severity: "cr
   return (
     <ul className="grid grid-cols-1 gap-1.5">
       {warnings.map((w, i) => (
-        <li key={`${w.code}-${i}`} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", w.severity === "critical" ? "border-destructive/30 bg-destructive/[0.06] text-strong" : w.severity === "warning" ? "border-warning/40 bg-warning/10 text-strong" : "border-border bg-muted/40 text-muted-foreground")}>
+        <li key={`${w.code}-${i}`} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", w.severity === "critical" ? "border-destructive/30 bg-destructive/[0.06] text-strong" : w.severity === "warning" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "border-border bg-muted/40 text-muted-foreground")}>
           <span className="font-medium">{w.severity === "critical" ? "Problem: " : w.severity === "warning" ? "Check: " : "Note: "}</span>
           {w.message}
         </li>

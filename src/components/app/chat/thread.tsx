@@ -223,7 +223,7 @@ function WorkLog({ steps: all }: { steps: Step[] }) {
   const shared = steps.flatMap((step) => (step.tool === "ask_team" && step.status === "done" ? (sharedOf(step) ?? []) : []));
   return (
     <div className="grid gap-2">
-    <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl white-box">
       <button type="button" onClick={() => setExpanded(!shown)} aria-expanded={shown} className={cn("flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500", shown && "border-b border-border")}>
         <Sparkles className="size-3.5 text-brand-300" aria-hidden />
         <span className={cn("font-medium text-strong", working && "live-shimmer-text")}>{working ? "Working" : `${steps.length} step${steps.length === 1 ? "" : "s"}`}</span>
@@ -358,7 +358,7 @@ function ArtifactCard({ artifact, version }: { artifact: Artifact | undefined; v
   const { openArtifact } = useChat();
   if (!artifact) return null;
   return (
-    <button type="button" onClick={() => openArtifact(artifact.artifactId)} className="group flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <button type="button" onClick={() => openArtifact(artifact.artifactId)} className="group flex w-full items-center gap-3 rounded-xl white-box px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-300" aria-hidden>
         <FileText className="size-4.5" />
       </span>
@@ -550,7 +550,7 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
   }
   return (
     <form
-      className="mt-2 grid gap-2 rounded-xl border border-border bg-card p-3"
+      className="mt-2 grid gap-2 rounded-xl white-box p-3"
       aria-label="Remember this for next time"
       onSubmit={(event) => {
         event.preventDefault();

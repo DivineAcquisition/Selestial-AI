@@ -67,7 +67,7 @@ function ReviewCard({ item }: { item: Item }) {
   const open = item.status === "open";
   const decide = (outcome: "resolved" | "dismissed", note?: string) => run(() => resolve({ companyId, reviewId: item.id as Id<"knowledgeReviews">, outcome, note }));
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5">
+    <li className="grid gap-3 rounded-2xl white-box px-4 py-3.5 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">

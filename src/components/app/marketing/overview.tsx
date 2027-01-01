@@ -75,8 +75,8 @@ export function MarketingOverviewScreen() {
       ]}
       notice={
         overview && !overview.access.workspace.ok ? (
-          <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+          <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
             {overview.access.workspace.reason}
           </p>
         ) : null
@@ -127,7 +127,7 @@ function MarketingActivity({ overview }: { overview: MarketingOverview }) {
           ))}
         </div>
       ) : (
-        <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">No Marketing work in the last 7 days.</p>
+        <p className="rounded-2xl white-box px-4 py-3 text-sm text-muted-foreground">No Marketing work in the last 7 days.</p>
       )}
     </section>
   );
@@ -141,7 +141,7 @@ function MarketingPerformance({ overview }: { overview: MarketingOverview }) {
         <h2 id="marketing-results" className="font-heading type-section text-strong">
           Results
         </h2>
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-2xl white-box">
           {[
             { href: `${MARKETING_PATH}/results`, title: "Campaign results", words: "From ad to booked job. What the ad platform reports and what your own records show are kept apart." },
             { href: `${MARKETING_PATH}/results?view=sources`, title: "Lead sources", words: "Where your customers come from, from your own records." },
@@ -164,7 +164,7 @@ function MarketingPerformance({ overview }: { overview: MarketingOverview }) {
           Weekly reviews waiting for you
         </h2>
         {overview.reviews.length ? (
-          <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+          <ul className="divide-y divide-border rounded-2xl white-box">
             {overview.reviews.map((r) => (
               <li key={r.id}>
                 <Link href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
@@ -179,7 +179,7 @@ function MarketingPerformance({ overview }: { overview: MarketingOverview }) {
             ))}
           </ul>
         ) : (
-          <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
+          <p className="rounded-2xl white-box px-4 py-3 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
         )}
         {overview.campaigns.some((c) => c.state === "launched" || c.state === "ended") ? (
           <ul className="grid gap-1.5 text-sm">

@@ -104,22 +104,22 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
         }
       />
       {done ? (
-        <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="mb-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {done}
         </p>
       ) : null}
       <FormError message={error} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Each visit</p>
           <p className="font-heading text-2xl text-strong tabular-nums">{current ? money(current.visitPriceCents) : "—"}</p>
           <p className="text-xs text-muted-foreground">{current?.rate}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Billing</p>
           <p className="text-sm text-strong">{data.billingWords}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Agreement</p>
           {data.agreement ? (
             <Link href={`/app/agreements/${data.agreement.id}`} className="text-sm font-medium text-brand-600 hover:underline">
@@ -131,7 +131,7 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
         </div>
       </div>
       {data.pendingVersions.length ? (
-        <p className="mb-3 rounded-lg border border-warning/30 bg-warning/8 px-3 py-2 text-sm">
+        <p className="mb-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
           Waiting for the Owner: {data.pendingVersions.map((v) => `${money(v.visitPriceCents)} per visit from ${v.effectiveFrom}`).join("; ")}. Visits keep the current price until it’s approved.
         </p>
       ) : null}

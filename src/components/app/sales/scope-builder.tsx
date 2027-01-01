@@ -57,7 +57,7 @@ export function ScopeBuilder({ rows, days, included, onChange }: { rows: ScopeRo
         const open = opened[key] ?? (!row.task.trim() || !kind);
         const words = row.extra ? "Extra, quoted separately" : r?.kind === "dates" && r.dates.length === 0 ? "No dates yet" : r?.kind === "weekdays" && r.days.length === 0 ? "No days yet" : when ? recurrenceWords(when) : "Which day?";
         return (
-          <div key={key} role="group" aria-label={name} className="rounded-[1.1rem] border border-border bg-card">
+          <div key={key} role="group" aria-label={name} className="rounded-2xl white-box">
             <button type="button" aria-expanded={open} aria-label={`${name}, ${words}`} onClick={() => setOpened({ ...opened, [key]: !open })} className="flex min-h-13 w-full items-center gap-3 rounded-[1.1rem] px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
               <span aria-hidden className="size-5 shrink-0 rounded-md" style={{ background: row.extra ? "transparent" : taskColor(i), boxShadow: row.extra ? "inset 0 0 0 2px #8f89a3" : undefined }} />
               <span className="min-w-0 flex-1 text-sm">

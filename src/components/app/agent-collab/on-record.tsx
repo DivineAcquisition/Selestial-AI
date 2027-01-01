@@ -19,7 +19,7 @@ export function ConversationsOnRecord({ table, id, className }: { table: "custom
   const rows = useQuery(api.agentCollab.forRecord, { companyId, table, id });
   if (!rows?.length) return null;
   return (
-    <section aria-label="Agent conversations" className={cn("grid content-start gap-2.5 rounded-2xl border border-border bg-card p-4", className)}>
+    <section aria-label="Agent conversations" className={cn("grid content-start gap-2.5 rounded-2xl white-box p-4", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-strong">Agent conversations</h3>
         <Link href={recordConversationsHref(table, id)} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">

@@ -144,7 +144,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
     <div className="grid gap-5">
       {reasons.element}
       {adding || assets.length === 0 ? (
-        <section aria-label="Add pictures" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+        <section aria-label="Add pictures" className="rounded-3xl white-box p-4 sm:p-5">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs font-medium text-strong">
             Add
@@ -207,7 +207,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whethe
       ) : null}
       {asset ? null : <FormError message={error} />}
       {assets.length === 0 ? (
-        <p className="rounded-[1.75rem] border border-dashed border-border bg-card px-5 py-12 text-center text-sm text-muted-foreground">No pictures yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
+        <p className="rounded-3xl white-box px-5 py-12 text-center text-sm text-muted-foreground">No pictures yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
       ) : (
         <ul className="columns-2 gap-3 @3xl/main:columns-3 @3xl/main:gap-4 @5xl/main:columns-4">
           {shown.map((row) => (
@@ -454,9 +454,9 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
         </p>
       ) : null}
       <FormError message={error} />
-      {blocked ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">“{blocked.label}” is a real job photo without marketing permission. Record permission under Pictures first.</p> : null}
-      {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
-      <section aria-label="What goes in it" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:grid-cols-2 sm:p-6">
+      {blocked ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">“{blocked.label}” is a real job photo without marketing permission. Record permission under Pictures first.</p> : null}
+      {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
+      <section aria-label="What goes in it" className="grid gap-5 rounded-3xl white-box p-4 @3xl/main:grid-cols-2 sm:p-6">
         {photos.length ? (
           <div className="grid min-w-0 content-start gap-4">
             {strip("Photo", before, setBefore, "None")}
@@ -620,7 +620,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const byId = useMemo(() => new Map(assets.map((asset) => [asset.assetId, asset])), [assets]);
   if (!jobs) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
-  if (jobs.length === 0) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
+  if (jobs.length === 0) return <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
   const run = (work: Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -630,7 +630,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
     <div className="grid gap-3">
       <FormError message={error} />
       {jobs.map((job) => (
-        <section key={job.jobId} className="rounded-2xl border border-border bg-card p-4">
+        <section key={job.jobId} className="rounded-2xl white-box p-4">
           <div className="flex flex-wrap items-center gap-2">
             {job.state === "running" || job.state === "queued" || job.state === "cancel_requested" ? <Spinner className="size-4 text-brand-300" /> : job.state === "completed" ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
             <span className={cn("text-sm font-semibold text-strong", job.state === "running" && "live-shimmer-text")}>{JOB_WORDS[job.state] ?? job.state}</span>
@@ -727,7 +727,7 @@ function Archived({ canRestore }: { canRestore: boolean }) {
   if (archived.status === "LoadingFirstPage") return null;
   if (!rows.length) return null;
   return (
-    <details className="rounded-2xl border border-border bg-card">
+    <details className="rounded-2xl white-box">
       <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-strong">Archived ({rows.length}{archived.status === "CanLoadMore" ? "+" : ""})</summary>
       <ul className="grid gap-2 border-t border-border p-3 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((asset) => (

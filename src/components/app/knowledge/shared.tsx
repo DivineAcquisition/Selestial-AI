@@ -63,7 +63,7 @@ export function EntryListRow({ row, showCollection = true }: { row: EntryRow; sh
 /** A labelled block in a side panel. */
 export function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section className="rounded-2xl white-box">
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <h2 className="font-heading text-sm tracking-tight text-strong">{title}</h2>
         {aside}

@@ -57,7 +57,7 @@ export function ResultsPanel({ answer }: { answer: Answer }) {
     { label: "Credits for AI words", value: `${all.credits}` },
   ];
   return (
-    <div className="grid gap-4 rounded-xl border border-border bg-card p-4">
+    <div className="grid gap-4 rounded-xl white-box p-4">
       {all.starts || all.skipped ? (
         <>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">

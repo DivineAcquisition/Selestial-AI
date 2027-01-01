@@ -116,7 +116,7 @@ function KeyCard({ row, timezone, onSecret }: { row: KeyRow; timezone: string; o
   const now = useNow();
   const expiringSoon = row.expiresAt !== null && now > 0 && row.expiresAt - now < 3 * 86_400_000;
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-start">
+    <li className="grid gap-3 rounded-2xl white-box p-4 sm:grid-cols-[1fr_auto] sm:items-start">
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold text-strong">{row.label}</h3>

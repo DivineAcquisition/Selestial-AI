@@ -173,7 +173,7 @@ export default function WorkflowMap({
       {side ? (
         <div className="grid content-start">{side}</div>
       ) : (
-        <aside aria-label="Selected step" aria-live="polite" className="grid content-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+        <aside aria-label="Selected step" aria-live="polite" className="grid content-start gap-2 rounded-xl white-box p-3 text-sm">
           {step ? <StepDetails step={step} flow={flow} extra={inspect?.[step.id]} onClose={() => setSelected(null)} /> : <p className="text-xs text-muted-foreground">Select a step to see what it does and where it goes next. The list view reads the same steps in order.</p>}
         </aside>
       )}

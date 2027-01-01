@@ -184,7 +184,7 @@ export function InternalBookingScreen() {
               const finished = row.status === "confirmed" || row.status === "requested";
               return (
                 <li key={row._id} className="min-w-0">
-                  <Link href={workspaceHref(row._id, "internal-booking")} className="group flex h-full flex-col rounded-[1.5rem] border border-border bg-card p-5 shadow-(--elevation-xs) transition-[border-color,box-shadow] hover:border-brand-500/45 hover:shadow-[0_16px_28px_-20px_rgb(43_24_102/.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
+                  <Link href={workspaceHref(row._id, "internal-booking")} className="group flex h-full flex-col rounded-3xl white-box p-5 transition-[border-color,box-shadow] hover:border-brand-500/45 hover:shadow-[0_16px_28px_-20px_rgb(43_24_102/.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
                     <span className="flex items-center gap-3.5">
                       {row.label ? <Mark name={row.label} /> : <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-dashed border-line-strong text-muted-foreground"><User className="size-5" /></span>}
                       <span className="min-w-0 flex-1">

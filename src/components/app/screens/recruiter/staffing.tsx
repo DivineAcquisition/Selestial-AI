@@ -199,7 +199,7 @@ function RequestDetail({ taskId }: { taskId: Id<"tasks"> }) {
           </fieldset>
         )}
         {results ? (
-          <div role="status" className="grid gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+          <div role="status" className="grid gap-1 rounded-xl white-box px-3 py-2.5 text-sm">
             {results.map((row) => (
               <p key={row.name + row.detail} className={cn("flex items-start gap-1.5", row.ok ? "text-strong" : "text-destructive-foreground")}>
                 {row.ok ? <Check className="mt-0.5 size-3.5 shrink-0 text-success-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />}

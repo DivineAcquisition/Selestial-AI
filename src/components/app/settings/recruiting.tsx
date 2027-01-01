@@ -373,7 +373,7 @@ function RecruitingFormView({ saved, timezone, canEdit, companyId, reminderRule 
         </div>
       </Panel>
 
-      <details className="group rounded-2xl border border-border bg-card">
+      <details className="group rounded-2xl white-box">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
           Offers, record keeping and your instructions to Recruiter
           <span className="text-xs font-normal text-muted-foreground group-open:hidden">Less often changed</span>

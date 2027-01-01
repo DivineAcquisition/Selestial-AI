@@ -76,7 +76,7 @@ export function SubcontractorsScreen() {
       {!rows ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+        <div className="rounded-2xl white-box px-5 py-10 text-center">
           <Building2 className="mx-auto size-6 text-muted-foreground" aria-hidden />
           <p className="mt-2 font-medium text-strong">No subcontractor companies</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Add one when another business supplies cleaners to you. Its workers are then added as subcontractor workers.</p>
@@ -131,7 +131,7 @@ function CompanyDetail({ subcontractorId }: { subcontractorId: Id<"subcontractor
   if (!data) return <Skeleton className="h-80 rounded-2xl" />;
   const manager = canManage(role);
   return (
-    <article className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label={data.name}>
+    <article className="grid gap-4 rounded-3xl white-box p-4 sm:p-5" aria-label={data.name}>
       {editing ? <CompanyDialog detail={data} onClose={() => setEditing(false)} /> : null}
       {ending ? <StatusDialog detail={data} to={ending} onClose={() => setEnding(null)} /> : null}
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -378,7 +378,7 @@ function EndImpact({ impact }: { impact: Impact | undefined }) {
     return <p className="rounded-xl bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">None of their {impact.workers.length === 1 ? "worker" : `${impact.workers.length} workers`} has upcoming work or an open offer.</p>;
   }
   return (
-    <div className="grid gap-2 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5 text-sm">
+    <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm">
       <p className="font-medium text-strong">
         {impact.accepted > 0 ? `${impact.accepted} accepted ${impact.accepted === 1 ? "job stays" : "jobs stay"} as ${impact.accepted === 1 ? "it is" : "they are"} and ${impact.accepted === 1 ? "goes" : "go"} to a person in Dispatch to decide.` : ""}
         {impact.accepted > 0 && impact.offered > 0 ? " " : ""}

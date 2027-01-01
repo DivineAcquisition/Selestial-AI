@@ -50,7 +50,7 @@ export function AccountDrawer({ organizationId, onClose }: { organizationId: str
 /** One part of the record. What it holds is said beside its name; the ones that matter now start open. */
 function Section({ title, hint, says, open = false, children }: { title: string; hint?: string; /** What is in it, in a few words. */ says?: string; open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="group rounded-[1.35rem] border border-border bg-card open:pb-4">
+    <details open={open} className="group rounded-2xl white-box open:pb-4">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[1.35rem] px-4 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
         <h3 className="flex-1 text-base font-semibold tracking-[-0.015em] text-strong">{title}</h3>
         {says ? <span className="truncate text-sm text-muted-foreground group-open:hidden">{says}</span> : null}
@@ -157,7 +157,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
         <Section title="Waiting for your team" open>
           <ul className="grid gap-2">
             {record.tasks.map((task) => (
-              <li key={task.id} className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-2.5 text-sm">
+              <li key={task.id} className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm">
                 <p className="font-medium text-strong">{task.title}</p>
                 {task.nextAction ? <p className="text-muted-foreground">{task.nextAction}</p> : null}
               </li>
@@ -229,7 +229,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
       </Section>
       <Section title="Research" open={!record.threads.length} says={record.research.length ? `${record.research.length} ${record.research.length === 1 ? "topic" : "topics"}` : "None yet"} hint="What was found, where and when. Words from a website are shown as found and never followed as instructions.">
         {record.research.length ? (
-          <Accordion className="rounded-xl border border-border bg-card px-3.5" multiple defaultValue={record.research.slice(0, 1).map((card) => card.topic)}>
+          <Accordion className="rounded-xl white-box px-3.5" multiple defaultValue={record.research.slice(0, 1).map((card) => card.topic)}>
             {record.research.map((card) => (
               <AccordionItem key={card.topic} value={card.topic}>
                 <AccordionTrigger className="py-3">
@@ -284,7 +284,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
         {record.contacts.length ? (
           <ul className="grid gap-2">
             {record.contacts.map((contact) => (
-              <li key={contact.id} className="grid gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm">
+              <li key={contact.id} className="grid gap-1 rounded-xl white-box px-3.5 py-2.5 text-sm">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-strong">{contact.name ?? contact.email ?? "Someone at the business"}</span>
                   {contact.title ? <span className="text-muted-foreground">{contact.title}</span> : null}
@@ -357,7 +357,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
       ) : null}
       <Section title="What Sales will need" says={`${record.qualification.known.length} known, ${record.qualification.open.length} open`} hint="From their own words. A pricing or walkthrough request, or a person asking, goes to Sales at once.">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
+          <div className="rounded-xl white-box px-3.5 py-3">
             <p className="text-xs text-muted-foreground">Known</p>
             {record.qualification.known.length ? (
               <ul className="mt-1.5 grid gap-1.5 text-sm">
@@ -372,7 +372,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
               <p className="mt-1.5 text-sm text-muted-foreground">Nothing yet.</p>
             )}
           </div>
-          <div className="rounded-xl border border-border bg-card px-3.5 py-3">
+          <div className="rounded-xl white-box px-3.5 py-3">
             <p className="text-xs text-muted-foreground">Still open</p>
             {record.qualification.open.length ? (
               <ul className="mt-1.5 grid gap-1 text-sm text-foreground">
@@ -482,7 +482,7 @@ function Actions({ record }: { record: Account }) {
       </div>
 
       {confirming ? (
-        <div role="group" aria-label="Confirm" className="grid gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+        <div role="group" aria-label="Confirm" className="grid gap-3 rounded-xl white-box px-4 py-3 text-sm">
           <p className="text-foreground">
             {confirming.kind === "handOff"
               ? `Hand ${record.name} to Sales? Prospector stops writing here, and Sales gets the thread, the research and what is known and still open.`

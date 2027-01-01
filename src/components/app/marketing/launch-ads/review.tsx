@@ -60,7 +60,7 @@ function ChannelCard({ launch, channel, editing, onStep }: { launch: Launch; cha
         </p>
       ) : null}
       {channel.differences.length ? (
-        <ul className="grid gap-1 rounded-2xl bg-warning/10 p-3 text-sm text-strong">
+        <ul className="grid gap-1 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
           {channel.differences.map((d) => (
             <li key={d}>{d}</li>
           ))}
@@ -194,7 +194,7 @@ export function ReviewScreen({ launch, editing, onStep, timezone }: { launch: La
             ) : (
               <>
                 <p className="text-sm text-foreground">Selestial makes {launch.channels.length > 1 ? "each campaign" : "the campaign"} in your ad account, <b className="font-semibold text-strong">paused</b>, and checks it against this page. It can&apos;t spend.{launch.channels.some((c) => isMeta(c.channel)) ? " You are also saying these ads are for your cleaning services, not for jobs, housing, credit or politics." : ""}</p>
-                {launch.approval?.problem ? <p className="rounded-xl bg-warning/10 px-3 py-2 text-sm text-strong">{launch.approval.problem}</p> : null}
+                {launch.approval?.problem ? <p className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">{launch.approval.problem}</p> : null}
                 {can.decide ? (
                   <>
                     <Button size="lg" variant="primary" loading={busy} disabled={cantApprove !== null} onClick={() => press(() => approve({ companyId, launchId: launch.id, key: launch.key }))}>

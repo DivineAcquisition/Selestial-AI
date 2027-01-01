@@ -10,7 +10,7 @@ import { useAskAgain } from "@/lib/app/ask-again";
  */
 export function Unavailable({ what = "This section" }: { error?: unknown; what?: string }) {
   return (
-    <div role="alert" className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
+    <div role="alert" className="rounded-2xl white-box px-5 py-8 text-center">
       <p className="text-base font-semibold text-strong">{what} couldn&apos;t load right now</p>
       <p className="mx-auto mt-1.5 max-w-lg text-sm text-muted-foreground">Try loading this section again. Refresh the page only after saving any other edits. If this continues, contact support.</p>
     </div>

@@ -93,7 +93,7 @@ function Problems({ view }: { view: View }) {
   const { busy, error, run } = useRun();
   if (!view.problems.length) return null;
   return (
-    <section aria-label="Not copied" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3">
+    <section aria-label="Not copied" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
       <h3 className="font-medium text-strong">{view.problemCount === 1 ? "1 record needs a look" : `${view.problemCount} records need a look`}</h3>
       <ul className="grid gap-2">
         {view.problems.map((row) => (

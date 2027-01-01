@@ -178,7 +178,7 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
       : []),
   ];
   return (
-    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs) transition-shadow hover:shadow-[0_18px_32px_-22px_rgb(43_24_102/.6)] motion-reduce:transition-none">
+    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-3xl white-box transition-shadow hover:shadow-[0_18px_32px_-22px_rgb(43_24_102/.6)] motion-reduce:transition-none">
       <div className="flex h-60 justify-center overflow-hidden pt-7" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${x.brandColor} 16%, white), color-mix(in srgb, ${x.brandColor} 42%, white))` }}>
         <StepPhone step="location" title={x.first?.title ?? x.name} subtitle={x.first?.subtitle} button={x.first?.button} company={company} color={x.brandColor} width={208} />
       </div>
@@ -237,7 +237,7 @@ function WaitlistCard() {
   const { busy, error, run } = useRun();
   if (!waiting?.total) return null;
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
+    <section className="rounded-2xl white-box p-4">
       <h2 className="font-heading text-base tracking-tight text-strong">Waitlist outside your area</h2>
       <p className="text-sm text-muted-foreground">
         {waiting.total} {waiting.total === 1 ? "person" : "people"} asked to hear if you serve their ZIP code: {waiting.areas.slice(0, 6).map((a) => `${a.postalCode} (${a.count})`).join(", ")}
@@ -273,7 +273,7 @@ function ArchivedForms({ rows }: { rows: Overview["archived"] }) {
   const archive = useMutation(api.bookingExperiences.archive);
   const { busy, error, run } = useRun();
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
+    <section className="rounded-2xl white-box p-4">
       <h2 className="font-heading text-base tracking-tight text-strong">Archived forms</h2>
       <p className="text-sm text-muted-foreground">Customers can&apos;t open these. A restored form comes back unpublished.</p>
       <FormError message={error} />
@@ -317,7 +317,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
                 router.push(`${ROOT}/${id}`);
               })
             }
-            className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-brand-500/50 hover:bg-brand-500/[0.04] disabled:opacity-60"
+            className="flex items-start gap-3 rounded-xl white-box p-3 text-left transition-colors hover:border-brand-500/50 hover:bg-brand-500/[0.04] disabled:opacity-60"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-500/10 text-brand-300">{KIND_ICONS[kind]}</span>
             <span>
@@ -389,7 +389,7 @@ function Sessions() {
   if (rows === undefined) return <div className="h-40 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />;
   const shown = rows.filter((r) => r.test === showTests);
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
+    <section className="rounded-2xl white-box p-4">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-heading text-base tracking-tight text-strong">Recent bookings</h2>

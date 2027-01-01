@@ -294,7 +294,7 @@ export function PossiblyHiring() {
   const { busy, error, run } = useRun();
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-labelledby="possibly-hiring" className="rounded-2xl border border-dashed border-border bg-card p-4">
+    <section aria-labelledby="possibly-hiring" className="rounded-2xl white-box p-4">
       <h2 id="possibly-hiring" className="text-sm font-semibold text-strong">
         Possibly hiring-related · {rows.length}
       </h2>

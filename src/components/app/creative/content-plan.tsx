@@ -200,7 +200,7 @@ export function ContentPlanView({ assets, month, onMonth, look: opensOn }: { ass
       {canEdit && (!plan.drafterReady || agentBlock || !plannable) ? (
         <p className="text-sm text-muted-foreground">{!plannable ? "Marketing drafts plans for this month and the next two. You can still add and edit posts here." : !plan.drafterReady ? "Marketing's writer isn't connected right now. Add posts yourself; every rule still applies." : agentBlock}</p>
       ) : null}
-      {!plan.access.ok ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">{plan.access.reason}</p> : null}
+      {!plan.access.ok ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{plan.access.reason}</p> : null}
       {plan.run && (live || plan.run.state === "failed" || plan.run.state === "blocked") ? (
         <RunTrace title={`Content plan for ${monthWords(month)}`} state={plan.run.state} steps={plan.run.steps} error={plan.run.error} result={plan.run.result} cancelling={cancelling.busy} onCancel={plan.canEdit ? () => void cancelling.run(() => cancel({ companyId, runId: plan.run!.id })) : undefined} />
       ) : null}
@@ -279,7 +279,7 @@ function MonthGrid({ month, items, today, day, onDay }: { month: string; items: 
   const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
   const lead = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() + 6) % 7;
   return (
-    <section aria-label={monthWords(month)} className="rounded-[1.75rem] border border-border bg-card p-2.5 shadow-(--elevation-xs) @2xl/main:p-5">
+    <section aria-label={monthWords(month)} className="rounded-3xl white-box p-2.5 @2xl/main:p-5">
       <div aria-hidden className="grid grid-cols-7 gap-1 pb-2 text-center text-xs font-medium text-muted-foreground @2xl/main:gap-2.5 @2xl/main:text-sm">
         {WEEKDAYS.map((name) => (
           <span key={name}>
@@ -330,7 +330,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
   const [publishing, setPublishing] = useState(false);
   const editable = item.state === "draft" || item.state === "approved";
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <article className="flex h-full flex-col overflow-hidden rounded-3xl white-box">
       <header className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 sm:px-5">
         <h3 className="min-w-0">
           <span className="block text-lg leading-tight font-semibold tracking-[-0.03em] text-strong">{dayWords(item.day)}</span>
@@ -361,7 +361,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
         </ul>
       ) : null}
       {item.problems.length ? (
-        <ul className="grid gap-1 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-strong">
+        <ul className="grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           {item.problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}

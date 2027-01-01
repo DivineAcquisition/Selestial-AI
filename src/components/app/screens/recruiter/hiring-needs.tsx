@@ -105,7 +105,7 @@ function RoleCard({ need }: { need: Need }) {
   const { busy, error, run } = useRun();
   const filled = Math.min(need.hired, need.openings);
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-heading text-lg tracking-tight text-strong">{need.title}</h2>
@@ -195,7 +195,7 @@ export function PayApproval({ need }: { need: Need }) {
   }
   return (
     <form
-      className="grid gap-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3"
+      className="grid gap-1.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3"
       onSubmit={(event) => {
         event.preventDefault();
         const value = Number(amount);

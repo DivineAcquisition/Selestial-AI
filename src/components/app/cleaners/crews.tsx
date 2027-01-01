@@ -92,7 +92,7 @@ export function CrewsScreen() {
               ))}
             </div>
           ) : permanent.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
+            <div className="rounded-2xl white-box px-5 py-8 text-center">
               <Users className="mx-auto size-6 text-muted-foreground" aria-hidden />
               <p className="mt-2 font-medium text-strong">No crews yet</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">A crew is people who usually work together, with one lead. Jobs can still be staffed person by person.</p>
@@ -144,7 +144,7 @@ function CrewCard({ crew, onEdit }: { crew: Crew; onEdit?: () => void }) {
   const team = crew.staffing;
   const cancelled = crew.job?.status === "cancelled";
   return (
-    <article className="flex h-full flex-col rounded-2xl border border-border bg-card p-4">
+    <article className="flex h-full flex-col rounded-2xl white-box p-4">
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate font-semibold text-strong">{crew.name}</h3>
@@ -234,7 +234,7 @@ function JobPicker({ selected }: { selected: string | null }) {
     setJobParam(jobId);
   };
   return (
-    <section aria-labelledby="builder-heading" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="builder-heading" className="rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="builder-heading" className="font-display text-lg font-semibold text-strong">
@@ -346,7 +346,7 @@ function CrewBuilder({ jobId, manager }: { jobId: Id<"jobs">; manager: boolean }
   };
   const tooMany = chosen.length > open;
   return (
-    <section aria-label={`Crew for ${job.label}`} className="@container rounded-2xl border border-border bg-card">
+    <section aria-label={`Crew for ${job.label}`} className="@container rounded-2xl white-box">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <button type="button" onClick={() => openJob({ kind: "job", id: jobId })} className="text-left font-display text-lg font-semibold text-strong underline-offset-4 hover:underline">

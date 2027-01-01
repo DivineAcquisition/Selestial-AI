@@ -108,7 +108,7 @@ export function WorkflowBuilder<V>({ spec, graph, onChange, canEdit, fields, not
           ))}
         </ol>
         {view === "canvas" ? (
-          <aside aria-label="Selected step" className="hidden content-start gap-2 rounded-xl border border-border bg-card p-3 text-sm @3xl:col-span-2 @3xl:grid @6xl:col-span-1">
+          <aside aria-label="Selected step" className="hidden content-start gap-2 rounded-xl white-box p-3 text-sm @3xl:col-span-2 @3xl:grid @6xl:col-span-1">
             {node ? step(node, "inspector") : <p className="text-xs text-muted-foreground">Select a step on the canvas to change it. Drag a step from the list on the left onto the canvas, or choose it to add it where it usually goes.</p>}
           </aside>
         ) : null}
@@ -117,7 +117,7 @@ export function WorkflowBuilder<V>({ spec, graph, onChange, canEdit, fields, not
         {said}
       </p>
       {problems.length ? (
-        <ul aria-label="What the agent can’t run yet" className="grid gap-0.5 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+        <ul aria-label="What the agent can’t run yet" className="grid gap-0.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           {problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}
@@ -193,7 +193,7 @@ function StepEditor<V>({ spec, graph, node, place, canEdit, note, fields, onRemo
   const ways = item && item.category !== "end" ? (item.outcomes?.length ? item.outcomes : [undefined]) : [];
   const targets = graph.nodes.filter((one) => one.id !== node.id && itemOf(spec.palette, one.type)?.category !== "trigger");
   return (
-    <div className={cn("grid gap-2", place === "outline" ? "rounded-xl border border-border bg-card p-3 text-sm" : "")}>
+    <div className={cn("grid gap-2", place === "outline" ? "rounded-xl white-box p-3 text-sm" : "")}>
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /> : null}
         <div className="grid min-w-0 flex-1 gap-0.5">

@@ -94,7 +94,7 @@ function PageStatus({ data }: { data: FormsData }) {
   const on = data.notices?.state === "on";
   const problem = data.notices?.problem ?? data.problem;
   return (
-    <section aria-label="The connected Page" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+    <section aria-label="The connected Page" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl white-box p-4 sm:p-5">
       <IntegrationMark id="meta" />
       <div className="min-w-0 flex-[1_1_12rem]">
         <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{data.page}</p>
@@ -137,7 +137,7 @@ function FormCard({ form, data }: { form: FormRow; data: FormsData }) {
   const look = FORM_STATE[form.state];
   const reach = rows.some((r) => r.field === "email" || r.field === "phone");
   return (
-    <li className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <li className="min-w-0 rounded-3xl white-box">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[1.75rem] p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:p-5">
         <span className="min-w-0 flex-[1_1_14rem]">
           <span className="block text-base font-semibold text-strong [overflow-wrap:anywhere]">{form.name}</span>
@@ -163,7 +163,7 @@ function FormCard({ form, data }: { form: FormRow; data: FormsData }) {
           }}
         >
           <fieldset disabled={!data.canEdit || busy} className="grid min-w-0 gap-5">
-            {form.state === "needs_review" ? <p className="rounded-xl bg-warning/10 px-3.5 py-2.5 text-sm text-strong">Someone changed this form in Meta. Leads still arrive and wait for a person. Check each question, then save.</p> : null}
+            {form.state === "needs_review" ? <p className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">Someone changed this form in Meta. Leads still arrive and wait for a person. Check each question, then save.</p> : null}
             <div>
               <h4 className="text-sm font-semibold text-strong">What each question means</h4>
               <ul className="mt-2 grid gap-2">
@@ -286,7 +286,7 @@ function TestLead({ data }: { data: FormsData }) {
   const deliveries = useQuery(api.marketingLeadDelivery.deliveries, { companyId });
   const test = deliveries?.rows.find((r) => r.state === "test") ?? null;
   return (
-    <section id="test" aria-labelledby="test-lead" className="scroll-mt-20 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+    <section id="test" aria-labelledby="test-lead" className="scroll-mt-20 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 id="test-lead" className="text-base font-semibold text-strong">Send a test lead</h3>
         <span aria-live="polite">{test ? <StatusPill tone="done" label={`Arrived ${now ? whenLabel(test.receivedAt, now, timezone) : ""}`} /> : <StatusPill tone="neutral" label="None arrived yet" />}</span>
@@ -321,7 +321,7 @@ function Deliveries() {
   const { busy, error, run } = useRun();
   if (!data) return <Skeleton className="h-48 rounded-[1.75rem]" />;
   return (
-    <section aria-labelledby="deliveries" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <section aria-labelledby="deliveries" className="min-w-0 rounded-3xl white-box">
       <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
         <h3 id="deliveries" className="flex items-center gap-2 text-base font-semibold text-strong">
           <IntegrationMark id="meta" size="xs" /> Leads from Meta
@@ -389,7 +389,7 @@ function History({ forms }: { forms: FormRow[] }) {
   const fresh = result ? result.found - result.known : 0;
   const reset = () => setRunId(null);
   return (
-    <details className="rounded-[1.75rem] border border-border bg-card px-4 py-2 shadow-(--elevation-xs) sm:px-5">
+    <details className="rounded-3xl white-box px-4 py-2 sm:px-5">
       <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-strong">Bring in earlier leads</summary>
       <div className="grid gap-4 pb-3">
         <p className="text-sm text-muted-foreground">Meta keeps leads for 90 days. You see how many there are before anything comes in, and nobody is contacted.</p>

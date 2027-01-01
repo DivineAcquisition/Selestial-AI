@@ -195,7 +195,7 @@ export function WebsiteScreen({ website }: { website: Website }) {
         <ul className="mt-5 grid gap-2.5 sm:mt-0 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))] sm:gap-0" style={{ "--n": found.length } as React.CSSProperties}>
           {found.map((row) => (
             <li key={row.key}>
-              <button type="button" onClick={() => setEditing(row)} aria-label={`${row.label}: ${list(row.value).map((item) => nameOf(row.key, item)).join(", ")}. Change it`} className="group flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-col sm:gap-2 sm:border-transparent sm:bg-transparent sm:px-2 sm:pt-0 sm:text-center">
+              <button type="button" onClick={() => setEditing(row)} aria-label={`${row.label}: ${list(row.value).map((item) => nameOf(row.key, item)).join(", ")}. Change it`} className="group flex w-full items-center gap-3 rounded-2xl white-box px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-col sm:gap-2 sm:border-transparent sm:bg-transparent sm:px-2 sm:pt-0 sm:text-center">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
                   <Check className="size-4 group-hover:hidden group-focus-visible:hidden" />
                   <PenLine className="hidden size-4 group-hover:block group-focus-visible:block" />

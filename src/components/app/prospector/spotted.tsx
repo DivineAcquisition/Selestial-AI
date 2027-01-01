@@ -61,7 +61,7 @@ export function SpottedView({ view }: { view: Watches }) {
         <Headline over="Accounts, spotted for you" title={view.spotted.length ? `${plural(view.spotted.length, "thing", "things")} to look at.` : "Nothing waiting."} />
         <FormError message={error} />
         {view.spotted.length ? (
-          <ul className="overflow-hidden rounded-[1.5rem] border border-border bg-card shadow-(--elevation-xs)">
+          <ul className="overflow-hidden rounded-3xl white-box">
             {view.spotted.map((row) => {
               const link = safeLink(row.sourceUrl);
               const when = dated(row);
@@ -99,7 +99,7 @@ export function SpottedView({ view }: { view: Watches }) {
             })}
           </ul>
         ) : (
-          <p className="rounded-[1.5rem] border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">{empty}</p>
+          <p className="rounded-3xl white-box px-5 py-8 text-center text-sm text-muted-foreground">{empty}</p>
         )}
       </div>
       <WatchList view={view} />
@@ -127,7 +127,7 @@ function WatchList({ view }: { view: Watches }) {
         </p>
       </div>
       <FormError message={error} />
-      <ul className="overflow-hidden rounded-[1.5rem] border border-border bg-card">
+      <ul className="overflow-hidden rounded-3xl white-box">
         {view.watches.map((row) => {
           const says = status(row);
           const may = row.on ? view.canManage : view.isOwner && view.ready.ok;

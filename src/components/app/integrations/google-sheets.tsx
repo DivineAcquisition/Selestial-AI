@@ -243,8 +243,8 @@ function SourceCard({ source, companyId, owner, onChooseAgain }: { source: Sourc
       </div>
 
       {source.problem ? (
-        <p className="flex gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-strong">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning-foreground" aria-hidden />
+        <p className="flex gap-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden />
           <span>
             {source.problem}
             {source.status === "access_removed" && owner ? (

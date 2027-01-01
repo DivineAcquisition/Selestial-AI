@@ -19,7 +19,7 @@ const canvasClass = "block h-auto w-full";
 /** The words that don't fit, said next to the picture they don't fit in. */
 export function Misfit({ over, size }: { over: string[]; size: Ad["size"] }) {
   return over.length ? (
-    <p role="status" className="rounded-xl bg-warning/12 px-3 py-2 text-sm text-strong">
+    <p role="status" className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
       {[...new Set(over)].join(", ")} {over.length > 1 ? "don't" : "doesn't"} fit in the {SIZE_SPECS[size].label.toLowerCase()} size. Use fewer words.
     </p>
   ) : null;

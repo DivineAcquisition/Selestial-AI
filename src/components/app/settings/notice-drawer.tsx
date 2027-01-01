@@ -40,7 +40,7 @@ export function smsWords(sms: { segments: number; encoding: string; characters: 
 }
 
 function Bubble({ body }: { body: string }) {
-  return <blockquote className="max-w-sm rounded-2xl rounded-bl-md border border-border bg-card px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-line text-strong">{body}</blockquote>;
+  return <blockquote className="max-w-sm rounded-2xl rounded-bl-md white-box px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-line text-strong">{body}</blockquote>;
 }
 
 /** The message as each reader gets it: a desktop or phone mail program, plain text, or a text message. */
@@ -72,7 +72,7 @@ export function NoticePreview({ shown, customer = false }: { shown: Shown; /** W
           <p className="text-sm text-strong">
             <span className="text-muted-foreground">Subject:</span> {shown.email.subject}
           </p>
-          {view === "text" ? <pre className="max-h-96 overflow-auto rounded-xl border border-border bg-card p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-strong">{shown.email.text}</pre> : <Frame key={view} html={shown.email.html} width={view === "mobile" ? "mobile" : "desktop"} title="Email preview" />}
+          {view === "text" ? <pre className="max-h-96 overflow-auto rounded-xl white-box p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-strong">{shown.email.text}</pre> : <Frame key={view} html={shown.email.html} width={view === "mobile" ? "mobile" : "desktop"} title="Email preview" />}
         </>
       ) : null}
       <p className="text-xs text-muted-foreground">Made-up customer and times. Nothing is sent from here.</p>

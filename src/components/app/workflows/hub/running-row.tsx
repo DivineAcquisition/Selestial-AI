@@ -95,7 +95,7 @@ export function RunningRow({ row, timezone }: { row: Running; timezone: string }
   const href = row.kind === "cover" ? recordHref("job", row.id) : row.kind === "quote_reminder" ? recordHref("opportunity", row.record) : row.kind === "complaint" ? recordHref("careRequest", row.id) : row.kind === "return_offer" ? `/app/agents/retention/re-engagement?case=${encodeURIComponent(row.id)}` : recordHref("applicant", row.id);
   const act = (work: () => Promise<unknown>) => void acting.run(work);
   return (
-    <li className="grid gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
+    <li className="grid gap-2 rounded-xl white-box px-4 py-3 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
       <div className="grid min-w-0 gap-0.5">
         <span className="flex flex-wrap items-center gap-2">
           <Link href={href} className="font-medium break-words text-strong underline-offset-2 hover:underline">

@@ -11,7 +11,7 @@ import { childSections, mayOpen, sectionById, sectionsFor, type SettingsRole, ty
 export function ChildLinksList({ rows }: { rows: readonly SettingsSection[] }) {
   if (rows.length === 0) return null;
   return (
-    <section aria-label="Also in this section" className="mt-8 rounded-2xl border border-border bg-card">
+    <section aria-label="Also in this section" className="mt-8 rounded-2xl white-box">
       <ul className="divide-y divide-border">
         {rows.map((row) => (
           <li key={row.id}>

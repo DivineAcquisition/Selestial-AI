@@ -42,7 +42,7 @@ export function WalkPanel({ flow, walk, onWalk, inspect, className }: { flow: Fl
   const extra = inspect?.[here.id];
   const ids = walk.map((stop, index) => `${index}:${stop.id}`);
   return (
-    <section aria-label="Preview step" className={cn("grid content-start gap-3 rounded-xl border border-border bg-card p-3 text-sm", className)}>
+    <section aria-label="Preview step" className={cn("grid content-start gap-3 rounded-xl white-box p-3 text-sm", className)}>
       <p role="status" aria-live="polite" className="sr-only">
         {walkWords(flow, walk)}
       </p>

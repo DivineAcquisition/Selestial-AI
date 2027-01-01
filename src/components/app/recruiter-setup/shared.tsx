@@ -89,7 +89,7 @@ export function useSaving() {
 export function Problem({ problem, onReview }: { problem: { why: string; conflict: boolean } | null; onReview?: () => void }) {
   if (!problem) return null;
   return (
-    <p role="alert" className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning-foreground">
+    <p role="alert" className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">{problem.why}</span>
       {problem.conflict && onReview ? (

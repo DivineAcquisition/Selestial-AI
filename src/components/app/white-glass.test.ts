@@ -24,3 +24,24 @@ const PICTURES = ["src/components/app/billing/paywall-art.tsx", "src/components/
 it("no box is painted: every box is the same white one", () => {
   expect(using(PAINTED)).toEqual(PICTURES);
 });
+
+/** Every class list written in a file, one array of names each. */
+const lists = (file: string) => [...readFileSync(file, "utf8").matchAll(/"([^"\n]*)"|`([^`\n]*)`/g)].map((m) => (m[1] ?? m[2] ?? "").split(/\s+/));
+const round = (names: string[], from: RegExp) => names.some((name) => from.test(name));
+/** What floats over the page (a menu, a dialog, the box you type in) keeps its own solid ground: words behind it mustn't show through. */
+const floats = (names: string[]) => names.some((name) => /^(absolute|fixed|sticky|z-.+|shadow-(lg|xl|2xl|\[.+))$/.test(name));
+
+it("no box is drawn by hand: a gray edge on the card color is `white-box`", () => {
+  const byHand = screens.filter((file) =>
+    lists(file).some((names) => names.includes("border-border") && names.includes("bg-card") && round(names, /^rounded-(xl|2xl|3xl|\[)/) && !floats(names)),
+  );
+  expect(byHand).toEqual([]);
+});
+
+/** Orange and green stay for words, dots and small labels. A whole box that needs a person is violet, and only a failed one is red. */
+it("no box is orange or green", () => {
+  const toned = screens.filter((file) =>
+    lists(file).some((names) => names.some((name) => /^bg-(warning|success)\//.test(name)) && round(names, /^rounded-(lg|xl|2xl|3xl|\[)/) && names.some((name) => /^(p|px|py)-/.test(name))),
+  );
+  expect(toned).toEqual([]);
+});

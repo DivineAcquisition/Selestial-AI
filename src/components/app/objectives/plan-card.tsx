@@ -32,7 +32,7 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
   const { objective, revision, result } = data;
   if (!result.ok)
     return (
-      <div className="rounded-2xl border border-border bg-card p-4 text-sm">
+      <div className="rounded-2xl white-box p-4 text-sm">
         <p className="font-medium text-strong">{objective.title}</p>
         <p className="mt-1 text-muted-foreground">{result.why}</p>
       </div>
@@ -89,7 +89,7 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
       {card.needs.length > 0 ? (
         <ul className="mt-3 grid gap-1.5" aria-label={card.needs.every((need) => need.kind === "note") ? "Worth knowing" : "Before this can start"}>
           {card.needs.map((need) => (
-            <li key={need.words} className={need.kind === "note" ? "rounded-lg bg-muted/50 px-3 py-2 text-sm" : "rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-foreground"}>
+            <li key={need.words} className={need.kind === "note" ? "rounded-lg bg-muted/50 px-3 py-2 text-sm" : "rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong"}>
               {need.words}
               {"href" in need && need.href ? (
                 <>

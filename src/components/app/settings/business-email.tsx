@@ -577,7 +577,7 @@ function Options({ view }: { view: Overview }) {
       <ul className="grid gap-2 sm:grid-cols-3">
         {options.map((option) => (
           <li key={option.key}>
-            <Link href={option.href} className="grid h-full gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+            <Link href={option.href} className="grid h-full gap-1 rounded-xl white-box px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
               <span className="flex items-center gap-2 text-sm font-medium text-strong">
                 {option.key === "gmail" ? <IntegrationMark id="gmail" size="xs" /> : null}
                 {option.title}

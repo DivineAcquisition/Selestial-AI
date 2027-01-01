@@ -117,7 +117,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
           })}
         />
       </TeamThreads>
-      <details className="group rounded-2xl border border-border bg-card" open={Boolean(form.firstRequest.trim()) || undefined}>
+      <details className="group rounded-2xl white-box" open={Boolean(form.firstRequest.trim()) || undefined}>
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
           <PenLine className="size-4 text-brand-600" aria-hidden />
           Or tell us in your own words
@@ -231,7 +231,7 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
           {outcomes.length ? (
             <ul className="grid gap-2">
               {outcomes.map((row) => (
-                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl white-box px-3 py-2.5 text-sm">
                   <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />
                   <div className="min-w-0 flex-1 basis-52">
                     <p className="font-medium text-strong">
@@ -417,7 +417,7 @@ function CommercialWork({ form, onFact }: { form: Form; onFact: (key: FactKey, v
   const known = COMMERCIAL_QUESTIONS.filter(({ key }) => (Array.isArray(form.facts[key]) ? form.facts[key].length : form.facts[key])).length;
   const join = (rows: string[]) => rows.join(", ").replace(/, ([^,]*)$/, " and $1");
   return (
-    <details className="group rounded-2xl border border-border bg-card">
+    <details className="group rounded-2xl white-box">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         Your commercial work <span className="text-xs font-normal text-muted-foreground">{known ? `${known} of ${COMMERCIAL_QUESTIONS.length} answered` : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -450,7 +450,7 @@ function CommercialWork({ form, onFact }: { form: Form; onFact: (key: FactKey, v
 function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
   const known = [one(form.facts["scale.cleaners"]), ...many(form.facts["workforce.arrangement"]), ...many(form.facts["tools.current"])].filter(Boolean).length;
   return (
-    <details className="group rounded-2xl border border-border bg-card">
+    <details className="group rounded-2xl white-box">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         How you work today <span className="text-xs font-normal text-muted-foreground">{known ? "Added" : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -476,7 +476,7 @@ function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value
 /** A value the company already gave, shown to confirm: the whole row opens it. */
 export function KnownValue({ label, value, onChange }: { label: string; value: string; onChange: () => void }) {
   return (
-    <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl white-box px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
         <Check className="size-4" />
       </span>
@@ -517,7 +517,7 @@ function QuestionField({ question, form, update }: { question: Question; form: F
       {/* How much, as soon as they say how it's paid. */}
       {typeof value === "string" && value && value !== "later" && value !== UNSURE
         ? askedWith(question.id).map((row) => (
-            <div key={row.id} className="mt-2 grid justify-items-center gap-2 rounded-2xl border border-border bg-card px-4 py-5">
+            <div key={row.id} className="mt-2 grid justify-items-center gap-2 rounded-2xl white-box px-4 py-5">
               <p className="text-base font-semibold text-strong">
                 {row.title} <span className="text-sm font-normal text-muted-foreground">Optional</span>
               </p>

@@ -144,7 +144,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         <div className="grid min-w-0 gap-4 @4xl/main:sticky @4xl/main:top-20">
           {aside}
           {rest.length ? (
-            <section aria-labelledby="launch-settings" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+            <section aria-labelledby="launch-settings" className="rounded-3xl white-box p-4 sm:p-5">
               <h3 id="launch-settings" className="text-base font-semibold text-strong">
                 Settings to choose there
               </h3>
@@ -166,7 +166,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         </div>
       </div>
       <div className="grid gap-5 @3xl/main:grid-cols-2">
-        <section aria-labelledby="launch-guide" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-guide" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-guide" className="text-base font-semibold text-strong">
             Step by step
           </h3>
@@ -181,7 +181,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
             ))}
           </ol>
         </section>
-        <section aria-labelledby="launch-checklist" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-checklist" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-checklist" className="text-base font-semibold text-strong">
             Before you turn it on ({done.size} of {pkg.checklist.length})
           </h3>

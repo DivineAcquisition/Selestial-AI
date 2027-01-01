@@ -17,7 +17,7 @@ export function LockedHelp({ companyId, isOwner }: { companyId: Id<"companies">;
   const overview = useHelpOverview(companyId);
   const [view, setView] = useState<HelpView>({ name: "home" });
   return (
-    <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-help">
+    <section className="rounded-3xl white-box p-6" aria-labelledby="locked-help">
       <div className="flex items-center gap-2">
         {view.name !== "home" ? (
           <button type="button" onClick={() => setView(view.name === "request" ? { name: "requests" } : { name: "home" })} aria-label="Back" className="-ml-1.5 inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">

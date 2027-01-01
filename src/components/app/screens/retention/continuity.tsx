@@ -228,7 +228,7 @@ export function RetentionContinuityScreen() {
                   ) : null}
                 </div>
                 {row.mismatches.map((mismatch) => (
-                  <div key={mismatch.signalId} className="flex items-center gap-3 border-t border-line-subtle bg-warning/8 px-3.5 py-2 @2xl/main:pl-14.5">
+                  <div key={mismatch.signalId} className="flex items-center gap-3 border-t border-line-subtle bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2 @2xl/main:pl-14.5">
                     <p className="min-w-0 flex-1 text-[13px] leading-snug text-strong">
                       <span className="font-semibold">{mismatch.kindWords}. </span>
                       {plainDates(mismatch.what)}

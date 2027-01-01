@@ -170,7 +170,7 @@ function SentWith({ companyId, requestId }: { companyId: Id<"companies">; reques
     ["App version", request.context.appVersion],
   ];
   return (
-    <aside className="grid content-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm" aria-label="About this request">
+    <aside className="grid content-start gap-3 rounded-2xl white-box p-4 text-sm" aria-label="About this request">
       <h2 className="flex items-center gap-1.5 font-semibold text-strong">
         <Info className="size-4 text-brand-300" aria-hidden /> About this request
       </h2>

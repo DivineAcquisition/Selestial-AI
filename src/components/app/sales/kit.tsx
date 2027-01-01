@@ -50,7 +50,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n: 
       </section>
     );
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-[0_1px_2px_0_rgb(15_23_42/0.04)] transition-shadow focus-within:shadow-[0_8px_28px_-16px_color-mix(in_oklab,var(--color-brand-500)_45%,transparent)] motion-reduce:transition-none">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-3xl white-box">
       <header className="flex items-start gap-3 px-4 pt-4 pb-3 sm:px-5">
         <span
           aria-hidden

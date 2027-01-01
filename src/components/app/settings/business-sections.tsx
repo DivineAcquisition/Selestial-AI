@@ -230,7 +230,7 @@ export function BusinessSection() {
           <TimeZonePicker value={draft.timezone} disabled={!canEdit} onChange={(timezone) => edit((current) => ({ ...current, timezone }))} />
         </div>
         {timezoneChanged ? (
-          <p role="note" className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">
+          <p role="note" className="mt-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
             Changing the time zone keeps every booking at the same moment, so the times people see can shift. Check upcoming bookings after saving.
           </p>
         ) : null}

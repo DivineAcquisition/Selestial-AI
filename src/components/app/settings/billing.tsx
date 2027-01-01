@@ -93,12 +93,12 @@ function PlanUsageInner() {
       {tabOf(params) === "plan" ? <ContinueAfterUpgrade /> : null}
       {!data.connected && tabOf(params) === "impact" ? (
         <>
-          <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
+          <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
           <Tabs />
           <ImpactTab />
         </>
       ) : !data.connected ? (
-        <div role="status" className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
+        <div role="status" className="rounded-2xl white-box px-4 py-4 sm:px-5">
           <p className="text-sm font-semibold text-strong">Billing isn&apos;t available for your account yet</p>
           <p className="mt-1 text-sm text-muted-foreground">Selestial&apos;s team is finishing setup. Until then AI work is paused; schedules, records, cleaner links and everything else keep working. The plans are shown below for reference.</p>
           <p className="mt-2 text-sm">
@@ -145,12 +145,12 @@ function ConnectedView({ data }: { data: Connected }) {
   return (
     <>
       {purchase ? <PaymentReturn purchase={purchase} /> : null}
-      {data.env === "sandbox" ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Sandbox billing: test cards only, nothing is really charged{data.rateCard?.fixture ? ", and credit prices are test values, not offers" : ""}.</p> : null}
-      {data.problem ? <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">AI prices aren&apos;t published for your account yet, so new AI work is paused. Everything else keeps working.</p> : null}
+      {data.env === "sandbox" ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">Sandbox billing: test cards only, nothing is really charged{data.rateCard?.fixture ? ", and credit prices are test values, not offers" : ""}.</p> : null}
+      {data.problem ? <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">AI prices aren&apos;t published for your account yet, so new AI work is paused. Everything else keeps working.</p> : null}
       {account?.notices.length ? (
         <ul className="grid gap-2">
           {account.notices.slice(0, 3).map((notice) => (
-            <li key={notice.at} role="status" className="rounded-xl border border-border bg-card px-4 py-2 text-sm text-strong">
+            <li key={notice.at} role="status" className="rounded-xl white-box px-4 py-2 text-sm text-strong">
               {notice.text} <span className="text-xs text-muted-foreground">{day(notice.at)}</span>
             </li>
           ))}
@@ -224,7 +224,7 @@ function EnterpriseCard({ onIntent }: { onIntent: (id: Id<"billingIntents">) => 
     row.endsAt ? `Until ${day(row.endsAt)}` : "No end date",
   ];
   return (
-    <section aria-labelledby="enterprise-contract" className="grid gap-2 rounded-2xl border border-border bg-card p-5 text-sm">
+    <section aria-labelledby="enterprise-contract" className="grid gap-2 rounded-3xl white-box p-5 text-sm">
       <h2 id="enterprise-contract" className="font-heading text-lg text-strong">
         {data.active ? "Your Enterprise contract" : "Your Enterprise offer"}
       </h2>
@@ -439,7 +439,7 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
             <p className="mt-1 text-xs text-muted-foreground">A top-up adds credits only: it never unlocks an agent or a feature. The exact price is shown before you pay. Nothing is bought automatically.</p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {data.topUps.packs.map((pack) => (
-                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-card p-4">
+                <li key={pack.credits} className="flex flex-col rounded-xl white-box p-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-heading text-3xl tracking-tight text-strong">{money(pack.priceCents)}</p>
                     <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
@@ -755,7 +755,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
           {catalog.plans.length > 1 ? "Compare everything in each plan" : "See everything in the plan, and what isn't released yet"}
           <ChevronRight className="size-4 transition-transform group-open/compare:rotate-90 motion-reduce:transition-none" aria-hidden />
         </summary>
-      <div className="mt-2 rounded-[1.35rem] border border-border bg-card p-4 sm:p-5">
+      <div className="mt-2 rounded-2xl white-box p-4 sm:p-5">
       <div className="overflow-x-auto">
       <table className="w-full min-w-[32rem] text-sm">
         <thead>
@@ -927,7 +927,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
       {intent.stage === "awaiting_confirmation" && preview ? (
         <div className="mt-2 grid gap-1 text-sm">
           {intent.problem ? (
-            <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-strong">
+            <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-strong">
               {intent.problem}
             </p>
           ) : null}
@@ -1030,7 +1030,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
           {changingCard === true ? (
             <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => setChangingCard(false)} />
           ) : changingCard === "consent" ? (
-            <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2">
+            <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2">
               <p className="text-strong">A card you add here becomes your default for {DEFAULT_CARD_USES}{card ? `, in place of the card ending in ${card.last4}` : ""}.</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => setChangingCard(true)}>
@@ -1063,7 +1063,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
       ) : null}
       {intent.stage === "done" && !intent.url ? <p className="mt-2 text-sm text-strong">Done. This page updates when billing confirms it.</p> : null}
       {intent.stage === "done" && intent.kind === "plan_change" && intent.change?.gains.length ? (
-        <div className="mt-2 rounded-xl border border-success/40 bg-success/10 px-3 py-2 text-sm">
+        <div className="mt-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
           <p className="font-medium text-strong">Set up your new agents</p>
           <p className="text-xs text-muted-foreground">They unlock as soon as billing confirms the plan. Each one walks you through a short setup.</p>
           <ul className="mt-1 flex flex-wrap gap-2">
@@ -1184,7 +1184,7 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
       {reviewing ? (
         <div className="mt-3 grid gap-3">
           {intent.problem ? (
-            <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
+            <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">
               {intent.problem}
             </p>
           ) : null}
@@ -1256,7 +1256,7 @@ function TopUpCheckout({ intentId, onClose }: { intentId: Id<"billingIntents">; 
 
 export function OwnerOnly({ what }: { what: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+    <div className="rounded-2xl white-box px-5 py-10 text-center">
       <p className="text-base font-semibold text-strong">{what} is for the Owner</p>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Ask the company&apos;s Owner if you need something from this page.</p>
     </div>

@@ -77,7 +77,7 @@ export function SalesConversationsScreen() {
       ) : rows.length === 0 ? (
         <EmptyState title="No conversation yet" detail="A conversation starts when someone texts your business number, submits a booking form, or is added by hand. A reply to one of Sales’s emails comes back here. An email a customer sends to your own address does not." />
       ) : shown.length === 0 ? (
-        <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
+        <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
       ) : (
         <ul className="grid gap-2">
           {shown.map((row) => (

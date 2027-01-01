@@ -54,7 +54,7 @@ export function ThreeBalances({ plan, credits }: { plan: { name: string; monthly
 
 function Tile({ icon: Icon, title, value, body, href, link, tone }: { icon: typeof Zap; title: string; value: string; body: string; href?: string; link?: string; tone?: "danger" }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-2xl white-box p-4">
       <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
         <Icon aria-hidden className="size-4 text-brand-600" />
         {title}
@@ -78,7 +78,7 @@ export function MessagingTab({ onIntent }: { onIntent: (id: Id<"billingIntents">
   if (!data.connected) {
     return (
       <>
-        <div role="status" className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
+        <div role="status" className="rounded-2xl white-box px-4 py-4 sm:px-5">
           <p className="text-sm font-semibold text-strong">Messaging funds aren&apos;t available yet</p>
           <p className="mt-1 text-sm text-muted-foreground">Billing is still being set up for your account. Texts and email keep working as they do today. Here is what they will cost.</p>
         </div>
@@ -172,7 +172,7 @@ function HeldWork({ data }: { data: Live }) {
   return (
     <section aria-label="Waiting to send" className="grid gap-2">
       {data.held.map((group) => (
-        <div key={`${group.reason}:${group.key}`} role="status" className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3">
+        <div key={`${group.reason}:${group.key}`} role="status" className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-strong">
               {group.key === "team" ? "Your team" : group.key === "selestial" ? "Selestial" : group.label} prepared {n(group.count)} message{group.count === 1 ? "" : "s"}. {group.words}

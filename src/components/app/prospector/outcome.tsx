@@ -128,7 +128,7 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
       {open !== null ? (
         <form
           ref={panel}
-          className="grid min-w-0 scroll-mb-6 gap-4 rounded-[1.35rem] border border-border bg-card p-4 sm:p-5"
+          className="grid min-w-0 scroll-mb-6 gap-4 rounded-2xl white-box p-4 sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void save(open);
@@ -196,7 +196,7 @@ export function HowItWent({ kind, brief, noticed, now, onDone }: { kind: "call" 
 /** After a walkthrough: where it went, the time to pick there, and the next one on the list. */
 export function WithSales({ name, opportunityId, next }: { name: string; opportunityId: string | null; next: { href: string; label: string } }) {
   return (
-    <section role="status" className="grid justify-items-start gap-4 rounded-[1.75rem] border border-border bg-card p-6 sm:p-8">
+    <section role="status" className="grid justify-items-start gap-4 rounded-3xl white-box p-6 sm:p-8">
       <div>
         <h2 className={BIG}>{name} is with Sales.</h2>
         <p className="mt-2 text-base text-muted-foreground">Everything you wrote went with it. Prospector stops here.</p>

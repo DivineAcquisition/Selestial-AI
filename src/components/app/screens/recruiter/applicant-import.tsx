@@ -165,7 +165,7 @@ function GroupReview({ batch, rows, onOpenApplicant }: { batch: Batch; rows: App
       {batch.groups.length === 0 ? <p className="text-sm text-muted-foreground">No applicant could be read from these files. See each file for why.</p> : null}
       <ul className="grid gap-2">
         {batch.groups.map((group) => (
-          <li key={group.key} className="grid gap-2 rounded-xl border border-border bg-card p-3">
+          <li key={group.key} className="grid gap-2 rounded-xl white-box p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="grid min-w-0 gap-0.5">
                 <p className="font-medium text-strong">{group.identity.name ?? "Name not found"}</p>

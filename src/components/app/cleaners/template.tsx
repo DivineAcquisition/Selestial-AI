@@ -63,7 +63,7 @@ export function TemplateScreen() {
         <ArrowLeft className="size-4" aria-hidden />
         Onboarding setup
       </Link>
-      <p role="note" className="mb-4 rounded-2xl border border-warning/50 bg-warning/8 px-4 py-3 text-sm text-strong">
+      <p role="note" className="mb-4 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
         <span className="font-semibold">Changes here apply at once,</span> to everyone the checklist covers, with no draft, preview or review. To change what new cleaners see, use{" "}
         <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="font-medium text-brand-300 underline underline-offset-4">
           Onboarding setup
@@ -105,7 +105,7 @@ export function TemplateScreen() {
           </div>
           <ul className="grid gap-2">
             {shown.map((def) => (
-              <li key={def.key} className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5">
+              <li key={def.key} className="flex flex-wrap items-start justify-between gap-3 rounded-2xl white-box px-4 py-3.5 sm:px-5">
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-strong">{def.label}</span>

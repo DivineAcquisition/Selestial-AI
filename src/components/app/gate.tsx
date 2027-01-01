@@ -203,7 +203,7 @@ export function Onboarding() {
         <div className="mb-6 grid gap-2">
           <p className="text-center text-sm font-medium text-strong">You have been invited</p>
           {invitations?.map((invitation) => (
-            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl white-box px-4 py-3">
               <span className="min-w-0 text-sm">
                 <span className="block truncate font-medium text-strong">{invitation.companyName}</span>
                 <span className="text-[#667085] dark:text-muted-foreground capitalize">as {invitation.role}</span>

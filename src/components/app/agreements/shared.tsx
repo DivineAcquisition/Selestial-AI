@@ -46,7 +46,7 @@ export function AccessBadge({ access }: { access: string }) {
 }
 
 export function Notice({ tone = "info", children, className }: { tone?: "info" | "warning" | "error"; children: React.ReactNode; className?: string }) {
-  const style = tone === "error" ? "border-destructive/30 bg-destructive/5" : tone === "warning" ? "border-warning/40 bg-warning/10" : "border-border bg-muted/50";
+  const style = tone === "error" ? "border-destructive/30 bg-destructive/5" : tone === "warning" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-muted/50";
   return (
     <p role={tone === "info" ? "note" : "alert"} className={cn("rounded-xl border px-3.5 py-2.5 text-sm text-strong", style, className)}>
       {children}

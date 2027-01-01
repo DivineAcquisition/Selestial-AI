@@ -60,7 +60,7 @@ export function RecordingTeach() {
   const tooLong = seconds !== null && seconds > RECORDING_MAX_SECONDS;
   return (
     <form
-      className="grid gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+      className="grid gap-4 rounded-2xl white-box px-4 py-4 sm:px-5"
       aria-label="Upload a recording"
       onSubmit={(e) => {
         e.preventDefault();
@@ -131,7 +131,7 @@ export function CallTeach() {
   const add = useMutation(api.knowledgeCalls.add);
   const { busy, error, run } = useRun();
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5" aria-label="Calls already transcribed">
+    <section className="grid gap-3 rounded-2xl white-box px-4 py-4 sm:px-5" aria-label="Calls already transcribed">
       <div className="grid gap-1">
         <h3 className="font-heading text-sm tracking-tight text-strong">A call HighLevel or Quo already transcribed</h3>
         <p className="text-xs text-muted-foreground">Free: the phone platform made the transcript. Turn on call transcription in HighLevel or Quo itself; calls after that show up here once Selestial has read them.</p>

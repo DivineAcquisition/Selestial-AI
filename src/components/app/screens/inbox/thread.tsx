@@ -150,7 +150,7 @@ export function Banners({ thread }: { thread: Thread }) {
         </p>
       ) : null}
       {thread.blocked ? (
-        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning-foreground sm:mx-4">
+        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong sm:mx-4">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
           <span>
             {thread.blocked}{" "}

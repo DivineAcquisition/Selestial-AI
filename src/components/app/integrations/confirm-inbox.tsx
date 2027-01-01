@@ -49,7 +49,7 @@ export function ConfirmInbox({ token }: { token: string }) {
     );
   }
   return (
-    <div role="group" aria-label="Confirm the inbox to connect" className="grid gap-3 rounded-xl border border-border bg-card p-4">
+    <div role="group" aria-label="Confirm the inbox to connect" className="grid gap-3 rounded-xl white-box p-4">
       <div className="flex items-start gap-3">
         <IntegrationMark id="gmail" />
         <div className="grid min-w-0 gap-1">

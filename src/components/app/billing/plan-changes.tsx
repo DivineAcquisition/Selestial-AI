@@ -38,7 +38,7 @@ function Mark({ direction }: { direction: "gain" | "loss" | "same" }) {
 
 function Row({ change, includedView }: { change: Change; includedView: boolean }) {
   const direction = includedView ? "same" : change.direction;
-  const tone = cn("flex items-start gap-3 rounded-xl border px-3 py-2.5 text-sm", direction === "gain" ? "border-[#7B57FA]/20 bg-[#FAF8FF] dark:border-white/10 dark:bg-white/[0.04]" : direction === "loss" ? "border-warning/30 bg-warning/5" : "border-border bg-background/60");
+  const tone = cn("flex items-start gap-3 rounded-xl border px-3 py-2.5 text-sm", direction === "gain" ? "border-[#7B57FA]/20 bg-[#FAF8FF] dark:border-white/10 dark:bg-white/[0.04]" : direction === "loss" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-background/60");
   if (change.kind === "agents")
     return (
       <li className={tone}>

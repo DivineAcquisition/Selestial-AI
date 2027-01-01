@@ -220,7 +220,7 @@ export function ProgressTab({ data, timezone }: { data: VisitData; timezone: str
           <div className="grid gap-3">
             <ProgressSummary totals={totalsOf(p.checklist)} testId="office-progress" />
             {unresolved.length ? (
-              <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong" data-testid="areas-unresolved">
+              <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong" data-testid="areas-unresolved">
                 Not confirmed by the crew lead yet: {unresolved.map((area) => area.name).join(", ")}.
               </p>
             ) : null}
@@ -244,7 +244,7 @@ export function ProgressTab({ data, timezone }: { data: VisitData; timezone: str
               const totals = totalsOf(area.rows.map(({ row: item }) => item));
               const rule = area.id ? rules.find((entry) => entry.key === area.id) : undefined;
               return (
-                <section key={area.key} aria-labelledby={`office-area-${at}`} className="overflow-hidden rounded-2xl border border-border bg-card" data-testid="office-area">
+                <section key={area.key} aria-labelledby={`office-area-${at}`} className="overflow-hidden rounded-2xl white-box" data-testid="office-area">
                   <AreaHeader id={`office-area-${at}`} name={area.name} over={totals.left === 0 ? "All reviewed" : `${totals.left} left`} count={`${totals.reviewed} of ${totals.total}`} countLabel={reviewedWords(totals)} heading="h4" className="px-3 py-2.5" />
                   <ul className="divide-y divide-border">
                     {area.rows.map(({ row: item }) => (
@@ -351,7 +351,7 @@ function Reports({ data, timezone }: { data: VisitData; timezone: string }) {
   return (
     <ul className="grid gap-2">
       {data.progress.reports.map((r) => (
-        <li key={r.id} className={cn("grid gap-1 rounded-lg border px-3 py-2 text-sm", r.status === "awaiting_decision" ? "border-warning/50 bg-warning/5" : "border-border")}>
+        <li key={r.id} className={cn("grid gap-1 rounded-lg border px-3 py-2 text-sm", r.status === "awaiting_decision" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border")}>
           <p className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-medium text-strong">{r.label}</span>
             {r.urgency === "urgent" ? (
@@ -560,7 +560,7 @@ export function QualityTab({ data, timezone }: { data: VisitData; timezone: stri
         {q.state.why ? <p className="text-sm">{q.state.why}</p> : null}
         {notReviewed ? <p className="text-sm font-medium text-destructive-foreground">This visit has not been reviewed. It does not count as passed until a review finishes or a person reviews it.</p> : null}
         {q.paused ? (
-          <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm">
+          <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
             Quality’s agent work is paused, so new submissions wait.{" "}
             {role === "owner" ? (
               <Link href="/app/agents/quality" className="font-medium text-brand-700 underline-offset-4 hover:underline">

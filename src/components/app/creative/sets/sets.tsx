@@ -135,7 +135,7 @@ function BriefForm({ goal, onBack, onMade }: { goal: SetGoal; onBack: () => void
       </Button>
       <Headline over={SET_GOAL_WORDS[goal].label} title="Check a few facts." className="mb-0" />
       <p className="max-w-[60ch] text-muted-foreground">Filled in from your records. Your ads will say only what&apos;s here.</p>
-      <section aria-label="Facts for your ads" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+      <section aria-label="Facts for your ads" className="rounded-3xl white-box p-4 sm:p-6">
         <BriefFields key={goal} brief={brief} set={(change) => setEdits((before) => ({ ...before, ...change }))} missing={missing} />
       </section>
       <FormError message={error} />
@@ -176,7 +176,7 @@ function AdCard({ item, shown, line, onEdit, onReview }: { item: SetItem; shown:
   const file = ready ? data.assets.find((asset) => asset.assetId === item.outputs[0]) : undefined;
   const words = item.problem ?? line?.problems[0]?.words ?? null;
   return (
-    <li className={cn("grid grid-cols-[6.25rem_minmax(0,1fr)] gap-3.5 rounded-[1.35rem] border border-border bg-card p-3 shadow-(--elevation-xs) sm:grid-cols-[7.5rem_minmax(0,1fr)]", item.removed && "opacity-70")}>
+    <li className={cn("grid grid-cols-[6.25rem_minmax(0,1fr)] gap-3.5 rounded-2xl white-box p-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]", item.removed && "opacity-70")}>
       <div className="self-start overflow-hidden rounded-[1.1rem]">
         {file?.url && !item.changed && file.kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element -- the finished file itself
@@ -373,7 +373,7 @@ function SetPage({ setId, library, onBack, onOpen }: { setId: Id<"creativeSets">
       </Button>
       <Headline over={data.name} title={headline(data)} className="mb-0" actions={active.length && data.canEdit ? <Button variant="outline" loading={busy} className="max-sm:h-11" onClick={() => void run(async () => setNote((await stop({ companyId, setId }))?.note ?? null))}>Stop the rest</Button> : undefined} />
       <p className="text-muted-foreground">{mixWords(kept)}{kept.length ? "." : ""}</p>
-      {data.notice ? <p role="alert" className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">{data.notice}</p> : null}
+      {data.notice ? <p role="alert" className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{data.notice}</p> : null}
       {note ? <p role="status" className="text-sm text-success-foreground">{note}</p> : null}
       <FormError message={error} />
       <ul className="grid gap-3 @3xl/main:grid-cols-2" aria-label="Ads in this set">
@@ -382,7 +382,7 @@ function SetPage({ setId, library, onBack, onOpen }: { setId: Id<"creativeSets">
         ))}
       </ul>
       {out.length ? (
-        <details className="rounded-2xl border border-border bg-card">
+        <details className="rounded-2xl white-box">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-strong">Taken out ({out.length})</summary>
           <ul className="grid gap-3 border-t border-border p-3 @3xl/main:grid-cols-2">
             {out.map((row) => (
@@ -403,7 +403,7 @@ function SetPage({ setId, library, onBack, onOpen }: { setId: Id<"creativeSets">
       ) : null}
       {facts ? (
         <form
-          className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 sm:p-6"
+          className="grid gap-4 rounded-3xl white-box p-4 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -477,7 +477,7 @@ function Review({ item, data, onEdit }: { item: SetItem; data: SetData; onEdit: 
         <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">Its code:</dt><dd className="font-medium text-strong"><code>{item.code}</code>. Put it in the ad&apos;s name to see its own results.</dd></div>
         {item.version > 1 ? <div className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">Version:</dt><dd className="font-medium text-strong">{item.version}. Earlier ones are under Pictures.</dd></div> : null}
       </dl>
-      {problem ? <p role="alert" className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">{problem}</p> : null}
+      {problem ? <p role="alert" className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{problem}</p> : null}
       {item.changed ? <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm text-strong">You changed this one since. What you see is the finished version from before.</p> : null}
       <FormError message={error} />
       {data.canEdit ? (
@@ -520,7 +520,7 @@ function Handoff({ data }: { data: SetData }) {
   // Every card of a carousel, and the first shape of anything else.
   const files = ready.filter((item) => chosen.includes(item.itemId)).flatMap((item) => (item.format === "carousel" ? item.outputs.slice(0, item.content.shots.length) : item.outputs.slice(0, 1)));
   return (
-    <section aria-labelledby="handoff" className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+    <section aria-labelledby="handoff" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <h2 id="handoff" className="text-lg font-semibold text-strong">Use them in a campaign</h2>
       {ready.length ? (
         <>
@@ -562,7 +562,7 @@ function Receipts({ data }: { data: SetData }) {
     <section aria-labelledby="receipts" className="grid gap-3">
       <h2 id="receipts" className="text-lg font-semibold text-strong">What it came to</h2>
       {data.receipts.map((receipt) => (
-        <details key={receipt.quoteId} className="rounded-2xl border border-border bg-card">
+        <details key={receipt.quoteId} className="rounded-2xl white-box">
           <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
             <span className="font-semibold text-strong">{receipt.notStarted ? "Not started" : receipt.held ? `${n(receipt.charged)} charged so far` : `${plural(receipt.charged, "credit")} charged`}</span>
             <span className="text-muted-foreground">
@@ -622,7 +622,7 @@ function Results({ onOpen }: { onOpen: (setId: string) => void }) {
         <p className="rounded-2xl bg-muted px-4 py-3 text-sm text-strong">{data.why}</p>
       )}
       <FormError message={error} />
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+      <div className="overflow-x-auto rounded-2xl white-box">
         <table className="w-full min-w-[40rem] text-left text-sm">
           <caption className="sr-only">Results for each finished ad over the same {data.days} days</caption>
           <thead className="text-xs text-muted-foreground"><tr>{["Ad", "Spent", "Leads", "Booked", "For each booking"].map((name, index) => <th key={name} scope="col" className={cn("px-4 py-2.5 font-medium", index && "text-right")}>{name}</th>)}</tr></thead>

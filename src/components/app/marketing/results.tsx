@@ -378,7 +378,7 @@ function Blocks({ rows }: { rows: NonNullable<ResultsView["sources"]>["inquiries
 
 function SourceTable({ title, head, rows, empty }: { title: string; head: string[]; rows: { key: string; cells: React.ReactNode[] }[]; empty: string }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-[1.75rem] border border-border bg-card">
+    <section aria-label={title} className="overflow-hidden rounded-3xl white-box">
       <h3 className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-sm font-semibold text-strong">
         {title} <BasisTag basis="record" />
       </h3>

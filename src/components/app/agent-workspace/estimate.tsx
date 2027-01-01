@@ -45,7 +45,7 @@ function Saving({ state, onReload }: { state: SaveState; onReload: () => void })
   return <SaveIndicator state={state.kind === "saving" ? "saving" : state.kind === "dirty" ? "unsaved" : "saved"} saved="Draft saved" />;
 }
 
-const TONE = { good: "border-success/30 bg-success/5", warn: "border-warning/40 bg-warning/5", quiet: "border-border bg-card" } as const;
+const TONE = { good: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15", warn: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15", quiet: "border-border bg-card" } as const;
 
 /** The quote against the live price, with the one next step that fits. */
 function QuoteCard({ at, canSave, saving, onSave, ask }: { at: Standing; canSave: boolean; saving: boolean; onSave: () => void; ask: (text: string) => void }) {
@@ -216,7 +216,7 @@ export default function Estimate({ draftId, ask }: { draftId: Id<"salesDrafts">;
         ) : null}
       </section>
 
-      <section aria-label="Live price" className="grid gap-3 rounded-xl border border-border bg-card p-4">
+      <section aria-label="Live price" className="grid gap-3 rounded-xl white-box p-4">
         <div className="flex items-baseline justify-between gap-2">
           <h4 className="text-sm font-semibold text-strong">Live price</h4>
           <p className="font-heading text-xl tracking-tight text-strong tabular-nums" aria-live="polite">

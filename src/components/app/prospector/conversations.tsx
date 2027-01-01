@@ -59,7 +59,7 @@ export function ReplyRow({ row }: { row: Reply }) {
   );
 }
 
-const box = "divide-y divide-border rounded-[1.5rem] border border-border bg-card px-4 shadow-(--elevation-xs) sm:px-5";
+const box = "divide-y divide-border rounded-3xl white-box px-4 sm:px-5";
 
 export function ProspectorConversationsScreen() {
   const { companyId } = useCompany();
@@ -84,7 +84,7 @@ export function ProspectorConversationsScreen() {
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <p className="rounded-[1.5rem] border border-dashed border-border bg-card px-5 py-10 text-center text-base text-muted-foreground">When someone answers one of Prospector&apos;s emails, their words show here.</p>
+        <p className="rounded-3xl white-box px-5 py-10 text-center text-base text-muted-foreground">When someone answers one of Prospector&apos;s emails, their words show here.</p>
       ) : (
         <div className="grid gap-5">
           {yours.length ? (

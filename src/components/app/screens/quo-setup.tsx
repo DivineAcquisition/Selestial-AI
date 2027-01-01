@@ -290,8 +290,8 @@ function Manage({ view }: { view: Connected }) {
               </Button>
             </form>
             {confirmDisconnect ? (
-              <div className="grid gap-2 rounded-xl bg-warning/10 p-3 text-sm">
-                <p className="text-warning-foreground">Disconnecting stops every text through Quo now{view.agents.length ? ` for ${view.agents.map((agent) => AGENT_NAMES[agent as AgentId]).join(", ")}` : ""}. Conversations and history are kept. Texts that were waiting won’t be sent later.</p>
+              <div className="grid gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
+                <p className="text-strong">Disconnecting stops every text through Quo now{view.agents.length ? ` for ${view.agents.map((agent) => AGENT_NAMES[agent as AgentId]).join(", ")}` : ""}. Conversations and history are kept. Texts that were waiting won’t be sent later.</p>
                 <div className="flex gap-2">
                   <Button size="sm" variant="destructive" loading={busy} onClick={() => void run(() => disconnect({ companyId }))}>
                     Disconnect Quo

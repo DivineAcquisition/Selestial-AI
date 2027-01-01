@@ -366,7 +366,7 @@ const JOBBER: Record<NonNullable<Overview["jobber"]>, { dot: string; word: strin
 function JobberRow({ health }: { health: NonNullable<Overview["jobber"]> }) {
   return (
     <PageSection title="Your Jobber connection" lead="Open to companies that already have it. New ones bring their records in under Import & Migration.">
-      <Link href="/app/settings/jobber" className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+      <Link href="/app/settings/jobber" className="group flex items-center gap-3 rounded-xl white-box p-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
         <IntegrationMark id="jobber" size="md" />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-sm font-medium text-strong">Jobber</span>
@@ -399,7 +399,7 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
           action={<CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />}
         />
       ) : null}
-      {connectsOnly(integration, overview) ? <p className="rounded-lg bg-warning/10 p-3 text-sm font-medium text-strong">{ONLY_CONNECTS}</p> : null}
+      {connectsOnly(integration, overview) ? <p className="rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm font-medium text-strong">{ONLY_CONNECTS}</p> : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>

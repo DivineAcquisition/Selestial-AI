@@ -91,8 +91,8 @@ export function AgentsWorking() {
           </ul>
         </div>
         {decisions.length || a.approvals.length ? (
-          <p className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-sm text-strong">
-            <Hand className="size-4 text-warning-foreground" aria-hidden />
+          <p className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+            <Hand className="size-4 text-brand-300" aria-hidden />
             <span className="min-w-0 flex-1">{[...decisions.map((t) => t.statusLine), ...(a.approvals.length ? [`${a.approvals.length} ${a.approvals.length === 1 ? "approval waits" : "approvals wait"} for you.`] : [])].slice(0, 3).join(" ")}</span>
             {a.approvals.length ? (
               <Link href="/app/approvals" className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">

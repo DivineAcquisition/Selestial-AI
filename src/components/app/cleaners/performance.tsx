@@ -47,7 +47,7 @@ export function PerformanceSection({ cleanerId, name }: { cleanerId: string; nam
   const [disputing, setDisputing] = useState<{ row: RecordRow; measure: Measure } | null>(null);
   if (!manager) {
     return (
-      <div className="rounded-2xl border border-border bg-card px-5 py-8 text-center">
+      <div className="rounded-2xl white-box px-5 py-8 text-center">
         <p className="font-medium text-strong">{canManage(role) ? outsideAreaWords("reporting") : "Performance and coaching are for Owners and Managers"}</p>
         {canManage(role) ? null : <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask one of them if something about this person&apos;s work needs a look.</p>}
       </div>
@@ -73,7 +73,7 @@ export function PerformanceSection({ cleanerId, name }: { cleanerId: string; nam
 
 function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-card", className)}>
+    <section className={cn("rounded-2xl white-box", className)}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2>
         {action}
@@ -207,7 +207,7 @@ function MeasureCard({ measure, onDispute }: { measure: Measure; onDispute: (row
   const openJob = useDetail();
   const [open, setOpen] = useState(false);
   return (
-    <article className="flex flex-col rounded-2xl border border-border bg-card p-4">
+    <article className="flex flex-col rounded-2xl white-box p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-medium text-strong">{measure.label}</h3>

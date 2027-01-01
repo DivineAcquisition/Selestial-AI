@@ -171,7 +171,7 @@ export function AgentRunList({ agent, limit = 50 }: { agent: (typeof AGENT_FILTE
       ) : runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">No runs yet. When {agentName(agent)} works, each step shows here as it happens.</p>
       ) : (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-2xl white-box">
           {runs.map((run) => (
             <li key={run.runId}>
               <Link href={`/app/agents/runs/${run.runId}`} className="grid gap-1 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">

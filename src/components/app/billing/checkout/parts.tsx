@@ -91,7 +91,7 @@ export function PaymentMethodRow({ companyId, method, onFallback, disabled = fal
         ) : null}
       </div>
       {valid && step === "consent" ? (
-        <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm">
+        <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm">
           <p className="text-strong">
             Billing charges your default payment method. A card you add here becomes the default for {DEFAULT_CARD_USES}, in place of {methodName(valid)}.
           </p>
@@ -125,13 +125,13 @@ export function CheckoutStatus({ tone, title, children, busy = false }: { tone: 
       aria-busy={busy || undefined}
       className={cn(
         "flex gap-3 rounded-xl border px-3.5 py-3 text-sm",
-        tone === "success" && "border-success/40 bg-success/10",
+        tone === "success" && "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15",
         tone === "progress" && "border-brand-500/30 bg-brand-500/[0.05]",
-        tone === "warning" && "border-warning/40 bg-warning/10",
+        tone === "warning" && "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15",
         tone === "danger" && "border-destructive/40 bg-destructive/8",
       )}
     >
-      <Icon aria-hidden className={cn("mt-0.5 size-5 shrink-0", tone === "progress" && "animate-spin text-brand-600 motion-reduce:animate-none", tone === "success" && "text-success-foreground", tone === "warning" && "text-warning-foreground", tone === "danger" && "text-destructive-foreground")} />
+      <Icon aria-hidden className={cn("mt-0.5 size-5 shrink-0", tone === "progress" && "animate-spin text-brand-600 motion-reduce:animate-none", tone === "success" && "text-brand-300", tone === "warning" && "text-brand-300", tone === "danger" && "text-destructive-foreground")} />
       <div className="min-w-0">
         <p className="font-semibold text-strong">{title}</p>
         {children ? <div className="mt-0.5 text-muted-foreground">{children}</div> : null}

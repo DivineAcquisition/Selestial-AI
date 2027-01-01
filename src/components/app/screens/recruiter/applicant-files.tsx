@@ -331,7 +331,7 @@ export function LocalRows({ uploads }: { uploads: Uploads }) {
         const words =
           item.state === "waiting" ? "Waiting to upload" : item.state === "uploading" ? `Uploading · ${pct}%` : item.state === "recording" ? "Uploaded · saving" : item.state === "refused" ? "Couldn't add this file" : "Upload stopped";
         return (
-          <li key={item.key} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+          <li key={item.key} className="flex min-w-0 items-center gap-3 rounded-xl white-box px-3 py-2">
             <FileMark name={item.file.name} preview={item.preview} />
             <div className="grid min-w-0 flex-1 gap-0.5">
               <p className="truncate text-sm font-medium text-strong">{item.file.name}</p>
@@ -416,7 +416,7 @@ export function DriveWaiting({ importId, files }: { importId: Id<"applicantImpor
   return (
     <ul className="grid gap-1.5" aria-label="Files from Google Drive">
       {files.map((file) => (
-        <li key={file.fileId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+        <li key={file.fileId} className="flex min-w-0 items-center gap-3 rounded-xl white-box px-3 py-2">
           <FileMark name={file.name} />
           <div className="grid min-w-0 flex-1 gap-0.5">
             <p className="truncate text-sm font-medium text-strong">{file.name}</p>

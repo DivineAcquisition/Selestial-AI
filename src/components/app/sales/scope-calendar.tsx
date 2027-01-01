@@ -120,7 +120,7 @@ export function ScopeCalendar({ month, days, tasks, next, onMonth, children }: {
             </div>
           </Glass>
         ) : null}
-        <ul className="divide-y divide-border rounded-[1.35rem] border border-border bg-card px-4" aria-label="Every task and when it is done">
+        <ul className="divide-y divide-border rounded-2xl white-box px-4" aria-label="Every task and when it is done">
           {tasks.map((task, at) => (
             <li key={task.id} className="flex items-center gap-3 py-2.5">
               <span aria-hidden className="size-5 shrink-0 rounded-md" style={{ background: taskColor(at) }} />
