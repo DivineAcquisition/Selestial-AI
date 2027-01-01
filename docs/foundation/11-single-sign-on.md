@@ -67,3 +67,9 @@ production.
 3. Sign in as someone on the domain. Then try their password: it should be refused.
 4. Turn the provider off, and sign in as the Owner with an emailed code.
 5. Turn it off in Settings, and check a password works again.
+
+## Known limit
+
+A domain is proved once, when it is set up. If a company later sells or loses its domain, its connection keeps working for that
+domain until the Owner or Selestial staff turn it off. Anyone who takes over a domain can already receive its email, so this is a
+reason to turn sign-on off when a domain changes hands, not a way in for strangers.

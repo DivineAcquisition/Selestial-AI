@@ -30,7 +30,7 @@ export const AUDIT_AREA_NAMES: Record<AuditArea, string> = {
 const PLACES: readonly [RegExp, AuditArea][] = [
   [/^(members|invitations|teamSecurity|singleSignOn|branches|membership|developer|apiKeys|mcp)/, "team"],
   [/^(recruiter|applica|hiring|interviews|phoneScreens|screening|assessments|onboarding|requirements|orientation)/, "hiring"],
-  [/^(finance|expenses|teamPay|pay[A-Z]|paymentHolds|connectPay|ownStripe|clientBilling|quickbooks|commercialBilling|messagingFunds|cleanerPay|tax)/, "money"],
+  [/^(finance|expenses|teamPay|pay[A-Z]|paymentHolds|connectPay|ownStripe|stripeSignIn|clientBilling|quickbooks|commercialBilling|messagingFunds|cleanerPay|tax)/, "money"],
   [/^(billing|cancellation|trial|founding|referral|enterprise|entitlement|credits|plans?Offer)/, "billing"],
   [/^(google|connectors|jobber|highlevel|quo|integrations|inboxes|migration|sandbox|serpapi|zapier|webhooks)/, "apps"],
   [/^(marketing|creative|growth|launch|prospector|emailBranding)/, "marketing"],
