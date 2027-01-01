@@ -32,6 +32,7 @@ const lineOf = (source: string, index: number) => source.slice(0, index).split("
 
 /** Files that read an error's text without showing it, each with why. */
 const READS_WITHOUT_SHOWING: Record<string, string> = {
+  "src/lib/app/ask-again.ts": "tells a busy backend from a refusal; nothing of it is shown",
   "src/lib/app/request-error.ts": "the shared reader itself",
   "src/lib/auth/errors.ts": "classifies sign-in failures into fixed words",
   "src/lib/app/maps.ts": "matches its own fixed codes (no_key, auth_failed)",

@@ -4,6 +4,7 @@ import { Aura } from "@/components/app/billing/paywall-art";
 import { MissingArt, OfflineArt } from "@/components/brand/illustrations";
 import { useTransition } from "react";
 
+import { useAskAgain } from "@/lib/app/ask-again";
 import { failureReference } from "@/lib/app/failure-reference";
 
 type Props = { error?: unknown; retry: () => void; workspace?: boolean };
@@ -56,6 +57,7 @@ function Frame({ art, eyebrow, children }: { art: React.ReactNode; eyebrow: stri
 export function Recovery({ error, retry, workspace = false }: Props) {
   const reference = failureReference(error);
   const [pending, start] = useTransition();
+  const again = useAskAgain(error, retry);
   const help = workspace ? (
     <a href="/app/help" className={quiet}>
       Help &amp; Support
@@ -65,6 +67,13 @@ export function Recovery({ error, retry, workspace = false }: Props) {
       Email support
     </a>
   );
+  if (again) {
+    return (
+      <p role="status" className="grid min-h-60 place-items-center p-10 text-sm text-muted-foreground">
+        This is taking longer than usual. Trying again…
+      </p>
+    );
+  }
   if (isUnavailable(error)) {
     return (
       <Frame art={<MissingArt />} eyebrow="Link out of date">
