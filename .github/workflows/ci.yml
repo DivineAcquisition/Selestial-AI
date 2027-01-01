@@ -396,8 +396,12 @@ jobs:
           google-chrome --version
           [ "${{ matrix.suite }}" = "owner" ] || exit 0
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          install() { sudo timeout 150 apt-get update -qq && sudo timeout 150 apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null; }
-          install || install
+          # A package server that stops answering is let go after 15 seconds and asked again, and the second try asks Ubuntu's
+          # own servers in place of the runner's nearby copy. On January 1, 2027 an install hung, and the tests never ran.
+          quick="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
+          install() { sudo timeout 120 apt-get $quick update -qq && sudo timeout 150 apt-get $quick install -y -qq --no-install-recommends ffmpeg > /dev/null; }
+          elsewhere() { sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' -o -name 'apt-mirrors.txt' \) -exec sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' {} +; }
+          install || { elsewhere; install; }
           ffmpeg -version | head -1
           ffprobe -version | head -1
       - name: Journeys

@@ -955,11 +955,11 @@ function SignOnSwitch({ companyId }: { companyId: Id<"companies"> }) {
       ) : (
         <div className="grid gap-3">
           <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
-            <Badge variant={status.open ? "success" : "outline"} size="sm">
-              {status.open ? "Offered" : "Not offered"}
+            <Badge variant={status.open || status.inPlan ? "success" : "outline"} size="sm">
+              {status.inPlan ? "In their plan" : status.open ? "Offered" : "Not offered"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `Changed ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Off until you offer it. Each company's connection counts toward the sign-in service's bill."}
+              {status.changedAt ? `Changed ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : status.inPlan ? "Nothing to do here: the Owner sets it up in Settings." : "Off until you offer it. Each company's connection counts toward the sign-in service's bill."}
               {status.connection ? ` ${status.connection.domain}: ${status.connection.onAt ? `on since ${ago(status.connection.onAt, now)}` : status.connection.made ? "connected, off" : status.connection.proved ? "domain proved" : "domain not proved"}.` : ""}
             </span>
           </p>
@@ -968,9 +968,11 @@ function SignOnSwitch({ companyId }: { companyId: Id<"companies"> }) {
             <Field label="Why" className="min-w-56 flex-1">
               <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="Who asked, and what was agreed" />
             </Field>
-            <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => setOpen({ companyId, open: !status.open, note: note.trim() }))}>
-              {status.open ? "Stop offering" : "Offer it"}
-            </Button>
+            {status.inPlan ? null : (
+              <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => setOpen({ companyId, open: !status.open, note: note.trim() }))}>
+                {status.open ? "Stop offering" : "Offer it"}
+              </Button>
+            )}
             {status.connection?.onAt ? (
               <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => turnOff({ companyId, note: note.trim() }))}>
                 Turn it off for them
