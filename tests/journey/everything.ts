@@ -1,5 +1,5 @@
 /**
- * What every-page.journey.ts and every-button.journey.ts share: a company with real work in it, every address of the app with a
+ * What every-page.sweep.ts and every-button.sweep.ts share: a company with real work in it, every address of the app with a
  * record to open where one is needed, and what a person would see is wrong with a page.
  *
  * The company is Juniper (convex/lib/presenter): built through the product itself, with clients, cleaners, four weeks of
