@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Selestial outreach film</title>
+<link rel="stylesheet" href="../intro/style.css"><link rel="stylesheet" href="../vsl/style.css"><link rel="stylesheet" href="style.css">
+<body><div id="stage"></div>
+<script src="prospects.js"></script>
+<script>
+  window.FILM = { screens: "../vsl/screens" };
+  window.SLUG = new URLSearchParams(location.search).get("to") ?? "general";
+  window.TO = PROSPECTS[SLUG]; window.LEVEL = []; window.CUE = {};
+  document.write(`<script src="audio/${SLUG}/level.js"><\/script>`); // how loud the voice is, 60 times a second, and two moments in it (score.py)
+</script>
+<script src="../intro/assets.js"></script><script src="../intro/engine.js"></script><script src="../vsl/stage.js"></script><script src="film.js"></script>
+</body></html>

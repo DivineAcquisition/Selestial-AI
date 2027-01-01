@@ -48,6 +48,7 @@ export const CHECKS = [
   "google",
   "connectors",
   "quickbooks",
+  "company_accounts",
   "texting",
   "ai_billing",
   "messaging_billing",
@@ -63,7 +64,9 @@ export const CHECKS = [
   "file_checks",
   "scheduled_functions",
   "usage_cost",
+  "ai_ceiling",
   "form_verification",
+  "website",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -93,6 +96,8 @@ export const KINDS = [
   "google_job_uncertain",
   "connector_reconnect",
   "quickbooks_reconnect",
+  // The company's own account that agents text through, or customers pay through, stopped accepting Selestial (HighLevel, Quo, Square).
+  "company_account_stopped",
   // Billing
   "ai_settlement_unverified",
   "ai_settlement_overdue",
@@ -112,6 +117,7 @@ export const KINDS = [
   "billing_dispute",
   // A company's AI cost this month near or past its margin budget (lib/economics/governor.ts). Staff only.
   "usage_cost_high",
+  "ai_ceiling_alert",
   // Paying Selestial's own invoices from the billing workspace (convex/billingWorkspace.ts).
   "plan_payment_unconfirmed",
   // A credit pack or messaging funds whose paid invoice could belong to an identical purchase (convex/billing.ts closePaidIntents).
@@ -154,6 +160,8 @@ export const KINDS = [
   "scheduled_function_failing",
   // Turnstile on Selestial's public forms, set up wrongly (convex/formVerification.ts).
   "form_verification_misconfigured",
+  // Selestial's own website, as this backend sees it (convex/siteWatch.ts).
+  "website_down",
   // Grouped: one provider failing for several companies at once.
   "provider_outage",
 ] as const;
@@ -182,6 +190,8 @@ export const KIND_LABELS: Record<Kind, string> = {
   google_job_uncertain: "Google write outcome unknown",
   connector_reconnect: "Connected system needs reconnecting",
   quickbooks_reconnect: "QuickBooks needs reconnecting",
+  website_down: "Selestial's website isn't answering",
+  company_account_stopped: "Company's own texting or payment account stopped",
   ai_settlement_unverified: "AI credit charge unsettled",
   ai_settlement_overdue: "AI credit settlement overdue",
   ai_work_unbilled: "Finished AI work not charged",
@@ -202,6 +212,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   early_offer_switch: "Early-user price not moved to $349",
   billing_dispute: "Payment to Selestial disputed",
   usage_cost_high: "Company's AI cost near or past its budget",
+  ai_ceiling_alert: "The monthly AI limit needs someone to look",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
   provider_paused: "Sends paused: provider not answering",

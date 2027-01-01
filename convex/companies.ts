@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 
+import type { Area } from "./lib/areas";
 import { prepareManagedEmail } from "./lib/email/managed";
 
 import { recordRegistration } from "./acquisition";
@@ -80,7 +81,15 @@ export const create = signedInMutation({
       ).filter((row) => row.createdAt > now - DAY);
       if (recent.length >= COMPANIES_PER_DAY) throw userError(TOO_MANY_WORDS, "limit");
     }
+    // Someone's next workspace shares the monthly AI room of their first (lib/aiBudget/ledger.ts budgetRoot).
+    const first = await ctx.db
+      .query("companies")
+      .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", ctx.userId))
+      .order("asc")
+      .take(200);
+    const root = first.reduce<(typeof first)[number] | null>((earliest, row) => (!earliest || row.createdAt < earliest.createdAt ? row : earliest), null);
     const companyId = await ctx.db.insert("companies", {
+      ...(root ? { budgetRootId: root.budgetRootId ?? root._id } : {}),
       name: text(args.name, "Company name", 160),
       timezone: timezone(args.timezone),
       pausedAgents: [],
@@ -126,13 +135,13 @@ export const mine = signedInQuery({
       .query("members")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .take(50);
-    const out: { companyId: string; name: string; role: string; locked: boolean; closing?: true; limited?: true; workflowPowers: WorkflowPower[] }[] = [];
+    const out: { companyId: string; name: string; role: string; locked: boolean; closing?: true; limited?: true; areas?: Area[]; workflowPowers: WorkflowPower[] }[] = [];
     for (const row of rows) {
       if (row.status !== "active") continue;
       const company = await ctx.db.get(row.companyId);
       // `locked`: the plan is unpaid 7 days after the first failed payment (convex/billingLock.ts); the app shows the payment screen instead.
       // `closing`: Selestial is deleting the company (convex/companyDeletion.ts); the app shows its status instead.
-      if (company) out.push({ companyId: company._id, name: company.name, role: roleOf(row.role), locked: company.billingLockedAt !== undefined, ...(row.scope ? { limited: true as const } : {}), workflowPowers: [...powersOf(row, roleOf(row.role))], ...(company.closingAt !== undefined || company.deletedAt !== undefined ? { closing: true as const } : {}) });
+      if (company) out.push({ companyId: company._id, name: company.name, role: roleOf(row.role), locked: company.billingLockedAt !== undefined, ...(row.scope ? { limited: true as const } : {}), ...(row.areas && roleOf(row.role) !== "owner" ? { areas: row.areas } : {}), workflowPowers: [...powersOf(row, roleOf(row.role))], ...(company.closingAt !== undefined || company.deletedAt !== undefined ? { closing: true as const } : {}) });
     }
     return out;
   },

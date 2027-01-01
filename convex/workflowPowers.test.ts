@@ -28,8 +28,8 @@ describe("workflow powers", () => {
     expect(names("office")).toEqual([]);
     expect(names("office", {})).toEqual([]);
     expect(names("manager", {})).not.toContain("publish");
-    expect(areaBlock({ workflowPowers: ["publish"] }, "manager", { power: "publish" })).toBeNull();
-    expect(areaBlock({}, "manager", { power: "publish" })).toMatch(/can't publish workflows/);
+    expect(areaBlock({ workflowPowers: ["publish"] }, "manager", { kind: "write", power: "publish" })).toBeNull();
+    expect(areaBlock({}, "manager", { kind: "write", power: "publish" })).toMatch(/can't publish workflows/);
   });
 
   it("lets only the Owner change them, applies them at once, and asks for a recent sign-in only to widen", async () => {

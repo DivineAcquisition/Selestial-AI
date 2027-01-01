@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * /app/recruiter-start: the introductory Recruiter offer ($39 first month, then $49) inside the workspace
+ * /app/recruiter-start: the introductory Recruiter offer ($39 first month, then $69) inside the workspace
  * (convex/recruiterOffer.ts).
  *
  * Arrives from the /recruiter landing page, or from the demo confirmation page with ?handoff=<key>, through account

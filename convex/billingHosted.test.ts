@@ -543,7 +543,7 @@ describe("the early-user price", () => {
     const intentId = await plan(s);
     expect(await row(s, intentId)).toMatchObject({ offer: "early", hosted: { kind: "first_plan" } });
     await go(s, intentId);
-    expect(attaches()[0].body.plan_id).toBe("operate_early");
+    expect(attaches()[0].body.plan_id).toBe("operate_early_249");
     const place = () => s.t.run((ctx) => ctx.db.query("earlyOffers").first());
     expect((await place())!.state).toBe("reserved");
     await pass(s.t, 64);

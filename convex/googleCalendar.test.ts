@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, JOB_END, JOB_START, NOW, seedVisit, start, type T } from "../tests/harness";
+import { addMember, company, JOB_END, JOB_START, NOW, seedVisit, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { calendarBusy, subtract } from "./lib/google/busy";
@@ -35,6 +35,7 @@ function fakeCalendar(state: { events: unknown[] }) {
       if (url.includes("oauth2.googleapis.com/token")) {
         return json({ access_token: "access-1", refresh_token: "refresh-1", scope: [SCOPE.openid, SCOPE.email, SCOPE.calendarList, SCOPE.calendarEvents, SCOPE.calendarFreeBusy].join(" "), expires_in: 3600, id_token: `${b64url({ alg: "none" })}.${b64url({ sub: "sub-1", email: "owner@alpha.test" })}.sig` });
       }
+      if (url.includes("/calendarList")) return json({ items: ["owner@alpha.test", "family@group.calendar.google.com"].map((id) => ({ id, summary: id, accessRole: "owner" })) });
       if (url.includes("/events") && method === "GET") return json({ items: state.events, nextSyncToken: `token-${calls.length}` });
       if (url.includes("/events")) return json({ id: JSON.parse(String(init?.body ?? "{}")).id ?? "x" });
       return new Response(JSON.stringify({ error: "not faked" }), { status: 404 });
@@ -43,12 +44,22 @@ function fakeCalendar(state: { events: unknown[] }) {
   return calls;
 }
 
+/** Lets work that was scheduled for now, and what it schedules, finish. */
+async function settled(t: T) {
+  for (let i = 0; i < 4; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await t.finishInProgressScheduledFunctions();
+  }
+}
+
 async function connectCalendar(t: T, as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">) {
   const { url } = await as.mutation(api.google.startConnect, { companyId, feature: "calendar" });
   fakeCalendar({ events: [] });
   const response = await t.fetch(`/oauth/google/callback?state=${encodeURIComponent(new URL(url).searchParams.get("state")!)}&code=c`, { method: "GET" });
   const token = new URL(response.headers.get("location")!).searchParams.get("pending")!;
   await as.mutation(api.google.confirmConnect, { companyId, token });
+  // The account's own calendar is checked with Google, and read, while this fake is still answering.
+  await settled(t);
   return t.run(async (ctx) => {
     const connection = (await ctx.db.query("googleConnections").collect())[0];
     await ctx.db.insert("googleResources", { companyId, connectionId: connection._id, kind: "calendar_sync", externalId: CAL, label: "Work", access: "verified", addedBy: connection.connectedBy, createdAt: Date.now() });
@@ -302,5 +313,144 @@ describe("busy times from Google Calendar", () => {
     await withBusy(as, companyId, "me@alpha.test", [{ start: JOB_START, end: JOB_END }]);
     await as.mutation(api.google.disconnect, { companyId, feature: "calendar" });
     expect(await t.run((ctx) => calendarBusy(ctx, companyId, NOW, NOW + 3 * 24 * HOUR))).toEqual([]);
+  });
+});
+
+describe("events from Google on Calendar", () => {
+  let t: T;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
+    t = start();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const DAY = 24 * HOUR;
+  const MAIN = "owner@alpha.test";
+  const FAMILY = "family@group.calendar.google.com";
+  const at = (from: number, hours = 1) => ({ start: { dateTime: iso(from) }, end: { dateTime: iso(from + hours * HOUR) } });
+  /** A fake Google whose calendars each hold their own events. A number answers with that status instead. */
+  function google(calendars: Record<string, unknown[] | number>) {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        calls.push(String(input));
+        if (url.host === "oauth2.googleapis.com") return new Response(JSON.stringify({ access_token: "access-1", expires_in: 3600 }), { status: 200 });
+        if (url.pathname.endsWith("/calendarList")) return new Response(JSON.stringify({ items: Object.keys(calendars).map((id) => ({ id, summary: id, accessRole: "owner" })) }), { status: 200 });
+        const found = calendars[decodeURIComponent(/calendars\/([^/]+)\/events/.exec(url.pathname)?.[1] ?? "")];
+        if (typeof found === "number") return new Response(JSON.stringify({ error: { message: "no" } }), { status: found });
+        return new Response(JSON.stringify({ items: found ?? [] }), { status: 200 });
+      }),
+    );
+    return calls;
+  }
+  const show = async (as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">, externalId: string, label: string) => {
+    await as.mutation(api.google.addResource, { companyId, kind: "calendar_show", externalId, label });
+    await settled(t);
+  };
+  const refresh = (companyId: Id<"companies">) => t.action(internal.googleCalendar.refreshEvents, { companyId });
+  const range = { from: NOW - DAY, to: NOW + 6 * DAY };
+  const seen = async (as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">) => (await as.query(api.calendar.range, { companyId, ...range })).items.filter((item) => item.layer === "external");
+
+  it("shows the account's own calendar from the moment it is connected, and as many others as the Owner adds", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    await connectCalendar(t, as, companyId);
+    const chosen = () => t.run(async (ctx) => (await ctx.db.query("googleResources").collect()).filter((row) => row.kind === "calendar_show").map((row) => row.externalId));
+    expect(await chosen()).toEqual([MAIN]);
+    await show(as, companyId, FAMILY, "Family");
+    expect(await chosen()).toEqual([MAIN, FAMILY]);
+    const calls = google({
+      [MAIN]: [{ id: "dentist", status: "confirmed", summary: "Dentist", location: "12 Elm St", htmlLink: "https://www.google.com/calendar/event?eid=1", ...at(NOW + HOUR) }],
+      [FAMILY]: [{ id: "recital", status: "confirmed", summary: "Recital", start: { date: new Date(NOW + 2 * DAY).toISOString().slice(0, 10) }, end: { date: new Date(NOW + 3 * DAY).toISOString().slice(0, 10) } }],
+    });
+    await refresh(companyId);
+    // Never a description, a guest's address or an attachment: they aren't asked for.
+    const fields = new URL(calls.find((url) => url.includes("/events?"))!).searchParams.get("fields")!;
+    expect(fields).not.toMatch(/description|email|attachments/);
+    const items = await seen(as, companyId);
+    expect(items.map((item) => [item.title, item.kind, item.detail, item.timing])).toEqual([
+      ["Dentist", "external_event", `12 Elm St · ${MAIN}`, "appointment"],
+      ["Recital", "external_event", "Family", "appointment"],
+    ]);
+    expect(items[0].href).toBe("https://www.google.com/calendar/event?eid=1");
+    expect(items[1].allDay).toBe(new Date(NOW + 2 * DAY).toISOString().slice(0, 10));
+  });
+
+  it("leaves out Selestial's own events and declined ones, and shows a private one, or one shared by two calendars, once and as it should be", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    await connectCalendar(t, as, companyId);
+    await show(as, companyId, FAMILY, "Family");
+    google({
+      [MAIN]: [
+        googleEvent("sel1", NOW + HOUR, NOW + 2 * HOUR),
+        { id: "declined", summary: "Sales pitch", attendees: [{ self: true, responseStatus: "declined" }], ...at(NOW + HOUR) },
+        { id: "home", summary: "Home", eventType: "workingLocation", ...at(NOW + HOUR) },
+        { id: "doctor", summary: "Doctor", location: "Clinic", visibility: "private", htmlLink: "https://www.google.com/calendar/event?eid=2", ...at(NOW + 2 * HOUR) },
+        { id: "lunch", summary: "Lunch", htmlLink: "https://evil.test/", ...at(NOW + 4 * HOUR) },
+      ],
+      [FAMILY]: [{ id: "lunch", summary: "Lunch", ...at(NOW + 4 * HOUR) }],
+    });
+    await refresh(companyId);
+    expect((await seen(as, companyId)).map((item) => [item.title, item.detail, item.href])).toEqual([
+      ["Busy", MAIN, null],
+      ["Lunch", `${MAIN} · Family`, null],
+    ]);
+    // What a private event is called isn't kept anywhere.
+    expect(JSON.stringify(await t.run((ctx) => ctx.db.query("googleEvents").collect()))).not.toMatch(/Doctor|Clinic|Sales pitch/);
+  });
+
+  it("is for Owners and Managers, and a calendar shown isn't also drawn as Busy", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    const connectionId = await connectCalendar(t, as, companyId);
+    google({ [MAIN]: [{ id: "dentist", summary: "Dentist", ...at(NOW + HOUR) }] });
+    await refresh(companyId);
+    await t.run(async (ctx) => {
+      const connection = (await ctx.db.get(connectionId))!;
+      await ctx.db.insert("googleResources", { companyId, connectionId, kind: "calendar_busy", externalId: MAIN, label: "Main", access: "verified", addedBy: connection.connectedBy, createdAt: Date.now() });
+      await ctx.db.insert("googleBusy", { companyId, calendarId: MAIN, from: NOW, to: NOW + 14 * DAY, busy: [{ start: NOW + HOUR, end: NOW + 2 * HOUR }], fetchedAt: Date.now() });
+    });
+    expect((await seen(as, companyId)).map((item) => item.title)).toEqual(["Dentist"]);
+    // Scheduling still knows the time is taken.
+    expect(await t.run((ctx) => calendarBusy(ctx, companyId, NOW, NOW + DAY))).toHaveLength(1);
+    const office = await addMember(t, as, companyId, "office", "office");
+    const theirs = await office.query(api.calendar.range, { companyId, ...range, layers: ["jobs", "external"] });
+    expect(JSON.stringify(theirs)).not.toContain("Dentist");
+    expect(theirs.external).toBeNull();
+  });
+
+  it("says when a calendar can no longer be read, keeps the last read through a bad moment, and forgets on turning off or disconnecting", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    await connectCalendar(t, as, companyId);
+    await show(as, companyId, FAMILY, "Family");
+    const both = { [MAIN]: [{ id: "a", summary: "Dentist", ...at(NOW + HOUR) }], [FAMILY]: [{ id: "b", summary: "Recital", ...at(NOW + 3 * HOUR) }] };
+    google(both);
+    await refresh(companyId);
+    // Google not answering for one calendar changes nothing, and doesn't stop the other.
+    google({ ...both, [MAIN]: 503 });
+    await refresh(companyId);
+    expect(await seen(as, companyId)).toHaveLength(2);
+    google({ ...both, [FAMILY]: 404 });
+    await refresh(companyId);
+    const view = await as.query(api.calendar.range, { companyId, ...range });
+    expect(view.items.filter((item) => item.layer === "external").map((item) => item.title)).toEqual(["Dentist"]);
+    expect(view.external!.calendars.find((row) => row.label === "Family")!.problem).toBeTruthy();
+    const main = await t.run(async (ctx) => (await ctx.db.query("googleResources").collect()).find((row) => row.kind === "calendar_show" && row.externalId === MAIN)!._id);
+    await as.mutation(api.google.removeResource, { companyId, resourceId: main });
+    expect(await seen(as, companyId)).toEqual([]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("googleEvents").collect()).map((row) => row.calendarId))).toEqual([FAMILY]);
+    await as.mutation(api.google.disconnect, { companyId, feature: "calendar" });
+    await settled(t);
+    expect(await t.run((ctx) => ctx.db.query("googleEvents").collect())).toEqual([]);
+    // A read that was under way when it was disconnected leaves nothing behind.
+    const connectionId = await t.run(async (ctx) => (await ctx.db.query("googleConnections").collect())[0]._id);
+    await t.mutation(internal.googleCalendar.storeEvents, { companyId, connectionId, calendarId: MAIN, from: NOW, to: NOW + DAY, events: [{ id: "a", title: "Dentist", startsAt: NOW, endsAt: NOW + HOUR }] });
+    expect(await t.run((ctx) => ctx.db.query("googleEvents").collect())).toEqual([]);
   });
 });

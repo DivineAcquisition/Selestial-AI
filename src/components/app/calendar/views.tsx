@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { Block, Lane } from "@/components/app/screens/dispatch/schedule";
 import { Flag, TriangleAlert } from "@/components/icons";
@@ -12,6 +12,32 @@ import { cn } from "@/lib/utils";
 import { blockClass, CrewLine, HATCH, itemLabel, LAYER_LOOK, QUIET, timeLabel, TimingMark, type CalendarData, type Item } from "./look";
 
 type Open = (item: Item) => void;
+
+/**
+ * The room a view has to fill, in pixels: the height of the box it scrolls in, or 0 where the page itself scrolls (a
+ * phone, a short window), less what stays at the top (`heads`), so a tall screen gives its height to the hours and the weeks instead of leaving it empty.
+ */
+function useRoom(ref: React.RefObject<HTMLElement | null>, heads?: React.RefObject<HTMLElement | null>): number {
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const own = window.matchMedia("(min-width: 64rem)");
+    const measure = () => setRoom(own.matches ? box.clientHeight - (heads?.current?.offsetHeight ?? 0) : 0);
+    const seen = new ResizeObserver(measure);
+    seen.observe(box);
+    if (heads?.current) seen.observe(heads.current);
+    own.addEventListener("change", measure);
+    return () => {
+      seen.disconnect();
+      own.removeEventListener("change", measure);
+    };
+  }, [heads, ref]);
+  return room;
+}
+
+/** A view fills its frame and scrolls inside it on a desk; on a phone only its width does, and the page scrolls. */
+const FRAME = "overflow-x-auto lg:h-full lg:overflow-y-auto";
 
 const HOUR_LABEL = (minute: number) => {
   const hour = Math.floor(minute / 60) % 24;
@@ -69,19 +95,35 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
   }));
   // A visit continuing from the night before is drawn from the top; it does not pull the grid back to midnight.
   const { first, last } = hoursFor(placedByDay.flatMap((day) => [...day.front, ...day.back]).filter((row) => !row.continuesBefore));
-  const perHour = days.length === 1 ? 64 : 52;
+  const frame = useRef<HTMLDivElement>(null);
+  const heads = useRef<HTMLDivElement>(null);
+  const room = useRoom(frame, heads);
+  const shownHours = (last - first) / 60;
+  const perHour = Math.max(days.length === 1 ? 76 : 64, room ? Math.floor((room - 1) / shownHours) : 0);
   const height = ((last - first) / 60) * perHour;
   const y = (minute: number) => ((Math.min(Math.max(minute, first), last) - first) / 60) * perHour;
   const hours = Array.from({ length: (last - first) / 60 }, (_, index) => first + index * 60);
+  // Opened on what matters: an hour before now when today is shown, otherwise from 7 AM.
+  const opened = useRef<string | null>(null);
+  const showsToday = days.some((day) => isToday(day.from, now, timezone));
+  const startAt = Math.max(first, (showsToday ? minuteOf(now, days.find((day) => isToday(day.from, now, timezone))!.from, timezone) : 8 * 60) - 60);
+  useEffect(() => {
+    const which = `${range.from}:${days.length}`;
+    if (!frame.current || !room || opened.current === which) return;
+    opened.current = which;
+    // A little above the hour, so its label is whole.
+    frame.current.scrollTop = ((startAt - first) / 60) * perHour - 12;
+  }, [days.length, first, perHour, range.from, room, startAt]);
   const cols = days.length === 1 ? "grid-cols-[3.5rem_1fr]" : "grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]";
 
   return (
-    <div className="overflow-x-auto">
+    <div ref={frame} className={FRAME}>
       <p id={moveHint} className="sr-only">
         Drag, or press Alt with the arrow keys, to move it. Alt with Shift and the up or down arrow changes its length. Nothing is saved until you confirm.
       </p>
       <div className={cn(days.length > 1 && "min-w-[52rem]")}>
-        <div className={cn("sticky top-0 z-10 grid border-b border-border bg-card", cols)}>
+        <div ref={heads} className="sticky top-0 z-10 bg-card">
+        <div className={cn("grid border-b border-border", cols)}>
           <div className="border-r border-border px-1 py-2 text-2xs leading-tight text-muted-foreground" title="Times are shown on the company's clock">
             {new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "short" }).formatToParts(new Date(range.from)).find((part) => part.type === "timeZoneName")?.value}
           </div>
@@ -100,7 +142,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
         </div>
 
         {strip.length > 0 ? (
-          <div className={cn("grid border-b border-border bg-muted/30", cols)}>
+          <div className={cn("grid max-h-36 overflow-y-auto border-b border-border bg-muted/30", cols)}>
             <div className="border-r border-border px-1 py-1.5 text-2xs text-muted-foreground">All day · due</div>
             {days.map((day) => (
               <div key={day.from} className="grid content-start gap-0.5 border-r border-border/60 p-1 last:border-r-0">
@@ -111,6 +153,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
             ))}
           </div>
         ) : null}
+        </div>
 
         <div className={cn("relative grid", cols)} style={{ height }}>
           <div className="relative border-r border-border">
@@ -245,13 +288,19 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
 
 // ── Month ───────────────────────────────────────────────────────────────────────────────────────────
 
+/** At least this many things in a day before "more"; as many as fit where there is room. */
 const MONTH_LIMIT = 3;
+const MONTH_ROW = 26;
 
 export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { range: Range; items: Item[]; timezone: string; now: number; onOpen: Open; onDay: (date: string) => void }) {
   const weeks = Array.from({ length: range.days.length / 7 }, (_, index) => range.days.slice(index * 7, index * 7 + 7));
+  const frame = useRef<HTMLDivElement>(null);
+  const room = useRoom(frame);
+  // A week's share of the height, less its day's number, "more" and who is away.
+  const limit = Math.max(MONTH_LIMIT, room ? Math.floor(((room - 30) / weeks.length - 84) / MONTH_ROW) : 0);
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[44rem] table-fixed border-collapse">
+    <div ref={frame} className={FRAME}>
+      <table className="w-full min-w-[44rem] table-fixed border-collapse lg:h-full">
         <thead>
           <tr>
             {weeks[0].map((day) => (
@@ -277,16 +326,16 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
                       {cellLabel(day, timezone)}
                     </button>
                     <div className="grid gap-0.5">
-                      {mine.slice(0, MONTH_LIMIT).map((item) => (
-                        <button key={item.key} type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
+                      {mine.slice(0, limit).map((item) => (
+                        <button key={item.key} type="button" onClick={() => onOpen(item)} title={item.title} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
                           <TimingMark item={item} />
                           <span className={cn("shrink-0 tabular-nums", QUIET)}>{item.allDay ? "" : clock(item.startsAt, timezone).replace(":00", "").replace(" ", "").toLowerCase()}</span>
                           <span className="min-w-0 truncate font-medium">{item.title}</span>
                         </button>
                       ))}
-                      {mine.length > MONTH_LIMIT ? (
+                      {mine.length > limit ? (
                         <button type="button" onClick={() => onDay(date)} className="min-h-6 rounded px-1 text-left text-2xs font-medium text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-                          {mine.length - MONTH_LIMIT} more
+                          {mine.length - limit} more
                         </button>
                       ) : null}
                       {away > 0 ? <span className={cn("px-1 text-2xs", QUIET)}>{away} away</span> : null}
@@ -313,7 +362,7 @@ export function Agenda({ range, items, timezone, now, onOpen }: { range: Range; 
   const any = days.some((day) => day.items.length > 0);
   if (!any) return <p className="px-5 py-12 text-center text-sm text-muted-foreground">Nothing is scheduled {range.label ? `from ${range.label}` : "in this range"} with the layers and filters chosen.</p>;
   return (
-    <ol className="divide-y divide-border">
+    <ol className="divide-y divide-border lg:h-full lg:overflow-y-auto">
       {days
         .filter((day) => day.items.length > 0)
         .map((day) => (
@@ -402,7 +451,7 @@ export function TeamLanes({ data, range, items, timezone, onOpen, cleanerIds }: 
   );
 
   return (
-    <div className="overflow-x-auto">
+    <div className={FRAME}>
       <div className="min-w-[46rem]">
         <div className="grid grid-cols-[8rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
           <div className={cn("sticky left-0 z-raised truncate bg-muted border-r border-border px-3 py-1.5 text-2xs font-semibold", QUIET)}>{timezone}</div>

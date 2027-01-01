@@ -18,7 +18,7 @@ describe("the holiday offer on the main site", () => {
   it("shows a strip with the offer and a link to the trial", () => {
     const html = renderToStaticMarkup(<HolidayStrip holiday={holiday} signupHref={TRIAL_SIGNUP_PATH} />);
     expect(html).toContain("Holiday offer");
-    expect(html).toContain("Try Selestial free for 7 days, then $199/month for your first 12 months. Offer ends January 31, 2027.");
+    expect(html).toContain("Try Selestial free for 7 days, then $249/month for your first 12 months. Offer ends January 31, 2027.");
     expect(html).toContain("7-day free trial · ends January 31");
     expect(html).toContain(`href="${trialHref}"`);
     expect(html).toContain('data-cta-position="holiday-strip"');

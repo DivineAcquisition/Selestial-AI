@@ -136,7 +136,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
             </ul>
             {owed > 0 ? (
               <p className="flex justify-between border-t border-border bg-muted/30 px-4 py-2.5 text-sm sm:px-5">
-                <span className="text-muted-foreground">Still owed on these {rows.length === 1 ? "invoice" : "invoices"}</span>
+                <span className="text-muted-foreground">Still owed on {rows.length === 1 ? "this invoice" : "these invoices"}</span>
                 <Amount cents={owed} className="font-semibold" />
               </p>
             ) : null}

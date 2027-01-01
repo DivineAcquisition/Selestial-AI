@@ -6,6 +6,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internalAction } from "./_generated/server";
 // Installs the presenter demo's network firewall: on a demo deployment no evaluation reaches a model provider.
 import "./lib/presenter/identity";
@@ -24,14 +25,16 @@ const HARD_CAP_CENTS = 2_500;
  */
 export const runLevel2Gate = internalAction({
   args: { capCents: v.optional(v.number()), repeats: v.optional(v.number()), only: v.optional(v.array(v.string())) },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const capCents = Math.min(HARD_CAP_CENTS, Math.max(1, Math.floor(args.capCents ?? DEFAULT_CAP_CENTS)));
     const repeats = Math.min(5, Math.max(1, Math.floor(args.repeats ?? 1)));
     const fixtures = args.only?.length ? FIXTURES.filter((row) => args.only!.includes(row.id)) : FIXTURES;
     const routes = { baseline: tierModel("balanced").model, candidate: tierModel("economical").model };
+    // Paid from the evaluation budget, which is Selestial's own and has a limit of its own (lib/aiBudget/policy.ts).
+    const spend = paidAi(ctx, { payer: { platform: "evaluation" }, agent: "platform", what: "platform.evaluation" });
     const providers = {
-      baseline: agentProvider(envWith(process.env, { AGENT_LLM_MODEL: routes.baseline })),
-      candidate: agentProvider(envWith(process.env, { AGENT_LLM_MODEL: routes.candidate })),
+      baseline: agentProvider(envWith(process.env, { AGENT_LLM_MODEL: routes.baseline }), spend),
+      candidate: agentProvider(envWith(process.env, { AGENT_LLM_MODEL: routes.candidate }), spend),
     };
     if (!providers.baseline.ok) return { ok: false as const, why: providers.baseline.why };
     if (!providers.candidate.ok) return { ok: false as const, why: providers.candidate.why };

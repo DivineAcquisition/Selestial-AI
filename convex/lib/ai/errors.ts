@@ -9,10 +9,11 @@
  *  - rejected_input: the provider refused the input itself (too large, wrong type, its own policy).
  *  - business_refusal: Selestial's own rules said no before anything was sent.
  *  - cancelled: a person stopped it.
+ *  - budget: the monthly AI ceiling didn't allow it (lib/aiBudget). Nothing was sent, and no other provider is asked.
  *  - uncertain: the request may have run; it must be reconciled, never blindly sent again.
  * `words` are for a person. Provider responses, keys and stack text never go in them.
  */
-export const AI_ERROR_KINDS = ["refusal", "invalid_output", "not_configured", "rate_limited", "provider_account", "outage", "timeout", "rejected_input", "business_refusal", "cancelled", "uncertain"] as const;
+export const AI_ERROR_KINDS = ["refusal", "invalid_output", "not_configured", "rate_limited", "provider_account", "outage", "timeout", "rejected_input", "business_refusal", "cancelled", "uncertain", "budget"] as const;
 export type AiErrorKind = (typeof AI_ERROR_KINDS)[number];
 
 export class AiError extends Error {
@@ -42,6 +43,7 @@ const WORDS: Record<AiErrorKind, string> = {
   business_refusal: "Selestial's rules do not allow this.",
   cancelled: "Stopped.",
   uncertain: "The provider's answer was lost on the way back. It may still have run, so it was not sent again.",
+  budget: "This company has used its AI work for the month.",
 };
 
 export function aiError(kind: AiErrorKind, words?: string, status?: number): AiError {

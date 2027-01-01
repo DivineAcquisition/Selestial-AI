@@ -11,36 +11,49 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import { collaborationOn } from "./agents/collab/settings";
+import { actionLabel, pastTense } from "./agents/runtime/stepWords";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { settingFor } from "./lib/ai/media";
 import { readStoredFile } from "./lib/files/read";
-import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL } from "./lib/ai/chatModels";
+import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL, readsFiles } from "./lib/ai/chatModels";
 import { REGISTRY, type Override } from "./lib/ai/registry";
 import { bytesToBase64 } from "./lib/ai/http";
 import { recordUsage } from "./lib/ai/usage";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { chatModel, ModelError, type ModelMessage, type ToolSpec } from "./lib/chat/model";
+import { fitJson } from "./lib/chat/fit";
 import { systemPrompt, userTurn } from "./lib/chat/prompt";
 import { businessContext, conversationFocus, personContext } from "./lib/chat/business";
 import { runStatusValidator, type RunStatus } from "./lib/chat/schema";
 import { addPart, currentMember, monthOf, setState, stateAfter, usageRow } from "./lib/chat/state";
-import { finishDeferred, stepFromModel } from "./lib/chat/steps";
+import { afterAnswer, MAX_CARRIED } from "./lib/chat/start";
+import { finishDeferred, scopeOf, stepFromModel } from "./lib/chat/steps";
 import { capabilityOf, performWork, workAllowance } from "./lib/chat/work";
-import { describeRecord, toolSpecs, type RecordTable } from "./lib/chat/tools";
+import { describeRecord, TOOL_BY_NAME, toolSpecs, type RecordTable } from "./lib/chat/tools";
 import { canRead, isLive } from "./lib/knowledge/store";
 import { cleanText, docxText, sniff, WORD_TYPE } from "./lib/recruiter/documentFiles";
 import { inflateRaw } from "./lib/recruiter/inflate";
 import { situationLines } from "./intelligence/context";
+import { steadyCtx } from "./agents/runtime/steady";
 
 const TEXT_LIMIT = 120_000;
 /** A run whose worker has said nothing for this long is treated as interrupted. */
 export const STALE_MS = 3 * 60 * 1000;
 const HISTORY_MESSAGES = 40;
 const ATTACHMENT_CHARS = 60_000;
+/** How often one answer may reach its length limit and go on by itself. */
+const MAX_CUT_OFF = 4;
+/** Before each new try of a turn whose connection dropped. After these, the person is told. */
+const DROPPED_WAITS_MS = [1_000, 4_000];
+/** How often a run that is waiting on the model, or on work outside the database, says it is alive and asks whether to stop. */
+const BEAT_MS = 15_000;
+/** An action is stopped after ten minutes, whatever it is doing. A turn still going then is ended before that, and the next run goes on. */
+const LAST_MOMENT_MS = 9 * 60 * 1000;
 
 async function liveRun(ctx: MutationCtx, runId: Id<"chatRuns">) {
   const run = await ctx.db.get(runId);
@@ -53,8 +66,9 @@ export const begin = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "queued") return null;
+    // It is given its time from when it starts working, not from when it was asked for.
     await ctx.db.patch(run._id, { status: "running", heartbeatAt: Date.now() });
-    return { startedAt: run.startedAt, limits: run.limits, executionId: run.executionId ?? null };
+    return { startedAt: Date.now(), limits: run.limits, executionId: run.executionId ?? null };
   },
 });
 
@@ -83,6 +97,58 @@ type HistoryEntry = {
 };
 type Loaded = { system: string; tools: ToolSpec[]; history: HistoryEntry[]; currentMessageId: Id<"chatMessages">; companyId: Id<"companies">; memberId: Id<"members">; chatSetting: Override | null; modelKey: string; modelUnavailable: string | null };
 
+const STEP_NOW: Record<string, string> = { done: "done", proposed: "waiting in Approvals", awaiting_approval: "waiting for their approval", refused: "not done", unavailable: "not possible yet", rejected: "they said no", expired: "not done: it had changed since they saw it", failed: "failed", cancelled: "cancelled", running: "not finished" };
+
+/** A step of an earlier answer, as the model reads it: in the words the person saw, so it never learns to write a tool's name. */
+function stepLine(step: Doc<"chatActionSteps">): string {
+  const label = actionLabel(step.tool);
+  return `[Step here: ${step.status === "done" ? pastTense(label) : label}: ${STEP_NOW[step.status] ?? step.status}${step.summary ? `. ${step.summary}` : ""}]`;
+}
+
+/** The most that earlier steps' results may take up when the work goes on. */
+const CARRIED_CHARS = 24_000;
+
+/** A kept result in less room, still whole records. One kept before results were made to fit may end part way. */
+function shorter(result: string, room: number): string {
+  if (result.length <= room) return result;
+  try {
+    return fitJson(JSON.parse(result), room);
+  } catch {
+    return `${result.slice(0, room)} [cut off here]`;
+  }
+}
+
+/** What a run that goes on is told: what was decided and done so far, and what each step returned, newest first within the room. */
+async function goingOn(ctx: QueryCtx, from: Doc<"chatRuns">): Promise<string> {
+  const lines: string[] = [];
+  const results: string[] = [];
+  let room = CARRIED_CHARS;
+  let at: Doc<"chatRuns"> | null = from;
+  for (let hops = 0; at && hops < 6; hops += 1) {
+    const run: Doc<"chatRuns"> = at;
+    const steps = await ctx.db
+      .query("chatActionSteps")
+      .withIndex("by_company_run", (q) => q.eq("companyId", run.companyId).eq("runId", run._id))
+      .order("desc")
+      .take(60);
+    for (const step of steps) {
+      if (at === from) lines.unshift(`- ${stepLine(step).slice(1, -1)}`);
+      const result = step.result === undefined ? undefined : shorter(step.result, 6000);
+      if (!result || result.length > room) continue;
+      room -= result.length;
+      results.unshift(`${step.tool}: ${result}`);
+    }
+    at = run.continues ? await ctx.db.get(run.continues) : null;
+  }
+  const decided = lines.length ? `What happened so far:\n${lines.join("\n")}` : "";
+  return [
+    "From Selestial, not typed by the person: go on with what they asked for, from here.",
+    decided,
+    results.length ? `<record name="What the steps returned, with the ids to use">\n${results.join("\n")}\n</record>` : "",
+    "Do the steps that are left, in order. Don't repeat what is done, and don't ask again for what they approved. Where a step was not done, clear what stopped it or put the new preview up. Leave alone what they said no to. When everything they asked for is done, say so in a sentence or two.",
+  ].filter(Boolean).join("\n\n");
+}
+
 /** Everything the model is given for this run, read fresh, for the member as they are now. */
 export const load = internalQuery({
   args: { runId: v.id("chatRuns") },
@@ -98,10 +164,14 @@ export const load = internalQuery({
     const knowledge = (await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "approved")).order("desc").take(300))
       .filter((entry) => isLive(entry) && entry.agents.includes("chat") && canRead(now.role, entry.access))
       .slice(0, 60);
+    // An answer that goes on has read everything up to its own place; any other, up to the message it answers.
+    const from = run.continues ? await ctx.db.get(run.continues) : null;
+    const own = from ? await ctx.db.get(run.assistantMessageId) : null;
+    const upTo = own ? own.seq - 1 : userMessage.seq;
     const window = (
       await ctx.db
         .query("chatMessages")
-        .withIndex("by_company_conversation_seq", (q) => q.eq("companyId", company._id).eq("conversationId", run.conversationId).lte("seq", userMessage.seq))
+        .withIndex("by_company_conversation_seq", (q) => q.eq("companyId", company._id).eq("conversationId", run.conversationId).lte("seq", upTo))
         .order("desc")
         .take(HISTORY_MESSAGES)
     ).reverse();
@@ -126,7 +196,7 @@ export const load = internalQuery({
           if (part.kind === "text") lines.push(part.text);
           else if (part.kind === "step") {
             const step = await ctx.db.get(part.stepId);
-            if (step) lines.push(`[Action ${step.tool}: ${step.status}${step.summary ? `. ${step.summary}` : ""}]`);
+            if (step) lines.push(stepLine(step));
           } else if (part.kind === "artifact") lines.push(`[Draft ${part.artifactId}, version ${part.version}]`);
           else if (part.kind === "agreement") lines.push(`[Agreement ${part.agreementId}, version ${part.version}]`);
           else if (part.kind === "choices") lines.push(`${part.question} (choices: ${part.options.join(" / ")})`);
@@ -147,7 +217,10 @@ export const load = internalQuery({
         if (text) history.push({ role: "assistant" as const, text, page: undefined, records: [], attachments: [], messageId: message._id });
       }
     }
+    if (from) history.push({ role: "user" as const, text: await goingOn(ctx, from), page: undefined, records: [], attachments: [], messageId: run.assistantMessageId });
     const chatSetting = await settingFor(ctx, "chat");
+    const only = scopeOf(company, conversation);
+    const focus = conversation ? await conversationFocus(ctx, conversation) : null;
     const option = chatModelOption(run.modelKey) ?? chatModelOption(DEFAULT_CHAT_MODEL)!;
     const staffOff = new Set((await ctx.db.query("chatModelSettings").take(100)).filter((row) => !row.enabled).map((row) => row.key));
     return {
@@ -159,9 +232,9 @@ export const load = internalQuery({
         now: Date.now(),
         business: await withSituations(ctx, company, await businessContext(ctx, company, now.role)),
         person: personContext(now.member, now.role, company.timezone),
-        focus: conversation ? await conversationFocus(ctx, conversation) : null,
+        focus: conversation?.origin?.kind === "marketing" && !only ? `${focus ?? ""}\n- This chat isn't limited to marketing: for anything else they ask, use your other tools and do it here.` : focus,
       }),
-      tools: toolSpecs(now.role, company, conversation?.origin?.kind === "recruiter_setup" ? "recruiter" : conversation?.origin?.kind === "marketing" ? "marketing" : undefined, now.member, await collaborationOn(ctx, run.companyId)),
+      tools: toolSpecs(now.role, company, only, now.member, await collaborationOn(ctx, run.companyId)),
       history,
       currentMessageId: userMessage._id,
       companyId: company._id,
@@ -170,11 +243,43 @@ export const load = internalQuery({
       modelKey: option.key,
       modelUnavailable: option.key === DEFAULT_CHAT_MODEL ? null : (() => {
         const state = chatModelState(option, company, staffOff, chatSetting);
-        return state.available ? null : `${state.why} Choose another model and retry.`;
+        return state.available ? null : state.why;
       })(),
     };
   },
 });
+
+/**
+ * Still at work, though no words arrive: the model is writing a document (which reaches the chat as an action, not as words),
+ * or thinking, or being asked again. Without this the sweep takes a long document for a dead run and throws it away, and Stop
+ * is only heard once it is finished. Answers whether to stop.
+ */
+export const beat = internalMutation({
+  args: { runId: v.id("chatRuns") },
+  handler: async (ctx, args) => {
+    const run = await liveRun(ctx, args.runId);
+    if (!run) return { stop: true };
+    // Work outside the database was given its time when it was sent (runStep): that is never cut short here.
+    if (run.heartbeatAt < Date.now()) await ctx.db.patch(run._id, { heartbeatAt: Date.now() });
+    return { stop: Boolean(run.stopRequestedAt) };
+  },
+});
+
+/** Waits for work that may take minutes, beating meanwhile. A beat that is lost changes nothing: the next one, or the step itself, says the same. */
+async function whileAlive<T>(ctx: Pick<ActionCtx, "runMutation">, runId: Id<"chatRuns">, work: Promise<T>, heard?: (answer: { stop: boolean }) => void): Promise<T> {
+  const settled = work.then(() => true, () => true);
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const nap = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), BEAT_MS);
+    });
+    const over = await Promise.race([settled, nap]);
+    clearTimeout(timer);
+    if (over) return work;
+    const answer = await ctx.runMutation(internal.chatRuns.beat, { runId }).catch(() => null);
+    if (answer) heard?.(answer);
+  }
+}
 
 /** Saves words as they arrive. Answers whether to stop. */
 export const appendText = internalMutation({
@@ -318,10 +423,10 @@ async function effectsSoFar(ctx: MutationCtx, run: Doc<"chatRuns">): Promise<str
     .query("chatActionSteps")
     .withIndex("by_company_run", (q) => q.eq("companyId", run.companyId).eq("runId", run._id))
     .take(100);
-  return steps.filter((step) => step.status === "done" || step.status === "proposed").filter((step) => !["calculate", "price_service", "read_draft"].includes(step.tool) && !step.tool.startsWith("list_") && !step.tool.startsWith("inspect_") && !["company_profile", "attention_summary", "find_records", "get_record"].includes(step.tool)).map((step) => step.summary ?? step.tool);
+  return steps.filter((step) => step.status === "done" || step.status === "proposed").filter((step) => TOOL_BY_NAME.get(step.tool)?.kind !== "read" && !["calculate", "price_service"].includes(step.tool)).map((step) => step.summary ?? pastTense(actionLabel(step.tool)));
 }
 
-async function close(ctx: MutationCtx, run: Doc<"chatRuns">, given: RunStatus, error?: string, notice?: string) {
+async function close(ctx: MutationCtx, run: Doc<"chatRuns">, given: RunStatus, error?: string, notice?: string, more = false) {
   const now = Date.now();
   const waiting = await ctx.db
     .query("chatActionSteps")
@@ -347,15 +452,17 @@ async function close(ctx: MutationCtx, run: Doc<"chatRuns">, given: RunStatus, e
   }
   const conversation = await ctx.db.get(run.conversationId);
   if (conversation && conversation.shelf !== "deleted") await setState(ctx, conversation._id, stateAfter(status, waiting.some((step) => step.status === "awaiting_approval")));
+  await afterAnswer(ctx, run, { more: more && status === "completed", decided: given === "awaiting_approval" && status === "completed" });
 }
 
 export const finish = internalMutation({
-  args: { runId: v.id("chatRuns"), status: runStatusValidator, error: v.optional(v.string()), notice: v.optional(v.string()) },
+  args: { runId: v.id("chatRuns"), status: runStatusValidator, error: v.optional(v.string()), notice: v.optional(v.string()), /** It reached its limit with work left: the next run goes on (lib/chat/start.ts). */ more: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const run = await liveRun(ctx, args.runId);
     // Already closed, for example by the sweep: the first ending stands.
     if (!run) return null;
-    await close(ctx, run, args.status, args.error, args.notice);
+    const more = args.more === true && (run.carried ?? 0) < MAX_CARRIED;
+    await close(ctx, run, args.status, args.error, args.more && !more ? "This is a long one and there is more to do. Send “continue” and I'll go on from here." : args.notice, more);
     return null;
   },
 });
@@ -441,23 +548,29 @@ async function readWordAttachment(ctx: Reader, storageId: Id<"_storage">): Promi
 
 export const execute = internalAction({
   args: { runId: v.id("chatRuns") },
-  handler: async (ctx, args): Promise<null> => {
+  handler: async (plain, args): Promise<null> => {
+    // A write the database turned away for a moment is asked again, instead of ending the answer (agents/runtime/steady.ts).
+    const ctx = steadyCtx(plain);
     const started: { startedAt: number; limits: Doc<"chatRuns">["limits"]; executionId: Id<"aiExecutions"> | null } | null = await ctx.runMutation(internal.chatRuns.begin, { runId: args.runId });
     if (!started) return null;
-    const finish = async (status: RunStatus, error?: string, notice?: string): Promise<null> => {
-      await ctx.runMutation(internal.chatRuns.finish, { runId: args.runId, status, error, notice });
+    const finish = async (status: RunStatus, error?: string, notice?: string, more = false): Promise<null> => {
+      await ctx.runMutation(internal.chatRuns.finish, { runId: args.runId, status, error, notice, ...(more ? { more } : {}) });
       return null;
     };
 
     const loaded: Loaded | null = await ctx.runQuery(internal.chatRuns.load, { runId: args.runId });
     if (!loaded) return finish("failed", "This chat or your membership is no longer available, so nothing was answered.");
-    if (loaded.modelUnavailable) return finish("failed", loaded.modelUnavailable);
-    const choice = chatModel(loaded.chatSetting, loaded.modelKey);
+    const spend = paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "chat", what: "chat.answer", leaseMs: 6 * 60_000 });
+    // The model they chose can't answer now: the usual one does, and says so, rather than nobody.
+    const wanted = loaded.modelUnavailable ? null : chatModel(loaded.chatSetting, loaded.modelKey, spend);
+    const instead = !wanted?.model && loaded.modelKey !== DEFAULT_CHAT_MODEL;
+    const choice = instead || !wanted ? chatModel(loaded.chatSetting, DEFAULT_CHAT_MODEL, spend) : wanted;
     if (!choice.model) return finish("failed", choice.why);
     // Credits are held before the model is called. Without a verified hold, nothing is answered.
     if (!started.executionId) return finish("failed", "This answer has no credit hold, so it was not started. Nothing was charged.");
     const held = await reserveExecution(ctx, started.executionId);
     if (!held.ok) return finish("failed", held.message);
+    if (instead) await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: "The model you chose isn't available right now, so Selestial's usual one is answering." });
     let model = choice.model;
     let label = choice.label;
     let switched = false;
@@ -491,6 +604,16 @@ export const execute = internalAction({
       });
     }
 
+    // What a picture or a PDF costs is only known for Claude's models, so no other is sent one (lib/aiBudget/tariffs.ts).
+    // Claude reads it instead, and the person is told, rather than their question being refused.
+    if (current?.attachments.some((file) => files.get(file.storageId)?.binary) && !readsFiles(loaded.modelKey)) {
+      const reader = chatModel(loaded.chatSetting, DEFAULT_CHAT_MODEL, spend);
+      if (!reader.model) return finish("failed", reader.why);
+      model = reader.model;
+      label = reader.label;
+      await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: `${chatModelOption(DEFAULT_CHAT_MODEL)!.label} answered this, because the model you chose can't open files here.` });
+    }
+
     const messages: ModelMessage[] = loaded.history.map((message) => {
       if (message.role !== "user") return { role: "assistant", content: message.text };
       const words = userTurn({ text: message.text, page: message.page, records: message.records, attachments: message.attachments.map((file) => ({ name: file.name, text: files.get(file.storageId)?.text ?? null, note: files.get(file.storageId)?.note })) });
@@ -513,6 +636,14 @@ export const execute = internalAction({
     let status: RunStatus = "completed";
     let error: string | undefined;
     let notice: string | undefined;
+    let more = false;
+    let cutOff = 0;
+    let dropped = 0;
+    /** What was written of a turn that broke off, so whoever goes on with it neither repeats it nor starts over. */
+    const keepWritten = (words: string) => {
+      if (!words.trim()) return;
+      messages.push({ role: "assistant", content: words.trimEnd() }, { role: "user", content: "From Selestial: the connection dropped there. Go on exactly where it stopped, without repeating or introducing anything. If you were asking for an action, it was not run: ask for it again." });
+    };
 
     try {
       for (let step = 0; ; step += 1) {
@@ -522,12 +653,8 @@ export const execute = internalAction({
           error = gate.why === "membership" ? "Your membership in this company changed, so the response stopped." : gate.why === "gone" ? "The chat was deleted." : undefined;
           break;
         }
-        if (step >= started.limits.maxSteps) {
-          notice = `I stopped after ${started.limits.maxSteps} steps so this answer does not run on. Ask me to continue if you want more.`;
-          break;
-        }
-        if (Date.now() > deadline) {
-          notice = "I stopped because this answer took too long. Ask me to continue if you want more.";
+        if (step >= started.limits.maxSteps || Date.now() > deadline) {
+          more = true;
           break;
         }
 
@@ -535,6 +662,8 @@ export const execute = internalAction({
         let buffer = "";
         let flushedAt = Date.now();
         let stopped = false;
+        let lastMoment = false;
+        let written = "";
         let chain: Promise<void> = Promise.resolve();
         const flush = async () => {
           if (!buffer) return;
@@ -548,6 +677,7 @@ export const execute = internalAction({
         };
         const onText = (delta: string) => {
           buffer += delta;
+          written += delta;
           if (Date.now() - flushedAt >= 300) {
             flushedAt = Date.now();
             chain = chain.then(flush);
@@ -556,12 +686,20 @@ export const execute = internalAction({
 
         let reply;
         try {
-          reply = await model.respond({ system: loaded.system, messages, tools: loaded.tools, maxTokens: started.limits.maxOutputTokens, signal: controller.signal, onText });
+          reply = await whileAlive(ctx, args.runId, model.respond({ system: loaded.system, messages, tools: loaded.tools, maxTokens: started.limits.maxOutputTokens, signal: controller.signal, onText }), (answer) => {
+            if (answer.stop) stopped = true;
+            else if (Date.now() - started.startedAt > LAST_MOMENT_MS) lastMoment = true;
+            if (stopped || lastMoment) controller.abort();
+          });
         } catch (failure) {
           await chain;
           await flush();
           if (stopped) {
             status = "stopped";
+            break;
+          }
+          if (lastMoment) {
+            more = true;
             break;
           }
           // An outage or a rate limit, after the provider's own retries: the stand-in continues from the
@@ -571,7 +709,16 @@ export const execute = internalAction({
             switched = true;
             model = choice.fallback.model;
             label = choice.fallback.label;
-            await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: `The chosen model was unavailable, so a backup model (${label}) continued this answer. Nothing already done was repeated.` });
+            await ctx.runMutation(internal.chatRuns.addNotice, { runId: args.runId, text: `The chosen model was unavailable, so a backup model continued this answer. Nothing already done was repeated.` });
+            keepWritten(written);
+            step -= 1;
+            continue;
+          }
+          // The connection dropped part way. No action of this turn was run, so the same turn is asked for again.
+          if (failure instanceof ModelError && failure.dropped && dropped < DROPPED_WAITS_MS.length) {
+            await new Promise((resolve) => setTimeout(resolve, DROPPED_WAITS_MS[dropped]));
+            dropped += 1;
+            keepWritten(written);
             step -= 1;
             continue;
           }
@@ -588,15 +735,19 @@ export const execute = internalAction({
           notice = "The model declined to answer this. Try rephrasing what you need.";
           break;
         }
-        if (reply.stop === "max_tokens" && reply.toolCalls.length > 0) {
-          status = "failed";
-          error = "The answer was cut off before its next action could be read, so that action was not carried out.";
-          break;
+        // Cut off at its length limit: it goes on where it stopped. An action that was cut off may have lost its end, so none
+        // of that turn's are carried out; the model asks for them again.
+        if (reply.stop === "max_tokens") {
+          cutOff += 1;
+          if (cutOff > MAX_CUT_OFF) {
+            notice = "This answer is very long. Send “continue” and I'll go on from here.";
+            break;
+          }
+          messages.push({ role: "assistant", content: reply.content });
+          messages.push(reply.toolCalls.length > 0 ? model.toolResults(reply.toolCalls.map((call) => ({ id: call.id, content: "Not run: your answer reached its length limit before this was complete. Ask for it again on its own, with less text around it.", isError: true }))) : { role: "user", content: "From Selestial: your answer reached its length limit. Go on exactly where it stopped, without repeating or introducing anything." });
+          continue;
         }
-        if (reply.toolCalls.length === 0) {
-          if (reply.stop === "max_tokens") notice = "This answer reached its length limit and was cut off. Ask me to continue.";
-          break;
-        }
+        if (reply.toolCalls.length === 0) break;
 
         messages.push({ role: "assistant", content: reply.content });
         const results: { id: string; content: string; isError: boolean }[] = [];
@@ -618,12 +769,19 @@ export const execute = internalAction({
             } else results.push({ id: call.id, content: "A question and at least two options are needed.", isError: true });
             continue;
           }
-          const answer = await ctx.runMutation(internal.chatRuns.runStep, { runId: args.runId, toolUseId: call.id, name: call.name, input: JSON.stringify(call.input ?? null) });
+          let answer;
+          try {
+            answer = await ctx.runMutation(internal.chatRuns.runStep, { runId: args.runId, toolUseId: call.id, name: call.name, input: JSON.stringify(call.input ?? null) });
+          } catch {
+            // One step that broke is undone whole, and never ends the answer: the model is told, and finds another way.
+            results.push({ id: call.id, content: JSON.stringify({ status: "not_run", why: "This step broke and nothing of it was kept. Try another way, or do the rest and say in plain words what is left." }), isError: true });
+            continue;
+          }
           if (answer.halt) halted = true;
           waiting ||= answer.waiting;
           let content = answer.content;
           if (answer.deferred) {
-            const result = await performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work, setting: "setting" in answer.deferred ? answer.deferred.setting : null });
+            const result = await whileAlive(ctx, args.runId, performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work, setting: "setting" in answer.deferred ? answer.deferred.setting : null }));
             content = (await ctx.runMutation(internal.chatRuns.completeStep, { runId: args.runId, stepId: answer.deferred.stepId, result: JSON.stringify(result) })).content;
           }
           results.push({ id: call.id, content, isError: answer.isError });
@@ -646,7 +804,7 @@ export const execute = internalAction({
       status = "failed";
       error = failure instanceof ModelError ? failure.message : "Something went wrong while answering. Try again.";
     }
-    await finish(status, error, notice);
+    await finish(status, error, notice, more);
     return null;
   },
 });

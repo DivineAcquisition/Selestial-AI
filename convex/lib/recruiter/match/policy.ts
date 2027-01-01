@@ -109,7 +109,7 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
     if (cannotSend) add("cannot_send", cannotSend, "/app/agents/recruiter/hiring-setup");
     const decline = await authorityFor(ctx, company._id, DECLINE_FIXED);
     const fixed = need.criteria.filter((criterion) => criterion.fixed);
-    if (fixed.length && decline.kind === "level" && rank(decline.level) > rank("propose")) add("automatic_decline", `Recruiter may turn applicants down by itself on ${fixed.map((row) => `"${row.label}"`).join(", ")}. On this path a mismatch comes to you instead, so the two disagree. Set “Decline an applicant…” to Ask me first, or keep the interview path.`, "/app/agents/controls");
+    if (fixed.length && decline.kind === "level" && rank(decline.level) > rank("propose")) add("automatic_decline", `Recruiter may turn applicants down by itself on ${fixed.map((row) => `"${row.label}"`).join(", ")}. On this path a mismatch comes to you instead, so the two disagree. Set “Decline an applicant…” to Ask me first, or keep the interview path.`, "/app/settings/agents?agent=recruiter");
     const { left } = await openingsOf(ctx, need, now);
     if (!Number.isInteger(asked.seats) || asked.seats < 1) add("seats", "Say how many people it may bring in, one or more.");
     else if (asked.seats > need.openings) add("seats", `The role has ${need.openings} opening${need.openings === 1 ? "" : "s"}. It can't bring in ${asked.seats}.`);
@@ -150,7 +150,7 @@ export async function proposePolicy(ctx: Ctx, company: Doc<"companies">, need: D
 async function sendingProblem(ctx: Ctx, company: Doc<"companies">): Promise<string | null> {
   if (!linksConfigured()) return "Applicant links aren't set up, so an offer couldn't be answered.";
   const settings = recruiterSettings(company);
-  if (!settings.replyTo && !(await managedRepliesReady(ctx, company._id))) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox first.";
+  if (!settings.replyTo && !(await managedRepliesReady(ctx, company._id))) return "No reply address is set, so an applicant's reply would reach nobody. Turn on business email in Settings › Email & texting, or connect a hiring inbox first.";
   const mailbox = (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20)).some((row) => row.provider === "gmail" && row.canSend && row.status === "connected");
   if (!mailbox && !emailProvider() && !(await highlevelEmailProvider(ctx, company._id, undefined))) return "Email isn't connected, so no offer could be sent.";
   return null;

@@ -174,6 +174,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
                 ...(chat ? [{ label: "Ask Recruiter", href: chat.hrefFor({ to: "recruiter" }) }] : []),
                 { label: "Everything to do and send", href: operations },
                 { label: "Interviews", href: `${ROOT}/interviews` },
+                { label: "Staffing requests", href: `${ROOT}/staffing` },
                 { label: "Application forms", href: `${ROOT}/forms` },
                 { label: "Workflows", href: workflowsOf("recruiter") },
                 { label: unread ? "Conversations (new)" : "Conversations", href: chatLink({ kind: "history", to: "recruiter" }) },
@@ -194,7 +195,7 @@ function Front({ state, notice, unread, create, operations, people }: HomeProps 
       ) : null}
       {urgent ? (
         <Line icon={SirenIcon} title={urgent.title} detail={urgent.what ?? "Asked for by Dispatch"}>
-          <Button variant="outline" render={<Link href={`${operations}#recruiter-working`} />}>
+          <Button variant="outline" render={<Link href={`${ROOT}/staffing?task=${urgent.taskId}`} aria-label="See who could help Dispatch" />}>
             Look
           </Button>
         </Line>

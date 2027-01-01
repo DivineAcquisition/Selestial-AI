@@ -5,12 +5,16 @@
  * through Resend or any shared Selestial sender. Without one, emails are prepared and wait. Gmail sends today;
  * a Microsoft 365 mailbox is recognised and waits until that connection can send.
  *
+ * A Gmail the company already connected for its other agents is offered to a campaign (`offeredMailboxOf`): the Owner sees
+ * the address, approves the campaign, and that approval gives the inbox the Outreach purpose. Nothing goes from it before.
+ *
  * The daily limit counts new businesses (first emails) per weekday per mailbox. It rises from `dailyNew` to
  * `dailyNewAfterRamp` once the mailbox has sent for two weeks with few bounces; past the stop rate, new outreach
  * pauses for a person to look.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { purposesOf } from "../inbox/mailboxes";
 import { localClock } from "./schedule";
 import { DEFAULTS } from "./spec";
 
@@ -34,6 +38,57 @@ export async function outreachMailboxOf(ctx: Pick<QueryCtx, "db">, companyId: Id
       .take(20)
   ).filter((row) => row.canSend && row.status !== "disconnected" && (row.purposes ?? []).includes("outreach"));
   return rows.find((row) => row.status === "connected" && row.provider !== "microsoft") ?? rows[0] ?? null;
+}
+
+export type OfferedMailbox = {
+  connection: Doc<"mailboxConnections"> | null;
+  /** True when the inbox isn't Prospector's yet: approving a campaign gives it the Outreach purpose. */
+  shared: boolean;
+  /** Without one to offer: a Gmail that is connected all the same, so a screen never says "connect Gmail" to someone who has. */
+  other: Doc<"mailboxConnections"> | null;
+};
+
+/**
+ * The mailbox a campaign would send from: the outreach mailbox or, when there is none, a working Gmail the company
+ * connected for its other agents with permission to send. Only offered while an approval is still to come: a campaign
+ * already approved, and a company Prospector writes for without campaigns, send from the outreach mailbox alone.
+ */
+export async function offeredMailboxOf(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">): Promise<OfferedMailbox> {
+  const own = await outreachMailboxOf(ctx, companyId);
+  if (own) return { connection: own, shared: false, other: null };
+  const gmail = (
+    await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_company", (q) => q.eq("companyId", companyId))
+      .take(20)
+  ).filter((row) => row.provider === "gmail" && row.status === "connected");
+  if (!gmail.length) return { connection: null, shared: false, other: null };
+  // The inbox customers already hear from first, then the one connected last.
+  const best = gmail.filter((row) => row.canSend).sort((a, b) => Number(purposesOf(b).includes("sales")) - Number(purposesOf(a).includes("sales")) || b.createdAt - a.createdAt)[0];
+  if (!best) return { connection: null, shared: false, other: gmail[0]! };
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  const withoutCampaigns = settings?.status === "active" && settings.campaignsAt === undefined;
+  let approved = false;
+  for (const status of ["active", "paused"] as const) {
+    const live = await ctx.db
+      .query("prospectorCampaigns")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .first();
+    if (live && live.approval?.version === live.version) approved = true;
+  }
+  if (withoutCampaigns || approved) return { connection: null, shared: false, other: best };
+  return { connection: best, shared: true, other: null };
+}
+
+/** Why a connected Gmail isn't Prospector's to send from, and what changes that. */
+export function otherInboxWords(row: Pick<Doc<"mailboxConnections">, "address" | "canSend">): string {
+  return row.canSend
+    ? `${row.address} is connected, but not for Outreach, so Prospector can't send from it. Turn on Outreach for it.`
+    : `${row.address} is connected for reading only. Reconnect it with “Let agents send as this address” on, and Prospector can send from it.`;
 }
 
 export function mailboxView(connection: Doc<"mailboxConnections"> | null): MailboxView {

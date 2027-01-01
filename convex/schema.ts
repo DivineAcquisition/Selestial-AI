@@ -9,9 +9,11 @@ import { agentAccessTables } from "./lib/agentAccess/schema";
 import { developerTables } from "./lib/developer/schema";
 import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
+import { emailBrandingTables } from "./lib/email/brandingSchema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { waitingText } from "./lib/messaging/telnyx";
+import { aiBudgetTables } from "./lib/aiBudget/schema";
 import { aiTables } from "./lib/ai/schema";
 import { creativeTables } from "./lib/creative/schema";
 import { governorTables } from "./lib/economics/schema";
@@ -92,6 +94,7 @@ import { migrationMarkValidator, migrationTables } from "./lib/migration/schema"
 import { retentionTables, storedRetentionValidator } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
+import { mobileTables } from "./lib/mobile/schema";
 import { marketingTables } from "./lib/marketing/schema";
 import { prospectorTables } from "./lib/prospector/schema";
 import { complaintPinValidator } from "./lib/clientCare/complaintPin";
@@ -446,6 +449,7 @@ export default defineSchema({
   ...textingTables,
   // ── The cost governor (convex/lib/economics/governor.ts): internal margin control, never an entitlement ──
   ...governorTables,
+  ...aiBudgetTables,
   /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
   keyChecks: defineTable({
     startedAt: v.number(),
@@ -711,8 +715,15 @@ export default defineSchema({
      * themselves; until then nothing changes. Expires after OWNERSHIP_OFFER_HOURS.
      */
     ownershipOffer: v.optional(v.object({ to: v.id("members"), by: v.id("members"), at: v.number(), expiresAt: v.number() })),
+    /**
+     * The company whose monthly AI room this workspace uses, when it isn't its own: the first workspace its creator made
+     * (convex/lib/aiBudget/ledger.ts). Written once, when it is made or by staff, so a new workspace never brings new room.
+     */
+    budgetRootId: v.optional(v.id("companies")),
     createdAt: v.number(),
-  }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
+  })
+    .index("by_creator_setupKey", ["createdBy", "setupKey"])
+    .index("by_budget_root", ["budgetRootId"]),
 
   /**
    * The company's operating branches (docs/commercial/06-branches.md). A company with none works as one, as before. The first
@@ -792,7 +803,8 @@ export default defineSchema({
     .index("by_publicId", ["publicId"])
     .index("by_company", ["companyId", "createdAt"])
     .index("by_company_member", ["companyId", "memberId"])
-    .index("by_email_status", ["email", "status", "expiresAt"]),
+    .index("by_email_status", ["email", "status", "expiresAt"])
+    .index("by_delivery", ["delivery.state", "delivery.at"]),
 
   // ── Customers and properties ───────────────────────────────────────────────────────────────────
   customers: defineTable({
@@ -1353,6 +1365,8 @@ export default defineSchema({
     /** Managed email: the conversation it belongs to (its reply address), and the address it actually went from. */
     emailThreadId: v.optional(v.id("emailThreads")),
     sentFrom: v.optional(v.string()),
+    /** The save of Email branding its first attempt used (convex/lib/email/brandingStore.ts). Every retry uses the same one; absent when the company had set none. */
+    brandingId: v.optional(v.id("emailBranding")),
     applicationId: v.optional(v.id("applications")),
     applicantId: v.optional(v.id("applicants")),
     applicantLinkId: v.optional(v.id("applicantLinks")),
@@ -1442,6 +1456,8 @@ export default defineSchema({
     frame: v.optional(v.object({ action: v.optional(v.string()), preheader: v.optional(v.string()), facts: v.optional(v.array(v.object({ label: v.string(), value: v.string() }))) })),
     /** Names this one message, so a retry or a repeated event never queues it twice. */
     dedupeKey: v.string(),
+    /** This text tells a customer how to stop: the one that did it first, for their number (lib/messaging/outbox.ts sayHowToStop). */
+    stopLine: v.optional(v.literal(true)),
     status: messageStatusValidator,
     attempts: v.number(),
     provider: v.optional(v.string()),
@@ -1503,6 +1519,7 @@ export default defineSchema({
     .index("by_company_member", ["companyId", "memberId", "queuedAt"])
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_company_to", ["companyId", "to", "queuedAt"])
+    .index("by_company_to_stop_line", ["companyId", "to", "stopLine"])
     .index("by_status_attempted", ["status", "attemptedAt"])
     /** What is on hold, by when a job is to look at it again (messaging.ts sweepWaiting). */
     .index("by_status_next_try", ["status", "nextTryAt"])
@@ -1830,6 +1847,7 @@ export default defineSchema({
   ...salesTables,
   ...commercialTables,
   ...notifyTables,
+  ...emailBrandingTables,
   ...setupTables,
   // ── Activation: the first batch of agent work an Owner starts, and the in-app notification inbox ──
   ...activationTables,
@@ -1838,6 +1856,7 @@ export default defineSchema({
   // ── Quality: standards, reviews, cases, findings, requests, corrections, improvements, runs, communications (convex/lib/quality/schema.ts) ─
   ...qualityTables,
   ...fieldTables,
+  ...mobileTables,
   // ── Care: requests, the messages it read, their history, its steps and its runs (convex/lib/clientCare/schema.ts) ─
   ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─

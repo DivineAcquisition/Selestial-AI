@@ -11,7 +11,7 @@ to later without a migration that changes anyone's access.
 | **Tenant** | A `company`. Every record carries `companyId`. Another company's id answers exactly like a missing one. | `convex/lib/access.ts` `requireMember`; `convex/lib/builders.ts`; checked against a real backend in `tests/backend/journeys.mjs` |
 | **Membership** | A `members` row binding one sign-in to one company, with a role and a status. A person can belong to several companies. | Same |
 | **Role** | Owner (everything), Manager (operations and approvals), Office (the queue). Exactly one Owner. | Company builders (`managerQuery`, `ownerMutation`, …) |
-| **Functional area** (new) | Operations, Recruiting, Finance, Reporting, Administration. A member with no areas set works in every area their role reaches; every existing member is in that state. | Company builders: each module outside Operations takes its builders from `areaBuilders(area)` (`convex/lib/areas.ts`). `convex/areas.test.ts` fails if a mapped module bypasses it, or if an unmapped module claims an area. Checked with real sign-in tokens in `tests/backend/journeys.mjs`. |
+| **Functional area** (new) | Operations, Recruiting, Finance, Reporting, Administration (shown as Day-to-day work, Hiring, Revenue, Reports, Connections and agents). A member with no areas set works in every area their role reaches. | Company builders: each module outside Operations takes its builders from `areaBuilders(area)` (`convex/lib/areas.ts`). `convex/areas.test.ts` fails if a mapped module bypasses it, or if an unmapped module claims an area. Checked with real sign-in tokens in `tests/backend/journeys.mjs`. |
 | **Team two-step rule** (new) | The Owner can require two-step verification for everyone. | `requireMember` |
 | **Ownership transfer** (new) | The Owner offers the company to an active Manager. The Manager accepts, and the two roles swap in one step. Both sides need a sign-in from the last ten minutes, and the offer expires after 72 hours. | `convex/members.ts` (`offerOwnership`, `acceptOwnership`, `cancelOwnershipOffer`); `convex/areas.test.ts` |
 
@@ -19,12 +19,29 @@ to later without a migration that changes anyone's access.
 allow a call. Example: an Office member limited to Recruiting can read applications, but still can't
 change hiring settings, because those are Owner-only.
 
+**Jobs: how the Owner sets areas.** Under Settings › Office team & access the Owner picks a job for each Manager or
+Office person: Everything, Dispatcher, Bookkeeper, Hiring, or their own choice of Day-to-day work, Hiring, Revenue and Reports. Only the areas
+are kept (`JOBS`, `areasFor` and `jobOf` in `convex/lib/areas.ts`), and it takes effect on the next call. Giving someone more
+than they have needs the Owner's recent sign-in; taking away never does.
+
+- **Revenue is given by name.** Everything has never held it and still doesn't. Bookkeeper does, and so does choosing it
+  yourself (the owner's decision of December 31, 2026). It opens four of the kinds of authority in
+  `convex/lib/finance/authority.ts`: read, analyze, draft and record. Issuing and sending, refunds, credits, voiding,
+  payment setup and all of cleaner pay stay the Owner's. Functions open to it use `booksQuery` and `booksMutation`, and
+  `convex/bookkeeper.test.ts` lists every one. Pay links and pay tiers are left out of what they read. Someone limited to
+  some branches can't have it, because the books cover every branch.
+- **Connections and agents comes with every job.** Day-to-day pages read it, and changing what matters there is the Owner's.
+- **Without day-to-day work, someone may look and not change.** Reads of clients, visits and cleaners stay open. Every change
+  in a module with no area is refused (`refuseChange` in the builders), whether it comes from a page, a connected assistant or
+  Company Chat, and agents won't take the work from them. A change that is the person's own (their notifications, chat, drafts,
+  help requests) or that judges the area itself is marked `anyArea`; `convex/areaAccess.test.ts` lists every one, so adding
+  another is a decision.
+- **Screens follow.** The menu and search leave out what the areas do, a page outside them says so (`area-gate.tsx`), and
+  day-to-day pages carry one line for someone who may only look. Their buttons are still there, and pressing one is refused
+  with the same words.
+
 **What areas do not do yet:**
 
-- **No screen sets them.** `members.setAreas` is called directly. This is the agreed progressive
-  disclosure: no new admin screens until a customer needs them.
-- **Screens are not hidden.** A member limited out of an area sees that area's screens answer "Your access
-  doesn't include Finance". Hiding navigation by area is the first UI step, once areas are in use.
 - **Mapping is by module.** A module's functions share one area. Where one module mixes areas, the mapping
   picks the dominant one and the role checks still apply. Splitting such a module is a refactor that does
   not change anyone's current access.

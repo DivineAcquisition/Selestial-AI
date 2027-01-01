@@ -11,7 +11,7 @@ import { FEATURES } from "./features";
 export const featureValidator = literals(FEATURES);
 
 export const CONNECTION_STATUS = ["connected", "expired", "disconnected"] as const;
-export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", "calendar_busy", "business_location", "ads_account", "conversion_destination"] as const;
+export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", "calendar_busy", "calendar_show", "business_location", "ads_account", "conversion_destination"] as const;
 export const resourceKindValidator = literals(RESOURCE_KINDS);
 export const JOB_STATUS = ["queued", "running", "done", "failed", "uncertain", "cancelled"] as const;
 export const jobStatusValidator = literals(JOB_STATUS);
@@ -331,6 +331,37 @@ export const googleTables = {
     from: v.number(),
     to: v.number(),
     busy: v.array(v.object({ start: v.number(), end: v.number() })),
+    problem: v.optional(v.string()),
+    fetchedAt: v.number(),
+  }).index("by_company_calendar", ["companyId", "calendarId"]),
+
+  /**
+   * Events on the calendars the Owner chose to show on Selestial's Calendar, as last read: one row for each calendar,
+   * replaced on every read. A copy to look at, never a record: nothing is scheduled from it, and it goes when the calendar
+   * is no longer chosen or Google is disconnected. Descriptions, guests and attachments are not kept, and an event marked
+   * private in Google is kept as "Busy" with its times alone.
+   */
+  googleEvents: defineTable({
+    companyId: v.id("companies"),
+    calendarId: v.string(),
+    from: v.number(),
+    to: v.number(),
+    events: v.array(
+      v.object({
+        id: v.string(),
+        title: v.string(),
+        place: v.optional(v.string()),
+        startsAt: v.number(),
+        endsAt: v.number(),
+        /** The first day of an event with no time of day (YYYY-MM-DD). */
+        allDay: v.optional(v.string()),
+        private: v.optional(v.boolean()),
+        /** The event's own page in Google Calendar. */
+        link: v.optional(v.string()),
+      }),
+    ),
+    /** There were more than are kept. */
+    more: v.optional(v.boolean()),
     problem: v.optional(v.string()),
     fetchedAt: v.number(),
   }).index("by_company_calendar", ["companyId", "calendarId"]),

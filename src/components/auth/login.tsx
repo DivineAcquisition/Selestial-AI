@@ -162,7 +162,7 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
             <CodeField value={code} onChange={setCode} error={fieldError} autoFocus disabled={busy} />
           )}
           {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
-          <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Checking"} disabled={factor === "backup_code" ? code.length === 0 : code.length !== 6}>
+          <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Checking"} disabled={factor === "backup_code" ? code.length === 0 : code.length !== 6} hint={factor === "backup_code" ? "Enter a backup code to continue." : "Enter the six-digit code to continue."}>
             Continue
           </SubmitButton>
           {factor === "email_code" || factor === "phone_code" ? (
@@ -210,7 +210,7 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
           }
         />
         {problem && !emailError && !passwordError ? <Notice tone="error">{problem.message}</Notice> : null}
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Signing in"} disabled={!signIn || email.trim() === "" || password === ""}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Signing in"} disabled={!signIn || email.trim() === "" || password === ""} hint={email.trim() === "" ? "Enter your email to continue." : password === "" ? "Enter your password to continue." : undefined}>
           Sign in
         </SubmitButton>
         {google ? (

@@ -105,7 +105,7 @@ export function rowReason(row: Row, now: number): Reason | null {
 function ownerOf(row: Row): string {
   if (row.ownerIsMe) return "You";
   if (row.owner === "agents") return row.agentsPaused ? "Agents paused" : "Agents";
-  if (row.owner === "external") return "Quo";
+  if (row.owner === "external") return row.provider === "highlevel" ? "HighLevel" : "Quo";
   if (row.owner === "review") return "Needs review";
   return row.ownerWords;
 }
@@ -227,7 +227,7 @@ export const EMPTY_WORDS: Record<View, string> = {
   mine: "No conversations are yours right now. Sending a reply takes a conversation for you.",
   agents: "No conversations are with the agents right now.",
   review: "Nothing needs review.",
-  external: "No conversations are answered in Quo.",
+  external: "No conversations are answered in Quo or HighLevel.",
   snoozed: "Nothing is snoozed. Snooze a conversation to hide it until a time you choose.",
   done: "Nothing is marked done yet.",
   opted_out: "Nobody has opted out of texts.",

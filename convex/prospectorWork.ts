@@ -230,7 +230,8 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
   }
   const views = await providerViews(ctx, company._id, settings.sources);
   const sources = sourcesFor(views, "discovery").map((view) => view.provider);
-  const places = await placesFor(ctx, company);
+  const campaign = run.campaignId ? await ctx.db.get(run.campaignId) : null;
+  const places = await placesFor(ctx, company, campaign?.places);
   if (!sources.length || !places.length) {
     const why = !sources.length ? noSourceWords(views) : "Add your business address in Settings › Business so Prospector knows which towns to look in.";
     if (await anyOrg(ctx, run._id)) {

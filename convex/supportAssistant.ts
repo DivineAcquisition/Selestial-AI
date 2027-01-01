@@ -24,6 +24,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -189,6 +190,7 @@ export const conversation = companyQuery({
 type Refused = { ok: false; state: "off" | "locked" | "plan" | "limited" | "busy"; words: string };
 
 export const ask = companyMutation({
+  anyArea: true,
   args: {
     requestId: v.optional(v.id("supportRequests")),
     text: v.string(),
@@ -286,6 +288,7 @@ export const ask = companyMutation({
 });
 
 export const stop = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -298,6 +301,7 @@ export const stop = companyMutation({
 });
 
 export const feedback = companyMutation({
+  anyArea: true,
   args: { messageId: v.id("supportMessages"), helpful: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -330,6 +334,7 @@ function plainDraft(request: Doc<"supportRequests">, messages: Doc<"supportMessa
  * checked. Asking again while it's being written does nothing new.
  */
 export const prepareEscalation = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -376,6 +381,7 @@ function summaryText(fields: { issue: string; checked: string[]; unknown: string
  * "team" exactly once: a second click, a retry or another tab returns the request it already became.
  */
 export const escalate = companyMutation({
+  anyArea: true,
   args: {
     requestId: v.id("supportRequests"),
     issue: v.string(),
@@ -491,7 +497,7 @@ export const checkpoint = internalMutation({
   },
 });
 
-type Loaded = { kind: "answer" | "summary"; system: string; tools: ToolSpec[]; messages: ModelMessage[]; otherProviders: boolean };
+type Loaded = { companyId: Id<"companies">; kind: "answer" | "summary"; system: string; tools: ToolSpec[]; messages: ModelMessage[]; otherProviders: boolean };
 
 const SUMMARY_TOOL: ToolSpec = {
   name: "write_summary",
@@ -548,13 +554,14 @@ export const load = internalQuery({
     const otherProviders = otherProvidersAllowed(company);
     if (run.kind === "summary") {
       const transcript = messages.map((message) => `${message.author === "customer" ? "Person" : "Assistant"}: ${message.body.trim() || "(no answer)"}`).join("\n\n");
-      return { kind: "summary", system: SUMMARY_PROMPT, tools: [SUMMARY_TOOL], messages: [{ role: "user", content: `<conversation>\n${transcript.slice(-24_000)}\n</conversation>` }], otherProviders };
+      return { companyId: company._id, kind: "summary", system: SUMMARY_PROMPT, tools: [SUMMARY_TOOL], messages: [{ role: "user", content: `<conversation>\n${transcript.slice(-24_000)}\n</conversation>` }], otherProviders };
     }
     const role = now.role;
     const accountTools = role === "owner" || role === "manager";
     const history = messages.slice(-ASSISTANT_LIMITS.history).map((message) => (message.author === "customer" ? { role: "user" as const, text: message.body } : { role: "assistant" as const, text: assistantTurnText(message) }));
     const page = request.context.page ? `\n\nAbout this conversation: the person opened Help & Support from the page ${request.context.page}.` : "";
     return {
+      companyId: company._id,
       kind: "answer",
       system: assistantPrompt({ company, role, accountTools, billingTools: role === "owner", now: Date.now() }) + page,
       tools: assistantToolSpecs(role),
@@ -777,7 +784,7 @@ export const execute = internalAction({
     };
     const loaded: Loaded | null = await ctx.runQuery(internal.supportAssistant.load, { runId: args.runId });
     if (!loaded) return finish("failed", undefined, "not_loaded");
-    const choice = assistantModel(loaded.otherProviders);
+    const choice = assistantModel(loaded.otherProviders, paidAi(ctx, { payer: { companyId: loaded.companyId }, agent: "support", what: "support.answer" }));
     if (!choice.model) return finish("failed", undefined, "no_model");
     let model = choice.model;
     let label = choice.label;

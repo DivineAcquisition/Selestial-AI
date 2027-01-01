@@ -157,7 +157,7 @@ export function PhoneScreen() {
             error={fieldError}
           />
           {problem && !fieldError ? <Notice tone="error">{problem.message}</Notice> : null}
-          <SubmitButton busy={busy} busyLabel="Sending the code" disabled={!ready || number.trim() === ""}>
+          <SubmitButton busy={busy} busyLabel="Sending the code" disabled={!ready || number.trim() === ""} hint="Enter your mobile number to continue.">
             Text me a code
           </SubmitButton>
         </form>
@@ -200,7 +200,7 @@ export function PhoneScreen() {
         <CodeField value={code} onChange={setCode} error={codeError} autoFocus disabled={busy || entering || !ready} hint="It can take a minute to arrive." />
         {problem && !codeError ? <Notice tone="error">{problem.message}</Notice> : null}
         {resent && !problem ? <Notice tone="success">A new code is on its way.</Notice> : null}
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Checking"} disabled={code.length !== 6 || !ready}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Signing you in" : "Checking"} disabled={code.length !== 6 || !ready} hint="Enter the six-digit code to continue.">
           Confirm phone
         </SubmitButton>
         <QuietButton plain onClick={() => void resend().catch(fail)} disabled={cooldown.left > 0 || busy || entering || !ready}>

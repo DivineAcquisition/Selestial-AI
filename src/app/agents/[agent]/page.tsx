@@ -6,7 +6,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { PublicPage } from "@/components/trust/public-page";
 import { SITE_ORIGIN } from "@/lib/constants";
 import { hostMap } from "@/lib/hosts";
-import { AGENT_PAGE_IDS, agentPage, agentPagePath } from "@/lib/marketing/agent-pages";
+import { AGENT_PAGE_IDS, agentPage, agentPagePath, agentSearchTitle } from "@/lib/marketing/agent-pages";
+import { loadSale } from "@/lib/pricing/load";
+import { pageMetadata } from "@/lib/seo/share";
 import { agentPageGraph } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
@@ -22,21 +24,17 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = agentPage((await params).agent);
   if (!page) return {};
-  return {
-    title: `${page.name}${page.status === "coming_soon" ? " (coming soon)" : ""} · AI agent for cleaning companies`,
-    description: page.pitch,
-    alternates: { canonical: agentPagePath(page.id) },
-  };
+  return pageMetadata({ title: agentSearchTitle(page), description: page.search.description, path: agentPagePath(page.id) });
 }
 
 export default async function AgentPublicPage({ params }: Props) {
   const page = agentPage((await params).agent);
   if (!page) notFound();
-  const trust = await loadPublicTrust();
+  const [trust, sale] = await Promise.all([loadPublicTrust(), loadSale()]);
   return (
-    <PublicPage trust={trust}>
+    <PublicPage trust={trust} sale={sale}>
       <JsonLd graph={agentPageGraph(page, hostMap(process.env).public ?? SITE_ORIGIN)} />
-      <AgentPageView agent={page} />
+      <AgentPageView agent={page} sale={sale} />
     </PublicPage>
   );
 }

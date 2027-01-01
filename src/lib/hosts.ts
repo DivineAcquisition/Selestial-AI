@@ -52,11 +52,10 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
 };
 
 /** Hosts that are attached to the project but have nothing built behind them yet. */
-export const UNBUILT_ROLES: readonly HostRole[] = ["status"];
+export const UNBUILT_ROLES: readonly HostRole[] = [];
 
 /** What a person sees on a host that is not built. */
 const UNBUILT_MESSAGE: Record<string, string> = {
-  status: "Not available yet.",
 };
 
 /**
@@ -111,6 +110,9 @@ export function partnersPage(pathname: string): string {
 
 /** The weekly updates: every page lives under this path in the app; the updates host shows them at its root. */
 export const UPDATES_PATH = "/updates";
+
+/** The status page (src/app/status): the one thing on the status host, at its root. */
+export const STATUS_PATH = "/status";
 
 /** /updates/2026-12-28 on the updates host is /2026-12-28; /updates is /. */
 export function updatesAddress(pathname: string): string {
@@ -199,7 +201,7 @@ export function roleOfHost(host: string, map: HostMap): HostRole | null {
 }
 
 /** Which host a path belongs to. "shared" paths are served on every host. */
-export type PathRole = "public" | "app" | "link" | "admin" | "hq" | "founding" | "docs" | "updates" | "partners" | "shared";
+export type PathRole = "public" | "app" | "link" | "admin" | "hq" | "founding" | "docs" | "updates" | "partners" | "status" | "shared";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -223,6 +225,9 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, "/api/recruiter") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
   if (isDocsPath(path)) return "docs";
   if (under(path, UPDATES_PATH)) return "updates";
+  if (path === STATUS_PATH) return "status";
+  // Vercel's scheduled look at the backend (src/app/api/watch/route.ts), asked for on whichever host the deployment has.
+  if (path === "/api/watch") return "shared";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
   // HQ: Selestial's own sales work and product news, for its own staff. Sign-in stays on the workspace host, as for the console.
@@ -285,7 +290,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   }
   if (path === "shared") return { kind: "next", noindex };
 
-  if (UNBUILT_ROLES.includes(role)) return { kind: "not_found", message: UNBUILT_MESSAGE[role] };
+  if (UNBUILT_ROLES.includes(role)) return { kind: "not_found", message: UNBUILT_MESSAGE[role] ?? "Not available yet." };
 
   const send = (to: HostRole, pathname: string): Decision => {
     const origin = map[to];
@@ -300,6 +305,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
       return { kind: "redirect", to: `${origin}${accessAddress(pathname)}${request.search ?? ""}` };
     }
     if (to === "partners") return { kind: "redirect", to: `${origin}${partnersAddress(pathname)}${request.search ?? ""}` };
+    if (to === "status") return { kind: "redirect", to: `${origin}/` };
     if (to === "updates") return { kind: "redirect", to: `${origin}${updatesAddress(pathname)}${request.search ?? ""}` };
     return { kind: "redirect", to: `${origin}${pathname}${request.search ?? ""}` };
   };
@@ -314,6 +320,13 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (path === "app" || path === "admin" || path === "hq" || path === "link" || path === "docs" || path === "updates" || path === "founding") return send(path, at);
     // Everything else on this host is a partner page, shown from /partners.
     return { kind: "rewrite", to: at === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${at}`, noindex };
+  }
+
+  if (role === "status") {
+    // One page, at the root. Anything else asked for here is that page: someone reaches this host when something is wrong,
+    // and sending them on to a host that may be down helps nobody.
+    if (request.pathname === "/" || request.pathname === "") return { kind: "rewrite", to: STATUS_PATH, noindex };
+    return safe && !request.pathname.includes(".") ? { kind: "redirect", to: `${map.status}/` } : { kind: "not_found", message: "Not found." };
   }
 
   if (role === "updates") {

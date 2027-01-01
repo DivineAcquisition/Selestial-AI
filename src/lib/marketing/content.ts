@@ -12,7 +12,7 @@ import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName
 export const TAGLINE = "AI office team for cleaning companies.";
 
 export const SITE_DESCRIPTION =
-  "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
+  "Selestial is AI office software for cleaning companies. It helps you respond to leads, hire cleaners and cover call-outs, and you decide what needs approval.";
 
 /** Where "Book a call" lives: the second way in, for owners who want to talk first. */
 export const BOOK_CALL_PATH = "/book-a-call";
@@ -38,7 +38,7 @@ export type AgentId = CatalogAgentId;
 export type PlanAgentId = CatalogAgentId;
 
 /** The primary call to action, everywhere it appears. The note says where it leads before the click. */
-export const PRIMARY_CTA = { label: "Start free trial", note: `${FREE_TRIAL.days} days free on Launch or Operate. Card required.`, short: "Start free trial" } as const;
+export const PRIMARY_CTA = { label: "Start free trial", note: `Card required. ${FREE_TRIAL.days} days free on Launch or Operate.`, short: "Start free trial" } as const;
 /** The second way in, beside or under the primary one. */
 export const SECONDARY_CTA = { label: "Book a call", lead: "Prefer to talk first?" } as const;
 
@@ -81,7 +81,8 @@ export const HERO = {
   pill: "The first agentic AI platform for cleaning companies",
   /** Two beats on two lines: what the owner wants, and what Selestial is. */
   headline: ["Grow your cleaning company.", "Your AI team runs the office."],
-  supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
+  /** What Selestial is, in one plain category every page and llms.txt repeat, then what it's for. */
+  supporting: "Selestial is AI office software for cleaning companies. It helps teams respond to leads, hire cleaners and cover last-minute schedule changes.",
   control: "You set the prices and decide what needs your approval.",
   primaryCta: PRIMARY_CTA.short,
   primaryNote: PRIMARY_CTA.note,
@@ -122,9 +123,9 @@ export const HERO = {
 export const ANNOUNCEMENT = {
   id: `early-offer-${PLAN_FACTS.early.price}-${PLAN_FACTS.early.months}`,
   label: "Early access",
-  // Who, how much, for how long and the price after, on every public page (tests/e2e/smoke.mjs).
-  text: `First ${PLAN_FACTS.early.places} companies: ${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months, then ${PLAN_FACTS.price}.`,
-  short: `${PLAN_FACTS.early.price}/month, first ${PLAN_FACTS.early.months} months.`,
+  // Who, which plan, how much, for how long and the price after, on every public page (tests/e2e/smoke.mjs).
+  text: `First ${PLAN_FACTS.early.places} companies on ${PLAN_FACTS.early.appliesTo}: ${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months, then ${PLAN_FACTS.price}.`,
+  short: `${PLAN_FACTS.early.appliesTo}: ${PLAN_FACTS.early.price}/month, first ${PLAN_FACTS.early.months} months.`,
   link: { href: "/#pricing", label: "See pricing" },
   dismiss: "Dismiss announcement",
 } as const;
@@ -142,8 +143,8 @@ export const HERO_JOB = {
   callout: { from: "Text from Jo, cleaner", when: "6:05 PM", text: "So sorry — I can’t make Thursday’s 9 AM at Oak Street." },
   dispatch: { agent: "dispatch", name: "Dispatch", text: "Checks who’s free, cleared for the job and next in your offer order." },
   offer: { to: "Text to Priya, cleaner", when: "6:06 PM", text: "Cover needed. Standard clean, Thursday at 9:00 AM.", accepted: "Priya accepted" },
-  result: { to: "Email to you", when: "6:12 PM", text: "Priya has it. The customer’s time didn’t change." },
-  fallback: "Dispatch sends cover offers on its own only when you set them to Act and notify me. If nobody accepts, it brings the visit to you with who was asked.",
+  result: { to: "On your schedule", when: "6:12 PM", text: "Priya has it. The customer’s time didn’t change." },
+  fallback: "Dispatch sends cover offers on its own only when you set them to Act and notify me. If nobody accepts, the visit comes back to you, still on the schedule.",
 } as const;
 
 /** The scripted scenarios live in scenarios.ts; this is the section around them. */
@@ -433,7 +434,7 @@ export const INTEGRATIONS = {
   limitsLabel: "Limits",
   featured: [
     { id: "gmail", stays: "Gmail. Agents reply in the same thread from your address.", limit: "Outlook is not connected yet." },
-    { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Busy times are read only from calendars you choose." },
+    { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Events and busy times are read only from calendars you choose, and events marked private show only as Busy." },
     { id: "google-drive", stays: "Google Drive. Agents read only the files and folders you pick.", limit: null },
     { id: "google-business-profile", stays: "Google. Nothing is posted until you approve the reply.", limit: "Reply drafts and review invites; no review gating." },
     { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only. Selestial changes only campaigns it created for you, inside your ad-spend authorization." },
@@ -602,7 +603,7 @@ export const FAQ = {
   eyebrow: "Questions",
   headline: "Questions owners ask",
   items: [
-    { q: "What if nobody accepts the job?", a: "Dispatch offers the visit to available cleaners in the order you set. If nobody accepts in time, the visit comes to you with who was asked and what they said. Cleaners still decide, so coverage isn’t guaranteed." },
+    { q: "What if nobody accepts the job?", a: "Dispatch offers the visit to available cleaners in the order you set. If nobody accepts in time, the visit comes back to you, still on the schedule, and you can see who was asked and what each one answered. Cleaners still decide, so coverage isn’t guaranteed." },
     { q: "Can I review replies first?", a: "Yes. Sales replies and quotes start on Ask me first, and so does almost everything else a customer, cleaner or applicant would see. Client Care starts out allowed to answer clients from their own records, confirm a request or complaint arrived, and send a payment link; you can change that. You can let routine replies and follow-ups go out on their own, one action at a time, and every message is recorded." },
     { q: "What if every home has a different price?", a: "Sales quotes from the services and rates you publish, such as a base price plus bedrooms and bathrooms. It doesn’t invent prices. When a home needs a custom or commercial price, it asks you first." },
     { q: "Can I keep my current tools?", a: "Yes. HighLevel can stay your inbox, with agents replying inside it. Gmail, Google Calendar, Quo, Square and Stripe connect directly, and you can import clients from a spreadsheet or your current software’s export without changing anything there." },

@@ -57,6 +57,32 @@ describe("the sidebar's company-wide items", () => {
   });
 });
 
+describe("someone whose job leaves areas out", () => {
+  const menu = (areas?: readonly ("operations" | "recruiting" | "admin")[], at = "/app") => {
+    pathname = at;
+    return renderToStaticMarkup(
+      <CompanyProvider company={{ companyId: "c" as never, name: "Brightside", timezone: "America/Chicago", role: "manager", areas }}>
+        <SidebarStateProvider userId="u" companyId="c">
+          <Sidebar company="Brightside" companyId="c" businesses={[]} onSwitchBusiness={() => undefined} role="manager" />
+        </SidebarStateProvider>
+      </CompanyProvider>,
+    );
+  };
+  it("isn't offered a department with none of their agents, even on its page", () => {
+    expect(menu().match(/role="tab"/g)).toHaveLength(3);
+    const dispatcher = menu(["operations", "admin"], "/app/agents/recruiter");
+    expect(dispatcher.match(/role="tab"/g)).toHaveLength(2);
+    expect(dispatcher.match(/aria-selected="true"/g)).toHaveLength(1);
+  });
+  it("lists Recruiter by itself for someone hiring, and keeps the records to look at", () => {
+    const hiring = menu(["recruiting", "admin"]);
+    expect(hiring).not.toContain('role="tab"');
+    expect(hiring).toContain("/app/agents/recruiter");
+    expect(linkTo(hiring, "/app/inbox")).toBeNull();
+    for (const kept of ["/app/clients", "/app/calendar", "/app/cleaners"]) expect(linkTo(hiring, kept), kept).not.toBeNull();
+  });
+});
+
 describe("someone limited to some branches", () => {
   const menu = (limited?: true) => {
     pathname = "/app";

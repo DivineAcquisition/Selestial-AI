@@ -117,13 +117,15 @@ export const migrationTables = {
     dateOrder: v.union(literals(["mdy", "dmy"] as const), v.null()),
     /** The old system's service names and the Selestial service each one is. Null: not matched yet. */
     serviceMap: v.array(v.object({ name: v.string(), serviceId: v.union(v.id("services"), v.null()), schedule: v.optional(scheduleValidator) })),
-    /** Commercial accounts Selestial grouped from several properties, and whether the owner accepted each. */
-    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number(), accepted: v.union(v.boolean(), v.null()) })),
+    /** Commercial accounts found from several properties, the owner's answer for each, and whether it is grouped without one. */
+    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number(), accepted: v.union(v.boolean(), v.null()), auto: v.optional(v.boolean()) })),
     /** The assistant's findings, keyed so a re-check replaces rather than repeats them. */
     notes: v.array(v.object({ key: v.string(), step: literals(MIGRATION_STEPS), words: v.string(), tone: literals(["info", "attention", "done"] as const), at: v.number() })),
     /** Rows changed since the last check: the review is stale until checked again. */
     dirty: v.boolean(),
     checkedAt: v.optional(v.number()),
+    /** Which rules the last check used (migration.ts CHECK_RULES). Older ones are checked again when the review is opened. */
+    checkRules: v.optional(v.number()),
     /** Counts per record kind and state, from the last check: what the screens show without reading every row. */
     summary: v.optional(v.record(v.string(), v.record(v.string(), v.number()))),
     /** Service names found in the files, how many rows use each, and the Selestial service with the same name. */
@@ -192,7 +194,8 @@ export const migrationTables = {
     createdAt: v.number(),
   })
     .index("by_migration", ["migrationId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_status_created", ["status", "createdAt"]),
 
   migrationRows: defineTable({
     companyId: v.id("companies"),
@@ -215,6 +218,8 @@ export const migrationTables = {
     notes: v.array(v.string()),
     /** Existing Selestial records, or other rows, this may be the same as, and why. */
     matches: v.array(v.object({ table: v.string(), id: v.string(), name: v.string(), why: v.string() })),
+    /** What the check settled about a certain duplicate. The owner's decision, when there is one, replaces it. */
+    auto: v.optional(v.object({ choice: literals(["group", "keep_existing", "skip"] as const), targetId: v.optional(v.string()) })),
     /** For a property, plan or booking: the customer (row or existing record) it belongs to, once certain. */
     parent: v.optional(
       v.object({

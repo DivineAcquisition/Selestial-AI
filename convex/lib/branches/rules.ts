@@ -214,6 +214,8 @@ export const OWN = {
   mcpConnections: "memberId",
   mcpTokens: "memberId",
   memberNotices: "memberId",
+  mobileInstallations: "audienceId",
+  mobileNotices: "audienceId",
   notificationPreferences: "memberId",
   performanceViews: "memberId",
   supportDrafts: "memberId",
@@ -227,10 +229,10 @@ export const CUSTOM = ["agreements", "cleaners", "crews", "customers", "properti
 export const READABLE = [
   "acquisitionJourneys", "activationTasks", "activations", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
-  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleTravel", "highlevelConnections", "inboxSavedReplies",
+  "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
-  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
+  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
   "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
 
@@ -238,7 +240,7 @@ export const WHOLE = [
   "branches",
   "agentRuntimeCompany", "agentRuntimeSettings", "agreementTemplateVersions", "agreementTemplates", "bookingExperienceVersions",
   "bookingExperiences", "bookingImages", "bookingSettings", "bookingWaitlist", "checklistTemplates", "collaborationSettings", "companyFacts", "companyKnowledge", "companySetups",
-  "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailDomains", "emailSenders", "emailSettings",
+  "complianceProfiles", "consentDisclosures", "customWorkflowRevisions", "customWorkflows", "emailBranding", "emailDomains", "emailSenders", "emailSettings",
   "expenseRules", "financeSettings", "googleSettings", "impactAssumptions", "knowledgeCollections", "knowledgeEntries", "knowledgePassages",
   "knowledgeSources", "knowledgeVersions", "noticeSettings", "noticeTemplates", "objectiveSettings", "onboardingConfigs", "payReleaseSettings", "performanceGoals", "permissions",
   "pricingProfiles", "requirementDefinitions", "serviceChanges", "serviceDraftEdits", "serviceDrafts", "serviceVersions", "services", "supplyItems",
@@ -252,7 +254,7 @@ export const HIDDEN_WHOLE = [
 ] as const;
 
 export const HIDDEN = [
-  "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiExecutions", "aiUsage",
+  "agentAccessRequests", "agentContinuations", "agentConversationLinks", "agentConversationMessages", "agentConversations", "agentHandoffs", "agentMemories", "agentRequests", "agentRoutines", "agentRunSteps", "agentRuns", "agentSubscriptions", "aiBudgetDenials", "aiBudgetIncidents", "aiBudgetPeriods", "aiExecutions", "aiSpendAttempts", "aiUsage",
   "allowanceReservations", "apiIdempotency", "apiRecords", "apiRequests", "applicantAttachments", "applicantBriefChanges", "applicantBriefs",
   "applicantDocumentLinks", "applicantDocumentReadings", "applicationSearch", "applicationSearchState", "hiringRoutes", "matchBackfills", "matchEvaluations", "matchEvidence", "phoneScreens", "applicantDocuments", "applicantLinks", "applicants", "applicationFormVersions",
   "applications", "billingCardChecks", "billingCardSetups", "billingDisputes", "billingIntents", "billingInvoices", "billingProfiles",

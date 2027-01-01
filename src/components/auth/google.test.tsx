@@ -56,6 +56,15 @@ describe("signing in and creating an account with Google", () => {
     expect(renderToStaticMarkup(<ContinueScreen />)).toContain("Full name");
   });
 
+  it("says a last name is needed when Google shared only one name, and waits for it", () => {
+    reset();
+    state.signUp = { id: "su_1", status: "missing_requirements", requiredFields: ["phone_number"], missingFields: ["last_name", "phone_number"], emailAddress: "maria@example.test", firstName: "Maria", lastName: null };
+    const page = renderToStaticMarkup(<ContinueScreen />);
+    expect(page).toContain('value="Maria"');
+    expect(page).toContain("Add your last name too.");
+    expect(page).toMatch(/<button type="submit" disabled/);
+  });
+
   it("creates nothing when the service asks for something this page can't", () => {
     reset();
     state.signUp = { id: "su_1", status: "missing_requirements", missingFields: ["legal_accepted", "username"], emailAddress: "maria@example.test" };

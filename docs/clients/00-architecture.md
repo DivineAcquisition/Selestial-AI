@@ -33,7 +33,7 @@ agreement or money database: every number and state on it comes from the record 
 | Messages to the client | `messages` (purpose `customer_message`, plus Finance's invoice messages) | `convex/clientConversations.ts`, sent by `convex/messaging.ts` |
 | Texts from the client | `inboundMessages` (excerpt only) | filed by `convex/inbound.ts` → `lib/clients/conversations.ts` |
 | Internal notes | `clientNotes` | `clientConversations.addNote` |
-| Money | Finance (`invoices`, `payments`, `refunds`, `invoiceCredits`) | `convex/clientBilling.ts` (Owner only) |
+| Money | Finance (`invoices`, `payments`, `refunds`, `invoiceCredits`) | `convex/clientBilling.ts` (the Owner, and anyone given Revenue; credits are the Owner's) |
 | Open work, "Selestial is handling" | `tasks`, `approvals` | `lib/clients/signals.ts` |
 | Deals, quotes, proposals, bookings, Sales plans | Sales (`salesOpportunities`, `salesQuotes`, `proposals`, `bookings`, `recurringPlans`) | `convex/clientSales.ts` reads them for the profile; changed in Sales (`/app/agents/sales`) |
 

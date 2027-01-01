@@ -60,7 +60,10 @@ export function AppShell({
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
     // data-operator scopes Violet Glass (violet-glass.css): the shell has it, and so does full-screen setup (gate.tsx).
     // data-sidebar narrows --app-sidebar-width for everything placed beside the sidebar, not only the sidebar itself.
-    <div data-app-text data-operator data-sidebar={folding?.collapsed ? "collapsed" : "open"} className="glass-canvas flex min-h-dvh">
+    <div data-app-text data-operator data-sidebar={folding?.collapsed ? "collapsed" : "open"} data-menu-open={menu ? "" : undefined} className="glass-canvas flex min-h-dvh">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:inline-flex focus:h-9 focus:items-center focus:rounded-lg focus:bg-primary focus:px-3.5 focus:text-[13px] focus:font-medium focus:text-primary-foreground">
+        Skip to content
+      </a>
       <aside id={sidebarId} data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) glass-nav shrink-0 overflow-hidden border-r transition-[width] duration-(--duration-normal) ease-standard motion-reduce:transition-none lg:block">
         {sidebar()}
       </aside>
@@ -74,7 +77,7 @@ export function AppShell({
 
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
-        <div ref={chrome} className="sticky top-0 z-header">
+        <div ref={chrome} data-app-chrome className="sticky top-0 z-header">
           <header className="flex h-(--app-header-height) items-center gap-2 glass-bar border-b px-app-gutter">
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />
@@ -86,17 +89,17 @@ export function AppShell({
                 </button>
               </Tooltip>
             ) : null}
-            <span title={company} className="min-w-0 truncate text-sm font-semibold text-strong lg:hidden">
+            <span title={company} className="min-w-0 truncate text-sm font-semibold text-strong max-sm:sr-only lg:hidden">
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <PaletteButton className={cn(HEADER_LINK, "w-9 justify-center px-0")} />
+              <PaletteButton className={cn(HEADER_LINK, "max-sm:w-9 max-sm:justify-center max-sm:px-0")} />
               <span data-rec="assistant" className="contents">{assistant}</span>
               <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
                 <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
                   <ScheduleIcon className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">Calendar</span>
+                  <span>Calendar</span>
                 </Link>
               ) : null}
               {approvals ? (
@@ -106,7 +109,7 @@ export function AppShell({
                   className={HEADER_LINK}
                 >
                   <Hand className="size-4" aria-hidden />
-                  <span className="hidden sm:inline">Approvals</span>
+                  <span>Approvals</span>
                   <span
                     className={cn(
                       "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-meta",
@@ -129,10 +132,10 @@ export function AppShell({
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
-        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
+        <main id="content" className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
       {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the agent chat button would sit. */}
-      <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
+      <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden in-data-[menu-open]:hidden">{dock}</div>
       {panel}
     </div>
   );

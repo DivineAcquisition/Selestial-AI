@@ -14,6 +14,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 
 import { readByRule, type ReadInput } from "./interpret";
@@ -96,9 +97,9 @@ function typed(value: string, type: "number" | "choice" | "yes_no" | "text"): st
   return value;
 }
 
-export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): SalesModel {
+export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number; spend?: PaidAi } = {}): SalesModel {
   // Retries for 429, 5xx and dropped connections are the SDK's own.
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend ?? noSpend });
   return {
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {

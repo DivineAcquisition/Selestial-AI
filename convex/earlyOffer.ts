@@ -1,5 +1,5 @@
 /**
- * The early-user offer: $199 a month for the first 12 months, for the first 25 companies whose first plan
+ * The early-user offer: $249 a month for the first 12 months, for the first 25 companies whose first plan
  * payment succeeds, then $349 (convex/lib/billing/earlyOffer.ts has the exact rule; docs/billing/README.md,
  * "Early-user offer").
  *
@@ -17,7 +17,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
-import { AUTUMN, EARLY_OFFER, PLANS } from "./lib/billing/catalog";
+import { AUTUMN, EARLY_OFFER, earlyCentsOf, isEarlyAutumnPlan, PLANS } from "./lib/billing/catalog";
 import { offerFor, ownerOffer, PERIOD_SLACK_MS, placesUsed, releasePlace, REMINDER_BEFORE_MS } from "./lib/billing/earlyOffer";
 import { syncAccount } from "./lib/billing/reserve";
 import { ownerQuery, staffMutation, staffQuery } from "./lib/builders";
@@ -43,10 +43,10 @@ const fmtDate = (at: number, timeZone: string) => {
 };
 const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
 
-/** Whether the month-12 move is due now: the plan is still $199 and the current billing period ends at (or after) the end of month 12. */
+/** Whether the month-12 move is due now: the plan is still at the early-user price and the current billing period ends at (or after) the end of month 12. */
 export function switchDue(row: Doc<"earlyOffers">, account: Doc<"billingAccounts"> | null, now: number): boolean {
   if (row.state !== "claimed" || !row.offerEndsAt || row.switchConfirmedAt) return false;
-  if (!account || account.autumnPlanId !== AUTUMN.earlyPlan || account.subscription.endsAt !== null) return false;
+  if (!account || !isEarlyAutumnPlan(account.autumnPlanId) || account.subscription.endsAt !== null) return false;
   // The Owner scheduled a move to a smaller plan: that is their choice, and the month-12 move must not replace it.
   if (account.subscription.scheduledPlan !== null && account.subscription.scheduledPlan !== "operate") return false;
   const periodEnd = account.subscription.periodEnd;
@@ -72,7 +72,7 @@ export const sweep = internalMutation({
           await recordEvent(ctx, { companyId: row.companyId, type: "billing.early_offer_released", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { reason: "expired" } });
         }
       }
-      // 2. Companies paying $199: the one reminder, and the month-12 move.
+      // 2. Companies paying the early-user price: the one reminder, and the month-12 move.
       const claimed = await ctx.db
         .query("earlyOffers")
         .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "claimed"))
@@ -80,7 +80,7 @@ export const sweep = internalMutation({
       for (const row of claimed) {
         if (!row.offerEndsAt) continue;
         const account = await accountFor(ctx, row.companyId, env);
-        if (!row.reminderSentAt && now >= row.offerEndsAt - REMINDER_BEFORE_MS && account?.plan && account.autumnPlanId === AUTUMN.earlyPlan && account.subscription.endsAt === null) await remind(ctx, row, account, now);
+        if (!row.reminderSentAt && now >= row.offerEndsAt - REMINDER_BEFORE_MS && account?.plan && isEarlyAutumnPlan(account.autumnPlanId) && account.subscription.endsAt === null) await remind(ctx, row, account, now);
         if (switchDue(row, account, now)) {
           // Claimed before Autumn is asked, so the next sweep does not ask again while this one is running.
           await ctx.db.patch(row._id, { switchRequestedAt: row.switchRequestedAt ?? now, switchNextAt: now + SWITCH_VERIFY_MS, updatedAt: now });
@@ -95,7 +95,7 @@ async function remind(ctx: MutationCtx, row: Doc<"earlyOffers">, account: Doc<"b
   const endsAt = row.offerEndsAt!;
   const full = dollars(PLANS[EARLY_OFFER.plan].monthlyCents);
   const company = await ctx.db.get(row.companyId);
-  const words = `Your early-user price of ${dollars(EARLY_OFFER.monthlyCents)} a month ends on ${fmtDate(endsAt, company?.timezone ?? "UTC")}. From then, Operate is ${full} a month. Nothing else changes, and you don't need to do anything.`;
+  const words = `Your early-user price of ${dollars(earlyCentsOf(account.autumnPlanId))} a month ends on ${fmtDate(endsAt, company?.timezone ?? "UTC")}. From then, Operate is ${full} a month. Nothing else changes, and you don't need to do anything.`;
   await ctx.db.patch(row._id, { reminderSentAt: now, updatedAt: now });
   // The in-app notice, on Plan & Usage. Owner notices are part of the plan: they never use the messaging balance.
   await ctx.db.patch(account._id, { notices: [{ kind: "price_change" as const, at: now, text: words }, ...account.notices].slice(0, 10) });
@@ -116,9 +116,9 @@ export const switchContext = internalQuery({
 });
 
 /**
- * Asks Autumn to move the company from "operate_early" to "operate" at the end of the current (12th)
+ * Asks Autumn to move the company from its early-user plan to "operate" at the end of the current (12th)
  * billing period. Operate costs more, so without `plan_schedule: "end_of_cycle"` Autumn would treat it as an
- * upgrade and charge the difference now; the end-of-cycle schedule is what keeps month 12 at $199.
+ * upgrade and charge the difference now; the end-of-cycle schedule is what keeps month 12 at the early-user price.
  * Not yet exercised against Autumn: that `plan_schedule: "end_of_cycle"` holds back an upgrade within the
  * group until the period ends (the API reference lists it for attach; the lifecycle guide only describes
  * the default behaviour), and that the scheduled plan then shows as a `scheduled` subscription.
@@ -162,7 +162,7 @@ export const switchAnswered = internalMutation({
 
 // ── The Owner ────────────────────────────────────────────────────────────────────────────────────
 
-/** Plan & Usage: whether the early-user price applies to this company, and what it says. Never $199 when it won't be honored. */
+/** Plan & Usage: whether the early-user price applies to this company, and what it says. Never shown when it won't be honored. */
 export const mine = ownerQuery({
   args: {},
   handler: async (ctx) => {
@@ -194,15 +194,26 @@ export const overview = staffQuery({
     }
     const companies = new Map<Id<"companies">, string>();
     for (const row of rows) if (!companies.has(row.companyId)) companies.set(row.companyId, (await ctx.db.get(row.companyId))?.name ?? "Deleted company");
+    // What each company on the early-user price pays: its own plan's price, which may be an earlier one.
+    const paying = new Map<Id<"earlyOffers">, number>();
+    for (const row of rows) {
+      if (row.state !== "claimed") continue;
+      const account = await accountFor(ctx, row.companyId, env);
+      if (isEarlyAutumnPlan(account?.autumnPlanId)) paying.set(row._id, earlyCentsOf(account?.autumnPlanId));
+    }
     const used = await placesUsed(ctx, env, now);
     return {
       env,
       places: EARLY_OFFER.places,
+      monthlyCents: EARLY_OFFER.monthlyCents,
+      fullCents: PLANS[EARLY_OFFER.plan].monthlyCents,
+      months: EARLY_OFFER.months,
       used,
       claimed: rows.filter((row) => row.state === "claimed" || row.state === "ended").length,
       rows: rows.map((row) => ({
         id: row._id,
         company: companies.get(row.companyId) ?? "",
+        monthlyCents: paying.get(row._id) ?? null,
         state: row.state === "reserved" && row.reservedUntil <= now ? ("expired" as const) : row.state,
         reservedAt: row.reservedAt,
         reservedUntil: row.reservedUntil,

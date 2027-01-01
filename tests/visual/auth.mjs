@@ -126,7 +126,18 @@ const DO = {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("heading", { name: /And who are you/ }).waitFor();
     if (!(await page.getByRole("button", { name: "Create account" }).isDisabled())) throw new Error("an account could be created without a name, a birth date and the agreement");
+    // One name isn't enough to make an account, and the service says so only after the email is confirmed: it is said here.
+    await page.getByLabel("Date of birth").fill("1985-04-02");
+    await page.getByRole("checkbox").check();
+    await page.getByLabel("Full name").fill("Rae");
+    await page.getByLabel("Full name").blur();
+    await page.getByRole("alert").filter({ hasText: "Add your last name too." }).waitFor();
+    if (!(await page.getByRole("button", { name: "Create account" }).isDisabled())) throw new Error("an account could be sent off without a last name");
     await page.getByLabel("Full name").fill("Rae Morgan");
+    if (await page.getByRole("alert").filter({ hasText: /last name/ }).count()) throw new Error("the last name was given, and still asked for");
+    if (await page.getByRole("button", { name: "Create account" }).isDisabled()) throw new Error("everything was answered, and the account still could not be created");
+    await page.getByRole("checkbox").uncheck();
+    await page.getByLabel("Date of birth").fill("");
   },
   "signup-exists": async (page) => {
     await DO["signup-you"](page);

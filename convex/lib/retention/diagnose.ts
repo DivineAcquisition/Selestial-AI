@@ -14,6 +14,7 @@
  * always (the permission catalog's person-only list).
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { straightQuotes } from "../text";
 import type { Doc } from "../../_generated/dataModel";
 import { REGISTRY } from "../ai/registry";
@@ -174,7 +175,7 @@ const SCHEMA = {
  * meter's, and the settings the client is built from. Real cases always take the direct route.
  */
 export function claudeReader(apiKey: string, meter?: UsageMeter, transport?: { fetch?: typeof fetch; env?: Record<string, string | undefined> }): RetentionModel {
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: transport?.fetch ?? meter?.fetch }, transport?.env);
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: transport?.fetch ?? meter?.fetch, spend: meter?.spend ?? noSpend }, transport?.env);
   return {
     name: "claude",
     async read(words) {

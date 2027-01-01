@@ -11,6 +11,7 @@ import { failureKind, InputNotice } from "@/lib/app/request-error";
 import { noteApplicationFailure } from "../../app/apply/actions";
 import { WATCHED_KINDS } from "../../../convex/lib/failures";
 import type { Field, Section } from "../../../convex/lib/recruiter/form";
+import { changedElsewhere } from "./elsewhere";
 import { ApplicationForm, ApplyFrame } from "./form/application-form";
 import type { Answer, Answers } from "./form/fields";
 
@@ -51,6 +52,9 @@ export function ApplyPage({ token }: { token: string }) {
   const changed = useRef<Set<string>>(new Set());
   const latest = useRef<Answers>({});
   const seen = useRef(-1);
+  // What the server last showed, at which version, and the questions this page has sent that it may not have shown yet.
+  const shown = useRef<{ rev: number; answers: Answers }>({ rev: -1, answers: {} });
+  const sent = useRef<Map<string, number>>(new Map());
   const windowId = useRef("");
   const seq = useRef(0);
   const [elsewhere, setElsewhere] = useState(false);
@@ -59,16 +63,19 @@ export function ApplyPage({ token }: { token: string }) {
   const serverAnswers = data?.form?.answers;
   const serverRev = data?.form?.rev;
   useEffect(() => {
-    if (!serverAnswers || serverRev === undefined || serverRev <= seen.current) return;
-    const first = seen.current < 0;
-    seen.current = serverRev;
+    if (!serverAnswers || serverRev === undefined || serverRev <= shown.current.rev) return;
+    const before = shown.current;
+    shown.current = { rev: serverRev, answers: serverAnswers as Answers };
+    seen.current = Math.max(seen.current, serverRev);
     const next = { ...(serverAnswers as Answers) };
     // What was typed here and not saved yet stays on top of what another window saved.
     for (const key of changed.current) {
       if (latest.current[key] === undefined) delete next[key];
       else next[key] = latest.current[key];
     }
-    if (!first && JSON.stringify(next) !== JSON.stringify(latest.current)) setElsewhere(true);
+    if (before.rev >= 0 && changedElsewhere(before.answers, shown.current.answers, new Set([...changed.current, ...sent.current.keys()]))) setElsewhere(true);
+    // A save this page made at or before this version has now been shown.
+    for (const [key, rev] of sent.current) if (rev <= serverRev) sent.current.delete(key);
     latest.current = next;
     setAnswers(next);
   }, [serverAnswers, serverRev]);
@@ -131,26 +138,32 @@ export function ApplyPage({ token }: { token: string }) {
     return { keys, answers: Object.fromEntries(keys.filter((key) => latest.current[key] !== undefined).map((key) => [key, latest.current[key]])), cleared: keys.filter((key) => latest.current[key] === undefined) };
   };
   const saveNow = async () => {
-    const { keys, answers: sent, cleared } = pending();
+    const { keys, answers: now, cleared } = pending();
     if (!windowId.current) windowId.current = crypto.randomUUID();
     seq.current += 1;
     const before = keys.map((key) => [key, latest.current[key]] as const);
-    const done = await save({ token, answers: sent, cleared, window: { id: windowId.current, seq: seq.current } });
+    for (const key of keys) sent.current.set(key, Infinity);
+    const done = await save({ token, answers: now, cleared, window: { id: windowId.current, seq: seq.current } });
+    // Its version is known now: these questions are this page's own until the server has shown that version.
+    for (const key of keys) {
+      if (done.rev <= shown.current.rev) sent.current.delete(key);
+      else sent.current.set(key, done.rev);
+    }
     // Typed again while it was on its way: still to be saved.
     for (const [key, value] of before) if (latest.current[key] === value) changed.current.delete(key);
     seen.current = Math.max(seen.current, done.rev);
   };
   const submitNow = async (attested: boolean) => {
-    const { answers: sent, cleared } = pending();
-    await submit({ token, answers: sent, cleared, rev: seen.current, attested });
+    const { answers: now, cleared } = pending();
+    await submit({ token, answers: now, cleared, rev: seen.current, attested });
     changed.current.clear();
   };
   const upload = (field: Field, file: File) =>
     void run("upload", async () => {
       const url = await uploadUrl({ token });
-      const sent = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-      if (!sent.ok) throw new InputNotice("The file didn’t upload. Try again.");
-      const { storageId } = (await sent.json()) as { storageId: Id<"_storage"> };
+      const uploaded = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+      if (!uploaded.ok) throw new InputNotice("The file didn’t upload. Try again.");
+      const { storageId } = (await uploaded.json()) as { storageId: Id<"_storage"> };
       // The general box on the review step is the older resume-or-supporting upload; a file question names itself.
       const general = field.section === "review";
       await attach({ token, storageId, kind: general && form.files.length > 0 ? "supporting" : "resume", ...(general ? {} : { field: field.key }), fileName: file.name, clientKey: `${file.name}-${file.size}-${file.lastModified}`.slice(0, 80).padEnd(8, "0") });

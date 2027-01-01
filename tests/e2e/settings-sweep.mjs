@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { BASE, CODE, makePerson, passBotCheck, removePerson, skipWelcomeVideo } from "./auth-lib.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const out = process.argv[2];
-const PAGES = ["", "business", "people", "security", "notifications", "messaging", "company-messages", "agents", "ai", "recruiting", "services", "dispatch", "agreements", "billing", "connections", "integrations", "activity", "compliance", "support-access", "developers", "jobber"];
+const PAGES = ["", "business", "people", "security", "notifications", "messaging", "email-branding", "company-messages", "agents", "ai", "recruiting", "services", "dispatch", "agreements", "billing", "connections", "integrations", "activity", "compliance", "support-access", "developers", "jobber"];
 let problems = 0;
 const run = Date.now().toString(36);
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "<-loopback>,localhost,127.0.0.1" } : undefined });

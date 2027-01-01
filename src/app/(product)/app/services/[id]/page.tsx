@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-import { ServiceBuilder } from "@/components/app/services/builder";
+import { ServicePage } from "@/components/app/services/service";
 
 export const metadata: Metadata = { title: "Service" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <ServiceBuilder serviceId={id} />;
+  return <ServicePage serviceId={id} />;
 }

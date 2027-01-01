@@ -76,11 +76,14 @@ It regenerates every five minutes. One file is enough at this size (well under 5
 citations. It is cheap, so it's offered:
 
 - `www.selestial.io/llms.txt` (`src/lib/seo/llms.ts`): what Selestial is, who it serves, each agent and its real
-  availability, plans and prices, controls and the main pages, generated from the same content the website shows.
+  availability, plans and prices, controls and the main pages, generated from the same content the website shows. The
+  plans on sale are read with the pricing page's own view (`src/lib/pricing/sale.ts`), so a plan staff open or close
+  changes here too.
 - `docs.selestial.io/llms.txt`: an index of every published docs page, and `/llms-full.txt`, every published page
   as Markdown in one file. Both go through the docs publication resolver, so a withdrawn page disappears from them.
 
-They never contain customer data, prompts, agent instructions, internal settings or competitor names.
+They never contain customer data, prompts, agent instructions or internal settings. Other products are named only in the
+comparison section.
 
 ## Structured data
 
@@ -103,7 +106,13 @@ to compare products. Elsewhere they stay named only inside the signed-in migrati
 integrations: each page says there is no live connection and moving over is an export and an import.
 
 - What another product does comes only from its maker's own pages, linked on the page, as read on the date the
-  pages carry (`CHECKED_ON`). No prices, ratings, customer counts or quality claims about it.
+  pages carry (`CHECKED_ON`). No ratings, customer counts or quality claims about it. Its listed prices are given only in
+  the "What does it cost?" answer, beside a link to its pricing page and with add-ons named apart from plans (the Owner's
+  brief of December 30, 2026; before that, no prices at all).
+- Seven owner questions (`OWNER_QUESTIONS`: hiring, job offers, call-outs, approval, messages, setup, cost) are answered
+  for every product, each linking the page it was read on. "Not described on the pages we read" is as far as silence
+  goes: it never means the product can't do it.
+- Every page also says what Selestial doesn't do (`SELESTIAL_LIMITS`).
 - What Selestial does comes from the site's own content (agents, plan price, the migration's `DATASET_INFO` and
   export guides), so a page can't say more than the rest of the site.
 - Every page says where the other product may suit a company better.
@@ -143,7 +152,10 @@ response. Crawlers and people get the same HTML; nothing checks the user agent. 
   can't be told apart from Google results and count as Google.
 - **Paying companies** whose first campaign touch names one of these sources (last 90 days).
 
-What it can't see and never claims: whether an assistant cited Selestial, rankings, impressions, or verified crawler
+- **AI recommendations**: what assistants answered when one of us asked them the same six buyer questions, recorded by
+  hand or from a CSV ([07-ai-recommendations.md](07-ai-recommendations.md)). Kept apart from visits and paying companies.
+
+What it can't see and never claims: what an assistant tells other people about Selestial, rankings, impressions, or verified crawler
 visits. A user agent can be claimed by anyone; verifying a crawler needs reverse DNS or the operator's published IP
 ranges at the edge. Search Console and Bing Webmaster Tools are where impressions and crawl stats live.
 

@@ -31,6 +31,59 @@ export async function getCalendar(token: string, calendarId: string, fetcher?: F
   return googleCall<CalendarEntry>(`${API}/users/me/calendarList/${encodeURIComponent(calendarId)}`, token, { fetcher });
 }
 
+/** One event as Calendar shows it. What a person needs to see that the time is taken, and by what; nothing else is kept. */
+export type ShownEvent = { id: string; title: string; place?: string; startsAt: number; endsAt: number; allDay?: string; private?: boolean; link?: string };
+
+type ListedEvent = CalendarEvent & { visibility?: string; eventType?: string; htmlLink?: string; attendees?: { self?: boolean; responseStatus?: string }[] };
+
+/** The only fields asked for: never a description, a guest's name or address, or an attachment. */
+const SHOWN_FIELDS = "nextPageToken,items(id,status,summary,location,start,end,visibility,eventType,htmlLink,extendedProperties/private,attendees(self,responseStatus))";
+export const SHOWN_LIMIT = 1000;
+
+/**
+ * An event from Google as Calendar shows it, or null when it isn't one to show: Selestial's own (they are already on the
+ * Calendar as visits, interviews and events), one the person declined, or where they work that day. An event marked
+ * private in Google is only "Busy" here. `dayStart` turns a date with no time into an instant on the company's clock.
+ */
+export function shownEvent(event: ListedEvent, dayStart: (date: string) => number): ShownEvent | null {
+  if (!event.id || event.status === "cancelled" || event.extendedProperties?.private?.selestial === "1") return null;
+  if (event.eventType === "workingLocation" || event.attendees?.some((person) => person.self && person.responseStatus === "declined")) return null;
+  const allDay = event.start?.date;
+  const startsAt = allDay ? dayStart(allDay) : Date.parse(event.start?.dateTime ?? "");
+  const endsAt = event.end?.date ? dayStart(event.end.date) : Date.parse(event.end?.dateTime ?? "");
+  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt < startsAt) return null;
+  const hidden = event.visibility === "private" || event.visibility === "confidential";
+  const link = event.htmlLink && /^https:\/\/(www\.google\.com\/calendar|calendar\.google\.com)\//.test(event.htmlLink) ? event.htmlLink.slice(0, 1000) : undefined;
+  return {
+    id: event.id.slice(0, 200),
+    title: hidden ? "Busy" : event.summary?.trim().slice(0, 200) || "(No title)",
+    ...(!hidden && event.location?.trim() ? { place: event.location.trim().slice(0, 200) } : {}),
+    startsAt,
+    endsAt,
+    ...(allDay ? { allDay } : {}),
+    ...(hidden ? { private: true } : link ? { link } : {}),
+  };
+}
+
+/** The events on one calendar between two instants, each occurrence of a repeating one on its own, soonest first. */
+export async function eventsBetween(token: string, calendarId: string, input: { from: number; to: number; dayStart: (date: string) => number }, fetcher?: Fetch): Promise<{ events: ShownEvent[]; more: boolean }> {
+  const events: ShownEvent[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < 8; page += 1) {
+    const params = new URLSearchParams({ maxResults: "250", singleEvents: "true", orderBy: "startTime", timeMin: new Date(input.from).toISOString(), timeMax: new Date(input.to).toISOString(), fields: SHOWN_FIELDS });
+    if (pageToken) params.set("pageToken", pageToken);
+    const body = await googleCall<{ items?: ListedEvent[]; nextPageToken?: string }>(`${API}/calendars/${encodeURIComponent(calendarId)}/events?${params}`, token, { fetcher });
+    for (const item of body.items ?? []) {
+      const event = shownEvent(item, input.dayStart);
+      if (event) events.push(event);
+    }
+    pageToken = body.nextPageToken;
+    if (events.length > SHOWN_LIMIT) return { events: events.slice(0, SHOWN_LIMIT), more: true };
+    if (!pageToken) return { events, more: false };
+  }
+  return { events, more: true };
+}
+
 export type Busy = { start: number; end: number };
 
 export async function freeBusy(token: string, input: { calendarIds: string[]; from: number; to: number; timeZone: string }, fetcher?: Fetch): Promise<{ busy: Record<string, Busy[]>; errors: Record<string, string> }> {

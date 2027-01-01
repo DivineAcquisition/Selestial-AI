@@ -1,3 +1,4 @@
+import { ConsentControls } from "@/components/consent/banner";
 import { BOOK_PAGE, BOOKING_ANCHOR, HERO } from "@/lib/campaign/ai-team";
 import { ACCESS_HOME_PATH, hostMap, hrefFor } from "@/lib/hosts";
 
@@ -10,7 +11,7 @@ import { CampaignFooter } from "./page";
  * campaign page, ads that point straight at booking). After booking, iClosed sends the visitor
  * to the one pre-call page, www.selestial.io/demo/confirmed.
  */
-export function AccessBookPage() {
+export function AccessBookPage({ tools = [] }: { tools?: import("@/lib/consent/tools").TrackingTool[] }) {
   const home = hrefFor(ACCESS_HOME_PATH, hostMap(process.env));
   return (
     <div data-site-glass className="glass-canvas site-headlines min-h-dvh text-strong">
@@ -18,6 +19,7 @@ export function AccessBookPage() {
         Skip to content
       </a>
       <CampaignHeader />
+      <ConsentControls tools={tools} />
       <main id="content" className="relative isolate -mt-[72px] px-4 pt-28 pb-16 sm:-mt-[76px] sm:px-6 sm:pt-32 lg:px-8">
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_45%_at_20%_0%,rgba(104,56,239,0.12),transparent_70%)]" />
         <div className="mx-auto grid max-w-[1100px] gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start">

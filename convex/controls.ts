@@ -405,7 +405,7 @@ export const simulate = managerQuery({
       cost,
       next:
         first.decision === "refuse"
-          ? first.missing[0]?.next ?? { label: "Review this action's setting", href: `/app/settings/agents?action=${first.action}` }
+          ? first.missing[0]?.next ?? { label: "Review this action's setting", href: `/app/settings/agents?agent=${first.action.split(".")[0]}` }
           : first.decision === "ask"
             ? { label: "Approvals are decided in the queue", href: "/app/approvals" }
             : null,

@@ -8,6 +8,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -28,7 +29,7 @@ export const toRead = internalQuery({
     const receipt = await ctx.db.get(args.receiptId);
     if (!receipt || receipt.reading.state !== "pending") return null;
     const settings = settingsOf(await settingsRow(ctx, receipt.companyId));
-    return { storageId: receipt.storageId, categories: settings.expenseCategories.filter((c) => !c.hidden).map((c) => c.name) };
+    return { companyId: receipt.companyId, storageId: receipt.storageId, categories: settings.expenseCategories.filter((c) => !c.hidden).map((c) => c.name) };
   },
 });
 
@@ -60,7 +61,7 @@ export const read = internalAction({
       await ctx.runMutation(internal.expenseReading.done, { receiptId: args.receiptId, state: "failed", note: "The photo is too large to read. Enter the details, or upload a smaller photo." });
       return null;
     }
-    const outcome = await readReceiptFile({ bytes, mimeType }, job.categories);
+    const outcome = await readReceiptFile(paidAi(ctx, { payer: { companyId: job.companyId }, agent: "finance", what: "finance.receipt_read" }), { bytes, mimeType }, job.categories);
     if (!outcome.ok) {
       await ctx.runMutation(internal.expenseReading.done, { receiptId: args.receiptId, state: outcome.state, note: outcome.note, model: outcome.model ? { provider: outcome.model.provider, model: outcome.model.model } : undefined });
       return null;

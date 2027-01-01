@@ -15,6 +15,7 @@
  * Missing data is never readiness: a check that cannot be made counts as not ready.
  */
 import { platformReady } from "../marketing/execution";
+import { otherInboxWords } from "../prospector/mailbox";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { agentVerdict } from "../billing/access";
@@ -22,7 +23,7 @@ import { readProfile } from "../compliance/profile";
 import { linksConfigured } from "../dispatch/links";
 import { emailProvider } from "../messaging/email";
 import { emailGapsOf, senderGaps } from "../messaging/policy";
-import { messagingProvider } from "../messaging/provider";
+import { newConversationGaps, textingProvider } from "../quo/route";
 import { emailOn, preferencesOf } from "../notify/preferences";
 import { actionDef, rank, type ActionDef } from "../permissionCatalog";
 import { roleOf } from "../roles";
@@ -64,9 +65,9 @@ export type Facts = {
 /** Everything the checks need, read once per request. */
 export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: number): Promise<Facts> {
   const profile = await readProfile(ctx, company._id);
-  const smsGaps = senderGaps(profile.messaging, "sms");
+  const smsGaps = await newConversationGaps(ctx, company._id, senderGaps(profile.messaging, "sms"));
   const emailGaps = await emailGapsOf(ctx, company._id, profile.messaging);
-  const textProvider = messagingProvider() !== null;
+  const textProvider = (await textingProvider(ctx, company._id)) !== null;
   const mailProvider = emailProvider() !== null;
   const service = await ctx.db
     .query("services")
@@ -85,6 +86,7 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
     .take(20);
   const outreachInboxes = inboxes.filter((row) => row.canSend && row.status !== "disconnected" && (row.purposes ?? []).includes("outreach"));
   const workingOutreach = outreachInboxes.find((row) => row.status === "connected");
+  const otherGmail = inboxes.filter((row) => row.provider === "gmail" && row.status === "connected").sort((a, b) => Number(b.canSend === true) - Number(a.canSend === true))[0];
   const prospector = await ctx.db
     .query("prospectorSettings")
     .withIndex("by_company", (q) => q.eq("companyId", company._id))
@@ -105,7 +107,9 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
       ? { ok: true, words: `your outreach inbox (${workingOutreach.address})` }
       : outreachInboxes[0]
         ? { ok: false, words: `${outreachInboxes[0].address} needs reconnecting before Prospector can send from it.` }
-        : { ok: false, words: "No inbox is connected for Outreach, so Prospector can research and prepare but not send." },
+        : otherGmail
+          ? { ok: false, words: `${otherInboxWords(otherGmail)}${otherGmail.canSend ? " Approving a campaign that sends from it does that too." : ""}` }
+          : { ok: false, words: "No Gmail is connected, so Prospector can research and prepare but not send." },
     prospectingIdentity: Boolean(prospector?.senderName?.trim() && prospector.postalAddress?.trim()),
     metaAds: (await platformReady(ctx, company._id, "meta")) === null,
     marketingPublishing:
@@ -141,7 +145,7 @@ export function checkNeed(need: Need, facts: Facts): Check {
       if (facts.metaAds && !facts.google.ads) return { need, ok: true, words: "Meta, for running ads" };
       return { need, ok: facts.google.ads, words: facts.google.ads ? "Google Ads" : "Google Ads isn't connected.", ...(facts.google.ads ? {} : { next: { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } }) };
     case "outreach_inbox":
-      return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" } }) };
+      return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Open Gmail", href: "/app/settings/integrations?tool=gmail" } }) };
     case "prospecting_identity":
       return { need, ok: facts.prospectingIdentity, words: facts.prospectingIdentity ? "your sender name and postal address" : "Prospecting email must carry your business name and a postal address, and none is set.", ...(facts.prospectingIdentity ? {} : { next: { label: "Add them in Adjust strategy", href: "/app/agents/prospector/strategy" } }) };
     case "marketing_publishing":

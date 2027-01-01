@@ -18,7 +18,7 @@ const beforeLaunch: PublicPricing = {
 };
 const launched: PublicPricing = { ...beforeLaunch, plans: [plan("essentials", { monthlyCents: 14900, monthlyCredits: 1500 }), ...beforeLaunch.plans.slice(1)] };
 
-const status = (fields: Partial<PublicFoundingStatus>): PublicFoundingStatus => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 19900, foundingMonths: 12, renewalMonthlyCents: 34900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: null, ...fields }) as PublicFoundingStatus;
+const status = (fields: Partial<PublicFoundingStatus>): PublicFoundingStatus => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 24900, foundingMonths: 12, renewalMonthlyCents: 34900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: null, ...fields }) as PublicFoundingStatus;
 
 const html = (pricing: PublicPricing | null, founding: PublicFoundingStatus | null = null, compact = false) => renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding)} compact={compact} />);
 
@@ -66,7 +66,7 @@ describe("the pricing page", () => {
     const page = html(launched, status({ placesUsed: 24 }));
     expect(page).toContain("for your first 12 months, then $349/month.");
     expect(page).toContain("Early-user pricing for the first 25 companies. While places last.");
-    expect(page).toMatch(/\$199/);
+    expect(page).toMatch(/\$249/);
     expect(page).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
   });
 
@@ -81,7 +81,7 @@ describe("the pricing page", () => {
     expect(pricingView(launched, status({})).cards.find((card) => card.id === "expand")!.offer).toBeNull();
     expect(html({ ...launched, operateTrialDays: null, launchTrialDays: null }, status({}))).not.toContain("free trial");
     // Early-user offer switched off on the backend: no early price at all.
-    expect(html(launched, status({ checkoutOn: false }))).not.toContain("$199");
+    expect(html(launched, status({ checkoutOn: false }))).not.toContain("$249");
   });
 
   it("works without the backend: the code defaults, Operate at its public price, no offer", () => {

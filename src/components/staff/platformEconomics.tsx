@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Staff › Platform Economics (convex/platformEconomics.ts). Admins only; the server refuses everyone else. Plans at their
+ * Staff › Platform Economics (convex/platformEconomics.ts). Admins only; the server refuses everyone else. Three views:
+ * companies against the monthly AI limit, customers over time, and plans and work. In the last, plans are at their
  * SIMULATED margins, the cost record's MEASURED and ESTIMATED costs by agent, model and task, the cost governor and what
  * the record is missing. A simulated margin is labelled as one and is never shown as a result.
  */
@@ -11,6 +12,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { PageHeader, Panel } from "@/components/app/shell";
+import { CompanyEconomics } from "@/components/staff/company-economics";
+import { CustomerEconomics } from "@/components/staff/customer-economics";
+import { FilterTabs } from "@/components/staff/ui";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -43,32 +47,66 @@ function Label({ children }: { children: string }) {
   return <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{children}</span>;
 }
 
+type View = "companies" | "customers" | "plans";
+const VIEWS = [
+  { value: "companies", label: "Companies" },
+  { value: "customers", label: "Customers" },
+  { value: "plans", label: "Plans and work" },
+] as const;
+
+function monthChoices(): { value: string; label: string }[] {
+  const now = new Date();
+  return Array.from({ length: 12 }, (_, back) => {
+    const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
+    return { value: at.toISOString().slice(0, 7), label: at.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) };
+  });
+}
+
 export function PlatformEconomics() {
+  const [view, setView] = useState<View>("companies");
   const [days, setDays] = useState(30);
-  const data = useQuery(api.platformEconomics.overview, { days });
+  const [choices] = useState(monthChoices);
+  const [month, setMonth] = useState(choices[0]!.value);
+  const field = "h-8 rounded-lg border border-border bg-background px-2 text-sm max-sm:h-11 max-sm:text-base";
   return (
     <>
       <PageHeader
         title="Platform economics"
-        lead="Plan margins, AI cost by agent and model, the cost governor and data quality. Admins only. Simulated figures are planning estimates, not results."
+        lead="What each company pays, what it costs to serve, and what is left. Admins only."
         actions={
-          <div className="flex items-center gap-3">
-            <select className="rounded-lg border border-border bg-background px-2 py-1 text-sm" value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Window">
-              {[7, 30, 90].map((value) => (
-                <option key={value} value={value}>
-                  Last {value} days
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-3">
+            {view === "companies" ? (
+              <select className={field} value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Month">
+                {choices.map((row) => (
+                  <option key={row.value} value={row.value}>
+                    {row.label}
+                  </option>
+                ))}
+              </select>
+            ) : view === "plans" ? (
+              <select className={field} value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Window">
+                {[7, 30, 90].map((value) => (
+                  <option key={value} value={value}>
+                    Last {value} days
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <Link href="/staff/economics" className="text-sm font-medium text-brand-600 hover:underline">
               Account economics
             </Link>
           </div>
         }
       />
-      {data === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Body data={data} />}
+      <FilterTabs className="mb-4 w-fit" label="View" value={view} onChange={setView} options={VIEWS} />
+      {view === "companies" ? <CompanyEconomics month={month} /> : view === "customers" ? <CustomerEconomics /> : <Plans days={days} />}
     </>
   );
+}
+
+function Plans({ days }: { days: number }) {
+  const data = useQuery(api.platformEconomics.overview, { days });
+  return data === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Body data={data} />;
 }
 
 function Body({ data }: { data: Data }) {

@@ -14,6 +14,7 @@
 import { Inflate, strFromU8, Unzlib, unzipSync } from "fflate";
 
 import { parseCsv } from "../csv";
+import { readWorkbook, WorkbookError, type Workbook } from "../files/xlsx";
 import type { ExtractionMethod } from "./schema";
 
 /** The largest file anyone can add. */
@@ -316,92 +317,26 @@ export function extractDocx(bytes: Uint8Array): Extracted {
 
 // ── Excel (.xlsx) ──────────────────────────────────────────────────────────────────────────────
 
-function columnIndex(ref: string): number {
-  const letters = /^[A-Z]+/.exec(ref)?.[0] ?? "A";
-  let n = 0;
-  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n - 1;
-}
-
-function sharedStrings(xml: string | undefined): string[] {
-  if (!xml) return [];
-  const out: string[] = [];
-  const re = /<si\b[\s\S]*?<\/si>/g;
-  for (let m = re.exec(xml); m; m = re.exec(xml)) {
-    const parts = m[0].replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").match(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g) ?? [];
-    out.push(parts.map((t) => decodeEntities(t.replace(/^<t(?:\s[^>]*)?>/, "").replace(/<\/t>$/, ""))).join(""));
-  }
-  return out;
-}
-
 export function extractXlsx(bytes: Uint8Array): Extracted {
   const warnings: string[] = [];
-  const files = unpack(bytes, (name) => name === "xl/workbook.xml" || name === "xl/_rels/workbook.xml.rels" || name === "xl/sharedStrings.xml" || /^xl\/worksheets\/[^/]+\.xml$/.test(name));
-  const workbook = files["xl/workbook.xml"];
-  if (!workbook) throw new ExtractError("This Excel file has no sheets Selestial can read.");
-  const rels = new Map<string, string>();
-  const relRe = /<Relationship\b[^>]*>/g;
-  const relsXml = files["xl/_rels/workbook.xml.rels"] ?? "";
-  for (let m = relRe.exec(relsXml); m; m = relRe.exec(relsXml)) {
-    const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
-    const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
-    if (id && target) rels.set(id, target.replace(/^\/?xl\//, "").replace(/^\//, ""));
+  let book: Workbook;
+  try {
+    book = readWorkbook(bytes);
+  } catch (error) {
+    if (error instanceof WorkbookError) throw new ExtractError(error.message);
+    throw error;
   }
-  const strings = sharedStrings(files["xl/sharedStrings.xml"]);
   const sections: string[] = [];
-  let sheets = 0;
-  let hidden = 0;
-  let formulas = false;
-  const sheetRe = /<sheet\b[^>]*>/g;
-  for (let m = sheetRe.exec(workbook); m; m = sheetRe.exec(workbook)) {
-    const name = decodeEntities(/\bname="([^"]*)"/.exec(m[0])?.[1] ?? `Sheet ${sheets + 1}`);
-    if (/\bstate="(hidden|veryHidden)"/.test(m[0])) {
-      hidden += 1;
-      continue;
-    }
-    const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1] ?? "";
-    const target = rels.get(rid);
-    const xml = target ? files[`xl/${target}`] : undefined;
-    if (!xml) continue;
-    if (/<f\b/.test(xml)) formulas = true;
-    const rows: string[][] = [];
-    const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g;
-    for (let r = rowRe.exec(xml); r; r = rowRe.exec(xml)) {
-      const cells: string[] = [];
-      const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
-      const inner = r[1] ?? "";
-      for (let c = cellRe.exec(inner); c; c = cellRe.exec(inner)) {
-        const attrs = c[1];
-        const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
-        const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? "n";
-        const content = c[2] ?? "";
-        const raw = /<v>([\s\S]*?)<\/v>/.exec(content)?.[1];
-        let value = "";
-        if (type === "s" && raw !== undefined) value = strings[Number(raw)] ?? "";
-        else if (type === "inlineStr") value = decodeEntities((content.match(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, "")).join(""));
-        else if (type === "b") value = raw === "1" ? "Yes" : raw === "0" ? "No" : "";
-        else if (type === "e") value = "";
-        else if (raw !== undefined) value = decodeEntities(raw);
-        const index = ref ? columnIndex(ref) : cells.length;
-        if (index > 200) continue;
-        while (cells.length < index) cells.push("");
-        cells[index] = value;
-      }
-      rows.push(cells);
-    }
-    const table = rowsToText(rows, { title: `Sheet: ${name}` });
-    if (table.truncated) warnings.push(`Only the first ${MAX_ROWS.toLocaleString("en-US")} rows of "${name}" were read.`);
-    if (table.text) {
-      sections.push(table.text);
-      sheets += 1;
-    }
+  for (const sheet of book.sheets) {
+    const table = rowsToText(sheet.rows, { title: `Sheet: ${sheet.name}` });
+    if (table.truncated) warnings.push(`Only the first ${MAX_ROWS.toLocaleString("en-US")} rows of "${sheet.name}" were read.`);
+    if (table.text) sections.push(table.text);
   }
-  if (hidden) warnings.push(`${hidden} hidden sheet${hidden === 1 ? " was" : "s were"} not read.`);
-  if (formulas) warnings.push("Formulas were read as the values last saved in the file.");
-  if (/\bs="\d+"/.test(Object.values(files).join("")) && sections.some((s) => /date/i.test(s))) warnings.push("Dates may appear as numbers. Check any dates in the draft.");
+  if (book.hidden) warnings.push(`${book.hidden} hidden sheet${book.hidden === 1 ? " was" : "s were"} not read.`);
+  if (book.formulas) warnings.push("Formulas were read as the values last saved in the file.");
   const text = cap(tidy(sections.join("\n\n")), warnings);
   if (!text) throw new ExtractError("This Excel file has no filled-in cells Selestial can read.");
-  return { text, sections: Math.max(1, sheets), warnings };
+  return { text, sections: Math.max(1, sections.length), warnings };
 }
 
 // ── CSV, text, Markdown, HTML ──────────────────────────────────────────────────────────────────

@@ -66,7 +66,7 @@ export function salesModel(force?: "rules", meter?: UsageMeter): SalesModel {
   const choice = modelChoice("SALES_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = claudeKey();
-  if (choice === "claude" && key) return claudeSalesModel(key, { fetch: meter?.fetch });
+  if (choice === "claude" && key) return claudeSalesModel(key, { fetch: meter?.fetch, spend: meter?.spend });
   return rulesSalesModel;
 }
 

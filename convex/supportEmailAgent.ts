@@ -14,6 +14,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
@@ -35,7 +36,7 @@ type Case = Doc<"supportEmailCases">;
 
 // ── One turn ─────────────────────────────────────────────────────────────────────────────────────
 
-type Ask = { token: string; turnId: Id<"supportEmailTurns">; system: string; message: string; tool: ToolSpec; otherProviders: boolean };
+type Ask = { companyId: Id<"companies">; token: string; turnId: Id<"supportEmailTurns">; system: string; message: string; tool: ToolSpec; otherProviders: boolean };
 
 const choicesNow = (row: Case, read: Read) => choicesFrom(read.evidence, { steps: row.steps, questions: row.questions, known: read.known });
 
@@ -80,7 +81,7 @@ export const begin = internalMutation({
     const turn = await writeTurn(ctx, row, "answer", { state: "running", token }, read.evidence, now);
     await bumpStats(ctx, row.companyId, now, { questions: 1, ...(row.answers === 0 && row.attempts === 0 && row.rechecks === 0 ? { conversations: 1 } : {}) });
     const prompt = decisionPrompt({ evidence: read.evidence, ...choices, tried: row.tried, conversation: read.conversation.map((said) => ({ from: said.from, text: cleanQuestion(said.text) })) });
-    return { token, turnId: turn._id, system: prompt.system, message: prompt.message, tool: decisionTool({ evidence: read.evidence, ...choices, topics: row.topics as Topic[] }), otherProviders: otherProvidersAllowed(at.company) };
+    return { companyId: row.companyId, token, turnId: turn._id, system: prompt.system, message: prompt.message, tool: decisionTool({ evidence: read.evidence, ...choices, topics: row.topics as Topic[] }), otherProviders: otherProvidersAllowed(at.company) };
   },
 });
 
@@ -183,7 +184,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.supportEmailAgent.gaveUp, { turnId: ask.turnId, token: ask.token, detail });
       return null;
     };
-    const choice = assistantModel(ask.otherProviders);
+    const choice = assistantModel(ask.otherProviders, paidAi(ctx, { payer: { companyId: ask.companyId }, agent: "support", what: "support.email_answer" }));
     if (!choice.model) return give("No model is available.");
     const startedAt = Date.now();
     let reply: ModelReply | null = null;
@@ -426,6 +427,7 @@ async function ownCase(ctx: MutationCtx & { companyId: Id<"companies">; member: 
 }
 
 export const askForPerson = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -440,6 +442,7 @@ export const askForPerson = companyMutation({
 
 /** Automatic check-ins for this person in this company. Replies from people and service notices aren't affected. */
 export const setCheckIns = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests"), on: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {

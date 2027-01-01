@@ -15,7 +15,7 @@ import { addMessage, budgetReason, continuationsOf, nameOf, refresh, requestsOf,
 import { mayTakePart, type Reader } from "./agents/collab/who";
 import { AGENT_AREAS } from "./agents/runtime/person";
 import { runtimeOffered } from "./agents/runtime/settings";
-import { memberMayUse } from "./lib/areas";
+import { memberMayUse, refuseChange } from "./lib/areas";
 import { byMember, recordEvent } from "./lib/events";
 import { companyMutation, companyQuery, ownerMutation, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
@@ -34,6 +34,7 @@ async function takingPart(ctx: Taking, id: Id<"agentConversations">): Promise<Co
   const conversation = await readable(ctx, ctx, id);
   if (!conversation) notFound();
   if (!mayTakePart(ctx, conversation)) notAllowed();
+  for (const agent of conversation.participants) refuseChange(ctx.member, ctx.role, AGENT_AREAS[agent]);
   if (!(await allow(ctx, `agentCollab:${ctx.member._id}`, 40, WINDOW_MS))) throw userError("That's a lot in a few minutes. Wait a moment.", "limit");
   return conversation;
 }
@@ -48,6 +49,7 @@ async function mustBeOn(ctx: Taking): Promise<void> {
  * was answered meanwhile changes nothing.
  */
 export const answer = companyMutation({
+  anyArea: true,
   wholeCompany: true,
   args: { conversationId: v.id("agentConversations"), requestId: v.id("agentRequests"), revision: v.number(), text: v.string() },
   handler: async (ctx, args) => {
@@ -67,6 +69,7 @@ export const answer = companyMutation({
 
 /** Something the agents should know. It is read with the answers; it approves nothing and starts nothing. */
 export const addNote = companyMutation({
+  anyArea: true,
   wholeCompany: true,
   args: { conversationId: v.id("agentConversations"), text: v.string() },
   handler: async (ctx, args) => {
@@ -80,6 +83,7 @@ export const addNote = companyMutation({
 
 /** Asks the same agent something further: a new version of its question. The answer goes back to where the first one did. */
 export const followUp = companyMutation({
+  anyArea: true,
   wholeCompany: true,
   args: { conversationId: v.id("agentConversations"), requestId: v.id("agentRequests"), text: v.string() },
   handler: async (ctx, args) => {
@@ -101,6 +105,7 @@ export const followUp = companyMutation({
 });
 
 export const pause = companyMutation({
+  anyArea: true,
   wholeCompany: true,
   args: { conversationId: v.id("agentConversations"), paused: v.boolean() },
   handler: async (ctx, args) => {
@@ -116,6 +121,7 @@ export const pause = companyMutation({
 
 /** Ends it: no further question, run or answer. Says what had already happened, which stays. */
 export const cancel = companyMutation({
+  anyArea: true,
   wholeCompany: true,
   args: { conversationId: v.id("agentConversations") },
   handler: async (ctx, args) => {

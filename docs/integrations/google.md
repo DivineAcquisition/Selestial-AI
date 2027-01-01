@@ -28,6 +28,8 @@ Rules that hold everywhere:
 - A feature is on only when all its scopes were granted. Choosing a folder does not share the files in it (drive.file); the page says so.
 - Exporting an agreement to Google Docs is a copy and never changes its status.
 - Visits are never moved by a Google Calendar change: a task asks a person.
+- Events shown from Google (`googleEvents`) are title, place, times and link. Descriptions, guests and attachments are never requested, private events are kept as "Busy", and none of it is given to an AI model.
+- The Privacy Notice of December 30, 2026 (`privacy-2026-12-30`, approved by the owner that day) says so. **Still to do by hand:** the scopes' justification in Google Cloud (OAuth verification) should say the same as the table below.
 - Review replies are posted only after an Owner or Manager approves the exact text. Drafts from Chat stay drafts.
 - Campaign drafts cost nothing. The Owner approves a draft and budget (created **paused**), and turning it on is a second Owner decision.
 - Conversions are sent only with a click id, the Owner's recorded consent basis and a chosen conversion action, once per visit (transaction id = visit id).
@@ -112,8 +114,8 @@ What Selestial asks for, by connection (`convex/lib/google/features.ts`, `convex
 | Every connection | `openid`, `email` | Not sensitive | To know which Google account was connected and show it to the Owner to confirm |
 | Drive | `drive.file` | Not sensitive | Read only the files the Owner picks, and save photos, agreements and reports to the folder they pick |
 | Calendar | `calendar.calendarlist.readonly` | Sensitive | List calendars so the Owner chooses which one Selestial uses |
-| Calendar | `calendar.events` | Sensitive | Put visits and interviews on the chosen calendar and keep them up to date |
-| Calendar | `calendar.freebusy` | Sensitive | Avoid busy times when scheduling; only busy/free is read, never event details |
+| Calendar | `calendar.events` | Sensitive | Put visits and interviews on the chosen calendar and keep them up to date; show the events on the calendars the Owner chooses (title, place, times) on Selestial's Calendar to Owners and Managers |
+| Calendar | `calendar.freebusy` | Sensitive | Avoid busy times when scheduling; from a calendar chosen only for this, only busy/free is read |
 | Business Profile | `business.manage` | Sensitive | Read reviews for the chosen locations and post replies the Owner approves |
 | Google Ads | `adwords` | Sensitive | Read results and Local Services leads, and create paused campaigns the Owner approves |
 | Booked-job reporting | `datamanager` | Check the console | Tell Google Ads which ad clicks became booked visits, with the Owner's consent |

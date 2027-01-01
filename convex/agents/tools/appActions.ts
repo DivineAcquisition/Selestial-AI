@@ -21,8 +21,8 @@ import { roleAllows, ALL_TOOLS, areaBlock, checkInput, specialistBlock, type Cha
 import type { Field } from "../../lib/chat/fields";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
-import { defineTool, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
-import { actingNow, chatCtxFor } from "./workspace";
+import { defineTool, WHOLE_CHARS, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
+import { actingNow, chatCtxFor, DRAFT_ROOM } from "./workspace";
 
 /**
  * Chat actions not offered: the applicant brief tools work on one Company Chat conversation's applicant files, and
@@ -113,7 +113,7 @@ export function appActionTool(agent: Agent): AgentTool {
       type: "object",
       properties: {
         tool: { type: "string", enum: tools.map((tool) => tool.name) },
-        arguments: { type: "string", max: 6000, optional: true, description: "The arguments as a JSON object." },
+        arguments: { type: "string", max: DRAFT_ROOM, optional: true, description: "The arguments as a JSON object." },
       },
     },
     async review(ctx, input): Promise<Review> {
@@ -122,17 +122,20 @@ export function appActionTool(agent: Agent): AgentTool {
       const { tool, args, acting } = prepared;
       let summary = `${tool.label}: ${signature(tool)}`;
       let bindsTo: string | undefined;
+      let whole: string | undefined;
       if (tool.confirm && tool.preview) {
         const preview = await tool.preview(chatCtxOf(ctx, acting), args);
         if (preview.status === "refused" || preview.status === "unavailable") return { summary, refuse: preview.why };
         if (preview.status === "needs_approval") {
-          summary = [preview.preview.summary, ...preview.preview.lines].join(" · ");
+          summary = tool.wholePreview ? preview.preview.summary : [preview.preview.summary, ...preview.preview.lines].join(" · ");
+          if (tool.wholePreview) whole = preview.preview.lines.join("\n\n");
+          if (whole && whole.length > WHOLE_CHARS) return { summary, refuse: "This is too long to read whole on an approval card here. The Owner does it on its own page." };
           // The approval is of this preview: once what it would change differs, it no longer applies (runtime/approvals.ts).
           bindsTo = preview.preview.bindsTo;
         }
       }
       const ownerOnly = tool.minimumRole === "owner";
-      if (tool.confirm) return { summary: summary.slice(0, 900), propose: "Company Chat asks a person to confirm this, so a person approves it.", ownerOnly, ...(bindsTo ? { bindsTo } : {}) };
+      if (tool.confirm) return { summary: summary.slice(0, 900), ...(whole ? { whole } : {}), propose: "Company Chat asks a person to confirm this, so a person approves it.", ownerOnly, ...(bindsTo ? { bindsTo } : {}) };
       if (!acting.requested) return { summary: summary.slice(0, 900), propose: "Nobody asked for this in chat, so a person approves it first.", ownerOnly, grantable: true };
       return { summary: summary.slice(0, 900) };
     },

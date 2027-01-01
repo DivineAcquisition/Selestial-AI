@@ -491,7 +491,7 @@ describe("Performance: access", () => {
     expect(managerView.saved[0]!.headlines).toEqual([]);
   }, 120_000);
 
-  it("keeps a member out of Reporting when their access doesn't include it", async () => {
+  it("keeps a member out of Reports when their access doesn't include it", async () => {
     const t = start();
     const { as, companyId } = await newYorkCompany(t, "owner-a", "Alpha Cleaning");
     const narrowed = await addMember(t, as, companyId, "manager-b", "manager");
@@ -499,7 +499,7 @@ describe("Performance: access", () => {
       const member = (await ctx.db.query("members").collect()).find((m) => m.role === "manager")!;
       await ctx.db.patch(member._id, { areas: ["operations"] });
     });
-    expect(await refusal(narrowed.query(api.performance.revenue, { companyId, ...reference }))).toMatch(/Reporting/);
+    expect(await refusal(narrowed.query(api.performance.revenue, { companyId, ...reference }))).toMatch(/Reports/);
   }, 60_000);
 
   it("keeps each company's figures its own, even with the same outside IDs", async () => {

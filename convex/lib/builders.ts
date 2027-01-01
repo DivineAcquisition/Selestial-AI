@@ -32,7 +32,8 @@ import { hasCapability, type Capability as InternalCapability, type InternalRole
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
-import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { memberMayUse, outsideAreaWords, refuseChange, type Area } from "./areas";
+import { holds } from "./finance/authority";
 import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
@@ -124,6 +125,11 @@ type MutationDef<V extends AnyValidators, R> = {
   windDown?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
+  /**
+   * Open whatever areas the Owner gave this person (convex/lib/areas.ts): it is their own (notifications, chat, drafts, help), only
+   * reads, or judges the area itself. Without it, a change in a module with no area needs day-to-day work. convex/areaAccess.test.ts lists every one.
+   */
+  anyArea?: true;
   /** Opens this change to Supervisors (convex/lib/roles.ts). Without it they are refused. */
   supervisor?: true;
   /** A change to the whole company's work, which someone limited to some branches can't make. */
@@ -237,9 +243,37 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
 }
 
+/** Everything a member's write passes before its handler, the same whether they pressed it on a screen or asked for it in chat. */
+async function runAsMember<V extends AnyValidators, R>(def: MutationDef<V, R>, ctx: MutationCtx, access: Omit<MemberAccess, "role" | "support">, rest: Record<string, unknown>, viewBranchId?: Id<"branches">): Promise<R> {
+  const { companyId } = access;
+  // No write runs for a company being deleted, not even one allowed while locked.
+  refuseWhileClosing(access.company, false);
+  refuseWhileLocked(access.company, def.whileLocked);
+  refuseOutsidePlan(access.company, def.fullPlan);
+  refuseSupervisor(roleOf(access.member.role), def.supervisor);
+  if (!def.anyArea) refuseChange(access.member, roleOf(access.member.role), def.area);
+  const reach = reachOf(ctx.db, access.member);
+  if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
+  await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
+  await reach?.checkArgs(rest);
+  return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+}
+
+/** A member's write as chat runs it, kept on the registered function by `companyMutation`. */
+export type AsMember = (ctx: MutationCtx, access: { member: Doc<"members">; company: Doc<"companies"> }, args: Record<string, unknown>) => Promise<unknown>;
+
+/**
+ * The screen's own write, for a member chat already knows (convex/chatScreens.ts): the same refusals and the same
+ * handler. There is no sign-in to read there, so `identity` names the member and nothing that needs a fresh sign-in
+ * may be opened this way.
+ */
+export function asMemberOf(registered: unknown): AsMember | null {
+  return (registered as { asMember?: AsMember }).asMember ?? null;
+}
+
 /** A write inside a company. Any active member: Office works the queue, so day-to-day records are theirs too. */
 export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, R>): RegisteredMutation<"public", CompanyArgs<V>, R> {
-  return mutation({
+  const registered = mutation({
     args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...VIEW_ARG, ...def.args },
     handler: async (ctx: MutationCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions">; viewBranchId?: Id<"branches"> }) => {
       const { companyId, supportSessionId, viewBranchId, ...rest } = args;
@@ -257,20 +291,11 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         await recordSupportChange(ctx, support, def.support, rest);
         return result;
       }
-      const access = await requireMember(ctx, companyId);
-      // No write runs for a company being deleted, not even one allowed while locked.
-      refuseWhileClosing(access.company, false);
-      refuseWhileLocked(access.company, def.whileLocked);
-      refuseOutsidePlan(access.company, def.fullPlan);
-      refuseSupervisor(roleOf(access.member.role), def.supervisor);
-      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
-      const reach = reachOf(ctx.db, access.member);
-      if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
-      await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
-      await reach?.checkArgs(rest);
-      return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+      return runAsMember(def, ctx, await requireMember(ctx, companyId), rest, viewBranchId);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
+  const asMember: AsMember = (ctx, { member, company }, args) => runAsMember(def, ctx, { identity: { subject: `chat:${member._id}`, issuer: "chat", tokenIdentifier: `chat|${member._id}`, email: member.email, name: member.name } as UserIdentity, member, company, companyId: company._id }, args);
+  return Object.assign(registered, { asMember });
 }
 
 /**
@@ -337,6 +362,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     requires: def.requires,
     windDown: def.windDown,
     area: def.area,
+    anyArea: def.anyArea,
     supervisor: def.supervisor,
     wholeCompany: def.wholeCompany,
     handler: async (ctx, args) => {
@@ -374,6 +400,31 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+
+/**
+ * The books: the Owner, and anyone the Owner gave Revenue by name (lib/finance/authority.ts). Being let in is only
+ * reading; each function still names the capability it uses with requireFinance.
+ */
+export function booksQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
+  return companyQuery({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!holds(ctx, "read")) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+export function booksMutation<V extends AnyValidators, R>(def: MutationDef<V, R>) {
+  return companyMutation({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!ctx.support && !holds(ctx, "read")) notAllowed();
       return def.handler(ctx, args);
     },
   });
@@ -1347,6 +1398,21 @@ export function sharedSecretRoute(def: { secretEnv: string; open: () => boolean;
  * A public GET that says whether THIS backend is alive (GET /health). It is never passed on to another
  * backend, takes nothing from the request, and its handler must answer with reason codes only.
  */
+/**
+ * GET /status, what the public status page shows (convex/operations.ts publicStatus): a state for each part of Selestial
+ * and nothing else. Open to anyone, so the handler returns fixed codes and times, never a company, a count or a detail.
+ */
+export function publicStatusRoute(def: { handler: (ctx: ActionCtx) => Promise<{ parts: Record<string, { state: "ok" | "trouble"; since: number | null }> }> }): PublicHttpAction {
+  return httpAction(async (ctx) => {
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try {
+      return new Response(JSON.stringify(await def.handler(ctx)), { status: 200, headers });
+    } catch {
+      return new Response(JSON.stringify({ parts: null }), { status: 503, headers });
+    }
+  });
+}
+
 export function selfCheckRoute(def: { handler: (ctx: ActionCtx) => Promise<{ ok: boolean; reasons: string[] }> }): PublicHttpAction {
   return httpAction(async (ctx) => {
     const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };

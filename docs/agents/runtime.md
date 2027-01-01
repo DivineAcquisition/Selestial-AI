@@ -141,8 +141,8 @@ Not offered (`NOT_FOR_AGENTS`): reading or handing work to agent chats (that is 
 video review, Company Chat's photo review and document search (the agent looks and searches itself, above), and
 the configuration plan.
 The prompt treats the lane as a focus, not a script: plan the steps, use any tool that fits, and say what is left
-when no tool covers it. A run a person asked for, and every run started from it, gets at least 24 steps
-(`PERSON_STEPS`).
+when no tool covers it. A run a person asked for, and every run started from it, gets at least 60 steps
+(`PERSON_STEPS`). An action may run ten minutes at most, so longer work is handed to a new one between turns (`loop.handOver`).
 
 Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up recruiter_setup_state`, then
 `prepare_draft save_role_draft / edit_application / save_message_wording`, asking the Owner for pay, engagement

@@ -238,7 +238,7 @@ function Facts({ title, rows }: { title: string; rows: readonly { label: string;
   );
 }
 
-/** One step. Its evidence is the readable facts the server drew from it (stepWords): never the raw call or its answer. */
+/** One step. Its evidence is the readable facts the server drew from it (stepFacts): never the raw call or its answer. */
 function StepBody({ step, mark, name, timezone }: { step: Step; mark: Mark; name: string; timezone: string }) {
   const time = (
     <time dateTime={new Date(step.at).toISOString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">

@@ -101,7 +101,7 @@ async function plannedMove(ctx: ToolCtx, job: Doc<"jobs">, move: { startsAt: num
 
 async function step(ctx: ToolCtx, requestId: unknown, kind: StepKind, permission: string, summary: string, payload: Record<string, unknown>, body?: string) {
   const request = await openRequestOf(ctx, requestId);
-  if (!request) return { ok: false as const, why: "The request is no longer open." };
+  if (!request) return { ok: false as const, why: "The request is no longer open. When a person here asks for the visit to move, use_app_action move_visit does it without one." };
   const prepared = await prepareStep(ctx, request, { kind, key: `runtime:${ctx.idempotencyKey}`, permission, summary, payload: payload as never, ...(body ? { message: { channel: request.conversation.channel, subject: request.conversation.subject, body } } : {}) }, CARE);
   const routed = await carryOut(ctx, ctx.company, prepared._id, CARE, `${permission} through the agent runtime`);
   return routed.status === "carried_out" ? { ok: true as const, summary: routed.detail } : { ok: false as const, why: routed.detail };

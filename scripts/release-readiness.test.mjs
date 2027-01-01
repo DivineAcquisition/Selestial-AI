@@ -129,6 +129,7 @@ describe("the workflow and the gate agree", () => {
   it("names the required jobs as the workflow does, and the gate requires only the aggregate", () => {
     for (const [id, name] of Object.entries(REQUIRED_JOBS)) {
       if (id === "tests") expect(job(id)).toContain("name: Tests (${{ matrix.shard }}/8)");
+      else if (id === "browser-journeys") expect(job(id)).toContain("name: Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})");
       else expect(job(id), id).toContain(`name: ${name}`);
     }
     expect(job("readiness")).toContain(`name: \${{ github.event_name == 'pull_request' && 'Pull request readiness' || '${AGGREGATE_CHECK}' }}`);

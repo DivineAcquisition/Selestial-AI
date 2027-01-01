@@ -76,6 +76,21 @@ describe("agent chat", () => {
     setTestTools("recruiter", null);
   });
 
+  it("saves a whole document, and still has all of it when asked to change it", async () => {
+    const s = await setup();
+    await s.enable();
+    const guide = `${"Dust from the top down, then the floors. ".repeat(220)}THE LAST LINE`;
+    mockAgentLLM.script = [{ toolCalls: [{ name: "prepare_draft", input: { tool: "save_draft", arguments: JSON.stringify({ title: "Training guide", kind: "sop", content: guide }) } }] }, { text: guide }];
+    const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Write our training guide.", clientKey: "guide-1" });
+    await s.settle();
+    const drafts = await s.t.run((ctx) => ctx.db.query("chatArtifactVersions").collect());
+    expect(drafts.map((row) => row.content)).toEqual([guide]);
+    mockAgentLLM.script = [{ text: "Shorter now." }];
+    await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", threadId, text: "Make it shorter.", clientKey: "guide-2" });
+    await s.settle();
+    expect(JSON.stringify(mockAgentLLM.seen.at(-1)!.messages)).toContain("THE LAST LINE");
+  });
+
   it("answers without being switched on, and says why once the Owner switches it off", async () => {
     const s = await setup();
     const before = await s.as.query(api.agentChat.agents, { companyId: s.companyId });
@@ -104,8 +119,10 @@ describe("agent chat", () => {
       { kind: "records", title: "Applicants", items: [{ title: "Maya", badge: "new" }, { title: "Sam" }] },
       { kind: "chart", title: "Scores", points: [{ label: "Maya", value: 82 }] },
     ]);
-    // The display is for the screen: the log keeps the result without it.
-    expect(tool.output).not.toContain("chart");
+    // The display is for the screen: the log keeps the result without it, and a chat is never sent what a tool was given or returned.
+    expect((await s.t.run((ctx) => ctx.db.query("agentRunSteps").collect())).find((row) => row.tool === "t_look")?.output).not.toContain("chart");
+    expect(tool).not.toHaveProperty("output");
+    expect(tool).not.toHaveProperty("input");
     // The model was told who it is talking with and what page they are on.
     expect(mockAgentLLM.seen[0].messages[0]).toMatchObject({ role: "user" });
     const first = (mockAgentLLM.seen[0].messages[0] as { text: string }).text;

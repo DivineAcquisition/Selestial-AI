@@ -17,7 +17,7 @@ import { ConversationMenu, usePin, type Subject } from "@/components/app/chat/hu
 import { History } from "@/components/app/chat/hub/history";
 import { Face, nameOf, useRecipients, type Who } from "@/components/app/chat/hub/recipients";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
-import { useCompany } from "@/components/app/company";
+import { mayUse, useCompany } from "@/components/app/company";
 import { useRun } from "@/components/app/form";
 import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
@@ -29,6 +29,8 @@ import { chatLink, CHAT_ROOT, isChatPath, isRecipient, returnPath, type Recipien
 import { breadcrumbsFor } from "@/lib/app/navigation-helpers";
 import { workspaceHref } from "@/lib/app/sales-workspace";
 import { cn } from "@/lib/utils";
+
+import { outsideAreaWords } from "../../../../../convex/lib/areas";
 
 const Application = lazy(() => import("@/components/app/agent-workspace/application"));
 const Estimate = lazy(() => import("@/components/app/agent-workspace/estimate"));
@@ -90,7 +92,8 @@ function SideColumn({ inline, title, onClose, children }: { inline: boolean; tit
 }
 
 export function ChatFrame({ children }: { children: React.ReactNode }) {
-  const { companyId, userId } = useCompany();
+  const company = useCompany();
+  const { companyId, userId } = company;
   const { support, drafts, artifactId, openArtifact, planId, openPlan } = useChat();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -200,7 +203,7 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]">
-              <Suspense fallback={<Skeleton className="h-32" />}>{preview.kind === "application" ? <Application reference={preview.reference} ask={askInThread} /> : <Estimate key={preview.draftId} draftId={preview.draftId} ask={askInThread} />}</Suspense>
+              <Suspense fallback={<Skeleton className="h-32" />}>{preview.kind === "application" ? mayUse(company, "recruiting") ? <Application reference={preview.reference} ask={askInThread} /> : <p className="text-sm text-muted-foreground">{outsideAreaWords("recruiting")}</p> : <Estimate key={preview.draftId} draftId={preview.draftId} ask={askInThread} />}</Suspense>
             </div>
           </SideColumn>
         ) : null}

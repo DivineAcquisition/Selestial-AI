@@ -30,7 +30,7 @@ export type OverviewData = {
   timezone: string;
   today?: { lastChangeAt: number | null; briefing: Statement[]; indicators: Indicators };
   decisions?: Decision[];
-  schedule?: { visits: Visit[]; dayStarts: number[] };
+  schedule?: { visits: Visit[]; dayStarts: number[]; truncated?: boolean };
   team?: TeamDepartment[];
   activity?: Described[];
   week?: Measure[];
@@ -186,14 +186,21 @@ export function OverviewView({
                 {view !== "week" && schedule?.visits.length === 0 ? null : (
                   <Panel flush>
                     {schedule ? (
-                      <ScheduleTable
-                        visits={schedule.visits}
-                        dayStarts={schedule.dayStarts}
-                        now={now}
-                        timezone={timezone}
-                        onOpen={onOpen}
-                        emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
-                      />
+                      <>
+                        <ScheduleTable
+                          visits={schedule.visits}
+                          dayStarts={schedule.dayStarts}
+                          now={now}
+                          timezone={timezone}
+                          onOpen={onOpen}
+                          emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
+                        />
+                        {schedule.truncated ? (
+                          <p className="px-5 py-3 text-xs text-muted-foreground">
+                            Showing the first {schedule.visits.length} visits. <NavLink to="dispatch.schedule">Open Schedule</NavLink> to see every visit.
+                          </p>
+                        ) : null}
+                      </>
                     ) : (
                       <div className="grid gap-2 p-5">
                         <Skeleton className="h-10" />

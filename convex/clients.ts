@@ -23,6 +23,7 @@ import { breaksIn } from "./lib/clients/year";
 import { needRows, type Need } from "./lib/clients/needs";
 import { ATTENTION_WORDS, clientTasks, companyAttention, pendingApprovalFor, taskCard, visitSummary, type AttentionKind } from "./lib/clients/signals";
 import { userError } from "./lib/errors";
+import { holds } from "./lib/finance/authority";
 import { describeEvents } from "./lib/eventWords";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager } from "./lib/roles";
@@ -225,6 +226,7 @@ export const overview = companyQuery({
 
 /** Builds the directory for clients made before it existed, a batch at a time. The screen calls it until it says done. */
 export const prepareDirectory = companyMutation({
+  anyArea: true,
   fullPlan: true,
   args: {},
   handler: async (ctx) => {
@@ -288,7 +290,7 @@ export const profile = companyQuery({
       updatedAt: customer.updatedAt ?? customer.createdAt,
       role: ctx.role,
       canManage: manager,
-      canSeeBilling: ctx.role === "owner",
+      canSeeBilling: holds(ctx, "read"),
     };
   },
 });

@@ -9,6 +9,7 @@ import type { Page } from "playwright";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { AFTER_VISIT, AFTER_VISIT_HELD } from "../../convex/lib/booking/nextSteps";
 import { ALPHA, BETA, bookingCompany, choosePolicy, connectStripe, records, saveRules, type BookingCompany } from "../bookingHarness";
 import { mockEmails } from "../../convex/lib/messaging/email";
 import { readyMessaging } from "../harness";
@@ -132,6 +133,8 @@ describe.each(SIZES)("at %spx", (label, viewport) => {
     expect(await box(page).isChecked()).toBe(false);
     expect(await box(page).getAttribute("aria-label") ?? (await terms(page).locator("label").innerText())).toMatch(/\$225\.00/);
     expect(await page.getByLabel("Test card").count()).toBe(0);
+    // Until they agree, the rest is invoiced; once they do, no page says so any more.
+    await page.getByText(AFTER_VISIT, { exact: true }).waitFor();
     await shot(page, `protect-terms-${label}`);
     // By keyboard, and it stays ticked through a reload.
     await box(page).focus();
@@ -140,10 +143,16 @@ describe.each(SIZES)("at %spx", (label, viewport) => {
     await page.reload();
     await page.getByLabel("Test card").waitFor();
     expect(await box(page).isChecked()).toBe(true);
+    const collectedFromIt = async () => {
+      await page.getByText(AFTER_VISIT_HELD, { exact: true }).waitFor();
+      expect(await page.getByText(AFTER_VISIT, { exact: true }).count()).toBe(0);
+    };
+    await collectedFromIt();
     await page.getByRole("button", { name: /^Pay \$75\.00/ }).click();
     await page.getByText("Booking confirmed").waitFor();
     const planned = /Planned hold[\s\S]*\$225\.00/i;
     await expect.poll(() => status(page).innerText()).toMatch(planned);
+    await collectedFromIt();
     await shot(page, `protect-planned-${label}`);
     await page.reload();
     await expect.poll(() => status(page).innerText()).toMatch(planned);
@@ -159,6 +168,7 @@ describe.each(SIZES)("at %spx", (label, viewport) => {
     const money = () => page.getByRole("region", { name: "Payment" });
     expect(await money().innerText()).toMatch(/Paid[\s\S]*−\$75\.00[\s\S]*Left to pay[\s\S]*\$225\.00/);
     expect(await money().innerText()).not.toMatch(/Paid[^\n]*\n+−?\$300\.00/);
+    await collectedFromIt();
     await shot(page, `protect-held-${label}`);
     await page.reload();
     await expect.poll(() => status(page).innerText()).toMatch(/Temporary hold, not a payment/i);
@@ -255,7 +265,8 @@ describe("the other ways out", () => {
     await page.getByRole("button", { name: "Go back to booking online" }).click();
     await expect.poll(() => box(page).isChecked()).toBe(false);
     await page.getByRole("button", { name: "Arrange another way to pay" }).click();
-    await page.getByRole("button", { name: /request/i }).last().click();
+    // The button that sends it, by its whole name: the bar at the bottom has "Go to send request", which only scrolls to it.
+    await page.getByRole("button", { name: "Send request", exact: true }).click();
     await expect.poll(async () => (await mine(deposit, "Arrange")).session.status).toBe("requested");
     const got = await mine(deposit, "Arrange");
     expect([got.invoice, got.hold]).toEqual([null, null]);

@@ -12,6 +12,11 @@ and it works exactly as before.
 | Hiring | Recruiter | Recruiter reads job-board and applicant mail here. Applicant mail goes from this address, in the applicant's own thread. |
 | Care & Retention | Retention | Booking confirmations, invoices and payment reminders go from this address. |
 | Operations | Dispatch | Nothing yet. Dispatch texts cleaners. Choosing it only records the intent. |
+| Outreach | Prospector | Prospector's emails to businesses go from this address, and only from it. Approving a campaign that sends from a connected Gmail turns this on for it. |
+
+A new inbox starts with every purpose on; the Owner takes off what it isn't for. In Chat, `google_status` lists the
+connected inboxes and what each is used for, and `share_gmail_with_agents` adds purposes once the Owner approves. Every
+agent is told which inboxes are connected (`inboxWords`).
 
 An inbox connected before purposes existed has no `purposes` field. It is read as Hiring, Sales and
 Care, which is what it was already used for.

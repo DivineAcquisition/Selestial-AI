@@ -12,9 +12,11 @@ import { addMember, company, HOUR, JOB_START, NOW, person, refusal } from "../te
 import { chooseNotices, CLIENT_EMAIL, CLIENT_PHONE, emailsTo, look, MINUTE, obligations, openTasks, pass, reachable, textsTo, uncrewed, visit } from "../tests/noticesHarness";
 import { api, internal } from "./_generated/api";
 import { addSuppression } from "./lib/compliance/permissions";
+import { normalAddress } from "./lib/compliance/recipients";
 import { watchJob } from "./lib/dispatch/live";
 import { owe } from "./lib/notices/engine";
 import { mockEmails, mockNotices } from "./lib/messaging/email";
+import { sayHowToStop, toldHowToStop, withStopLine } from "./lib/messaging/outbox";
 import { mockOutbox, resetMockProvider, setMockOutage } from "./lib/messaging/provider";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -138,7 +140,7 @@ describe("Reminders", () => {
     for (const at of [-47, -26, -24, -23.5, -23]) await look(s, s.jobId, JOB_START + at * HOUR);
     expect(textsTo()).toHaveLength(1);
     expect(textsTo()[0]).toBe(`Hi Dana, a reminder from Alpha Cleaning: your standard visit is Tuesday, March 2, between 10 and 10:30 AM. How to get in, or ask for a change: ${textsTo()[0].split(": ").at(-1)}`);
-    expect(textsTo()[0]).toMatch(/: https:\/\/link\.selestial\.test\/c\/care\/\S+$/);
+    expect(textsTo()[0]).toMatch(/: https:\/\/link\.selestial\.test\/c\/care\/\S+ Reply STOP to opt out\.$/);
     // The morning check stays away: they are known to have it.
     await look(s, s.jobId, JOB_START - 4 * HOUR);
     await look(s, s.jobId, JOB_START - 3.5 * HOUR);
@@ -212,6 +214,88 @@ describe("Reminders", () => {
   });
 });
 
+// ── How to stop, once for each customer (the owner's decision, December 30, 2026) ─────────────────
+
+describe("How to stop", () => {
+  const LINE = " Reply STOP to opt out.";
+  const RULES_ON = { ...DAY_OF, ...DAY_BEFORE };
+  const messages = (s: Awaited<ReturnType<typeof visit>>) => s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "visit_notice"));
+  /** The day-before reminder, then the cleaner's check-in: two texts to one customer. */
+  async function both(s: Awaited<ReturnType<typeof visit>>) {
+    await look(s, s.jobId, JOB_START - 23 * HOUR);
+    vi.setSystemTime(JOB_START + 3 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: s.jobToken });
+    await flush(s.t);
+    return textsTo();
+  }
+
+  it("is said by the first text a customer gets, kept with it, and not by the next", async () => {
+    const s = await visit({ rules: RULES_ON });
+    const [first, second] = await both(s);
+    expect(first.endsWith(LINE)).toBe(true);
+    expect(second).toContain("we checked in");
+    expect(second).not.toContain("STOP");
+    const [row] = (await messages(s)).filter((message) => message.stopLine);
+    expect(row.body!.endsWith(LINE)).toBe(true);
+  });
+
+  it("reads the same when that text has to be tried again", async () => {
+    const s = await visit({ rules: DAY_BEFORE });
+    await look(s, s.jobId, JOB_START - 23 * HOUR);
+    const [row] = await messages(s);
+    await s.t.run((ctx) => ctx.db.patch(row._id, { status: "queued" }));
+    await s.t.mutation(internal.messaging.claim, { messageId: row._id }).then((claimed) => expect((claimed as { body: string }).body).toBe(textsTo()[0]));
+    expect((await messages(s))[0].body!.match(/Reply STOP/g)).toHaveLength(1);
+  });
+
+  it("is never added to a text that was tried without it, so a check with the provider repeats its words", async () => {
+    const s = await visit({ rules: DAY_BEFORE });
+    await look(s, s.jobId, JOB_START - 23 * HOUR);
+    const [row] = await messages(s);
+    const words = row.body!.replace(LINE, "");
+    // As it was sent before customers were told, or while another text had told them and then failed. `outcome`: it isn't known, or it is tried again.
+    for (const outcome of [{ reconcile: { requestedAt: Date.now(), deadline: Date.now() + HOUR, by: "test" } }, { reconcile: undefined }]) {
+      const said = await s.t.run(async (ctx) => {
+        await ctx.db.patch(row._id, { status: "queued", stopLine: undefined, body: words, attempts: 1, ...outcome });
+        return sayHowToStop(ctx, (await ctx.db.get(row._id))!, false, words);
+      });
+      expect(said).toBe(words);
+      expect((await messages(s))[0]).toMatchObject({ body: words });
+      expect((await messages(s))[0].stopLine).toBeUndefined();
+    }
+  });
+
+  it("is said by the next text when the first one never went", async () => {
+    const s = await visit({ rules: RULES_ON });
+    await look(s, s.jobId, JOB_START - 23 * HOUR);
+    const [row] = await messages(s);
+    await s.t.run((ctx) => ctx.db.patch(row._id, { status: "failed" }));
+    const texts = await both(s);
+    expect(texts.at(-1)).toMatch(/we checked in at .* Reply STOP to opt out\.$/);
+  });
+
+  it("leaves a person's own message as they wrote it, and counts a text that says it in its own words", async () => {
+    const s = await visit({ rules: RULES_ON });
+    const own = await s.t.run(async (ctx) => {
+      const base = { companyId: s.companyId, customerId: s.customerId, channel: "sms" as const, to: normalAddress("sms", CLIENT_PHONE)!, attempts: 1, status: "sent" as const, queuedAt: Date.now() };
+      const memberId = (await ctx.db.query("members").first())!._id;
+      const typed = (await ctx.db.get(await ctx.db.insert("messages", { ...base, purpose: "customer_message", authorId: memberId, body: "See you soon", dedupeKey: "typed" })))!;
+      const receipt = (await ctx.db.get(await ctx.db.insert("messages", { ...base, purpose: "payment_reminder", body: "Paid, thank you. Reply STOP to stop texts.", dedupeKey: "own-words" })))!;
+      return { typed: await sayHowToStop(ctx, typed, false, typed.body!), before: await toldHowToStop(ctx, s.companyId, typed.to), receipt: await sayHowToStop(ctx, receipt, false, receipt.body!), after: await toldHowToStop(ctx, s.companyId, typed.to) };
+    });
+    expect(own).toEqual({ typed: "See you soon", before: false, receipt: "Paid, thank you. Reply STOP to stop texts.", after: true });
+    expect((await both(s)).join(" ")).not.toContain("STOP");
+  });
+
+  it("never runs into a link or the end of a sentence", () => {
+    expect(withStopLine("Your page: https://link.selestial.test/c/care/abc")).toBe(`Your page: https://link.selestial.test/c/care/abc${LINE}`);
+    expect(withStopLine("Your page: {link}")).toBe(`Your page: {link}${LINE}`);
+    expect(withStopLine("See you Tuesday")).toBe(`See you Tuesday.${LINE}`);
+    expect(withStopLine("Can we stop by at 3?")).toBe(`Can we stop by at 3?${LINE}`);
+    expect(withStopLine(withStopLine("See you Tuesday."))).toBe(`See you Tuesday.${LINE}`);
+  });
+});
+
 // ── The day itself ───────────────────────────────────────────────────────────────────────────────
 
 const DAY_OF = { on_the_way: { enabled: true }, arrived: { enabled: true }, running_late: { enabled: true } };
@@ -225,7 +309,7 @@ describe("On the way and arrived", () => {
     await flush(s.t);
     await s.t.mutation(api.links.onMyWayJob, { token: s.jobToken });
     await flush(s.t);
-    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. One of your 2 cleaners is on the way and should arrive around 9:55 AM."]);
+    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. One of your 2 cleaners is on the way and should arrive around 9:55 AM. Reply STOP to opt out."]);
     // No cleaner is named to a client.
     expect(textsTo().join(" ")).not.toContain("Lena");
   });
@@ -248,7 +332,7 @@ describe("On the way and arrived", () => {
     vi.setSystemTime(JOB_START - 30 * MINUTE);
     await s.t.mutation(api.links.onMyWayJob, { token: s.jobToken });
     await flush(s.t);
-    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Your cleaner is on the way and should arrive between 10 and 10:30 AM."]);
+    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Your cleaner is on the way and should arrive between 10 and 10:30 AM. Reply STOP to opt out."]);
   });
 
   it("never says on the way when they are already too late for the window: that is the late message", async () => {
@@ -257,7 +341,7 @@ describe("On the way and arrived", () => {
     vi.setSystemTime(JOB_START);
     await s.t.mutation(api.links.onMyWayJob, { token: s.jobToken, etaMinutes: 60 });
     await flush(s.t);
-    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Our updated arrival estimate is 11 AM. Does that still work for you? Reply here if you need another time."]);
+    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Our updated arrival estimate is 11 AM. Does that still work for you? Reply here if you need another time. Reply STOP to opt out."]);
   });
 
   it("a client told that their only cleaner is on the way is put right when that cleaner can't come; one of a crew isn't the crew", async () => {
@@ -280,7 +364,7 @@ describe("On the way and arrived", () => {
     await s.t.mutation(api.links.checkInJob, { token: s.jobToken });
     await s.t.mutation(api.links.checkInJob, { token: s.jobToken });
     await flush(s.t);
-    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Your cleaning started: we checked in at 10:03 AM."]);
+    expect(textsTo()).toEqual(["Hi Dana, Alpha Cleaning here. Your cleaning started: we checked in at 10:03 AM. Reply STOP to opt out."]);
   });
 });
 
@@ -316,7 +400,7 @@ describe("Running late", () => {
     const seen = (await s.as.query(api.fieldOps.visit, { companyId: s.companyId, jobId: s.jobId, asOf: Date.now() })).notices;
     expect(seen.blocker?.words).toBe("Running late: the words are waiting for approval.");
     const row = seen.rows.find((one) => one.rule === "running_late")!;
-    expect(row.draft?.body).toBe("Hi Dana, Alpha Cleaning here. Our updated arrival estimate is 11:05 AM. Does that still work for you? Reply here if you need another time.");
+    expect(row.draft?.body).toBe("Hi Dana, Alpha Cleaning here. Our updated arrival estimate is 11:05 AM. Does that still work for you? Reply here if you need another time. Reply STOP to opt out.");
     expect(await refusal(s.as.mutation(api.notices.approve, { companyId: s.companyId, obligationId: row.id, seen: row.seen - 1 }))).toContain("changed since you opened them");
     await s.as.mutation(api.notices.approve, { companyId: s.companyId, obligationId: row.id, seen: row.seen });
     // Two people pressing it is one message.
@@ -769,6 +853,38 @@ describe("Settings", () => {
     ] as const) expect(await refusal(call()), who).not.toBe("");
   });
 
+  it("says which other name a customer could meet: the one the carriers have, whatever Settings was changed to since", async () => {
+    const s = await reachable();
+    const names = async () => {
+      const { identity } = await s.as.query(api.notices.overview, { companyId: s.companyId });
+      return { shown: identity.name, registered: identity.registeredName, agents: identity.textingName };
+    };
+    const file = (displayName: string, status: "active" | "rejected", requestedAt: number) =>
+      s.t.run(async (ctx) => {
+        const owner = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!;
+        const brand = { displayName, companyName: displayName, phone: "+15125550100", street: "1 Main St", city: "Austin", state: "TX", postalCode: "78701", email: "owner@example.com", website: "https://example.com", vertical: "PROFESSIONAL" };
+        await ctx.db.insert("textingRequests", { companyId: s.companyId, status, phoneNumber: "+15125550100", brand, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt } as never);
+      });
+    const { shown } = await names();
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: shown!.toUpperCase() });
+    // Nothing filed, and the sender name differs only in its capitals.
+    expect(await names()).toEqual({ shown, registered: null, agents: null });
+    await file("Holdings Nine LLC", "active", 1);
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: "Holdings Nine LLC" });
+    expect(await names()).toEqual({ shown, registered: "Holdings Nine LLC", agents: "Holdings Nine LLC" });
+    // Changing the sender name in Settings puts the agents right, and says nothing to the carriers.
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, senderName: shown! });
+    expect(await names()).toEqual({ shown, registered: "Holdings Nine LLC", agents: null });
+    // A newer request that was turned down registered nothing.
+    await file(shown!, "rejected", 2);
+    expect((await names()).registered).toBe("Holdings Nine LLC");
+    // Turning them on stays the Owner's choice.
+    const { revision } = await s.as.query(api.notices.overview, { companyId: s.companyId });
+    await s.as.mutation(api.notices.setState, { companyId: s.companyId, state: "off", expectedRevision: revision });
+    await s.as.mutation(api.notices.setState, { companyId: s.companyId, state: "on", expectedRevision: revision + 1 });
+    expect((await s.as.query(api.notices.overview, { companyId: s.companyId })).state).toBe("on");
+  });
+
   it("a second tab can't undo a newer save, and a time outside the range is refused", async () => {
     const s = await reachable();
     const save = (minutes: number, expectedRevision: number) => s.as.mutation(api.notices.saveRule, { companyId: s.companyId, rule: "reminder_day_before", choice: { enabled: true, minutes }, expectedRevision });
@@ -790,7 +906,7 @@ describe("Settings", () => {
     vi.setSystemTime(JOB_START + 3 * MINUTE);
     await s.t.mutation(api.links.checkInJob, { token: s.jobToken });
     await flush(s.t);
-    expect(textsTo()).toEqual(["Alpha Cleaning: we are here, Dana, since 10:03 AM."]);
+    expect(textsTo()).toEqual(["Alpha Cleaning: we are here, Dana, since 10:03 AM. Reply STOP to opt out."]);
     await s.as.mutation(api.notices.restoreWords, { companyId: s.companyId, rule: "arrived", version: 0 });
     const after = await s.as.query(api.notices.template, { companyId: s.companyId, rule: "arrived" });
     expect(after!.current).toMatchObject({ version: 2, words: { sms: expect.stringContaining("Your cleaning started") } });

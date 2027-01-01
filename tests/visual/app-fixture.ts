@@ -517,6 +517,13 @@ const calendarItems = [
   calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
   calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
   { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+  // The Owner's own Google calendars, shown beside the work (convex/calendar.ts external).
+  ...([
+    ["g1", "Supplier call: Eco Clean", "Harbor Clean", at(10) + 3 * 24 * HOUR, 1, null],
+    ["g2", "School recital", "Family", at(17) + 24 * HOUR, 1.5, null],
+    ["g3", "Busy", "Family", at(12) + 4 * 24 * HOUR, 1, null],
+    ["g4", "Trade show, Austin", "Harbor Clean", at(0) + 4 * 24 * HOUR, 24, "2026-12-18"],
+  ] as const).map(([id, title, on, start, hours, allDay]) => ({ ...calVisit(id, title, on, start, hours, "google", "In Google Calendar", []), key: `googleEvents:${id}`, source: { table: "googleEvents", id }, kind: "external_event", layer: "external", allDay, customerId: null, customerName: null, propertyId: null, href: title === "Busy" ? null : "https://www.google.com/calendar/event?eid=1" })),
 ];
 const calendarRange = {
   timezone: "America/Chicago",
@@ -531,7 +538,7 @@ const calendarRange = {
     members: [],
   },
   limits: [],
-  external: null,
+  external: { state: "connected", email: "owner@harborclean.example.com", problem: null, fetchedAt: at(8), calendars: [{ label: "Harbor Clean", problem: null }, { label: "Family", problem: null }], covers: { from: at(0) - 31 * 24 * HOUR, to: at(0) + 92 * 24 * HOUR } },
   waiting: { googleChanges: [], interviews: [], corrections: [] },
   bufferMinutes: 30,
   asOf: NOW,
@@ -589,6 +596,24 @@ export const answers: Record<string, unknown> = {
   "finance:overview": financeOverview,
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
+  "google:status": {
+    canManage: true,
+    ready: true,
+    resources: [],
+    tools: ["drive", "sheets", "calendar", "business_profile", "ads", "conversions"].map((feature) => ({
+      feature,
+      label: feature === "calendar" ? "Google Calendar" : feature,
+      does: "",
+      connection: feature === "calendar" ? { id: "gc1", email: "owner@harborclean.example.com", status: "connected", problem: null, connectedAt: at(8), lastRefreshAt: at(8) } : null,
+      granted: feature === "calendar",
+      missing: [],
+      resources: feature !== "calendar" ? [] : ([["r1", "calendar_show", "owner@harborclean.example.com", "Harbor Clean"], ["r2", "calendar_show", "family", "Family"], ["r3", "calendar_busy", "owner@harborclean.example.com", "Harbor Clean"], ["r4", "calendar_sync", "visits", "Visits"]] as const).map(([id, kind, externalId, label]) => ({ id, kind, externalId, label, purpose: null, detail: null, access: "verified", accessNote: null, verifiedAt: at(8) })),
+    })),
+  },
+  "google:choices": { items: [["owner@harborclean.example.com", "Harbor Clean", "owner · primary"], ["family", "Family", "owner"], ["visits", "Visits", "owner"], ["holidays", "Holidays in United States", "reader"]].map(([id, label, detail]) => ({ id, label, detail })), problem: null, fetchedAt: at(8), scope: null },
+  "googleCalendar:busy": [],
+  "googleCalendar:changed": [],
+  "googleCalendar:overBusy": [],
   "workforce:directory": cleanerDirectory,
   "workforce:week": cleanerWeek,
   "workforce:availableIn": cleanerFree,
@@ -597,6 +622,19 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  "recruiter:staffingRequests": [
+    { taskId: "task_urgent", kind: "urgent_hire", title: "Urgent hire: nobody can cover Tuesday’s deep clean", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, about: null },
+    { taskId: "task_gap", kind: "staffing_gap", title: "Staffing gap: Friday mornings", what: "Three weekly visits have one cleaner between them.", dueAt: NOW - 2 * HOUR, about: null },
+  ],
+  "recruiter:urgentRequest": {
+    title: "Urgent hire: nobody can cover Tuesday’s deep clean", kind: "urgent_hire", status: "needs_decision", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, postalCode: "78701",
+    outreach: { a3: "pending", a5: "approved" },
+    candidates: [
+      { applicationId: "a5", name: "Ava Chen", role: "House Cleaner", stage: "offer_sent", coversArea: true, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"offer sent\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a3", name: "Lee Wong", role: "House Cleaner", stage: "interview", coversArea: false, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"interview\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a4", name: "Sam Ortiz with a much longer name than usual", role: "House Cleaner", stage: "invited", coversArea: null, qualificationGaps: ["Has not submitted the application."], readinessGaps: ["Not hired: the application is at \"invited\". A person's decision, an approved offer and its acceptance come first."] },
+    ],
+  },
   // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
   "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,

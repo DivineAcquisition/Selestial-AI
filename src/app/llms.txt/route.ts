@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { SITE_ORIGIN } from "@/lib/constants";
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
 import { hostMap, roleOfHost } from "@/lib/hosts";
+import { loadSale } from "@/lib/pricing/load";
 import { siteLlmsTxt } from "@/lib/seo/llms";
 
 import { llmsIndex } from "../../../convex/lib/docs/catalog";
@@ -21,7 +22,7 @@ const TEXT = { "content-type": "text/plain; charset=utf-8", "cache-control": "pu
 export async function GET() {
   const map = hostMap(process.env);
   const host = (await headers()).get("host") ?? "";
-  if (!map.docs || roleOfHost(host, map) !== "docs") return new Response(siteLlmsTxt(map, SITE_ORIGIN), { headers: TEXT });
+  if (!map.docs || roleOfHost(host, map) !== "docs") return new Response(siteLlmsTxt(map, SITE_ORIGIN, await loadSale()), { headers: TEXT });
   let pages;
   try {
     pages = await loadDocs();

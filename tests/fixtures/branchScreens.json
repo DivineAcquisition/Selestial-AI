@@ -1,13 +1,14 @@
 {
  "recordedAt": 1806256800000,
- "propertyId": "0000000000000000010035properties",
- "customerId": "00000000000000000010031customers",
+ "propertyId": "0000000000000000010036properties",
+ "customerId": "00000000000000000010032customers",
+ "jobId": "0000000000000000000000010070jobs",
  "branches:setup": {
   "branches": [
    {
     "cleaners": 2,
     "clients": 1,
-    "id": "000000000000000000010316branches",
+    "id": "000000000000000000010317branches",
     "main": true,
     "name": "Austin",
     "people": 0,
@@ -17,7 +18,7 @@
    {
     "cleaners": 1,
     "clients": 1,
-    "id": "000000000000000000010318branches",
+    "id": "000000000000000000010319branches",
     "main": false,
     "name": "Dallas",
     "people": 1,
@@ -28,12 +29,12 @@
   "members": [
    {
     "email": "morgan@example.com",
-    "id": "0000000000000000000010353members",
+    "id": "0000000000000000000010354members",
     "name": "Morgan",
     "role": "manager",
     "scope": {
      "branchIds": [
-      "000000000000000000010318branches"
+      "000000000000000000010319branches"
      ],
      "sites": []
     },
@@ -41,18 +42,18 @@
    },
    {
     "email": "riley@example.com",
-    "id": "0000000000000000000010360members",
+    "id": "0000000000000000000010361members",
     "name": "Riley",
     "role": "supervisor",
     "scope": {
      "branchIds": [],
      "sites": [
       {
-       "id": "0000000000000000010035properties",
+       "id": "0000000000000000010036properties",
        "name": "1 Main St"
       },
       {
-       "id": "0000000000000000010037properties",
+       "id": "0000000000000000010038properties",
        "name": "2 Main St"
       }
      ]
@@ -61,7 +62,7 @@
    },
    {
     "email": "sam@example.com",
-    "id": "0000000000000000000010370members",
+    "id": "0000000000000000000010371members",
     "name": "Sam",
     "role": "office",
     "scope": null,
@@ -72,12 +73,12 @@
   "sites": [
    {
     "client": "Northwind Offices",
-    "id": "0000000000000000010035properties",
+    "id": "0000000000000000010036properties",
     "name": "1 Main St"
    },
    {
     "client": "Northwind Offices",
-    "id": "0000000000000000010037properties",
+    "id": "0000000000000000010038properties",
     "name": "2 Main St"
    }
   ],
@@ -87,12 +88,12 @@
  "branches:list": {
   "branches": [
    {
-    "id": "000000000000000000010316branches",
+    "id": "000000000000000000010317branches",
     "main": true,
     "name": "Austin"
    },
    {
-    "id": "000000000000000000010318branches",
+    "id": "000000000000000000010319branches",
     "main": false,
     "name": "Dallas"
    }
@@ -112,16 +113,16 @@
   "canPlace": true,
   "choices": [
    {
-    "id": "000000000000000000010316branches",
+    "id": "000000000000000000010317branches",
     "name": "Austin"
    },
    {
-    "id": "000000000000000000010318branches",
+    "id": "000000000000000000010319branches",
     "name": "Dallas"
    }
   ],
   "chosen": [
-   "000000000000000000010316branches"
+   "000000000000000000010317branches"
   ],
   "words": "Austin"
  },
@@ -148,7 +149,7 @@
   {
    "areas": null,
    "email": "morgan@example.com",
-   "id": "0000000000000000000010353members",
+   "id": "0000000000000000000010354members",
    "limited": true,
    "name": "Morgan",
    "role": "manager",
@@ -164,7 +165,7 @@
   {
    "areas": null,
    "email": "riley@example.com",
-   "id": "0000000000000000000010360members",
+   "id": "0000000000000000000010361members",
    "limited": true,
    "name": "Riley",
    "role": "supervisor",
@@ -175,7 +176,7 @@
   {
    "areas": null,
    "email": "sam@example.com",
-   "id": "0000000000000000000010370members",
+   "id": "0000000000000000000010371members",
    "limited": false,
    "name": "Sam",
    "role": "office",
@@ -198,11 +199,11 @@
    "open": true,
    "sites": [
     {
-     "id": "0000000000000000010035properties",
+     "id": "0000000000000000010036properties",
      "name": "1 Main St"
     },
     {
-     "id": "0000000000000000010037properties",
+     "id": "0000000000000000010038properties",
      "name": "2 Main St"
     }
    ]
@@ -223,11 +224,12 @@
    "more": 0,
    "rows": [
     {
+     "address": "1 Main St",
      "alerted": false,
      "city": "Austin",
      "client": "Northwind Offices",
      "covered": 0,
-     "customerId": "00000000000000000010031customers",
+     "customerId": "00000000000000000010032customers",
      "firstShort": 1806361200000,
      "hasTeam": true,
      "name": "1 Main St",
@@ -236,7 +238,7 @@
       "startsAt": 1806361200000
      },
      "planned": true,
-     "propertyId": "0000000000000000010035properties",
+     "propertyId": "0000000000000000010036properties",
      "regulars": 1,
      "shifts": 3,
      "short": 3,
@@ -247,47 +249,57 @@
       {
        "date": "2027-03-29",
        "endsAt": 1806368400000,
-       "jobId": "0000000000000000000000010069jobs",
+       "jobId": "0000000000000000000000010070jobs",
        "offersOut": 1,
        "open": 2,
        "people": [
         {
-         "cleanerId": "000000000000000000010021cleaners",
+         "cleanerId": "000000000000000000010022cleaners",
          "name": "Ana",
          "stage": "offered"
         }
        ],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806361200000
+       "startsAt": 1806361200000,
+       "state": "looking",
+       "until": 1806264000000
       },
       {
        "date": "2027-03-31",
        "endsAt": 1806541200000,
-       "jobId": "0000000000000000000000010078jobs",
+       "jobId": "0000000000000000000000010079jobs",
        "offersOut": 0,
        "open": 2,
        "people": [],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806534000000
+       "startsAt": 1806534000000,
+       "state": "looking",
+       "until": null
       },
       {
        "date": "2027-04-02",
        "endsAt": 1806719400000,
-       "jobId": "0000000000000000000000010087jobs",
+       "jobId": "0000000000000000000000010088jobs",
        "offersOut": 0,
        "open": 2,
        "people": [],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806706800000
+       "startsAt": 1806706800000,
+       "state": "looking",
+       "until": null
       }
      ]
     },
     {
+     "address": "2 Main St",
      "alerted": false,
      "city": "Austin",
      "client": "Northwind Offices",
      "covered": 0,
-     "customerId": "00000000000000000010031customers",
+     "customerId": "00000000000000000010032customers",
      "firstShort": 1806361200000,
      "hasTeam": false,
      "name": "2 Main St",
@@ -296,7 +308,7 @@
       "startsAt": 1806361200000
      },
      "planned": true,
-     "propertyId": "0000000000000000010037properties",
+     "propertyId": "0000000000000000010038properties",
      "regulars": 0,
      "shifts": 3,
      "short": 3,
@@ -307,32 +319,41 @@
       {
        "date": "2027-03-29",
        "endsAt": 1806368400000,
-       "jobId": "0000000000000000000000010194jobs",
+       "jobId": "0000000000000000000000010195jobs",
        "offersOut": 0,
        "open": 2,
        "people": [],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806361200000
+       "startsAt": 1806361200000,
+       "state": "looking",
+       "until": null
       },
       {
        "date": "2027-03-31",
        "endsAt": 1806541200000,
-       "jobId": "0000000000000000000000010203jobs",
+       "jobId": "0000000000000000000000010204jobs",
        "offersOut": 0,
        "open": 2,
        "people": [],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806534000000
+       "startsAt": 1806534000000,
+       "state": "looking",
+       "until": null
       },
       {
        "date": "2027-04-02",
        "endsAt": 1806719400000,
-       "jobId": "0000000000000000000000010212jobs",
+       "jobId": "0000000000000000000000010213jobs",
        "offersOut": 0,
        "open": 2,
        "people": [],
+       "picks": [],
        "required": 2,
-       "startsAt": 1806706800000
+       "startsAt": 1806706800000,
+       "state": "looking",
+       "until": null
       }
      ]
     }
@@ -340,6 +361,11 @@
   },
   "commercialFacilities:view": {
    "address": "1 Main St, Austin",
+   "agents": [
+    "dispatch",
+    "quality",
+    "retention"
+   ],
    "alertHours": 4,
    "allowed": true,
    "billingContact": null,
@@ -348,7 +374,7 @@
    "closures": [],
    "companyTimezone": "America/Chicago",
    "contract": {
-    "setupId": "0000000000000010051serviceSetups",
+    "setupId": "0000000000000010052serviceSetups",
     "siteKey": "hq",
     "status": "active",
     "title": "Northwind Offices · office cleaning proposal"
@@ -361,15 +387,15 @@
    "options": {
     "cleaners": [
      {
-      "id": "000000000000000000010021cleaners",
+      "id": "000000000000000000010022cleaners",
       "name": "Ana"
      },
      {
-      "id": "000000000000000000010026cleaners",
+      "id": "000000000000000000010027cleaners",
       "name": "Bo"
      },
      {
-      "id": "000000000000000000010326cleaners",
+      "id": "000000000000000000010327cleaners",
       "name": "Dee"
      }
     ],
@@ -381,22 +407,22 @@
       "name": "owner-c"
      },
      {
-      "id": "0000000000000000000010353members",
+      "id": "0000000000000000000010354members",
       "name": "Morgan"
      },
      {
-      "id": "0000000000000000000010360members",
+      "id": "0000000000000000000010361members",
       "name": "Riley"
      },
      {
-      "id": "0000000000000000000010370members",
+      "id": "0000000000000000000010371members",
       "name": "Sam"
      }
     ]
    },
    "plans": [
     {
-     "id": "000000000000010066recurringPlans",
+     "id": "000000000000010067recurringPlans",
      "label": "3× a week (Mon, Wed, Fri), 6:00 PM",
      "status": "active"
     }
@@ -412,8 +438,8 @@
      "cover": "uncovered",
      "crew": [
       {
-       "assignmentId": "000000000000000010378assignments",
-       "cleanerId": "000000000000000000010021cleaners",
+       "assignmentId": "000000000000000010379assignments",
+       "cleanerId": "000000000000000000010022cleaners",
        "hours": null,
        "name": "Ana",
        "role": "lead",
@@ -422,15 +448,18 @@
       }
      ],
      "endsAt": 1806368400000,
-     "jobId": "0000000000000000000000010069jobs",
+     "jobId": "0000000000000000000000010070jobs",
      "offersOut": 1,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1806361200000,
-     "status": "scheduled"
+     "state": "looking",
+     "status": "scheduled",
+     "until": 1806264000000
     },
     {
      "accepted": 0,
@@ -439,15 +468,18 @@
      "cover": "uncovered",
      "crew": [],
      "endsAt": 1806541200000,
-     "jobId": "0000000000000000000000010078jobs",
+     "jobId": "0000000000000000000000010079jobs",
      "offersOut": 0,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1806534000000,
-     "status": "scheduled"
+     "state": "looking",
+     "status": "scheduled",
+     "until": null
     },
     {
      "accepted": 0,
@@ -456,15 +488,18 @@
      "cover": "uncovered",
      "crew": [],
      "endsAt": 1806719400000,
-     "jobId": "0000000000000000000000010087jobs",
+     "jobId": "0000000000000000000000010088jobs",
      "offersOut": 0,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1806706800000,
-     "status": "scheduled"
+     "state": "looking",
+     "status": "scheduled",
+     "until": null
     },
     {
      "accepted": 0,
@@ -473,15 +508,18 @@
      "cover": "uncovered",
      "crew": [],
      "endsAt": 1806973200000,
-     "jobId": "0000000000000000000000010100jobs",
+     "jobId": "0000000000000000000000010101jobs",
      "offersOut": 0,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1806966000000,
-     "status": "scheduled"
+     "state": "later",
+     "status": "scheduled",
+     "until": null
     },
     {
      "accepted": 0,
@@ -490,15 +528,18 @@
      "cover": "uncovered",
      "crew": [],
      "endsAt": 1807146000000,
-     "jobId": "0000000000000000000000010109jobs",
+     "jobId": "0000000000000000000000010110jobs",
      "offersOut": 0,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1807138800000,
-     "status": "scheduled"
+     "state": "later",
+     "status": "scheduled",
+     "until": null
     },
     {
      "accepted": 0,
@@ -507,15 +548,18 @@
      "cover": "uncovered",
      "crew": [],
      "endsAt": 1807318800000,
-     "jobId": "0000000000000000000000010118jobs",
+     "jobId": "0000000000000000000000010119jobs",
      "offersOut": 0,
      "open": 2,
      "outside": null,
-     "planId": "000000000000010066recurringPlans",
+     "picks": [],
+     "planId": "000000000000010067recurringPlans",
      "required": 2,
      "reviewedAt": null,
      "startsAt": 1807311600000,
-     "status": "scheduled"
+     "state": "later",
+     "status": "scheduled",
+     "until": null
     }
    ],
    "storage": null,
@@ -524,25 +568,25 @@
     {
      "backup": [
       {
-       "id": "000000000000000000010026cleaners",
+       "id": "000000000000000000010027cleaners",
        "name": "Bo",
        "problem": null
       }
      ],
      "backupIds": [
-      "000000000000000000010026cleaners"
+      "000000000000000000010027cleaners"
      ],
      "crewId": null,
      "planId": null,
      "regular": [
       {
-       "id": "000000000000000000010021cleaners",
+       "id": "000000000000000000010022cleaners",
        "name": "Ana",
        "problem": null
       }
      ],
      "regularIds": [
-      "000000000000000000010021cleaners"
+      "000000000000000000010022cleaners"
      ]
     }
    ],
@@ -552,8 +596,96 @@
     "to": 1806814800000
    }
   },
+  "commercialFacilities:work": {
+   "accepted": 0,
+   "asked": [
+    {
+     "answeredAt": null,
+     "at": 1806256800000,
+     "by": {
+      "kind": "person",
+      "name": "Riley"
+     },
+     "cleanerId": "000000000000000000010022cleaners",
+     "name": "Ana",
+     "state": "waiting",
+     "until": 1806264000000
+    }
+   ],
+   "cover": "uncovered",
+   "endsAt": 1806368400000,
+   "jobId": "0000000000000000000000010070jobs",
+   "next": {
+    "quality": true,
+    "remindsAt": null
+   },
+   "offersOut": 1,
+   "open": 2,
+   "opensAt": null,
+   "out": [],
+   "picks": [],
+   "question": null,
+   "recruiter": false,
+   "required": 2,
+   "startsAt": 1806361200000,
+   "state": "looking",
+   "timezone": "America/Chicago",
+   "tonight": {
+    "arrived": [],
+    "finishedAt": null,
+    "photos": 0,
+    "tasks": [
+     {
+      "at": null,
+      "done": false,
+      "label": "Empty trash"
+     },
+     {
+      "at": null,
+      "done": false,
+      "label": "Clean restrooms"
+     },
+     {
+      "at": null,
+      "done": false,
+      "label": "Dust surfaces"
+     }
+    ]
+   },
+   "until": 1806264000000
+  },
+  "commercialFacilities:happened": {
+   "rows": [
+    {
+     "at": 1806256800000,
+     "detail": null,
+     "id": "00000000000000000000010380events",
+     "jobId": "0000000000000000000000010070jobs",
+     "text": "asked Ana for Monday",
+     "who": {
+      "agent": null,
+      "kind": "person",
+      "name": "Riley"
+     }
+    },
+    {
+     "at": 1803902400001,
+     "detail": null,
+     "id": "00000000000000000000010378events",
+     "jobId": null,
+     "text": "changed the crew",
+     "who": {
+      "agent": null,
+      "kind": "person",
+      "name": "Riley"
+     }
+    }
+   ],
+   "timezone": "America/Chicago"
+  },
   "commercialFacilities:replacements": {
    "candidates": [],
+   "checked": 3,
    "unavailable": [
     {
      "name": "Ana",
@@ -566,11 +698,11 @@
    ]
   },
   "commercialContracts:forSetup": {
-   "_id": "0000000000010052serviceContracts",
+   "_id": "0000000000010053serviceContracts",
    "changes": [],
    "owed": [
     {
-     "_id": "0000000000010222scopeObligations",
+     "_id": "0000000000010223scopeObligations",
      "dueDate": "2027-04-02",
      "period": "2027-04",
      "reason": null,
@@ -580,7 +712,7 @@
      "words": "On a visit"
     },
     {
-     "_id": "0000000000010097scopeObligations",
+     "_id": "0000000000010098scopeObligations",
      "dueDate": "2027-04-02",
      "period": "2027-04",
      "reason": null,
@@ -590,7 +722,7 @@
      "words": "On a visit"
     },
     {
-     "_id": "0000000000010223scopeObligations",
+     "_id": "0000000000010224scopeObligations",
      "dueDate": "2027-04-02",
      "period": "2027-Q2",
      "reason": null,
@@ -600,7 +732,7 @@
      "words": "On a visit"
     },
     {
-     "_id": "0000000000010098scopeObligations",
+     "_id": "0000000000010099scopeObligations",
      "dueDate": "2027-04-02",
      "period": "2027-Q2",
      "reason": null,
@@ -721,7 +853,7 @@
       {
        "date": "2027-03-29",
        "exception": null,
-       "jobId": "0000000000000000000000010069jobs",
+       "jobId": "0000000000000000000000010070jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -741,7 +873,7 @@
       {
        "date": "2027-03-31",
        "exception": null,
-       "jobId": "0000000000000000000000010078jobs",
+       "jobId": "0000000000000000000000010079jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -761,7 +893,7 @@
       {
        "date": "2027-04-02",
        "exception": null,
-       "jobId": "0000000000000000000000010087jobs",
+       "jobId": "0000000000000000000000010088jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -789,7 +921,7 @@
       {
        "date": "2027-04-05",
        "exception": null,
-       "jobId": "0000000000000000000000010100jobs",
+       "jobId": "0000000000000000000000010101jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -809,7 +941,7 @@
       {
        "date": "2027-04-07",
        "exception": null,
-       "jobId": "0000000000000000000000010109jobs",
+       "jobId": "0000000000000000000000010110jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -829,7 +961,7 @@
       {
        "date": "2027-04-09",
        "exception": null,
-       "jobId": "0000000000000000000000010118jobs",
+       "jobId": "0000000000000000000000010119jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -957,7 +1089,7 @@
       {
        "date": "2027-03-29",
        "exception": null,
-       "jobId": "0000000000000000000000010194jobs",
+       "jobId": "0000000000000000000000010195jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -977,7 +1109,7 @@
       {
        "date": "2027-03-31",
        "exception": null,
-       "jobId": "0000000000000000000000010203jobs",
+       "jobId": "0000000000000000000000010204jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -997,7 +1129,7 @@
       {
        "date": "2027-04-02",
        "exception": null,
-       "jobId": "0000000000000000000000010212jobs",
+       "jobId": "0000000000000000000000010213jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -1025,7 +1157,7 @@
       {
        "date": "2027-04-05",
        "exception": null,
-       "jobId": "0000000000000000000000010225jobs",
+       "jobId": "0000000000000000000000010226jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -1045,7 +1177,7 @@
       {
        "date": "2027-04-07",
        "exception": null,
-       "jobId": "0000000000000000000000010234jobs",
+       "jobId": "0000000000000000000000010235jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -1065,7 +1197,7 @@
       {
        "date": "2027-04-09",
        "exception": null,
-       "jobId": "0000000000000000000000010243jobs",
+       "jobId": "0000000000000000000000010244jobs",
        "state": "scheduled",
        "tasks": [
         {
@@ -1093,7 +1225,7 @@
     {
      "date": "2027-03-29",
      "exception": null,
-     "jobId": "0000000000000000000000010069jobs",
+     "jobId": "0000000000000000000000010070jobs",
      "minutes": 120,
      "planned": false,
      "tasks": [
@@ -1117,7 +1249,7 @@
     {
      "date": "2027-03-31",
      "exception": null,
-     "jobId": "0000000000000000000000010078jobs",
+     "jobId": "0000000000000000000000010079jobs",
      "minutes": 120,
      "planned": false,
      "tasks": [
@@ -1177,22 +1309,22 @@
   "commercialWorkOrders:list": {
    "allowed": true,
    "canManage": true,
-   "me": "0000000000000000000010360members",
+   "me": "0000000000000000000010361members",
    "members": [
     {
      "id": "0000000000000000000010001members",
      "name": "owner-c"
     },
     {
-     "id": "0000000000000000000010353members",
+     "id": "0000000000000000000010354members",
      "name": "Morgan"
     },
     {
-     "id": "0000000000000000000010360members",
+     "id": "0000000000000000000010361members",
      "name": "Riley"
     },
     {
-     "id": "0000000000000000000010370members",
+     "id": "0000000000000000000010371members",
      "name": "Sam"
     }
    ],

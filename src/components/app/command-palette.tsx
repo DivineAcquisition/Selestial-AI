@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The command palette: one box for getting around, opened from the header, the sidebar's Search row, or Cmd/Ctrl+K.
+ * The command palette: one box for getting around, opened from the header or with Cmd/Ctrl+K.
  * It opens pages and records and leaves words in the assistant's composer for the person to read and send. Choosing
  * something here never sends, publishes, charges, assigns or approves anything.
  *
@@ -104,6 +104,7 @@ export function PaletteButton({ className }: { className?: string }) {
   return (
     <button type="button" onClick={palette.show} aria-haspopup="dialog" aria-expanded={palette.open} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and go to" title="Search and go to" data-palette-button className={className}>
       <Search className="size-4" aria-hidden />
+      <span className="max-sm:hidden">Search</span>
     </button>
   );
 }
@@ -170,7 +171,7 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   const looking = searches && typed.length >= 2;
   const clients = looking && found?.for === typed ? found.clients : undefined;
 
-  const viewer = useMemo(() => ({ role: company.role, limited: company.limited, workflowPowers: company.workflowPowers, access: entitlements?.agents }), [company.role, company.limited, company.workflowPowers, entitlements]);
+  const viewer = useMemo(() => ({ role: company.role, limited: company.limited, areas: company.areas, workflowPowers: company.workflowPowers, access: entitlements?.agents }), [company.role, company.limited, company.areas, company.workflowPowers, entitlements]);
   const destinations = useMemo(() => destinationsFor(viewer, mayDo(company, "view")), [viewer, company]);
 
   const go = (href: string) => {

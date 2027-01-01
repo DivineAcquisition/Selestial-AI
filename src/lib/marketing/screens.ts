@@ -126,8 +126,11 @@ export const COVER_TEXTS = {
   /** The cover offer text as Dispatch words it (convex/lib/dispatch/sms.ts): the area, never the street. */
   offerText: `${EXAMPLE_COMPANY}: cover needed. Standard clean, Thu, Jan 7 at 9:00 AM, about 3.6 hours. Austin 78704. Solo job. Est. pay $75.00. Answer by 8:00 PM Wed, Jan 6:`,
   link: "selestial.io/c/offer/…",
-  /** The "agent acted" email (convex/lib/notify/catalog.ts): sent when an agent set to Act and notify me acts on its own. */
-  ownerChannel: "Email",
+  /**
+   * What the owner finds in Activity. An agent on Act and notify me also reports by email, but in one recap a day
+   * (convex/lib/notify/catalog.ts agent_acted), so no email is drawn arriving the minute a cleaner accepts.
+   */
+  ownerChannel: "Activity",
   ownerFrom: "Selestial · Dispatch",
   ownerTitle: "Thursday’s 9 AM clean is covered",
   ownerBody: "Priya accepted the cover offer for 214 Oak Street. The customer keeps Thursday at 9 AM. Dispatch sent the offer on its own because cover offers are set to Act and notify me.",

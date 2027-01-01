@@ -16,7 +16,7 @@ import { serverMutation } from "./lib/builders";
 import { mergeIntervals, maxPercent, parseContactId, parseIntervals, progressIncreased, uniqueSeconds } from "./lib/demoVideo/intervals";
 import {
   contactTags,
-  hasBookingTag,
+  hasTrackingTag,
   increasedFieldPayload,
   matchDemoVideoFields,
   numericFieldValue,
@@ -262,8 +262,8 @@ export const sync = internalAction({
       return "wrong_location";
     }
     const tags = contactTags(contact);
-    if (!hasBookingTag(tags)) {
-      await settle({ kind: "skipped", error: "The contact does not have a demo booking tag." });
+    if (!hasTrackingTag(tags)) {
+      await settle({ kind: "skipped", error: "The contact does not have a demo booking tag or the fb-lead-form tag." });
       return "no_booking_tag";
     }
 

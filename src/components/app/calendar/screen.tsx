@@ -4,21 +4,21 @@ import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useChat, useDescribeChatPage } from "@/components/app/chat/chat-context";
-import { useCompany } from "@/components/app/company";
+import { useCompany, mayUse } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { Incomplete } from "@/components/app/screens/dispatch/shared";
-import { ChevronDown, ChevronLeft, ChevronRight, FunnelIcon, PanelLeftIcon, Plus, Sparkles, TriangleAlert, X } from "@/components/icons";
+import { ChevronDown, ChevronLeft, ChevronRight, FunnelIcon, Maximize, Minimize, PanelLeftIcon, Plus, Sparkles, TriangleAlert, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/app/use-now";
-import { DEFAULT_LAYERS, EMPTY_STATE, LAYER_IDS, LAYER_LABEL, parsePreferences, parseState, preferencesKey, rangeFor, stepDate, VIEW_LABEL, VIEWS, writeState, type CalendarState, type LayerId, type View } from "@/lib/app/calendar";
+import { DEFAULT_LAYERS, EMPTY_STATE, LAYER_IDS, LAYER_LABEL, parsePreferences, parseState, preferencesKey, rangeFor, serializePreferences, stepDate, VIEW_LABEL, VIEWS, writeState, type CalendarState, type LayerId, type View } from "@/lib/app/calendar";
 import { localDate, whenLabel } from "@/lib/app/format";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
@@ -47,7 +47,7 @@ function usePreferences(companyId: string) {
   });
   const remember = (state: CalendarState) => {
     try {
-      window.localStorage.setItem(key, JSON.stringify({ view: state.view, layers: state.layers }));
+      window.localStorage.setItem(key, serializePreferences(state.view, state.layers ?? DEFAULT_LAYERS));
     } catch {
       // Private browsing or a full disk: Calendar still works, it just is not remembered.
     }
@@ -55,17 +55,16 @@ function usePreferences(companyId: string) {
   return { saved, remember };
 }
 
+const NARROW = "(max-width: 767px)";
+function subscribeNarrow(onStoreChange: () => void) {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", onStoreChange);
+  return () => query.removeEventListener("change", onStoreChange);
+}
+
 /** On a narrow screen the default is the readable list, not a seven-column grid. */
 function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return narrow;
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
 }
 
 // ── Filters ─────────────────────────────────────────────────────────────────────────────────────────
@@ -124,6 +123,7 @@ const MENU_GROUP = "px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground";
  * own events. Office creates visits, bookings and Dispatch's dated tasks.
  */
 function CreateMenu({ manager, onCreate, button }: { manager: boolean; onCreate: (what: Creating) => void; button: React.RefObject<HTMLButtonElement | null> }) {
+  const hiring = mayUse(useCompany(), "recruiting");
   const [open, setOpen] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -200,7 +200,7 @@ function CreateMenu({ manager, onCreate, button }: { manager: boolean; onCreate:
               </Link>
               {entry("inspection", "Inspection", "A quality inspection at a property, by a member or lead cleaner.")}
               <p className={MENU_GROUP} role="presentation">Team</p>
-              {entry("interview", "Interview", "For an applicant Recruiter is waiting to interview.")}
+              {hiring ? entry("interview", "Interview", "For an applicant Recruiter is waiting to interview.") : null}
               {entry("training", "Training session", "For new hires and cleaners, linked to their onboarding.")}
               {entry("unavailable", "Unavailable time", "An Owner or Manager away. Blocks only them.")}
               <p className={MENU_GROUP} role="presentation">Business</p>
@@ -352,6 +352,8 @@ export function CalendarScreen() {
   const layers: LayerId[] = state.layers ?? saved.layers ?? [...DEFAULT_LAYERS];
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
+  /** The whole window: the sidebar and the header step aside (globals.css) until Escape or the button. */
+  const [whole, setWhole] = useState(false);
   const [creating, setCreating] = useState<Creating | null>(null);
   const [moving, setMoving] = useState<{ item: Item; to: { startsAt: number; endsAt: number } } | null>(null);
   // Where the keyboard goes back to: the Create button after a form it opened, the view after a day is chosen.
@@ -402,12 +404,14 @@ export function CalendarScreen() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  // Keyboard: T for today, the arrows for the previous and next range, when focus is not in a field.
+  // Keyboard: F for the whole window, Escape to leave it, T for today, the arrows for the previous and next range, when focus is not in a field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.altKey || event.ctrlKey || event.metaKey || !now) return;
       if (target && (target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]") !== null)) return;
+      if (event.key === "Escape") return setWhole(false);
+      if (event.key === "f" || event.key === "F") return setWhole((before) => !before);
       if (event.key === "t" || event.key === "T") update({ date: null });
       else if (event.key === "ArrowLeft" && event.shiftKey) update({ date: stepDate(state.view, state.date, -1, now, timezone) });
       else if (event.key === "ArrowRight" && event.shiftKey) update({ date: stepDate(state.view, state.date, 1, now, timezone) });
@@ -416,6 +420,12 @@ export function CalendarScreen() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Beside the calendar only while something needs a person: otherwise the calendar has the width.
+  const rail = railOpen && attentionCount > 0;
+  const google = data?.external ?? null;
+  const unread = google?.calendars.find((row) => row.problem) ?? null;
+  const beyond = Boolean(range && google?.covers && layers.includes("external") && (range.to > google.covers.to || range.from < google.covers.from));
+
   const allowed = (data?.layers ?? (manager ? LAYER_IDS : ["jobs", "availability", "deadlines"])) as LayerId[];
   const customers = data ? [...new Map(data.items.filter((item) => item.customerId && item.customerName).map((item) => [item.customerId!, item.customerName!])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
   const activeFilters = [state.cleaner, state.member, state.customer, state.status, state.agent].filter(Boolean).length;
@@ -423,7 +433,9 @@ export function CalendarScreen() {
   const dispatchSchedule = linkTo("dispatch.schedule");
 
   return (
-    <div className="grid gap-3">
+    // Calendar fills the window under the header (or all of it), and each view scrolls inside its own frame. On a phone it is a
+    // page that scrolls, edge to edge.
+    <div data-page="full" data-whole-window={whole || undefined} className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex min-w-0 flex-col gap-3 px-3 pt-4 pb-3 sm:-mt-6 sm:px-4 lg:h-[calc(100dvh-var(--app-chrome-height))] lg:min-h-[36rem]">
       {/* The toolbar: compact, and it wraps rather than scrolls on a narrow screen. */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="mr-1 font-heading text-[1.625rem] leading-8 text-strong">Calendar</h1>
@@ -480,8 +492,14 @@ export function CalendarScreen() {
             Filters
             {activeFilters > 0 ? <span className="rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white tabular-nums">{activeFilters}</span> : null}
           </Button>
-          <Button variant="ghost" size="icon-sm" className="hidden @7xl/main:inline-flex" aria-label={railOpen ? "Hide Needs attention" : "Show Needs attention"} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
-            <PanelLeftIcon className="rotate-180" aria-hidden />
+          {attentionCount > 0 ? (
+            <Button variant="ghost" size="icon-sm" className="hidden @7xl/main:inline-flex" aria-label={railOpen ? "Hide Needs attention" : `Show Needs attention, ${attentionCount}`} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
+              <PanelLeftIcon className="rotate-180" aria-hidden />
+            </Button>
+          ) : null}
+          <Button variant="outline" size="sm" className="max-lg:hidden" onClick={() => setWhole((before) => !before)} aria-pressed={whole} aria-keyshortcuts="F" title={whole ? "Show the menu again (Esc)" : "Use the whole window (F)"}>
+            {whole ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+            {whole ? "Exit full view" : "Expand"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => chat.openChat()} title="Opens Chat, told which dates you are looking at. It answers from the Calendar with your permissions.">
             <Sparkles aria-hidden />
@@ -511,6 +529,7 @@ export function CalendarScreen() {
               );
             })}
           </fieldset>
+          {data ? <p className="order-last text-xs text-muted-foreground">Visits keep {data.bufferMinutes} minutes between them for each cleaner. That is the company&apos;s setting, not a measured drive: travel time is not looked up.</p> : null}
           <div className="flex flex-wrap items-end gap-3">
             <FilterSelect
               label="Cleaner or crew"
@@ -532,10 +551,10 @@ export function CalendarScreen() {
       ) : null}
 
       {data?.limits.length ? <Incomplete what={`records (${data.limits.map((row) => row.source).join(", ")})`} /> : null}
-      {data?.external && layers.includes("external") && data.external.state !== "connected" ? (
+      {data?.external && layers.includes("external") && (data.external.state === "reconnect" || unread) ? (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {data.external.state === "reconnect" ? `Google Calendar for ${data.external.email ?? "the company"} needs to be reconnected, so busy times are not shown. Calendar works without it.` : "No Google Calendar is connected, so outside busy times are not shown. Calendar works without one."}
+          {data.external.state === "reconnect" ? `Google Calendar for ${data.external.email ?? "the company"} needs to be reconnected, so its events are not shown. Calendar works without it.` : `${unread!.label} can’t be read: ${unread!.problem}`}
           {manager ? (
             <Link href="/app/settings/integrations" className="shrink-0 font-medium text-brand-300 underline-offset-4 hover:underline">
               Integrations
@@ -547,19 +566,20 @@ export function CalendarScreen() {
       {/* Needs attention is a line that opens until the main column has room for a rail beside a readable week
           (80rem of content, from about 1536px with the sidebar open); then it is the rail. */}
       {attentionCount > 0 ? (
-        <details className="rounded-xl border border-destructive/30 bg-destructive/5 @7xl/main:hidden">
+        <details className="shrink-0 rounded-xl border border-destructive/30 bg-destructive/5 @7xl/main:hidden">
           <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-destructive-foreground">
             <TriangleAlert className="size-4" aria-hidden />
             {attentionCount} {attentionCount === 1 ? "thing needs" : "things need"} attention
           </summary>
-          <div className="p-2">
+          <div className="p-2 lg:max-h-[40dvh] lg:overflow-y-auto">
             <Attention items={attention} waiting={data?.waiting ?? null} manager={manager} timezone={timezone} now={now} onOpen={onOpen} onMove={(item, to) => setMoving({ item, to })} onBookInterview={() => setCreating("interview")} />
           </div>
         </details>
       ) : null}
 
-      <div className={cn("grid items-start gap-3", railOpen && "@7xl/main:grid-cols-[minmax(0,1fr)_18rem]")}>
-        <section ref={viewRegion} id={`${tabsId}-panel`} role="tabpanel" tabIndex={-1} aria-label={`${VIEW_LABEL[state.view]} view, ${range?.label ?? ""}`} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-brand-500">
+      <div className={cn("grid gap-3 lg:min-h-0 lg:flex-1", rail && "@7xl/main:grid-cols-[minmax(0,1fr)_18rem]")}>
+        <section ref={viewRegion} id={`${tabsId}-panel`} role="tabpanel" tabIndex={-1} aria-label={`${VIEW_LABEL[state.view]} view, ${range?.label ?? ""}`} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-brand-500">
+          <div className="min-h-0 flex-1">
           {data === undefined || !range ? (
             <div className="grid gap-2 p-5" aria-busy="true">
               <Skeleton className="h-8" />
@@ -579,18 +599,19 @@ export function CalendarScreen() {
           ) : (
             <TimeGrid range={range} items={visible} timezone={timezone} now={now} onOpen={onOpen} dense={state.view === "week"} canMove={canMove} onMove={(item, to) => setMoving({ item, to })} />
           )}
+          </div>
           {data && visible.length === 0 && state.view !== "agenda" ? (
             <p className="border-t border-border px-5 py-3 text-center text-xs text-muted-foreground">Nothing is scheduled here with the layers and filters chosen.</p>
           ) : null}
         </section>
-        {railOpen ? (
-          <aside className="hidden @7xl/main:block" aria-label="Needs attention">
+        {rail ? (
+          <aside className="hidden min-h-0 overflow-y-auto @7xl/main:block" aria-label="Needs attention">
             <Attention items={attention} waiting={data?.waiting ?? null} manager={manager} timezone={timezone} now={now} onOpen={onOpen} onMove={(item, to) => setMoving({ item, to })} onBookInterview={() => setCreating("interview")} onClose={() => setRailOpen(false)} />
           </aside>
         ) : null}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {LAYER_IDS.filter((layer) => layers.includes(layer) && allowed.includes(layer)).map((layer) => (
           <span key={layer} className="inline-flex items-center gap-1.5">
             <span className={cn("size-2.5 rounded-sm", LAYER_LOOK[layer].swatch)} aria-hidden />
@@ -606,12 +627,21 @@ export function CalendarScreen() {
         <span className="inline-flex items-center gap-1.5">
           <TimingMark item={{ timing: "due", problems: [] }} /> Due date
         </span>
+        {beyond ? <span>Google events are read for the last month and the next three.</span> : null}
+        {manager && google?.state === "connected" && google.calendars.length === 0 ? (
+          <Link href="/app/settings/integrations?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+            Choose Google calendars to show
+          </Link>
+        ) : manager && google?.state === "not_connected" ? (
+          <Link href="/app/settings/integrations?tool=calendar" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+            Connect Google Calendar
+          </Link>
+        ) : null}
         {dispatchSchedule ? (
           <Link href={dispatchSchedule} className="ml-auto font-medium text-brand-300 underline-offset-4 hover:underline">
             Staffing view in Dispatch › Schedule
           </Link>
         ) : null}
-        {data ? <span className="w-full">Visits keep {data.bufferMinutes} minutes between them for each cleaner. That is the company&apos;s setting, not a measured drive: travel time is not looked up.</span> : null}
       </footer>
 
       <ItemPanel item={selected} missing={Boolean(selectedKey) && data !== undefined && selected === null} timezone={timezone} onClose={closeItem} />

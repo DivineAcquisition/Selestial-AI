@@ -23,6 +23,7 @@ import { agentsOf, PURPOSE_INFO, purposesOf, sharesGoogleGrant } from "./lib/inb
 import { returnOrigin } from "./lib/invitations";
 import { notifyMembers } from "./lib/notify/route";
 import { accessToken, authorizationUrl, googleApp, revokeToken } from "./lib/recruiter/gmail";
+import { endGrant, REVOKE_AGAIN } from "./lib/google/oauth";
 import { INBOX_PURPOSES, inboxPurposeValidator, type InboxPurpose } from "./lib/recruiter/schema";
 import { hashToken, randomToken, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { DAY } from "./lib/recruiter/settings";
@@ -137,19 +138,30 @@ async function ownInbox(ctx: MutationCtx & { companyId: Id<"companies"> }, id: I
   return row;
 }
 
+/**
+ * What an inbox is for, changed for a person who may decide it (the Owner): in Connected apps, by approving a Prospector
+ * campaign that sends from it, or by approving Chat's preview. The one place it is written.
+ */
+export async function setPurposesAs(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, row: Doc<"mailboxConnections">, chosen: readonly InboxPurpose[], via?: "campaign" | "chat"): Promise<InboxPurpose[]> {
+  const purposes = cleanPurposes(chosen);
+  await ctx.db.patch(row._id, { purposes });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.updated", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row._id }, data: { purposes: purposes.join(","), ...(via ? { via } : {}) } });
+  // A purpose given or taken away: messages waiting for this inbox go the way they should now.
+  await resumeWaiting(ctx, ctx.companyId);
+  return purposes;
+}
+
 /** Changes what an inbox is for, or the label it's read inside, without going back to Google. */
 export const update = ownerMutation({
   args: { connectionId: v.id("mailboxConnections"), purposes: v.array(inboxPurposeValidator), label: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
     const row = await ownInbox(ctx, args.connectionId);
     if (row.status === "disconnected") throw userError("This inbox is disconnected. Connect it again to use it.");
-    const purposes = cleanPurposes(args.purposes);
+    cleanPurposes(args.purposes);
     const folder = args.label === undefined ? row.folder : args.label === null ? undefined : optionalText(args.label, "The label", 200);
     // A different label is a different reading boundary: the next read starts the window again with it (filing skips what it has).
-    await ctx.db.patch(row._id, { purposes, folder, ...(folder !== row.folder ? { cursor: undefined, ...(row.discovery === "label" || folder ? { discovery: folder ? ("label" as const) : ("search" as const) } : {}) } : {}) });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.updated", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row._id }, data: { purposes: purposes.join(",") } });
-    // A purpose taken away: messages waiting for this inbox under it go another way now.
-    await resumeWaiting(ctx, ctx.companyId);
+    await ctx.db.patch(row._id, { folder, ...(folder !== row.folder ? { cursor: undefined, ...(row.discovery === "label" || folder ? { discovery: folder ? ("label" as const) : ("search" as const) } : {}) } : {}) });
+    await setPurposesAs(ctx, row, args.purposes);
     return null;
   },
 });
@@ -211,18 +223,38 @@ export async function disconnectInboxesForDeletion(ctx: MutationCtx, companyId: 
 }
 
 export const revokeGrant = internalAction({
-  args: { connectionId: v.id("mailboxConnections"), sealed: v.string() },
+  args: { connectionId: v.id("mailboxConnections"), sealed: v.string(), attempt: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const app = googleApp();
     const token = await unseal(args.sealed, args.connectionId);
     let revoked = false;
+    let again = false;
     if (app && token) {
       // Revoking with the access token or the refresh token ends the same grant; the refresh token always works.
-      revoked = await revokeToken(token).catch(() => false);
+      const outcome = await endGrant(token);
+      revoked = outcome === "ended";
+      again = outcome === "again";
       if (!revoked) revoked = await accessToken(app, token).then((access) => revokeToken(access)).catch(() => false);
     }
-    await ctx.runMutation(internal.inboxes.revokeRecorded, { connectionId: args.connectionId, revoked });
+    const attempt = args.attempt ?? 0;
+    if (!revoked && again && attempt < REVOKE_AGAIN.length) await ctx.scheduler.runAfter(REVOKE_AGAIN[attempt], internal.inboxes.revokeRetry, { connectionId: args.connectionId, sealed: args.sealed, attempt: attempt + 1 });
+    else await ctx.runMutation(internal.inboxes.revokeRecorded, { connectionId: args.connectionId, revoked });
     return revoked;
+  },
+});
+
+/**
+ * Google wasn't answering when an inbox was disconnected, so it is asked again. Not once the account is connected here
+ * again: ending the grant would end that connection too.
+ */
+export const revokeRetry = internalMutation({
+  args: { connectionId: v.id("mailboxConnections"), sealed: v.string(), attempt: v.number() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.connectionId);
+    if (!row || row.status !== "disconnected") return null;
+    if (await sharesGoogleGrant(ctx, row.companyId, row.address, row._id)) await ctx.db.patch(row._id, { grant: "kept_shared" });
+    else await ctx.scheduler.runAfter(0, internal.inboxes.revokeGrant, args);
+    return null;
   },
 });
 

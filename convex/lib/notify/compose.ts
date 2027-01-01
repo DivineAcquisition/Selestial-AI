@@ -28,7 +28,7 @@ import { appOrigin } from "../invitations";
 import { quietUntil } from "../messaging/policy";
 import { roleOf } from "../roles";
 import { lockDueAt, stopDueAt } from "../billing/lock";
-import { EARLY_OFFER, PLANS } from "../billing/catalog";
+import { EARLY_OFFER, earlyCentsOf, PLANS } from "../billing/catalog";
 import { CATEGORY_INFO, EVENT_INFO, NIGHT, type NoticeFacts } from "./catalog";
 import { emailOn, noticeSuppression, preferencesOf, SUPPRESSION_WORDS } from "./preferences";
 import { unsubscribable } from "./route";
@@ -1635,6 +1635,7 @@ async function planPriceChange(ctx: MutationCtx, company: Doc<"companies">, ref:
   if (!account?.plan || account.subscription.endsAt !== null) return { problem: "The plan is ending, so its price won't change." };
   const date = dateOnly(row.offerEndsAt, c.timezone);
   const full = money(EARLY_OFFER_FULL_CENTS);
+  const early = money(earlyCentsOf(account.autumnPlanId));
   return alertEmail({
     ...c,
     eyebrow: "Billing",
@@ -1643,11 +1644,11 @@ async function planPriceChange(ctx: MutationCtx, company: Doc<"companies">, ref:
     because: "you're the Owner, and the plan price is part of your account",
     subject: `Your Selestial price changes to ${full} a month on ${date}`,
     heading: `Your early-user price ends on ${date}`,
-    body: `Your first 12 months of Operate at ${money(EARLY_OFFER_CENTS)} a month end on ${date}. From that date Operate is ${full} a month, charged on your usual billing day. Nothing else changes: the same agents, features and monthly credits.`,
+    body: `Your first 12 months of Operate at ${early} a month end on ${date}. From that date Operate is ${full} a month, charged on your usual billing day. Nothing else changes: the same agents, features and monthly credits.`,
     note: "You don't need to do anything. If you'd rather not continue, you can cancel in Plan & usage before that date and the plan stays active until it.",
     facts: [
       { label: "Changes on", value: date },
-      { label: "Price until then", value: `${money(EARLY_OFFER_CENTS)} a month` },
+      { label: "Price until then", value: `${early} a month` },
       { label: "Price from then", value: `${full} a month` },
     ],
     button: { label: "Open Plan & Usage", path: "/app/settings/billing" },
@@ -1659,6 +1660,11 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
   const id = ref ? ctx.db.normalizeId("earlyOffers", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id || row.state !== "claimed" || !row.offerEndsAt) return { problem: "The founding price is no longer on this plan." };
+  const account = await ctx.db
+    .query("billingAccounts")
+    .withIndex("by_company_env", (q) => q.eq("companyId", company._id).eq("env", row.env))
+    .unique();
+  const early = money(earlyCentsOf(account?.autumnPlanId));
   const date = dateOnly(row.offerEndsAt, c.timezone);
   return alertEmail({
     ...c,
@@ -1668,10 +1674,10 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
     because: "you're the Owner, and the plan price is part of your account",
     subject: "Your Selestial founding access is confirmed",
     heading: "Welcome, founding customer",
-    body: `Your first payment went through, so your founding price of ${money(EARLY_OFFER_CENTS)} a month applies until ${date}. From then Operate is ${money(EARLY_OFFER_FULL_CENTS)} a month. Sales, Recruiter, Dispatch and Retention are on your plan, and Quality is included for as long as you keep a plan.`,
+    body: `Your first payment went through, so your founding price of ${early} a month applies until ${date}. From then Operate is ${money(EARLY_OFFER_FULL_CENTS)} a month. Sales, Recruiter, Dispatch and Retention are on your plan, and Quality is included for as long as you keep a plan.`,
     note: "Next: setup. Tell Selestial about your services, prices and how you book, and bring over your customer records when you're ready. Nothing goes live until you release it.",
     facts: [
-      { label: "Founding price", value: `${money(EARLY_OFFER_CENTS)} a month` },
+      { label: "Founding price", value: `${early} a month` },
       { label: "Until", value: date },
       { label: "Then", value: `${money(EARLY_OFFER_FULL_CENTS)} a month` },
     ],
@@ -1754,7 +1760,6 @@ async function planSubscription(ctx: MutationCtx, company: Doc<"companies">, ref
   return { problem: "Unknown subscription notice." };
 }
 
-const EARLY_OFFER_CENTS = EARLY_OFFER.monthlyCents;
 const EARLY_OFFER_FULL_CENTS = PLANS[EARLY_OFFER.plan].monthlyCents;
 
 function dateOnly(at: number, timezone: string): string {

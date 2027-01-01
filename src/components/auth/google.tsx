@@ -18,7 +18,7 @@ import { enter, goOn, useNext } from "@/components/auth/flow";
 import { LooseEnd, TeamGathers, YourLine } from "@/components/art/arrive";
 import { AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
-import { splitName } from "@/lib/auth/password";
+import { nameProblem, splitName } from "@/lib/auth/password";
 import { asksPhone, onlyPhoneLeft } from "@/lib/auth/phone";
 import { AUTH, withNext, withParam } from "@/lib/auth/routes";
 
@@ -142,6 +142,7 @@ export function ContinueScreen() {
   const { isLoaded, isSignedIn } = useAuth();
   const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState<string | null>(null);
+  const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [entering, setEntering] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
@@ -157,9 +158,11 @@ export function ContinueScreen() {
   }, [phoneNext, next, router]);
   const shownName = name ?? [signUp?.firstName, signUp?.lastName].filter(Boolean).join(" ");
 
+  const nameMissing = needsName ? nameProblem(shownName) : null;
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !signUp || !agreed) return;
+    if (busy || !signUp || !agreed || nameMissing !== null) return;
     setBusy(true);
     setProblem(null);
     const { firstName, lastName } = splitName(shownName);
@@ -239,11 +242,11 @@ export function ContinueScreen() {
       }
     >
       <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
-        {needsName ? <TextField label="Full name" name="name" value={shownName} onChange={(event) => setName(event.target.value)} autoComplete="name" required maxLength={120} /> : null}
+        {needsName ? <TextField label="Full name" name="name" value={shownName} onChange={(event) => setName(event.target.value)} onBlur={() => setNameTouched(shownName.trim() !== "")} autoComplete="name" required maxLength={120} error={nameTouched || (name === null && shownName !== "") ? nameMissing : null} /> : null}
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy || entering} />
         {problem ? <Notice tone="error">{problem.message}</Notice> : null}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || (needsName && shownName.trim() === "")}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || nameMissing !== null} hint={nameMissing ? (shownName.trim() === "" ? "Enter your name to continue." : "Add your last name to continue.") : !agreed ? "Agree to the terms to continue." : undefined}>
           {stops === 3 ? "Continue" : "Create account"}
         </SubmitButton>
       </form>

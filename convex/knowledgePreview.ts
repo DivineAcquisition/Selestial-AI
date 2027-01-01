@@ -18,6 +18,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -150,7 +151,7 @@ export const answer = internalAction({
       await ctx.runMutation(internal.knowledgePreview.ended, { previewId: args.previewId, note: reserved.message });
       return null;
     }
-    const outcome = await previewAnswer({ question: job.question, reader: job.reader, external: job.external, knowledge: job.knowledge, refs: job.refs });
+    const outcome = await previewAnswer(paidAi(ctx, { payer: { executionId: job.executionId }, agent: "knowledge", what: "knowledge.preview_answer" }), { question: job.question, reader: job.reader, external: job.external, knowledge: job.knowledge, refs: job.refs });
     if (!outcome.ok) {
       await ctx.runMutation(internal.knowledgePreview.ended, { previewId: args.previewId, note: outcome.note });
       return null;

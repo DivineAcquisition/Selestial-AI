@@ -11,6 +11,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -261,7 +262,7 @@ export const sync = internalAction({
     if (!(await ctx.runMutation(internal.recruiterInbox.lease, { connectionId: args.connectionId }))) return null;
     // What this run did, recorded whatever happens: the screens show real runs, never a guess.
     const runId = await ctx.runMutation(internal.recruiterInbox.startRun, { connectionId: args.connectionId });
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: start.companyId }, agent: "recruiter", what: "recruiter.hiring_email_read" }));
     const report = { outcome: "failed" as "read" | "partial" | "failed", filed: 0, opened: 0, possible: 0, problem: undefined as string | undefined };
     try {
       const opened = await openConnector(ctx, args.connectionId, start.provider);

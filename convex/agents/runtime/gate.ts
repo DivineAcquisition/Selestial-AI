@@ -24,6 +24,8 @@ import { requestApproval } from "../../lib/approvalQueue";
 import { authorityFor } from "../../lib/authority";
 import { grantFor } from "../../lib/controls/grants";
 import { check, InputError } from "../../lib/chat/fields";
+import { fitJson, roomFor } from "../../lib/chat/fit";
+import { innerCall } from "./stepWords";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
 import { aboveCeiling, collabStop } from "../collab/guard";
@@ -36,7 +38,7 @@ import type { Agent } from "../../lib/statuses";
 import { personStopReason } from "./person";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
-import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
+import { authorizesFor, MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
 /** How long a proposal waits for a decision. Urgent ones are for work happening soon. */
@@ -103,8 +105,8 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
   });
 }
 
-function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[]): CallAnswer {
-  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
+function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[], room?: number): CallAnswer {
+  return { content: fitJson(body, room), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
 }
 
 
@@ -345,7 +347,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   if (tool.risk === "read") {
     const done = await tool.execute(tctx, input);
     await logStep(ctx, run, { ...base, decision: "read", input, output: outputOf(done), ...(done.ok ? { display: done.display } : {}) });
-    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images) : answer({ status: "not_found", why: done.why }, true);
+    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images, roomFor(innerCall(tool.name, input).name)) : answer({ status: "not_found", why: done.why }, true);
   }
 
   // 4b. A run started under a contract (a handoff) takes only the actions the contract lists. Internal writes that
@@ -427,7 +429,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       action: tool.action!,
       summary: review.summary.slice(0, 1000),
       reason: `${why} ${lastReasoning(run)}`.trim().slice(0, 2000),
-      authorizes: `Exactly this, once: ${review.summary}`.slice(0, 2000),
+      authorizes: authorizesFor(review),
       ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
       decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
       proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}), ...(review.ownerOnly || tool.risk === "money" ? { ownerOnly: true } : {}) },

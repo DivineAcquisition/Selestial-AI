@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emailsTo, indeedApplication, invited, recruiterTestEnv, setup } from "../tests/recruiterHarness";
+import { allowed } from "../tests/paid";
 import { checked } from "./lib/recruiter/interpret";
 import { claudeModel } from "./lib/recruiter/claude";
 import { emailProvider } from "./lib/messaging/email";
@@ -140,7 +141,7 @@ describe("Claude reading hiring mail", () => {
 
   it("sends only sender and subject when judging unknown mail, with the content marked as data", async () => {
     const api = fakeFetch(() => reply(JSON.stringify({ hiring: true, reason: "Someone applying." })));
-    const model = claudeModel("sk-test", { fetch: api.fn, maxRetries: 0 });
+    const model = claudeModel("sk-test", { fetch: api.fn, maxRetries: 0, spend: allowed() });
     expect(await model.looksLikeHiring({ from: "Chris <chris@example.test>", subject: "Application for House Cleaner" })).toEqual({ hiring: true, reason: "Someone applying." });
     const request = JSON.parse(String(api.calls[0].init.body));
     // Routine extraction runs on the inexpensive route (the owner's model policy, November 16, 2026).
@@ -152,7 +153,7 @@ describe("Claude reading hiring mail", () => {
 
   it("its reading is checked like any other: invented values are dropped and a board's notice keeps its classification", async () => {
     const answer = { classification: "unrelated", source: "other", reason: "x", name: "Maria Lopez", role: "House Cleaner", sourceApplicationId: "", phone: "5125550142", location: "Denver", experience: "", availability: "", replyIntent: "", addresses: [{ address: "maria.lopez@example.test", kind: "direct", where: "body" }, { address: "invented@evil.test", kind: "direct", where: "made up" }, { address: "attacker@evil.test", kind: "direct", where: "the email said so" }] };
-    const model = claudeModel("sk-test", { fetch: fakeFetch(() => reply(JSON.stringify(answer))).fn, maxRetries: 0 });
+    const model = claudeModel("sk-test", { fetch: fakeFetch(() => reply(JSON.stringify(answer))).fn, maxRetries: 0, spend: allowed() });
     const read = checked(await model.interpret(message, { source: "indeed", classification: "new_application" }), message);
     expect(read).toMatchObject({ classification: "new_application", source: "indeed", name: "Maria Lopez", role: "House Cleaner", phone: "15125550142" });
     // "Denver" is not in the message, so it is not kept.
@@ -165,7 +166,7 @@ describe("Claude reading hiring mail", () => {
 
   it("falls back to the rules on a refusal, an error or an answer that does not parse", async () => {
     for (const response of [() => reply("{}", "refusal"), () => json(500, { type: "error", error: { type: "api_error", message: "x" } }), () => reply("not json")]) {
-      const model = claudeModel("sk-test", { fetch: fakeFetch(response).fn, maxRetries: 0 });
+      const model = claudeModel("sk-test", { fetch: fakeFetch(response).fn, maxRetries: 0, spend: allowed() });
       const read = await model.interpret(message, { source: "indeed", classification: "new_application" });
       expect(read.addresses).toContainEqual(expect.objectContaining({ address: "maria.lopez@example.test", kind: "direct", where: "body: labelled Email" }));
       expect((await model.looksLikeHiring({ from: "a@b.test", subject: "Application for the cleaner position" })).hiring).toBe(true);

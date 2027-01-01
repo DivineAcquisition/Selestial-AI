@@ -21,6 +21,7 @@
  * NOT VERIFIED against the live API in this build.
  */
 
+import { noSpend } from "../aiBudget/paid";
 import { costMicros } from "../../agents/runtime/provider";
 import { selectBest, type BestOfNResult, type Drawer, type SelectionSpec } from "../../intelligence/bestOfN";
 import { REGISTRY } from "../ai/registry";
@@ -220,7 +221,7 @@ ${strip(plainText(input.message, 3000))}
 }
 
 function claudeDrafter(apiKey: string, meter?: UsageMeter): ReplyDrafter {
-  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch, spend: meter?.spend ?? noSpend });
   return {
     name: "claude",
     async draft(input) {

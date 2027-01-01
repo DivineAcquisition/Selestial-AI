@@ -178,6 +178,43 @@ describe("connecting Google", () => {
     expect(await as.mutation(api.google.disconnect, { companyId, feature: "business_profile" })).toMatchObject({ revokedAtGoogle: true });
   });
 
+  it("asks Google again to end access while Google is down, and never once the account is connected here again", async () => {
+    vi.useFakeTimers();
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    const settled = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+    const failures = () => t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "google.revoke_failed").length);
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    let down = 2;
+    let google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => (down-- > 0 ? { status: 503, body: { error: "unavailable" } } : { body: {} }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(3);
+    expect(await failures()).toBe(0);
+
+    // Down for good: about a day of tries, then the record says the access may still be open.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(5);
+    expect(await failures()).toBe(1);
+
+    // Connected again before the next try: ending the old grant would end the new one.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("googleConnections").collect()) await ctx.db.patch(row._id, { status: "connected" });
+    });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    expect(await failures()).toBe(1);
+    vi.useRealTimers();
+  });
+
   it("refuses a resource for a feature that was not granted, and checks access with Google before calling it verified", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
@@ -493,6 +530,49 @@ describe("Chat's Google tools", () => {
       expect(status).toMatchObject({ status: "done", data: { connected: false } });
       expect(tool("publish_google_review_reply")).toMatchObject({ confirm: true, minimumRole: "manager" });
     });
+  });
+});
+
+describe("Gmail, in Chat and to every agent", () => {
+  it("is reported when it is connected, and the Owner opens it to more agents with one approval", async () => {
+    const { GOOGLE_TOOLS } = await import("./lib/chat/googleTools");
+    const { agentContext } = await import("./intelligence/context");
+    const { businessContext } = await import("./lib/chat/business");
+    const t = start();
+    const { companyId } = await company(t, "owner", "Alpha");
+    const chat = (name: string, args: Record<string, unknown> = {}, step: "preview" | "run" = "run") =>
+      t.run(async (ctx) => {
+        const row = (await ctx.db.get(companyId))!;
+        const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!;
+        const tool = GOOGLE_TOOLS.find((candidate) => candidate.name === name)!;
+        const toolCtx = { ...ctx, company: row, member, role: "owner" as const, conversationId: "c" as never, runId: "r" as never, idempotencyKey: "k" };
+        return step === "preview" ? tool.preview!(toolCtx, args) : tool.run(toolCtx, args);
+      });
+    const facts = () => t.run(async (ctx) => ({ agent: await agentContext(ctx, companyId, "prospector"), chat: await businessContext(ctx, (await ctx.db.get(companyId))!, "owner") }));
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/No Gmail is connected/) });
+    expect((await facts()).chat).toContain("no Gmail is connected");
+
+    const id = await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!;
+      return ctx.db.insert("mailboxConnections", { companyId, provider: "gmail", address: "hello@alpha.example", sources: [], processFrom: 0, status: "connected", failures: 0, canSend: true, purposes: ["sales"], createdBy: member._id, createdAt: 0 });
+    });
+    expect(await chat("google_status")).toMatchObject({ summary: "Google tools connected: Gmail (hello@alpha.example)", data: { connected: true, gmail: [{ address: "hello@alpha.example", maySend: true, usedFor: ["Sales"], notUsedFor: expect.arrayContaining(["Outreach"]) }] } });
+    for (const text of Object.values(await facts())) expect(text).toContain("Gmail hello@alpha.example is connected for Sales and may send.");
+
+    const preview = await chat("share_gmail_with_agents", {}, "preview");
+    expect(preview).toMatchObject({ status: "needs_approval", preview: { summary: "Let Recruiter, Retention, Dispatch, Prospector use hello@alpha.example", lines: expect.arrayContaining([expect.stringMatching(/^Outreach: /)]) } });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.purposes).toEqual(["sales"]);
+    await chat("share_gmail_with_agents");
+    expect((await t.run((ctx) => ctx.db.get(id)))!.purposes).toEqual(["sales", "hiring", "care", "operations", "outreach"]);
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/already used for/) });
+    // A second Gmail: it asks which, and never guesses.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(id))!;
+      void [_id, _creationTime];
+      await ctx.db.insert("mailboxConnections", { ...row, address: "jobs@alpha.example", purposes: ["hiring"] });
+    });
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/Ask which one/) });
+    expect(await chat("share_gmail_with_agents", { address: "jobs@alpha.example", purposes: ["outreach"] }, "preview")).toMatchObject({ status: "needs_approval", preview: { summary: "Let Prospector use jobs@alpha.example" } });
   });
 });
 

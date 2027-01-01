@@ -87,7 +87,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.decline_fixed_requirement": ready(["email"], {
     note: "Only on a yes/no or minimum you marked fixed and published, decided from the applicant's answers, never on judgment. Your published Terms and Security Overview say no agent rejects a worker; an applicant declined on a fixed requirement is the one opt-in exception. Rules on automated hiring decisions differ by state: have counsel review this, and that wording, before choosing anything above Ask me first.",
   }),
-  "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Selestial doesn't check a calendar for conflicts yet." }),
+  "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Times you are busy on a Google Calendar you connected are left out." }),
   "recruiter.advance_candidate": missing("Recruiter never moves a candidate forward on its own. A person decides after screening or the interview."),
   "recruiter.close_applications": ready([], { note: "Always waits for your approval. Nobody is contacted." }),
   "sales.publish_booking_form": ready([], { note: "Always waits for your approval." }),

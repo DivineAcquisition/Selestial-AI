@@ -2,7 +2,7 @@
 
 /**
  * Staff › Operations › Billing: the early-user offer (convex/earlyOffer.ts). How many of the 25 places are
- * used, which companies hold them, when each moves to $349 and whether that move is on Autumn's record, and a
+ * used, which companies hold them, when each moves to the full price and whether that move is on Autumn's record, and a
  * way to give back a place that was reserved and never paid. Releasing needs the billing.adjust capability; a
  * paid place can never be released.
  */
@@ -24,17 +24,20 @@ type Row = FunctionReturnType<typeof api.earlyOffer.overview>["rows"][number];
 const day = (at: number | null) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 
 const STATE: Record<Row["state"], { label: string; variant: "success" | "info" | "outline" | "warning" }> = {
-  claimed: { label: "Paying $199", variant: "success" },
+  claimed: { label: "Paying", variant: "success" },
   ended: { label: "Offer ended", variant: "outline" },
   reserved: { label: "Reserved, not paid", variant: "info" },
   expired: { label: "Reservation expired", variant: "warning" },
   released: { label: "Released", variant: "outline" },
 };
 
-function moveWords(row: Row): string {
-  if (row.state === "ended") return row.endReason === "cancelled" ? `Cancelled ${day(row.endedAt)}` : `Moved to $349 ${day(row.endedAt)}`;
+const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
+const stateWords = (row: Row) => (row.state === "claimed" && row.monthlyCents !== null ? `Paying ${dollars(row.monthlyCents)}` : STATE[row.state].label);
+
+function moveWords(row: Row, full: string): string {
+  if (row.state === "ended") return row.endReason === "cancelled" ? `Cancelled ${day(row.endedAt)}` : `Moved to ${full} ${day(row.endedAt)}`;
   if (row.state !== "claimed") return "—";
-  const when = `$349 from ${day(row.offerEndsAt)}`;
+  const when = `${full} from ${day(row.offerEndsAt)}`;
   if (row.switch === "scheduled") return `${when} · scheduled in Autumn`;
   if (row.switch === "failing") return `${when} · failing: ${row.switchProblem ?? "see incident"}`;
   if (row.switch === "requested") return `${when} · asked, not yet confirmed`;
@@ -59,7 +62,7 @@ export function EarlyOfferPanel() {
             {data.claimed} paid · {data.used - data.claimed} reserved awaiting payment · {data.env === "sandbox" ? "Sandbox" : "Production"}
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">$199 a month for 12 months, then $349, for the first 25 companies whose first payment succeeds. A paid place stays used after cancellation.</p>
+        <p className="text-xs text-muted-foreground">{dollars(data.monthlyCents)} a month for {data.months} months, then {dollars(data.fullCents)}, for the first {data.places} companies whose first payment succeeds. A company keeps the price it started at. A paid place stays used after cancellation.</p>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">No company holds or has reserved a place yet.</p>
         ) : (
@@ -71,7 +74,7 @@ export function EarlyOfferPanel() {
                   <th scope="col" className="px-4 py-1.5 font-medium sm:px-0">Company</th>
                   <th scope="col" className="py-1.5 font-medium">State</th>
                   <th scope="col" className="py-1.5 font-medium">Paid</th>
-                  <th scope="col" className="py-1.5 font-medium">Moves to $349</th>
+                  <th scope="col" className="py-1.5 font-medium">Moves to {dollars(data.fullCents)}</th>
                   <th scope="col" className="py-1.5 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -80,10 +83,10 @@ export function EarlyOfferPanel() {
                   <tr key={row.id} className="border-t border-border align-top">
                     <td className="px-4 py-2 font-medium text-strong sm:px-0">{row.company}</td>
                     <td className="py-2">
-                      <Badge variant={STATE[row.state].variant}>{STATE[row.state].label}</Badge>
+                      <Badge variant={STATE[row.state].variant}>{stateWords(row)}</Badge>
                     </td>
                     <td className="py-2 text-muted-foreground">{row.state === "reserved" || row.state === "expired" ? `Reserved ${day(row.reservedAt)}` : day(row.claimedAt)}</td>
-                    <td className={row.switch === "failing" ? "py-2 text-destructive-foreground" : "py-2 text-muted-foreground"}>{moveWords(row)}</td>
+                    <td className={row.switch === "failing" ? "py-2 text-destructive-foreground" : "py-2 text-muted-foreground"}>{moveWords(row, dollars(data.fullCents))}</td>
                     <td className="py-2 text-right">
                       {(row.state === "reserved" || row.state === "expired") && canRelease ? (
                         <Button size="sm" variant="outline" onClick={() => setReleasing(row)}>
@@ -111,7 +114,7 @@ function ReleaseForm({ row, onDone }: { row: Row; onDone: () => void }) {
   return (
     <form aria-label={`Release the place reserved by ${row.company}`} className="grid gap-3 rounded-xl border border-border p-4" onSubmit={(event) => (event.preventDefault(), void run(async () => (await release({ offerId: row.id as Id<"earlyOffers">, reason }), onDone())))}>
       <p className="text-sm text-strong">
-        Give back the place reserved by <span className="font-medium">{row.company}</span>. Only do this when they will not pay: if Autumn later reports the $199 payment anyway, it is honored and the place is used again.
+        Give back the place reserved by <span className="font-medium">{row.company}</span>. Only do this when they will not pay: if Autumn later reports the payment anyway, it is honored and the place is used again.
       </p>
       <Field label="Why" hint="Recorded with the release.">
         <TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} autoFocus />

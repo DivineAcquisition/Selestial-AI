@@ -114,7 +114,7 @@ export const APPLICANT_LIST_TOOLS: ChatTool[] = [
       }
       return {
         status: "done",
-        summary: `${listed.length} applicant${listed.length === 1 ? "" : "s"}${wanted ? ` in ${STAGE_WORDS[wanted]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
+        summary: `${more ? `The first ${listed.length} of more than ${listed.length}` : listed.length} applicant${listed.length === 1 ? "" : "s"}${wanted ? ` in ${STAGE_WORDS[wanted]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
         link: { href: args.waitingOnPerson === true ? "/app/agents/recruiter/applicants?who=you" : "/app/agents/recruiter/applicants", label: "Open Applicants" },
         data: { counts, applicants: listed, more, recruiterPaused: ctx.company.pausedAgents.includes("recruiter"), note: `${whole ? "Counts are of everyone in each stage" : "Counts are of the most recent applications in each stage"}, as they stand now. A stage is how far an application has come; who acts next is separate. For days, hours, role match or what is missing, use find_applicants.` },
       };

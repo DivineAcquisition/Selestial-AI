@@ -1,8 +1,7 @@
 # Test report
 
-**Result: the code passes on the hosted sandbox and in every check on this machine that has finished. One is still running: the
-two-day run, repeated on the final code (section 4b). Section 4b is the front-to-end run on a real Convex backend; the rest is the
-earlier in-memory work it adds to.**
+**Result: every check passes, on this machine and on the hosted sandbox. Section 4b is the front-to-end run on a real Convex
+backend; the rest is the earlier in-memory work it adds to.**
 
 Run on December 29 and 30, 2026. The earlier work ran on December 29 on one Linux machine with 4 cores and 15 GB: Node 22, Convex's in-memory test backend with the app's
 own functions, mocked providers and Chromium 159. People, companies and numbers are made up. No message, charge or deployment left
@@ -142,25 +141,31 @@ timing, or whether a button is on the page at all. These run the whole product o
 Settings. Cleaners take visits from the texts they get. The office moves one visit and cancels another. A customer replies STOP, and
 the office cancels hers. The backend is killed the day before. A cleaner says they are on the way, then late; the Owner and a
 Manager press "Approve and send" twice each, on two devices, at once. The visit is worked through and closed. Then two nights with
-reminders waiting: paused and resumed, and the deployment's switch turned off and on. All eight steps pass. Each person got each
+reminders waiting: paused and resumed, and the deployment's switch turned off and on. All eight steps pass in one run on `9550e0d6`. Each person got each
 message once, from the right company, and only by a way they had agreed to.
 
 **`days`: two days for four companies** that share customers and cleaners, compared with the separate ledger (section 4).
 
-| Seed 7919, before the last fix | |
-|---|---|
-| Visits, and buttons pressed | 64, and 719, of which 323 were repeats |
-| Things owed, and messages planned | 242, and 374 |
-| Taken by the stand-ins for Telnyx and Resend | 265 |
-| Compared with the ledger | 261, all agree |
-| Signed delivery reports | 1,331 |
-| Connections dropped, and the backend killed while sending | 129, and once |
-| Broken rules | 0 |
+Both seeds pass, on `9550e0d6`:
 
-Seed 1 agreed with the ledger on all 276, and left three to-dos the model didn't expect. The provider's answer to three texts was lost,
-and the test's clock went past the product's own ten-minute look at lost answers before it was due. The product then did what it
-should: it asked a person. The clock now waits for that look. *Both seeds are being repeated on the final code, and this table is to be
-replaced with theirs.*
+| | Seed 1 | Seed 7919 |
+|---|---|---|
+| Visits | 64 | 64 |
+| Buttons pressed, and how many were repeats | 758, 338 | 719, 323 |
+| Things owed | 272 | 242 |
+| Messages planned | 424 | 374 |
+| Taken by the stand-ins for Telnyx and Resend | 258 | 265 |
+| Compared with the ledger, all agreeing | 276 | 261 |
+| Signed delivery reports | 696 | 1,331 |
+| Connections dropped | 64 | 128 |
+| Backend killed while sending | once | once |
+| Left blocked, failed or unknown | 30 | 15 |
+| Minutes of work | 25 | 23 |
+| **Broken rules** | **0** | **0** |
+
+An earlier run of seed 1 left three to-dos the model didn't expect. The provider's answer to three texts was lost, and the test's clock
+went past the product's own ten-minute look at lost answers before it was due. The product did what it should: it asked a person. The
+clock now waits for that look.
 
 **`moments` on the hosted sandbox.** Four made-up companies, 96 visits, 228 presses in the same instant: reminders, moves,
 cancellations, a race of all three, STOP then a cancellation, on the way, late. The closing run, on `cc7d84d3`:

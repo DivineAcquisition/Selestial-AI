@@ -53,7 +53,7 @@ describe("provider readiness", () => {
     const s = await setup();
     process.env.GOOGLE_CLIENT_ID = "test-client";
     process.env.GOOGLE_CLIENT_SECRET = "test-secret";
-    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/integrations?tool=inbox" } });
+    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/integrations?tool=gmail" } });
     const id = await inbox(s.t, s.companyId, { status: "connected", canSend: true });
     expect((await s.report()).gmail_outreach.state).toBe("successful");
     await s.t.run((ctx) => ctx.db.patch(id, { canSend: false }));

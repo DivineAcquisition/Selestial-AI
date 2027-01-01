@@ -8,7 +8,9 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { AGENT_AREAS } from "./agents/runtime/person";
 import { owned } from "./lib/access";
+import { refuseChange } from "./lib/areas";
 import { requestApproval } from "./lib/approvalQueue";
 import { decisionNote, needsOneByOne, reasonsFor, type DecisionReason } from "./lib/approvalReasons";
 import { keepAvoidRule } from "./approvalRules";
@@ -86,6 +88,7 @@ export const get = managerQuery({
  * one is a recommendation: deciding records the decision and a person carries it out.
  */
 export const decide = managerMutation({
+  anyArea: true,
   args: {
     approvalId: v.id("approvals"),
     decision: v.union(v.literal("approved"), v.literal("changed"), v.literal("skipped")),
@@ -121,6 +124,8 @@ type Checked = { reason: DecisionReason | null; note: string | undefined };
  */
 async function checkDecision(ctx: MutationCtx & MemberAccess, approval: Doc<"approvals">, args: DecisionInput): Promise<Checked> {
   if (approval.status !== "pending") throw userError(`This was already ${approval.status}.`);
+  // Deciding is doing: the agent's work has to be in the areas the Owner gave this person.
+  refuseChange(ctx.member, ctx.role, AGENT_AREAS[approval.agent]);
   // Who decides is the Owner's routing for this action (Agent Controls). It never lets anyone past an owner-only rule below.
   const routed = await mayDecide(ctx, ctx.company, approval.action, ctx.member);
   if (!routed.ok) throw userError(routed.words, "not_allowed");
@@ -202,6 +207,7 @@ export type BatchResult = { id: Id<"approvals">; ok: boolean; message?: string; 
  * refused (already decided, not this person's, needs reading one by one) is reported and the rest go on.
  */
 export const decideMany = managerMutation({
+  anyArea: true,
   args: {
     approvalIds: v.array(v.id("approvals")),
     decision: v.union(v.literal("approved"), v.literal("skipped")),

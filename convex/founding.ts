@@ -250,10 +250,10 @@ export const saveProfile = ownerMutation({
 });
 
 export type FoundingStep =
-  | { kind: "claimed"; endsAt: number; setupStarted: boolean }
+  | { kind: "claimed"; endsAt: number; monthlyCents: number; setupStarted: boolean }
   | { kind: "processing" }
   /** In the free trial the founding price was bought with: the place is held, and the first payment is at `startsAt`. */
-  | { kind: "trial"; startsAt: number }
+  | { kind: "trial"; startsAt: number; monthlyCents: number }
   | { kind: "ready_to_pay"; placesLeft: number }
   | { kind: "attention"; problem: string }
   | { kind: "not_eligible"; reason: "has_plan" | "held_before" | "paid_before" | "full" | "enrollment_closed" | "not_open" | "billing_off" };
@@ -281,8 +281,8 @@ export const mine = ownerQuery({
       .query("migrations")
       .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
       .first();
-    if (offer.kind === "active") return { answers, step: { kind: "claimed", endsAt: offer.endsAt, setupStarted: setup !== null } as FoundingStep };
-    if (offer.kind === "trial") return { answers, step: { kind: "trial", startsAt: offer.startsAt } as FoundingStep };
+    if (offer.kind === "active") return { answers, step: { kind: "claimed", endsAt: offer.endsAt, monthlyCents: offer.monthlyCents, setupStarted: setup !== null } as FoundingStep };
+    if (offer.kind === "trial") return { answers, step: { kind: "trial", startsAt: offer.startsAt, monthlyCents: offer.monthlyCents } as FoundingStep };
     if (offer.kind === "reserved") return { answers, step: { kind: "processing" } as FoundingStep };
     // A founding purchase that failed: its problem, in the words billing already wrote for the Owner.
     const latest = await ctx.db
@@ -318,7 +318,7 @@ export const activate = staffMutation({
   handler: async (ctx, args) => {
     if (args.confirmVersion !== FOUNDING_OFFER.version) throw userError(`Confirm the offer version shown (${FOUNDING_OFFER.version}) to open enrollment.`);
     const billing = billingState();
-    if (!billing.connected || !earlyOfferOn()) throw userError("The founding price can't be paid yet: connect billing and switch the early-user offer on (EARLY_OFFER=on) after pushing the operate_early plan to Autumn.");
+    if (!billing.connected || !earlyOfferOn()) throw userError("The founding price can't be paid yet: connect billing and switch the early-user offer on (EARLY_OFFER=on) after pushing the operate_early_249 plan to Autumn.");
     const row = await campaignRow(ctx);
     if (row?.enrollmentStartsAt !== undefined) throw userError("Founding enrollment was already opened. Its window is set once and can't be restarted.");
     const now = Date.now();

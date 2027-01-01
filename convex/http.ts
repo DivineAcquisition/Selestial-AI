@@ -58,7 +58,7 @@ import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
 import { signatureValid } from "./lib/finance/release";
-import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute, signedPersonRequest, webhookChallenge } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, publicStatusRoute, selfCheckRoute, signedFileRoute, signedPersonRequest, webhookChallenge } from "./lib/builders";
 import { metaApp } from "./lib/marketing/meta";
 import { DEAUTHORIZE_PATH, DELETION_PATH, LEAD_WEBHOOK_PATH, metaAddresses, WEBHOOK_TOKEN } from "./lib/marketing/metaCapabilities";
 import { deletionCode, deletionTime, parseLeadNotices, parseSignedRequest, verificationAnswer, verifyMetaSignature } from "./lib/marketing/metaLeads";
@@ -704,7 +704,7 @@ http.route({ path: HL_LEGACY_CALLBACK_PATH, method: "GET", handler: highLevelRet
  * the exact body (lib/highlevel/client.ts); the location in the event names the company (convex/highlevelSync.ts).
  */
 const highLevelEvents = providerWebhook({
-  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
+  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature"), request.headers.get("x-ghl-signature-kid")),
   handler: async (ctx, body) => {
     await ctx.runMutation(internal.highlevelSync.webhook, { body });
   },
@@ -967,6 +967,8 @@ http.route({
  * the operations checks are finishing and staff alerts are reaching someone; 503 with reason codes otherwise.
  * It answers for this backend itself and is never forwarded.
  */
+/** GET /status  what status.selestial.io shows: a state for each part, no detail (docs/operations/06-heartbeat.md). */
+http.route({ path: "/status", method: "GET", handler: publicStatusRoute({ handler: (ctx) => ctx.runQuery(internal.operations.publicStatus, {}) }) });
 http.route({ path: "/health", method: "GET", handler: selfCheckRoute({ handler: (ctx) => ctx.runQuery(internal.operations.health, {}) }) });
 
 /**

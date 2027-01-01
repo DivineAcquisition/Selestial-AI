@@ -42,7 +42,7 @@ working name.
   resolved. See [`docs/care/00-architecture.md`](docs/care/00-architecture.md)
   and [`docs/care/01-verification.md`](docs/care/01-verification.md).
 
-Marketing is the one agent not built yet.
+All eight agents are built: Marketing, Prospector, Sales, Retention, Dispatch, Quality, Care and Recruiter.
 
 ## Setup
 

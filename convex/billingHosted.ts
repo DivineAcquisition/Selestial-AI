@@ -151,7 +151,7 @@ async function close(ctx: MutationCtx, intent: Intent, closed: NonNullable<NonNu
   await ctx.db.patch(intent._id, { stage: "failed", url: undefined, problem: words, hosted: { ...intent.hosted!, closedAt: now, closed }, updatedAt: now });
   await recordEvent(ctx, { companyId: intent.companyId, type: "billing.hosted_page_closed", actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { kind: intent.hosted!.kind, env: intent.env, reason: closed } });
   await funnelStep(ctx, intent, "page_closed");
-  // Only Stripe's own "expired" proves the page can't be paid any more. Until then a $199 place stays held for this
+  // Only Stripe's own "expired" proves the page can't be paid any more. Until then an early-user place stays held for this
   // company (it can use it again), so a late payment can't take the offer past its last place.
   await releaseReserved(ctx, intent, { early: closed === "expired", now });
   if (intent.kind === "messaging_top_up") await ctx.scheduler.runAfter(0, internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, problem: words });

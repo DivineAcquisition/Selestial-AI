@@ -6,6 +6,7 @@
  *
  * A model only ever returns text and tool calls. It writes nothing: tools do, after their own checks.
  */
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { openRouterChatModel } from "../ai/openrouter";
 import { chatModelOption, DEFAULT_CHAT_MODEL } from "../ai/chatModels";
 import { providerConfigured, REGISTRY, resolve, type Override } from "../ai/registry";
@@ -60,6 +61,8 @@ export class ModelError extends Error {
     readonly retryable: boolean,
     /** True only for an outage or a rate limit: another allowed provider may continue. Never for a refusal. */
     readonly fallbackEligible = false,
+    /** True when the answer was cut short on its way here, not refused: the same request may simply be sent again. */
+    readonly dropped = false,
   ) {
     super(message);
   }
@@ -67,7 +70,7 @@ export class ModelError extends Error {
 
 // ── The scripted model for tests ─────────────────────────────────────────────────────────────────
 
-export type MockTurn = { text?: string; toolCalls?: { name: string; input: unknown }[]; stop?: "refusal" | "max_tokens"; error?: string; outage?: boolean };
+export type MockTurn = { text?: string; toolCalls?: { name: string; input: unknown }[]; stop?: "refusal" | "max_tokens"; error?: string; outage?: boolean; /** With `error`: the connection dropped, after `text` had been written. */ dropped?: boolean };
 
 /** What the mock model answers, turn by turn, and what it was shown. Tests set `script`. */
 export const mockChat: { script: MockTurn[]; seen: { system: string; messages: ModelMessage[]; tools: string[] }[]; onRespond: (() => void | Promise<void>) | null; fallbackScript: MockTurn[]; fallbackSeen: { system: string; messages: ModelMessage[]; tools: string[] }[] } = { script: [], seen: [], onRespond: null, fallbackScript: [], fallbackSeen: [] };
@@ -78,9 +81,16 @@ const mock: ChatModel = {
   name: "mock",
   async respond(request) {
     mockChat.seen.push({ system: request.system, messages: JSON.parse(JSON.stringify(request.messages)), tools: request.tools.map((tool) => tool.name) });
-    if (mockChat.onRespond) await mockChat.onRespond();
+    if (mockChat.onRespond) {
+      const { signal } = request;
+      // Ended part way when it is told to stop, as a real request is.
+      await Promise.race([mockChat.onRespond(), new Promise<void>((_, reject) => signal?.addEventListener("abort", () => reject(new ModelError("Stopped.", false)), { once: true }))]);
+    }
     const turn = mockChat.script.shift() ?? { text: "Mock answer." };
-    if (turn.error) throw new ModelError(turn.error, true, Boolean(turn.outage));
+    if (turn.error) {
+      if (turn.dropped && turn.text) request.onText(turn.text);
+      throw new ModelError(turn.error, true, Boolean(turn.outage), Boolean(turn.dropped));
+    }
     const text = turn.text ?? "";
     // Delivered in pieces, the way a stream arrives.
     for (const piece of text.match(/[\s\S]{1,12}/g) ?? []) request.onText(piece);
@@ -102,9 +112,10 @@ export type ModelChoice = { model: ChatModel; label: string; fallback: { model: 
  *    5.5 through OpenRouter unless OPENROUTER_CHAT_MODEL names another).
  *  - Any other model goes through OpenRouter. On an outage or rate limit, Claude Sonnet 5.5 continues
  *    directly, when Anthropic is connected.
- * Never after a refusal. Under CHAT_MODEL=mock the scripted model answers whatever was chosen.
+ * Never after a refusal. `spend` is who pays (lib/aiBudget/paid.ts): without it, the answer only says whether a model is
+ * set up, and nothing can be sent. Under CHAT_MODEL=mock the scripted model answers whatever was chosen.
  */
-export function chatModel(override?: Override | null, key?: string | null): ModelChoice {
+export function chatModel(override?: Override | null, key?: string | null, spend: PaidAi = noSpend): ModelChoice {
   // The presenter demo answers from prepared responses, labelled as such, never a model (lib/presenter/preparedChat.ts).
   if (isPresenterDemo()) return { model: preparedChat, label: PREPARED_LABEL, fallback: null };
   const choice = modelChoice("CHAT_MODEL")?.trim().toLowerCase();
@@ -118,17 +129,17 @@ export function chatModel(override?: Override | null, key?: string | null): Mode
   if (option.route === "openrouter") {
     if (!providerConfigured("openrouter")) return { model: null, why: `${option.label} isn’t available yet.` };
     return {
-      model: openRouterChatModel(option.entry),
+      model: openRouterChatModel(spend, option.entry),
       label: `openrouter:${option.entry.model}`,
-      fallback: anthropicKey ? { model: claudeChatModel(anthropicKey, REGISTRY.chat.primary), label: `anthropic:${REGISTRY.chat.primary.model}` } : null,
+      fallback: anthropicKey ? { model: claudeChatModel(anthropicKey, REGISTRY.chat.primary, { spend }), label: `anthropic:${REGISTRY.chat.primary.model}` } : null,
     };
   }
   if (!resolved.ready || !anthropicKey) return { model: null, why: "Company Chat isn’t available yet, so no answer was written." };
   const backup = resolved.fallbacks.find((row) => row.provider === "openrouter");
   return {
-    model: claudeChatModel(anthropicKey, option.entry),
+    model: claudeChatModel(anthropicKey, option.entry, { spend }),
     label: `${option.entry.provider}:${option.entry.model}`,
-    fallback: backup ? { model: openRouterChatModel(backup), label: `openrouter:${backup.model}` } : null,
+    fallback: backup ? { model: openRouterChatModel(spend, backup), label: `openrouter:${backup.model}` } : null,
   };
 }
 

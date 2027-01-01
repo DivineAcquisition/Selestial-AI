@@ -96,10 +96,10 @@ describe("calls to action", () => {
   it("name the audience and tell the free trial apart from the demo film", () => {
     expect(HERO.pill).toBe("The first agentic AI platform for cleaning companies");
     expect(HERO.headline).toEqual(["Grow your cleaning company.", "Your AI team runs the office."]);
-    expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
+    expect(HERO.supporting).toBe("Selestial is AI office software for cleaning companies. It helps teams respond to leads, hire cleaners and cover last-minute schedule changes.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
     expect(HERO.primaryCta).toBe("Start free trial");
-    expect(HERO.primaryNote).toBe("7 days free on Launch or Operate. Card required.");
+    expect(HERO.primaryNote).toBe("Card required. 7 days free on Launch or Operate.");
     expect(HERO.secondaryCta).toBe("Watch Demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
     expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");

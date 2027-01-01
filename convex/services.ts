@@ -22,6 +22,7 @@ import { newest, serviceTemplateKey } from "./lib/dispatch/templates";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
+import { keepsOf, shortPrice, usualJob } from "./lib/services/card";
 import { checkSpec, priceSummary, quote as runQuote, type QuoteInput } from "./lib/services/engine";
 import { emptyCosts, profitability } from "./lib/services/profit";
 import { contextValidator, evidenceValidator, quoteInputValidator } from "./lib/services/schema";
@@ -37,6 +38,7 @@ import {
   priceComparison,
   publishedSpec,
   specHash,
+  specialistNotes,
   submissionProblems,
   versionOf,
 } from "./lib/services/store";
@@ -56,10 +58,55 @@ type WriteCtx = MutationCtx & MemberAccess;
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A change on its way to going live, as a card and a service's own page show it: who sent it, which agents checked it
+ * and what they said, what the price was and will be, and whether anything moved since. The Owner says yes to its hash.
+ */
+async function waitingView(ctx: Ctx, change: Doc<"serviceChanges">, service: Doc<"services">, live: Spec | null, draftRevision: number | null) {
+  const after = change.kind === "publish" && change.versionId ? ((await ctx.db.get(change.versionId))?.spec ?? null) : null;
+  const usual = after ? usualJob(after) : null;
+  const was = usual && live && live.pricing.method === after!.pricing.method ? runQuote(live, usual.input).totalCents : null;
+  return {
+    id: change._id,
+    kind: change.kind,
+    state: change.state,
+    hash: change.hash,
+    title: change.title,
+    reason: change.reason,
+    effectiveAt: change.effectiveAt ?? null,
+    submittedAt: change.submittedAt,
+    by: await actorLabel(ctx, change.submittedBy),
+    mine: change.submittedBy.kind === "member" && change.submittedBy.memberId === ctx.member._id,
+    checks: change.agentNotes.map((note) => ({ agent: note.agent, status: note.status, title: note.title, detail: note.detail, suggestion: note.suggestion ?? null })),
+    was: live ? shortPrice(live) : null,
+    now: after ? shortPrice(after) : null,
+    usual: usual ? { label: usual.label, wasCents: was, nowCents: runQuote(after!, usual.input).totalCents } : null,
+    changes: after ? describeChanges(live, after) : [],
+    prices: after ? priceComparison(live, after) : [],
+    /** The live version or the draft moved since this was sent, so it can't be said yes to as it is. */
+    moved: change.kind !== "property_price" && (service.publishedVersion !== change.fromVersion || (change.kind === "publish" && change.draftRevision !== undefined && draftRevision !== null && draftRevision !== change.draftRevision)),
+  };
+}
+
+/** The Owner's first name, for people whose changes wait on them. */
+async function ownerFirstName(ctx: Ctx): Promise<string | null> {
+  if (isOwner(ctx.role)) return null;
+  const members = await ctx.db.query("members").withIndex("by_company_user", (q) => q.eq("companyId", ctx.companyId)).take(200);
+  const owner = members.find((row) => row.role === "owner" && row.status === "active");
+  return owner?.name?.trim().split(/\s+/)[0] || null;
+}
+
+async function costsOf(ctx: Ctx) {
+  if (!isOwner(ctx.role)) return null;
+  const row = await ctx.db.query("pricingProfiles").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+  return row?.costs ?? null;
+}
+
 /** The catalog: every service with its live version, its draft and any change waiting on a person. */
 export const catalog = companyQuery({
   args: {},
   handler: async (ctx) => {
+    const costs = await costsOf(ctx);
     const rows = [
       ...(await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(200)),
       ...(await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "draft")).take(200)),
@@ -69,7 +116,9 @@ export const catalog = companyQuery({
     for (const service of rows) {
       const live = await publishedSpec(ctx, service);
       const draft = await draftOf(ctx, ctx.companyId, service._id);
-      const open = (await openChanges(ctx, ctx.companyId, service._id))[0] ?? null;
+      const waiting = await openChanges(ctx, ctx.companyId, service._id);
+      const open = waiting[0] ?? null;
+      const asked = waiting.find((change) => change.kind !== "property_price") ?? null;
       services.push({
         id: service._id,
         key: service.key,
@@ -80,6 +129,14 @@ export const catalog = companyQuery({
         live: live ? { version: live.version, summary: priceSummary(live.spec), method: live.spec.pricing.method, publishedAt: service.publishedAt ?? live.createdAt, description: live.spec.summary, included: live.spec.included.length, addOns: live.spec.addOns.length, crew: live.spec.team.crewSize, skills: live.spec.team.skills } : null,
         draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, by: await actorLabel(ctx, draft.updatedBy, draft.via), step: draft.step, name: draft.spec.name, summary: priceSummary(draft.spec), priced: hasPrice(draft.spec), illustrative: draft.spec.illustrative, blockers: submissionProblems(draft.spec).length, firstBlocker: submissionProblems(draft.spec)[0] ?? null, changed: live !== null && canonical(live.spec) !== canonical(draft.spec) } : null,
         openChange: open ? { id: open._id, state: open.state, effectiveAt: open.effectiveAt ?? null } : null,
+        /** The price as a card shows it: what is live, or the draft of one that isn't live yet. */
+        price: live ? shortPrice(live.spec) : draft ? shortPrice(draft.spec) : null,
+        /** The change waiting to go live, with who checked it. Only people who draft see what is being changed. */
+        waiting: asked && isManager(ctx.role) ? await waitingView(ctx, asked, service, live?.spec ?? null, draft?.revision ?? null) : null,
+        /** Homes whose own price waits for the Owner. */
+        ownPriceWaiting: isManager(ctx.role) ? waiting.filter((change) => change.kind === "property_price").length : 0,
+        /** What a usual job leaves. The Owner's alone. */
+        keeps: costs && live ? keepsOf(live.spec, costs) : null,
         /** Prepared by Selestial (business configuration or setup), not started by a person. */
         prepared: service.createdBy.kind !== "member",
         /** How customers get it: a firm price on a live booking form, an estimate request, or not online yet. */
@@ -96,6 +153,10 @@ export const catalog = companyQuery({
       role: ctx.role,
       canDraft: isManager(ctx.role),
       canPublish: isOwner(ctx.role),
+      /** Who says yes to a price, for everyone else. */
+      owner: await ownerFirstName(ctx),
+      /** The least the Owner wants to keep of a price, in percent. The Owner's alone. */
+      keepAtLeast: costs?.floorMarginPercent ?? null,
       /** Services still only in Settings, waiting to be copied into this catalog. */
       legacyWaiting: ctx.company.servicesMigratedAt === undefined ? legacy.length : 0,
       setupDone: profile?.setupCompletedAt !== undefined,
@@ -202,7 +263,24 @@ export const service = companyQuery({
       .withIndex("by_company_service", (q) => q.eq("companyId", ctx.companyId).eq("serviceId", service._id))
       .order("desc")
       .take(50);
+    const waiting = (await openChanges(ctx, ctx.companyId, service._id)).find((change) => change.kind !== "property_price") ?? null;
+    let plans = 0;
+    for (const state of ["active", "paused"] as const) {
+      const rows = await ctx.db.query("servicePlans").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state)).take(500);
+      plans += rows.filter((plan) => plan.serviceId === service._id).length;
+    }
+    const lastStopped = service.status === "archived" ? (changes.find((row) => row.kind === "archive" && row.state === "published")?.publishedAt ?? null) : null;
     return {
+      /** The booking forms that offer it, live or not. */
+      forms: await bookingForms(ctx, ctx.companyId, service.key),
+      /** Properties that pay their own price. */
+      ownPrices: await ownPricesFor(ctx, ctx.companyId, service._id),
+      /** Regular clients whose plan uses it: they stop booking when it is no longer offered. */
+      plans,
+      waiting: waiting && isManager(ctx.role) ? await waitingView(ctx, waiting, service, live?.spec ?? null, draft?.revision ?? null) : null,
+      owner: await ownerFirstName(ctx),
+      stoppedAt: lastStopped,
+      prepared: service.createdBy.kind !== "member",
       service: { id: service._id, key: service.key, name: service.name, category: service.category, status: service.status, origin: service.origin, templateId: service.templateId ?? null, publishedVersion: service.publishedVersion ?? null, publishedAt: service.publishedAt ?? null },
       live: live ? { version: live.version, spec: live.spec, hash: live.hash } : null,
       draft: draft ? { spec: draft.spec, revision: draft.revision, baseVersion: draft.baseVersion ?? null, step: draft.step, updatedAt: draft.updatedAt, by: await actorLabel(ctx, draft.updatedBy, draft.via), rollbackOf: draft.rollbackOf ?? null } : null,
@@ -588,6 +666,8 @@ export const reviewPreview = companyQuery({
         warnings: problems.filter((p) => p.severity === "warning").map((p) => p.message),
         impact: await impactLines(ctx, { service, liveName: live?.spec.name ?? null, spec: draft.spec, version: null }),
         ownPrices: (await ownPricesFor(ctx, ctx.companyId, service._id)).length,
+        /** What Dispatch and Recruiter find in the record for this draft, before it is sent or published. */
+        checks: (await specialistNotes(ctx, ctx.company, draft.spec)).map((note) => ({ agent: note.agent, status: note.status, title: note.title, detail: note.detail, suggestion: note.suggestion ?? null })),
       },
       live: live ? { version: live.version } : null,
       forms,

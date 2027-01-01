@@ -1,220 +1,259 @@
 "use client";
 
-import { messageOf } from "@/lib/app/request-error";
+/**
+ * 9.13: several at once. Each is still published (or sent) on its own, for exactly what is shown here and with every check one
+ * alone gets; one that can't go says why and leaves the others as they finished. What a Manager sent and the Owner's own finished
+ * drafts are in the same list, because to the Owner they are the same question.
+ */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { Answer, FOCUS } from "@/components/app/agreements/look";
+import { Agent, HAIR, NEED } from "@/components/app/buildings/look";
+import { Box, H2, Small } from "@/components/app/clients/look";
 import { useCompany } from "@/components/app/company";
-import { Field, TextArea } from "@/components/app/form";
-import { AlertTriangle, CheckCircle2, ChevronDown, XCircle } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { HoldButton } from "@/components/app/hold-button";
+import { OpenButton } from "@/components/app/open-button";
+import { ChevronDown, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
+import { Checkbox } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { changePath, servicePath } from "@/lib/app/services";
-import { EmptyState } from "@/components/app/agentic";
+import { useRecentSignIn } from "@/lib/app/recent-sign-in";
+import { messageOf } from "@/lib/app/request-error";
+import { changeSays, checked, concernOf, firstName, nameOf, readyDraft, unfinished, type Row } from "@/lib/app/service-words";
+import { changePath, partPath, SERVICES_ROOT, servicePath } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { bookingWords, reviewable } from "./home";
-import { ChangeBadge, Notice } from "./shared";
+import { FIG, KindTile, TellSelestial, Tick, Words } from "./look";
+import { ChangeLine, Checks, Jobs } from "./windows";
 
-type Outcome = { state: "done"; words: string } | { state: "failed"; words: string };
+type Outcome = { ok: boolean; words: string };
 const NONE = { required: false, note: "" };
+const shortDay = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-/**
- * Several drafts reviewed together. Each service is still published (or submitted) on its own, for the
- * exact revision shown here, with every check a single service gets; one that fails says why and leaves
- * the others as they finished.
- */
 export function ReviewAll() {
   const { companyId } = useCompany();
   const catalog = useQuery(api.services.catalog, { companyId });
   const publish = useMutation(api.services.publishDraft);
   const submit = useMutation(api.services.submit);
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const approve = useMutation(api.services.approve);
+  const confirming = useRecentSignIn();
+  const [picks, setPicks] = useState<Record<string, boolean>>({});
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
-  if (!catalog) return <Skeleton className="h-72 rounded-2xl" />;
-  if (!catalog.canDraft) return <Notice>Owners and Managers review services. Your role can read them.</Notice>;
-  const ready = catalog.services.filter((row) => reviewable(row) && !outcomes[row.id]);
-  const work = catalog.services.filter((row) => row.status !== "archived" && row.draft !== null && row.draft.blockers > 0 && row.openChange === null);
-  const waiting = catalog.services.filter((row) => row.openChange !== null);
+  if (!catalog)
+    return (
+      <div className="grid gap-4" role="status" aria-label="Opening">
+        <Skeleton className="h-10 w-64 rounded-2xl" />
+        <Skeleton className="h-64 rounded-3xl" />
+      </div>
+    );
+  const back = { href: SERVICES_ROOT, label: "Services" };
+  if (!catalog.canDraft)
+    return (
+      <div className="grid gap-4">
+        <Answer back={back} title="This isn’t yours to do." />
+        <Small>Owners and Managers check services.</Small>
+      </div>
+    );
+  const sent = (row: Row) => catalog.canPublish && row.waiting !== null && row.waiting.state === "in_review" && !row.waiting.moved;
+  const ready = catalog.services.filter((row) => !outcomes[row.id] && (sent(row) || readyDraft(row)));
+  const left = catalog.services.filter((row) => unfinished(row) && !row.waiting);
+  const elsewhere = catalog.services.filter((row) => row.waiting && !ready.includes(row) && !outcomes[row.id]);
   const done = catalog.services.filter((row) => outcomes[row.id]);
-  const picked = ready.filter((row) => !skipped.includes(row.id));
-  const verb = catalog.canPublish ? "Publish" : "Submit";
-
+  // What an agent isn't sure about starts unticked: it takes a look first.
+  const on = (row: Row) => picks[row.id] ?? !(row.waiting && concernOf(row.waiting.checks));
+  const picked = ready.filter(on);
+  const asks = picked.some((row) => !sent(row));
+  const owner = catalog.owner ?? "the Owner";
   const go = async () => {
     setBusy(true);
     for (const row of picked) {
+      const say = (ok: boolean, words: string) => setOutcomes((all) => ({ ...all, [row.id]: { ok, words } }));
       try {
-        if (catalog.canPublish) {
-          const result = await publish({ companyId, serviceId: row.id, expectedRevision: row.draft!.revision, reason });
-          setOutcomes((all) => ({ ...all, [row.id]: { state: "done", words: result.state === "nothing" ? "Nothing to publish: already done." : result.state === "scheduled" ? `Version ${result.version} scheduled.` : `Version ${result.version} is live.` } }));
-        } else {
-          await submit({ companyId, serviceId: row.id, expectedRevision: row.draft!.revision, reason, customerNotice: NONE, contractReview: NONE });
-          setOutcomes((all) => ({ ...all, [row.id]: { state: "done", words: "Sent to the Owner for review." } }));
-        }
+        await confirming(async () => {
+          if (sent(row)) {
+            const { state } = await approve({ companyId, changeId: row.waiting!.id, hash: row.waiting!.hash, publish: true });
+            say(true, state === "scheduled" ? "It has a date" : row.waiting!.kind === "archive" ? "Stopped" : "Live now");
+          } else if (catalog.canPublish) {
+            const { state } = await publish({ companyId, serviceId: row.id, expectedRevision: row.draft!.revision, reason: reason.trim() });
+            say(true, state === "nothing" ? "It was live already" : state === "scheduled" ? "It has a date" : "Live now");
+          } else {
+            await submit({ companyId, serviceId: row.id, expectedRevision: row.draft!.revision, reason: reason.trim(), customerNotice: NONE, contractReview: NONE });
+            say(true, `${owner.charAt(0).toUpperCase()}${owner.slice(1)} has it`);
+          }
+        });
       } catch (caught) {
-        setOutcomes((all) => ({ ...all, [row.id]: { state: "failed", words: messageOf(caught) } }));
+        say(false, messageOf(caught));
       }
     }
     setBusy(false);
   };
-
+  const title = ready.length ? `${ready.length} ${ready.length === 1 ? "is" : "are"} ready to ${catalog.canPublish ? "publish" : "send"}.` : done.length ? (done.every((row) => outcomes[row.id]!.ok) ? "All done." : "Some couldn’t go.") : left.length ? "Nothing is ready yet." : "Nothing to publish.";
   return (
-    <div className="grid grid-cols-1 gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Answer back={back} title={title} />
       {done.length ? (
-        <section aria-labelledby="results" className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
-          <h2 id="results" className="text-base font-semibold text-strong">
-            What happened
-          </h2>
-          <ul className="grid gap-1.5" aria-live="polite">
+        <Box label="What happened">
+          <ul aria-live="polite">
             {done.map((row) => {
-              const o = outcomes[row.id];
+              const outcome = outcomes[row.id]!;
               return (
-                <li key={row.id} className="flex items-start gap-2 text-sm">
-                  {o.state === "done" ? <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" /> : <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />}
-                  <span>
-                    <Link href={servicePath(row.id)} className="font-medium text-strong hover:underline">
-                      {row.draft?.name || row.name}
+                <li key={row.id} className={cn("flex min-h-14 items-center gap-3 py-2", HAIR)}>
+                  {outcome.ok ? (
+                    <Tick />
+                  ) : (
+                    <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-destructive text-white">
+                      <X className="size-3.5" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <Link href={servicePath(row.id)} className={cn("rounded font-semibold tracking-[-0.02em] text-strong hover:underline", FOCUS)}>
+                      {nameOf(row)}
                     </Link>
-                    : <span className="text-muted-foreground">{o.words}</span>
+                    <span className={cn("block text-sm", outcome.ok ? "text-muted-foreground" : "text-destructive-foreground")}>{outcome.words}</span>
                   </span>
                 </li>
               );
             })}
           </ul>
-        </section>
+        </Box>
       ) : null}
-
-      <section aria-labelledby="ready" className="grid gap-3">
-        <h2 id="ready" className="text-base font-semibold text-strong">
-          Ready to {verb.toLowerCase()} <span className="font-normal text-muted-foreground">· {ready.length}</span>
-        </h2>
-        {ready.length === 0 ? (
-          <EmptyState title="Nothing ready" detail={work.length ? "The drafts below need something first." : "Every draft is live or waiting for review."} />
-        ) : (
-          <>
-            <ul className="grid gap-2">
-              {ready.map((row) => (
-                <ReadyRow key={row.id} row={row} on={!skipped.includes(row.id)} onToggle={(on) => setSkipped((list) => (on ? list.filter((id) => id !== row.id) : [...list, row.id]))} />
-              ))}
-            </ul>
-            <div className="grid gap-3 rounded-2xl border border-border bg-card p-4">
-              <Field label="Why these changes" hint="Kept with each new version.">
-                <TextArea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="First prices for our services." />
-              </Field>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" loading={busy} disabled={!picked.length || !reason.trim()} onClick={() => void go()}>
-                  {verb} {picked.length} service{picked.length === 1 ? "" : "s"}
-                </Button>
-                <p className="text-xs text-muted-foreground">{catalog.canPublish ? "Each one is published exactly as shown. Booked visits, sent proposals and recurring customers keep their prices; open a service to see everything publishing does." : "The Owner reviews each one exactly as shown."}</p>
-              </div>
-            </div>
-          </>
-        )}
-      </section>
-
-      {work.length ? (
-        <section aria-labelledby="work" className="grid gap-2">
-          <h2 id="work" className="text-base font-semibold text-strong">
-            Needs something first <span className="font-normal text-muted-foreground">· {work.length}</span>
-          </h2>
-          <ul className="grid gap-2">
-            {work.map((row) => (
-              <li key={row.id}>
-                <Link href={`${servicePath(row.id)}?finish=1`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
-                  <span className="min-w-0">
-                    <span className="block font-medium text-strong">{row.draft?.name || row.name}</span>
-                    <span className="flex items-start gap-1.5 text-sm text-muted-foreground">
-                      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-                      {row.draft?.firstBlocker}
-                      {row.draft && row.draft.blockers > 1 ? ` · ${row.draft.blockers - 1} more` : ""}
-                    </span>
+      {ready.length || left.length ? (
+        <Box label="Services">
+          <ul>
+            {ready.map((row) => (
+              <Pick key={row.id} row={row} on={on(row)} disabled={busy} onChange={(next) => setPicks((now) => ({ ...now, [row.id]: next }))} />
+            ))}
+            {left.map((row) => (
+              <li key={row.id} className={cn("flex min-h-16 items-center gap-3 py-2", HAIR)}>
+                <Tick on={false} />
+                <KindTile kind={row.category} className="hidden @2xl/main:grid" />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block font-semibold tracking-[-0.02em] text-strong">{nameOf(row)}</span>
+                  <span className={cn("block text-sm", NEED)}>
+                    {row.draft!.priced ? row.draft!.firstBlocker : "Set its price first"}
+                    {row.draft!.blockers > 1 ? `. ${row.draft!.blockers - 1} more` : ""}
                   </span>
-                  <span className="text-sm font-medium text-brand-300">Finish</span>
+                </span>
+                <Link href={partPath(row.id, "finish")} className={buttonClasses({ variant: "outline" })}>
+                  Finish it<span className="sr-only">: {nameOf(row)}</span>
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
+        </Box>
       ) : null}
-
-      {waiting.length ? (
-        <section aria-labelledby="waiting" className="grid gap-2">
-          <h2 id="waiting" className="text-base font-semibold text-strong">
-            Already submitted <span className="font-normal text-muted-foreground">· {waiting.length}</span>
-          </h2>
-          <ul className="grid gap-2">
-            {waiting.map((row) => (
-              <li key={row.id}>
-                <Link href={changePath(row.openChange!.id)} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50">
-                  <span className="font-medium text-strong">{row.name}</span>
-                  <ChangeBadge state={row.openChange!.state} />
+      {ready.length ? (
+        <Box trace label={catalog.canPublish ? "Publish them" : "Send them"} className="grid gap-4">
+          {asks ? <Words label="Why?" value={reason} placeholder="Pay went up in January" onChange={setReason} /> : null}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Small className="min-w-0 flex-1 basis-52">{asks && !reason.trim() && picked.length ? "Say why, and it can go." : catalog.canPublish ? "Booked visits keep their price." : `${owner.charAt(0).toUpperCase()}${owner.slice(1)} checks each one.`}</Small>
+            {catalog.canPublish ? (
+              <HoldButton label={picked.length === 1 ? "Hold to publish" : `Hold to publish ${picked.length}`} holdingLabel="Keep holding" busy={busy} disabled={!picked.length || (asks && !reason.trim())} className="w-full @2xl/main:w-64" onConfirm={() => void go()} />
+            ) : (
+              <Button variant="primary" size="lg" loading={busy} disabled={!picked.length || !reason.trim()} onClick={() => void go()}>
+                Send {picked.length} to {owner}
+              </Button>
+            )}
+          </div>
+        </Box>
+      ) : null}
+      {elsewhere.length ? (
+        <Box label="Already sent">
+          <H2>Already sent</H2>
+          <ul className="mt-1">
+            {elsewhere.map((row) => (
+              <li key={row.id} className={HAIR}>
+                <Link href={changePath(row.waiting!.id)} className={cn("flex min-h-14 items-center gap-3 rounded-lg py-2 leading-tight", FOCUS)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold tracking-[-0.02em] text-strong">{nameOf(row)}</span>
+                    <span className="block text-sm text-muted-foreground">{row.waiting!.state === "scheduled" ? `Starts ${row.waiting!.effectiveAt ? shortDay(row.waiting!.effectiveAt) : "on its date"}` : row.waiting!.moved ? "It changed since it was sent" : `Waits for ${catalog.canPublish ? "your" : `${owner}’s`} yes`}</span>
+                  </span>
+                  <span className="text-sm font-medium text-brand-700 dark:text-brand-300">Open it</span>
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
+        </Box>
       ) : null}
+      <TellSelestial chips={["What’s different?", "Which one first?"]} />
     </div>
   );
 }
 
-type Row = NonNullable<ReturnType<typeof useQuery<typeof api.services.catalog>>>["services"][number];
-
-function ReadyRow({ row, on, onToggle }: { row: Row; on: boolean; onToggle: (on: boolean) => void }) {
+/** One of them: tick it, and open it to see what changes and who checked it. */
+function Pick({ row, on, disabled, onChange }: { row: Row; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
-  const id = `pick-${row.id}`;
+  const { waiting } = row;
+  const checks = waiting ? checked(waiting.checks) : [];
+  const concern = waiting ? concernOf(waiting.checks) : null;
+  const amount = waiting ? (waiting.kind === "publish" ? waiting.now?.amount : null) : row.price?.amount;
+  const was = waiting?.kind === "publish" ? waiting.was?.amount : null;
+  const by = waiting ? (waiting.mine ? "You sent it" : `${waiting.by.startsWith("Selestial") ? "Selestial" : firstName(waiting.by)} sent it`) : row.live ? "Changes to a live one" : row.prepared ? "Selestial wrote it" : "New";
   return (
-    <li className={cn("rounded-xl border bg-card", on ? "border-brand-500/40" : "border-border")}>
-      <div className="flex items-start gap-3 px-4 py-3">
-        <input id={id} type="checkbox" checked={on} onChange={(event) => onToggle(event.target.checked)} className="mt-1 size-4 accent-brand-500" />
-        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-strong">{row.draft?.name || row.name}</span>
-            <Badge variant={row.live ? "success" : "warning"} size="sm">
-              {row.live ? `Updates live v${row.live.version}` : "New"}
-            </Badge>
+    <li className={cn("grid gap-3 py-2", HAIR)}>
+      <div className="flex min-h-12 items-center gap-3">
+        <Checkbox checked={on} disabled={disabled} onCheckedChange={onChange} aria-label={`Include ${nameOf(row)}`} />
+        <OpenButton aria-expanded={open} onClick={() => setOpen((now) => !now)} className={cn("flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left leading-tight", FOCUS)}>
+          <KindTile kind={row.category} className="hidden @2xl/main:grid" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold tracking-[-0.02em] text-strong">{nameOf(row)}</span>
+            <span className={cn("flex items-center gap-1.5 text-sm", concern ? NEED : "text-muted-foreground")}>
+              {checks.length ? (
+                <span aria-hidden className="flex shrink-0">
+                  {checks.map((check, i) => (
+                    <Agent key={check.agent} agent={check.agent} className={cn("size-4.5", i > 0 && "-ml-1")} />
+                  ))}
+                </span>
+              ) : null}
+              {concern ? `${concern.agent === "recruiter" ? "Recruiter" : "Dispatch"} isn’t sure` : by}
+            </span>
           </span>
-          <span className="block text-sm tabular-nums text-strong">{row.draft?.summary}</span>
-          <span className="block text-xs text-muted-foreground">{bookingWords(row)}</span>
-        </label>
-        <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          Details <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
-        </Button>
+          <span className={cn("shrink-0 text-right font-semibold tracking-[-0.03em] tabular-nums", FIG)}>{amount ? (was && was !== amount ? `${was} to ${amount}` : amount) : waiting ? changeSays(waiting) : null}</span>
+          <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-brand-300 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+        </OpenButton>
       </div>
-      {open ? <RowDetails serviceId={row.id} /> : null}
+      {open ? waiting ? <Sent waiting={waiting} /> : <Mine serviceId={row.id} /> : null}
     </li>
   );
 }
 
-/** The same review the service's own panel shows, read from the saved draft. */
-function RowDetails({ serviceId }: { serviceId: Id<"services"> }) {
-  const { companyId } = useCompany();
-  const preview = useQuery(api.services.reviewPreview, { companyId, serviceId });
-  if (!preview?.draft) return <Skeleton className="mx-4 mb-3 h-20 rounded-lg" />;
+const shell = "grid gap-4 rounded-2xl bg-brand-500/[.05] p-4 dark:bg-brand-500/12";
+function Sent({ waiting }: { waiting: NonNullable<Row["waiting"]> }) {
   return (
-    <div className="grid gap-3 border-t border-border px-4 py-3 text-sm sm:grid-cols-2">
-      <div>
-        <p className="font-medium text-strong">What changes</p>
-        <ul className="mt-1 grid gap-0.5 text-muted-foreground">
-          {preview.draft.changes.slice(0, 8).map((c) => (
-            <li key={c}>• {c}</li>
-          ))}
-        </ul>
-      </div>
-      <div>
-        <p className="font-medium text-strong">What publishing does</p>
-        <ul className="mt-1 grid gap-0.5 text-muted-foreground">
-          {preview.draft.impact.map((line) => (
-            <li key={line}>• {line}</li>
-          ))}
-        </ul>
-      </div>
+    <div className={shell}>
+      <Jobs prices={waiting.prices} />
+      <ul>{waiting.changes.slice(0, 8).map((line) => <ChangeLine key={line} line={line} />)}</ul>
+      <Small>“{waiting.reason}”</Small>
+      <Checks checks={waiting.checks} />
+      <Link href={changePath(waiting.id)} className="w-fit text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
+        See all of it
+      </Link>
+    </div>
+  );
+}
+
+/** What the service's own check shows, read from the saved draft. */
+function Mine({ serviceId }: { serviceId: Id<"services"> }) {
+  const { companyId } = useCompany();
+  const review = useQuery(api.services.reviewPreview, { companyId, serviceId });
+  if (!review?.draft) return <Skeleton className="h-28 rounded-2xl" />;
+  const { draft } = review;
+  return (
+    <div className={shell}>
+      <Jobs prices={draft.prices} />
+      <ul>{draft.changes.slice(0, 8).map((line) => <ChangeLine key={line} line={line} />)}</ul>
+      <Checks checks={draft.checks} />
+      <Small>{draft.impact.join(" ")}</Small>
+      <Link href={servicePath(serviceId)} className="w-fit text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
+        Open it
+      </Link>
     </div>
   );
 }

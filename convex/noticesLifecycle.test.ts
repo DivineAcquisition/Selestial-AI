@@ -286,7 +286,7 @@ describe("A recurring plan", () => {
     expect(result.customerNotice?.status).toBe("queued");
     await now(s.t);
     expect(textsTo()).toEqual([told.client.message!.body]);
-    expect(textsTo()[0]).toBe("Hi Dana, Alpha Cleaning here. Your service is paused from Monday, March 8, and starts again on Saturday, March 20. These visits won't happen: Mar 9 and Mar 16. Reply here with any questions.");
+    expect(textsTo()[0]).toBe("Hi Dana, Alpha Cleaning here. Your service is paused from Monday, March 8, and starts again on Saturday, March 20. These visits won't happen: Mar 9 and Mar 16. Reply here with any questions. Reply STOP to opt out.");
   });
 
   /** A weekly plan with visits on Mar 2, 9, 16 and 23, its client's messages held until sending hours. */
@@ -317,7 +317,8 @@ describe("A recurring plan", () => {
     };
   }
   const from = "Hi Dana, Alpha Cleaning here. ";
-  const ask = " Reply here with any questions.";
+  // The first text to this customer, so it also says how to stop.
+  const ask = " Reply here with any questions. Reply STOP to opt out.";
 
   it("paused and resumed before they heard: one text, about the visits that are really gone", async () => {
     const s = await early();

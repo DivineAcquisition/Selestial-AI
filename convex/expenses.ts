@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { areaBuilders, booksMutation, booksQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { categoryById, type ExpenseCategory } from "./lib/finance/categories";
@@ -28,7 +28,7 @@ import { freshUpload } from "./lib/uploads";
 import { admitFile, fileUrl } from "./lib/files/intake";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
-const { ownerMutation, ownerQuery } = areaBuilders("finance");
+const { ownerMutation } = areaBuilders("finance");
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 const DAY = 86_400_000;
@@ -99,7 +99,7 @@ const FILTERS = ["review", "recorded", "owed_back", "void", "all"] as const;
 const AT_ONCE = 500;
 
 /** The Expenses tab: the period's spending by category, what waits for review, and what is owed back to the Owner. */
-export const overview = ownerQuery({
+export const overview = booksQuery({
   args: { period: periodValidator, filter: v.union(...FILTERS.map((f) => v.literal(f))) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -171,7 +171,7 @@ export const overview = ownerQuery({
 });
 
 /** One expense in full, for its drawer. */
-export const expense = ownerQuery({
+export const expense = booksQuery({
   args: { expenseId: v.id("expenses") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -226,7 +226,7 @@ export const expense = ownerQuery({
 });
 
 /** What an expense can be linked to: visits near its date, properties and services. */
-export const linkOptions = ownerQuery({
+export const linkOptions = booksQuery({
   args: { around: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -255,11 +255,11 @@ export const linkOptions = ownerQuery({
 
 // ── Adding ───────────────────────────────────────────────────────────────────────────────────────
 
-export const generateUploadUrl = ownerMutation({
+export const generateUploadUrl = booksMutation({
   fullPlan: true,
   args: {},
   handler: async (ctx) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!(await allow(ctx, `receipt.upload:${ctx.member._id}`, 60, 10 * 60_000))) throw userError("Too many uploads in a few minutes. Wait a moment.");
     return ctx.storage.generateUploadUrl();
   },
@@ -268,11 +268,11 @@ export const generateUploadUrl = ownerMutation({
 const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
 
 /** Receipts uploaded: each becomes a waiting expense, and Selestial reads it. The same file twice is noticed. */
-export const addReceipts = ownerMutation({
+export const addReceipts = booksMutation({
   fullPlan: true,
   args: { files: v.array(v.object({ storageId: v.id("_storage"), name: v.string() })), paidWith: v.optional(paidWithValidator) },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!args.files.length || args.files.length > 20) throw userError("Add up to 20 receipts at a time.");
     const results: { name: string; expenseId: Id<"expenses"> | null; problem: string | null }[] = [];
     const now = Date.now();
@@ -378,11 +378,11 @@ async function cleanFields(ctx: Ctx, f: Fields, current?: Doc<"expenses">) {
 }
 
 /** An expense typed by hand. Recorded straight away when it's complete and the Owner asks; otherwise waits. */
-export const addExpense = ownerMutation({
+export const addExpense = booksMutation({
   fullPlan: true,
   args: { ...fieldsValidator, record: v.boolean(), clientKey: v.string() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
     const repeat = await ctx.db
       .query("expenses")
@@ -430,11 +430,11 @@ async function recordNow(ctx: MutationCtx & MemberAccess, e: Doc<"expenses">) {
  * Saves the Owner's changes to an expense, and records it when asked. The revision must match what they
  * opened, so a receipt read or a rule that changed it meanwhile isn't overwritten unseen.
  */
-export const saveExpense = ownerMutation({
+export const saveExpense = booksMutation({
   fullPlan: true,
   args: { expenseId: v.id("expenses"), revision: v.number(), ...fieldsValidator, record: v.boolean(), notARepeat: v.optional(v.boolean()), rule: v.optional(v.union(v.null(), v.object({ autoFile: v.boolean() }))) },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     const e = await owned(ctx, args.expenseId);
     if (e.status === "void") throw userError("This expense was voided.");
     if (e.revision !== args.revision) return { ok: false as const, words: "This expense changed since you opened it. Check it again." };
@@ -483,11 +483,11 @@ export const saveExpense = ownerMutation({
 });
 
 /** Records several waiting expenses, each exactly as reviewed. Accepting the suggestion is the Owner's choice per call. */
-export const recordMany = ownerMutation({
+export const recordMany = booksMutation({
   fullPlan: true,
   args: { items: v.array(v.object({ expenseId: v.id("expenses"), revision: v.number(), acceptSuggestion: v.boolean() })) },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (args.items.length > AT_ONCE) throw userError(`Record up to ${AT_ONCE} at a time.`);
     let recorded = 0;
     const skipped: string[] = [];
@@ -511,11 +511,11 @@ export const recordMany = ownerMutation({
   },
 });
 
-export const voidExpense = ownerMutation({
+export const voidExpense = booksMutation({
   fullPlan: true,
   args: { expenseId: v.id("expenses"), reason: v.string() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     const e = await owned(ctx, args.expenseId);
     if (e.status === "void") return { already: true };
     const reason = args.reason.trim();
@@ -575,7 +575,7 @@ async function upsertRule(ctx: MutationCtx & MemberAccess, input: { vendorContai
   return id;
 }
 
-export const rules = ownerQuery({
+export const rules = booksQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -599,22 +599,22 @@ export const rules = ownerQuery({
   },
 });
 
-export const saveRule = ownerMutation({
+export const saveRule = booksMutation({
   fullPlan: true,
   args: { ruleId: v.union(v.id("expenseRules"), v.null()), vendorContains: v.string(), categoryId: v.string(), paidWith: v.union(paidWithValidator, v.null()), autoFile: v.boolean(), active: v.boolean() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     const id = await upsertRule(ctx, { vendorContains: args.vendorContains, categoryId: args.categoryId, paidWith: args.paidWith ?? undefined, autoFile: args.autoFile, active: args.active }, args.ruleId);
     return { ruleId: id };
   },
 });
 
 /** Runs the Owner's rules over everything waiting, for example right after making a rule. */
-export const applyRules = ownerMutation({
+export const applyRules = booksMutation({
   fullPlan: true,
   args: {},
   handler: async (ctx) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     const categories = await categoriesOf(ctx, ctx.companyId);
     const waiting = await ctx.db
       .query("expenses")
@@ -725,7 +725,7 @@ async function previewRows(ctx: Ctx, rows: StatementRow[]) {
   return out;
 }
 
-export const statementPreview = ownerQuery({
+export const statementPreview = booksQuery({
   args: { rows: v.array(statementRow) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -736,11 +736,11 @@ export const statementPreview = ownerQuery({
 });
 
 /** Adds a statement's new rows as expenses to review (or filed by the Owner's rules) and ties matching rows to the expenses already there. */
-export const importStatement = ownerMutation({
+export const importStatement = booksMutation({
   fullPlan: true,
   args: { name: v.string(), paidWith: paidWithValidator, paidWithNote: v.union(v.string(), v.null()), rows: v.array(statementRow), clientKey: v.string() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
     if (!PAID_WITH.includes(args.paidWith)) throw userError("Choose what this statement is for.");
     const again = await ctx.db

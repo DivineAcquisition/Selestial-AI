@@ -19,7 +19,7 @@ export const envValidator = v.union(v.literal("sandbox"), v.literal("production"
 export const planValidator = literals(PLAN_IDS);
 
 /** Why something cannot run, kept apart so each can be explained and fixed in its own way. */
-export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization"] as const;
+export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization", /** The company's AI work for the month is used, or stopped (lib/aiBudget). No credits are held. */ "ai_limit"] as const;
 export type Block = (typeof BLOCKS)[number];
 export const blockValidator = literals(BLOCKS);
 
@@ -111,7 +111,7 @@ export const billingTables = {
     customerId: v.string(),
     /** The verified plan: an active Operate or Expand subscription in Autumn. Null: none. */
     plan: v.union(planValidator, v.null()),
-    /** Autumn's own id for that plan: "operate_early" is the early-user price of Operate. Missing on older rows. */
+    /** Autumn's own id for that plan: "operate_early_249" is the early-user price of Operate ("operate_early" before December 30, 2026). Missing on older rows. */
     autumnPlanId: v.optional(v.union(v.string(), v.null())),
     subscription: v.object({
       pastDue: v.boolean(),
@@ -380,10 +380,12 @@ export const billingTables = {
     dismissedAt: v.optional(v.number()),
     /**
      * A first Operate purchase at the early-user price (convex/earlyOffer.ts): previewed and attached as
-     * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
+     * Autumn's early-user plan (offerPlanId). Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"), v.literal("founding_partner"))),
+    /** The Autumn plan an early-user purchase was priced from (lib/billing/catalog.ts earlyPlanOf). Unset before December 30, 2026: the $199 plan. */
+    offerPlanId: v.optional(v.string()),
     /** Days of the Operate trial sent with this purchase. The trial was retired on December 18, 2026: kept for older purchases. */
     trialDays: v.optional(v.number()),
     /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */
@@ -662,7 +664,7 @@ export const billingTables = {
     reservedAt: v.number(),
     /** A reservation lasts as long as its payment page can still be paid. */
     reservedUntil: v.number(),
-    /** When Autumn's record first showed the plan active at $199: the first plan payment succeeded. */
+    /** When Autumn's record first showed the early-user plan active: the first plan payment succeeded. */
     claimedAt: v.optional(v.number()),
     /** The subscription's start, as Autumn reported it; the 12 months count from here. */
     startedAt: v.optional(v.number()),

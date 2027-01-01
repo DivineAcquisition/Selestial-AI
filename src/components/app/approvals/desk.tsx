@@ -240,7 +240,7 @@ export function DeskCard({
 
       <div className="mt-4 grid gap-2.5 px-1">
         {proposal ? (
-          <p className="text-[15px] leading-snug text-strong" data-authorizes>
+          <p className="text-[15px] leading-snug whitespace-pre-line [overflow-wrap:anywhere] text-strong" data-authorizes>
             <span className="font-semibold">A yes means: </span>
             {decision.authorizes ?? `${decision.agentName} carries out exactly this, and nothing else.`}
           </p>

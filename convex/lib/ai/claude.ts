@@ -19,6 +19,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { DENIED_HEADER, LEDGER_WAIT_MS, type PaidAi } from "../aiBudget/paid";
+import { openRouterMaxPrice } from "../aiBudget/tariffs";
 import { claudeRoute, openRouterKey, openRouterModelId } from "./claudeRoute";
 
 export { anthropicKey, claudeKey, claudeRoute, isOpenRouterKey, openRouterKey, nativeClaudeId, openRouterModelId, type ClaudeRoute } from "./claudeRoute";
@@ -51,7 +53,9 @@ export function openRouterMessagesFetch(inner?: typeof fetch): typeof fetch {
         delete json.fallbacks;
         // Only hosts that do not keep or train on the data, as every other OpenRouter request here asks (docs/ai/00-architecture.md).
         const provider = json.provider && typeof json.provider === "object" ? (json.provider as Record<string, unknown>) : {};
-        json.provider = { ...provider, data_collection: "deny" };
+        const cap = typeof json.model === "string" ? openRouterMaxPrice(json.model) : null;
+        // And only hosts at the price on record: a dearer one is refused by OpenRouter itself (lib/aiBudget/tariffs.ts).
+        json.provider = { ...provider, data_collection: "deny", ...(cap ? { max_price: cap } : {}) };
         body = JSON.stringify(json);
       } catch {
         // Not JSON: sent as it is.
@@ -81,6 +85,8 @@ export function anthropicWithStandIn(openRouterKey: string, inner?: typeof fetch
     let response: Response;
     try {
       response = await send(input, init);
+      // Not allowed by the monthly ceiling. Another provider would be paid from the same room, so it isn't asked.
+      if (response.headers.has(DENIED_HEADER)) return response;
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       return viaOpenRouter();
@@ -100,14 +106,24 @@ export function anthropicWithStandIn(openRouterKey: string, inner?: typeof fetch
   };
 }
 
-type ClientOptions = NonNullable<ConstructorParameters<typeof Anthropic>[0]> & { apiKey: string };
+type ClientOptions = NonNullable<ConstructorParameters<typeof Anthropic>[0]> & {
+  apiKey: string;
+  /** Who pays, and the ceiling that says whether they may (lib/aiBudget/paid.ts). Every attempt this client makes asks it. */
+  spend: PaidAi;
+};
 
 /** An Anthropic SDK client for the route in use. Callers pass the key `claudeKey()` gave them. */
 export function claudeClient(options: ClientOptions, env: Env = process.env): Anthropic {
+  const { spend, ...sdk } = options;
+  // Closest to the network, so the SDK's retries and the stand-in each ask for their own permission.
+  const paid = spend.messagesFetch(sdk.fetch, { timeoutMs: sdk.timeout ?? undefined });
+  // `timeout` is the provider's time to answer, and is kept by the send itself. The SDK's own clock starts earlier, before
+  // the ledger has been asked, so it is given that much longer.
+  if (sdk.timeout) sdk.timeout += LEDGER_WAIT_MS;
   if (claudeRoute(env) !== "openrouter") {
     const standIn = openRouterKey(env);
-    return new Anthropic(standIn ? { ...options, fetch: anthropicWithStandIn(standIn, options.fetch) } : options);
+    return new Anthropic({ ...sdk, fetch: standIn ? anthropicWithStandIn(standIn, paid) : paid });
   }
-  const { apiKey, fetch: inner, ...rest } = options;
-  return new Anthropic({ ...rest, apiKey: null, authToken: apiKey, baseURL: OPENROUTER_ANTHROPIC_BASE, fetch: openRouterMessagesFetch(inner) });
+  const { apiKey, ...rest } = sdk;
+  return new Anthropic({ ...rest, apiKey: null, authToken: apiKey, baseURL: OPENROUTER_ANTHROPIC_BASE, fetch: openRouterMessagesFetch(paid) });
 }

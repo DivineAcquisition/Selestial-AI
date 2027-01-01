@@ -18,7 +18,8 @@ type Owner = ReturnType<T["withIdentity"]>;
 async function setup() {
   const t = start();
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
-  const add = (name: string, engagement: "contractor" | "employee") => as.mutation(api.workforce.add, { companyId, person: { name, engagement, phone: `+1512555${String(Math.floor(Math.random() * 9000) + 1000)}`, serviceAreas: ["78701"] } }).then((r) => r.cleanerId);
+  let phone = 1000;
+  const add = (name: string, engagement: "contractor" | "employee") => as.mutation(api.workforce.add, { companyId, person: { name, engagement, phone: `+1512555${String(phone++).padStart(4, "0")}`, serviceAreas: ["78701"] } }).then((r) => r.cleanerId);
   return { t, as, companyId, add };
 }
 

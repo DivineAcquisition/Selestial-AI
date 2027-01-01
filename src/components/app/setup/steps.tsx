@@ -97,7 +97,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Pick what you want help with." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="What should your team help with first?" lead="Choose every job you want covered." />
       <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
         <SelectionCards
           type="multiple"
@@ -402,7 +402,7 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
           );
         })}
       </ul>
-      <div className="mx-auto grid w-full max-w-4xl gap-3">
+      <div className="mx-auto grid w-full max-w-4xl gap-3 pb-8">
         {chosen.includes("commercial") ? <CommercialWork form={form} onFact={onFact} /> : null}
         <HowYouWork form={form} onFact={onFact} />
       </div>

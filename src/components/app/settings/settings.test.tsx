@@ -273,7 +273,7 @@ describe("the Usage tab", () => {
   it("says 'Updating usage' instead of showing an unverified zero", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("Updating usage");
     expect(html).not.toContain("No credits left");
@@ -283,7 +283,7 @@ describe("the Usage tab", () => {
   it("shows the balance, where credits went, the work delivered, activity, the price list and texts apart from credits", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     for (const text of ["Available", "4,994", "credits left", "Used this cycle", "Reserved", "Resets", "Monthly credits", "Purchased credits", "Buy credits", "Manage spending", "Usage over time", "Agents at work", "Company Chat", "Recruiter", "Work delivered", "Activity and credit history", "Recruiting workflow", "Spending controls", "Hard limits", "What costs credits?", "From 200 credits", "Texts, email and calls"]) expect(html, text).toContain(text);
     // Credits and money are never added together.
@@ -294,7 +294,7 @@ describe("the Usage tab", () => {
   it("at zero credits says what pauses and what keeps working", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("No credits left. New AI work is paused.");
     expect(html).toContain("cleaner text-message links");
@@ -423,7 +423,7 @@ describe("the Messaging tab", () => {
       catalog: {
         plans: [
           { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Creative Studio"] } },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 6900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],
@@ -560,8 +560,8 @@ describe("the overview and navigation", () => {
   it("reaches every page the Owner may open, from the menu or from the page above it, and each one is a real page", () => {
     // Settings › Jobber became an old address on December 11, 2026: it opens only for an earlier connection.
     // Import & Migration joined on December 21, 2026, when Move to Selestial left the sidebar.
-    // Assistants joined on December 26, 2026.
-    expect(listed).toHaveLength(16);
+    // Assistants joined on December 26, 2026, and Email branding, under Email & texting, on December 30.
+    expect(listed).toHaveLength(17);
     expect(listed.some((row) => row.id === "jobber")).toBe(false);
     const menu = renderToStaticMarkup(<SettingsNavList sections={menuSections(sectionsFor("owner"))} activeId={undefined} />);
     for (const section of listed) {
@@ -595,7 +595,7 @@ describe("the overview and navigation", () => {
     for (const group of ["Business", "Automation &amp; communication", "Subscription", "Account &amp; security"]) expect(html).toContain(group);
     for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "Notifications", "Privacy &amp; data"]) expect(html).toContain(label);
     // Reached from the page above them, not listed in the menu.
-    for (const id of ["support-access", "activity", "agreements", "company-messages", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
+    for (const id of ["support-access", "activity", "agreements", "company-messages", "email-branding", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
   });
 
   it("finds pages beneath others, and settings kept in other workspaces, by what people call them", () => {

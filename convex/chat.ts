@@ -8,19 +8,21 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { actionLabel, pastTense } from "./agents/runtime/stepWords";
 import { owned } from "./lib/access";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { mayRead } from "./lib/agreements/access";
 import { verifiedPlan } from "./lib/billing/access";
-import { openExecution } from "./lib/billing/executions";
 import { DOC_TYPE_BY_KEY } from "./lib/agreements/catalog";
 import { CHAT_MODELS, chatModelOption, MAKER_NAMES, chatModelState, DEFAULT_CHAT_MODEL, type ChatModelOption } from "./lib/ai/chatModels";
 import { settingFor } from "./lib/ai/media";
 import { checkedContext } from "./lib/chat/context";
-import { chatLink, SELESTIAL } from "./lib/chat/links";
+import { SELESTIAL } from "./lib/chat/links";
 import { openersFor, TOPICS } from "./lib/chat/openers";
-import type { ContextRef } from "./lib/chat/schema";
+import { plainLine, plainReply } from "./lib/chat/plain";
+import type { ContextRef, Part } from "./lib/chat/schema";
+import { startAnswer } from "./lib/chat/start";
 import { isLive, lastSeq, latestRun, monthlyRunAllowance, monthOf, ownConversation, usageRow } from "./lib/chat/state";
 import { decideStep as decide } from "./lib/chat/steps";
 import { searchTextFor, titleFrom } from "./lib/chat/titles";
@@ -34,9 +36,9 @@ import { WORD_TYPE } from "./lib/recruiter/documentFiles";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
-const LIMITS = { maxSteps: 8, maxMs: 4 * 60 * 1000, maxOutputTokens: 16_000 };
 const MESSAGE_MAX = 20_000;
-const SENDS_PER_WINDOW = 20;
+/** Far above what anyone types: it stops a runaway script, not a person at work. */
+const SENDS_PER_WINDOW = 100;
 const SEND_WINDOW_MS = 10 * 60 * 1000;
 const UPLOAD_MAX_BYTES = 512 * 1024;
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
@@ -95,49 +97,11 @@ async function checkedModel(ctx: Ctx, key: string): Promise<ChatModelOption> {
   return option;
 }
 
-async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conversations">, userMessageId: Id<"chatMessages">, retryOf?: Id<"chatRuns">) {
-  const now = Date.now();
-  // One answer is one billable unit, priced by the model's cost class. Refused here, nothing is saved.
-  const option = chatModelOption(conversation.modelKey ?? DEFAULT_CHAT_MODEL) ?? chatModelOption(DEFAULT_CHAT_MODEL)!;
-  const opened = await openExecution(ctx, {
-    company: ctx.company,
-    key: `chat:${userMessageId}:${retryOf ?? "first"}`,
-    // The setup workspace is Recruiter's own work, so it is priced and allowed as Recruiter's: it works on the Recruiter plan and never needs Company Chat.
-    // Marketing's chat is Marketing's work in the same way.
-    agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : conversation.origin?.kind === "marketing" ? "marketing" : "chat",
-    task: option.cost === "Higher cost" ? "chat_response_advanced" : "chat_response_standard",
-    units: 1,
-    autonomous: false,
-    memberId: ctx.member._id,
-    source: { table: "chatMessages", id: userMessageId },
-    origin: "chat",
-    link: { label: "Chat conversation", path: chatLink({ kind: "general", id: conversation._id }) },
-    // The initial Recruiter setup is free, within a fixed, audited allowance (lib/billing/allowance.ts).
-    ...(conversation.origin?.kind === "recruiter_setup" ? { allowance: "recruiter_setup" as const } : {}),
-  });
-  if (!opened.ok) throw userError(opened.message, "limit");
-  const seq = (await lastSeq(ctx, conversation)) + 1;
-  const assistantMessageId = await ctx.db.insert("chatMessages", { companyId: ctx.companyId, conversationId: conversation._id, seq, role: "assistant", status: "streaming", parts: [], createdAt: now });
-  const runId = await ctx.db.insert("chatRuns", {
-    companyId: ctx.companyId,
-    conversationId: conversation._id,
-    initiatedBy: ctx.member._id,
-    userMessageId,
-    assistantMessageId,
-    status: "queued",
-    modelKey: conversation.modelKey,
-    steps: 0,
-    limits: LIMITS,
-    usage: { inputTokens: 0, outputTokens: 0 },
-    heartbeatAt: now,
-    retryOf,
-    executionId: opened.executionId,
-    startedAt: now,
-  });
-  await ctx.db.patch(assistantMessageId, { runId });
-  await ctx.db.patch(conversation._id, { state: "working", updatedAt: now, messageCount: conversation.messageCount + 1 });
-  await ctx.scheduler.runAfter(0, internal.chatRuns.execute, { runId });
-  return runId;
+async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conversations">, userMessageId: Id<"chatMessages">, retry?: Doc<"chatRuns">) {
+  // Trying again an answer that went on from another goes on from there too.
+  const started = await startAnswer(ctx, { company: ctx.company, memberId: ctx.member._id, conversation, userMessageId, retryOf: retry?._id, continues: retry?.continues, carried: retry?.carried });
+  if (!started.ok) throw userError(started.message, "limit");
+  return started.runId;
 }
 
 async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { storageId: Id<"_storage">; name: string }[]) {
@@ -156,7 +120,7 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
     const pdf = type === "application/pdf" || /\.pdf$/i.test(name);
     const image = IMAGE_TYPES[type] ?? IMAGE_EXTENSIONS[name.split(".").pop()?.toLowerCase() ?? ""];
     const word = !pdf && !image && (type === WORD_TYPE || /\.docx$/i.test(name));
-    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
+    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word and Excel files, images and text files; paste the text of other documents instead.`);
     const limit = pdf || word ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
     if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf || word ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
     out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : word ? WORD_TYPE : type || "text/plain", size: meta.size, state: "pending" as const });
@@ -169,6 +133,7 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
  * a retry after a dropped connection), it is kept once and answered once.
  */
 export const send = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: {
@@ -216,7 +181,8 @@ export const send = companyMutation({
       if (earlier) return { conversationId: candidate._id, repeated: true };
     }
 
-    if (conversation && isLive(await latestRun(ctx, conversation))) throw userError("A response is still being written in this chat. Stop it or wait for it to finish.");
+    // An answer is still being written: this message is kept, and answered as soon as that one ends (lib/chat/start.ts).
+    const waits = conversation !== null && isLive(await latestRun(ctx, conversation));
     const context = await checkedContext(ctx, args.context ?? []);
     const attachments = await checkedAttachments(ctx, args.attachments ?? []);
     const model = await checkedModel(ctx, args.model ?? conversation?.modelKey ?? DEFAULT_CHAT_MODEL);
@@ -262,13 +228,14 @@ export const send = companyMutation({
       createdAt: now,
     });
     await ctx.db.patch(conversation._id, { messageCount: conversation.messageCount + 1 });
-    await startRun(ctx, (await ctx.db.get(conversation._id))!, userMessageId);
+    if (!waits) await startRun(ctx, (await ctx.db.get(conversation._id))!, userMessageId);
     return { conversationId: conversation._id, repeated: false };
   },
 });
 
 /** Stop the response being written. What was already carried out stays done, and the reply says what. */
 export const stop = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -281,6 +248,7 @@ export const stop = companyMutation({
 
 /** Answer the last message again after a failure or a stop. Actions the earlier attempt carried out are not repeated. */
 export const retry = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: { conversationId: v.string() },
@@ -292,13 +260,14 @@ export const retry = companyMutation({
     if (run.status !== "failed" && run.status !== "stopped") throw userError("The last response finished. Send a new message instead.");
     await checkedModel(ctx, conversation.modelKey ?? DEFAULT_CHAT_MODEL);
     await checkAllowance(ctx);
-    await startRun(ctx, conversation, run.userMessageId, run._id);
+    await startRun(ctx, conversation, run.userMessageId, run);
     return null;
   },
 });
 
 /** The person approves or declines a step that waits on them. */
 export const decideStep = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: { stepId: v.string(), approve: v.boolean() },
@@ -387,6 +356,20 @@ export const search = companyQuery({
   },
 });
 
+/** What a step did, in words: "Booking the visit" until it is done, then "Booked the visit". */
+function stepTitle(step: Doc<"chatActionSteps">): string {
+  const label = actionLabel(step.tool);
+  return step.status === "done" ? pastTense(label) : label;
+}
+
+/** A part of a reply as the person reads it: never a tool's or a field's name, an id, JSON or code (lib/chat/plain.ts). */
+function shownPart(part: Part, writing: boolean): Part {
+  if (part.kind === "text") return { ...part, text: plainReply(part.text, writing) };
+  if (part.kind === "notice") return { ...part, text: plainLine(part.text) };
+  if (part.kind === "choices") return { ...part, question: plainLine(part.question), options: part.options.map((option) => plainLine(option)) };
+  return part;
+}
+
 /** One chat with everything its page shows. Steps and drafts are read live, so a card says what is true now. */
 export const thread = companyQuery({
   args: { conversationId: v.string() },
@@ -410,7 +393,7 @@ export const thread = companyQuery({
     const steps: Record<string, unknown> = {};
     for (const stepId of stepIds) {
       const step = await ctx.db.get(stepId);
-      if (step) steps[stepId] = { stepId, tool: step.tool, agent: step.agent ?? null, status: step.status, summary: step.summary ?? null, preview: step.preview ?? null, link: step.link ?? null, record: step.record ?? null, result: step.tool === "price_service" || step.tool === "calculate" || step.tool === "hand_to_agent" || step.tool === "ask_team" ? (step.result ?? null) : null, mine: step.initiatedBy === ctx.member._id };
+      if (step) steps[stepId] = { stepId, tool: step.tool, title: stepTitle(step), agent: step.agent ?? null, status: step.status, summary: plainLine(step.summary ?? null), preview: step.preview ?? null, link: step.link ?? null, record: step.record ?? null, result: step.tool === "price_service" || step.tool === "calculate" || step.tool === "hand_to_agent" || step.tool === "ask_team" ? (step.result ?? null) : null, mine: step.initiatedBy === ctx.member._id };
     }
     const artifacts: Record<string, unknown> = {};
     for (const artifactId of artifactIds) {
@@ -433,8 +416,8 @@ export const thread = companyQuery({
     return {
       conversation: sessionRow(conversation),
       modelKey: conversation.modelKey ?? DEFAULT_CHAT_MODEL,
-      run: run ? { status: run.status, stopping: Boolean(run.stopRequestedAt) && isLive(run), error: run.error ?? null, canRetry: run.status === "failed" || run.status === "stopped" } : null,
-      messages: messages.map((message) => ({ messageId: message._id, role: message.role, status: message.status, answeredBy: answeredBy[message._id] ?? null, text: message.text ?? null, parts: message.parts ?? [], contextRefs: message.contextRefs ?? [], attachments: (message.attachments ?? []).map((file) => ({ name: file.name, size: file.size, state: file.state, note: file.note ?? null })), createdAt: message.createdAt })),
+      run: run ? { status: run.status, stopping: Boolean(run.stopRequestedAt) && isLive(run), error: plainLine(run.error ?? null), canRetry: run.status === "failed" || run.status === "stopped" } : null,
+      messages: messages.map((message) => ({ messageId: message._id, role: message.role, status: message.status, answeredBy: answeredBy[message._id] ?? null, text: message.text ?? null, parts: (message.parts ?? []).map((part, index, all) => shownPart(part, message.status === "streaming" && index === all.length - 1)), contextRefs: message.contextRefs ?? [], attachments: (message.attachments ?? []).map((file) => ({ name: file.name, size: file.size, state: file.state, note: file.note ?? null })), createdAt: message.createdAt })),
       steps,
       artifacts,
       agreements,
@@ -443,6 +426,7 @@ export const thread = companyQuery({
 });
 
 export const rename = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), title: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -454,6 +438,7 @@ export const rename = companyMutation({
 });
 
 export const setPinned = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), pinned: v.boolean() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -464,6 +449,7 @@ export const setPinned = companyMutation({
 
 /** Archiving sets a chat aside. Work it is doing keeps going; Stop is separate. */
 export const setArchived = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), archived: v.boolean() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -478,6 +464,7 @@ export const setArchived = companyMutation({
  * never cancels work behind the person's back.
  */
 export const remove = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
@@ -496,6 +483,7 @@ export const remove = companyMutation({
 // ── Files ────────────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (!(await allow(ctx, `chat.upload:${ctx.member._id}`, 30, SEND_WINDOW_MS))) throw userError("Too many uploads in a few minutes. Wait a moment.", "limit");
@@ -505,6 +493,7 @@ export const uploadUrl = companyMutation({
 
 /** Claims an uploaded file for this member in this company. Only they can attach it. */
 export const registerUpload = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -551,6 +540,7 @@ export const models = companyQuery({
 
 /** Change the model for the rest of this chat. The next answer uses it; earlier answers are unchanged. */
 export const setModel = companyMutation({
+  anyArea: true,
   args: { conversationId: v.string(), model: v.string() },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);

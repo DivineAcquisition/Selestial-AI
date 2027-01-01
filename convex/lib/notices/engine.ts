@@ -25,7 +25,7 @@ import { recordEvent, type Actor } from "../events";
 import { routeFor, WAITING_FOR_INBOX } from "../inbox/mailboxes";
 import { emailProvider } from "../messaging/email";
 import { NO_PUBLIC_NAME } from "../messaging/identity";
-import type { SendIntent } from "../messaging/outbox";
+import { toldHowToStop, withStopLine, type SendIntent } from "../messaging/outbox";
 import type { PlanNews } from "./planNews";
 import { startingState } from "../messaging/planning";
 import { checkSend } from "../messaging/policy";
@@ -145,8 +145,9 @@ export async function owe(ctx: MutationCtx, owed: Owed): Promise<Obligation | nu
   if (!template) return cannot(ctx, row, "This notice has no words of its own.", "no_words", owed.actor);
   if (owed.review) {
     const filled = compose(template.words, info.channels.includes("sms") ? "sms" : "email", owed.vars);
-    // Kept as the person will see it: the values are filled in now, so what they approve is what goes.
-    const words: Words = info.channels.includes("sms") ? { ...frozen(template.words, owed.vars, info.channels), sms: filled.body } : frozen(template.words, owed.vars, info.channels);
+    // Kept as the person will see it: the values are filled in now, so what they approve is what goes, how to stop included.
+    const text = owed.customer && !(await toldHowToStop(ctx, company._id, normalAddress("sms", owed.customer.phone))) ? withStopLine(filled.body) : filled.body;
+    const words: Words = info.channels.includes("sms") ? { ...frozen(template.words, owed.vars, info.channels), sms: text } : frozen(template.words, owed.vars, info.channels);
     await ctx.db.patch(id, { state: "awaiting_approval", draft: { words, dueAt: owed.review.dueAt }, why: "Waiting for a person to approve the words.", updatedAt: now });
     return (await ctx.db.get(id))!;
   }

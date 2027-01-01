@@ -15,8 +15,15 @@ import { addMember, company, drainScheduled, refusal, runSteps, start, TEST_LINK
 import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { fakeGoogle } from "../tests/fakeGoogle";
+import type { InboxPurpose } from "./lib/recruiter/schema";
 import { authorityFor } from "./lib/authority";
 import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
+import { offeredMailboxOf, outreachMailboxOf } from "./lib/prospector/mailbox";
+import { placesFor } from "./lib/prospector/places";
+import { pricingFor } from "./lib/prospector/service";
+import { TOOL_BY_NAME } from "./lib/chat/tools";
+import { stateFact } from "./lib/setup/facts";
+import { mockAgentLLM, resetMockAgentLLM } from "./agents/runtime/providers/mock";
 import { linkToken } from "./lib/sales/links";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { seal } from "./lib/recruiter/secrets";
@@ -40,7 +47,7 @@ const OUTREACH = "outreach@juniper-cleaning.example";
 const MONDAY_10AM = Date.UTC(2027, 2, 1, 16, 0);
 const AREAS = ["78701", "78702", "78703"];
 
-async function setup(t: T, subject = "owner-c", name = "Juniper Commercial Cleaning") {
+async function setup(t: T, subject = "owner-c", name = "Juniper Commercial Cleaning", commercial = true) {
   const owner = await company(t, subject, name);
   billing.seed(owner.companyId, { plan: "expand", grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
@@ -49,7 +56,7 @@ async function setup(t: T, subject = "owner-c", name = "Juniper Commercial Clean
     await ctx.db.patch(owner.companyId, { businessSettings: { ...(row.businessSettings ?? {}), serviceAreas: AREAS } });
   });
   await owner.as.mutation(api.compliance.updateIdentity, { companyId: owner.companyId, tradingName: name, address: { line1: "100 Congress Ave", city: "Austin", region: "TX", postalCode: "78701", country: "US" } });
-  await publish(owner.as, owner.companyId, homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices and clinics.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } }));
+  if (commercial) await publish(owner.as, owner.companyId, homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices and clinics.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } }));
   return { t, ...owner };
 }
 type S = Awaited<ReturnType<typeof setup>>;
@@ -93,10 +100,10 @@ describe("Prospector · campaigns", () => {
     fx.sites["cedar-suites.example"] = { home: page("Cedar Suites", "Executive suites.") };
   }
 
-  async function connectOutreach(s: S) {
+  async function connectOutreach(s: S, over: { purposes?: InboxPurpose[]; canSend?: boolean } = {}) {
     return t.run(async (ctx) => {
       const owner = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
-      const connectionId = await ctx.db.insert("mailboxConnections", { companyId: s.companyId, provider: "gmail", address: OUTREACH, sources: [], processFrom: Date.now(), status: "connected", failures: 0, canSend: true, purposes: ["outreach"], createdBy: owner._id, createdAt: Date.now() });
+      const connectionId = await ctx.db.insert("mailboxConnections", { companyId: s.companyId, provider: "gmail", address: OUTREACH, sources: [], processFrom: Date.now(), status: "connected", failures: 0, canSend: over.canSend ?? true, purposes: over.purposes ?? ["outreach"], createdBy: owner._id, createdAt: Date.now() });
       await ctx.db.insert("mailboxCredentials", { companyId: s.companyId, connectionId, sealedRefreshToken: (await seal("refresh-secret-token", connectionId))!, scopes: ["https://www.googleapis.com/auth/gmail.send"], createdAt: Date.now() });
       return connectionId;
     });
@@ -290,7 +297,7 @@ describe("Prospector · campaigns", () => {
     expect(waiting).toHaveLength(0);
   });
 
-  it("chat drafts a campaign but can't search, approve or start it", async () => {
+  it("chat drafts a campaign without searching, spending or sending", async () => {
     const s = await setup(t);
     const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!);
     const companyRow = (await t.run((ctx) => ctx.db.get(s.companyId)))!;
@@ -315,7 +322,223 @@ describe("Prospector · campaigns", () => {
     });
     const more = PROSPECTOR_TOOLS.find((x) => x.name === "prospector_find_more")!;
     const refused = await t.run(async (ctx) => more.preview!(Object.assign(ctx, { company: companyRow, member: owner, role: "owner" as const, idempotencyKey: "k2" }) as never, {}));
-    expect(refused).toMatchObject({ status: "refused", why: expect.stringMatching(/approved on the campaign/) });
+    expect(refused).toMatchObject({ status: "refused", why: expect.stringMatching(/prospector_find_businesses on the campaign/) });
+  });
+
+  describe("the Gmail the company already connected", () => {
+    const inboxRow = (id: Id<"mailboxConnections">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+
+    it("is offered to a campaign, becomes Prospector's only when the Owner approves, and sends the emails", async () => {
+      const s = await setup(t);
+      const { id } = await readyToApprove(s);
+      const inboxId = await connectOutreach(s, { purposes: ["sales", "care"] });
+      const campaign = (await view(s, id))!;
+      const sending = campaign.readiness.checks.find((check) => check.area === "sending")!;
+      expect(sending).toMatchObject({ status: "ready", reason: expect.stringContaining(`${OUTREACH}, the Gmail you already connected`) });
+      expect(campaign.review).toMatchObject({ sender: `Juniper Commercial Cleaning <${OUTREACH}>`, blockers: [] });
+      // Looking at it gave Prospector nothing: only the approval does.
+      expect((await inboxRow(inboxId)).purposes).toEqual(["sales", "care"]);
+      expect(await t.run((ctx) => outreachMailboxOf(ctx, s.companyId))).toBeNull();
+      await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign.review.hash });
+      expect((await inboxRow(inboxId)).purposes).toEqual(["sales", "care", "outreach"]);
+      await drainScheduled(t);
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      await t.mutation(internal.prospectorSend.tick, {});
+      for (let i = 0; i < 4; i += 1) await drainScheduled(t);
+      // The approved first email went; the other needs a person to read it first, as its draft says.
+      const sent = (await t.run((ctx) => ctx.db.query("prospectorMessages").collect())).filter((m) => m.state === "sent");
+      expect(sent.map((m) => m.from)).toEqual([OUTREACH]);
+      // The Owner takes Outreach off again: a running campaign doesn't help itself to the inbox.
+      await s.as.mutation(api.inboxes.update, { companyId: s.companyId, connectionId: inboxId, purposes: ["sales"] });
+      const after = (await view(s, id))!.readiness.checks.find((check) => check.area === "sending")!;
+      expect(after).toMatchObject({ status: "needs_setup", reason: expect.stringContaining("not for Outreach"), next: { label: "Turn on Outreach" } });
+    });
+
+    it("says what is wrong with a Gmail that can only read, rather than asking for Gmail to be connected", async () => {
+      const s = await setup(t);
+      const { id } = await readyToApprove(s);
+      await connectOutreach(s, { purposes: ["sales"], canSend: false });
+      const campaign = (await view(s, id))!;
+      expect(campaign.readiness.checks.find((check) => check.area === "sending")).toMatchObject({ status: "needs_setup", reason: expect.stringMatching(/connected for reading only/), next: { label: "Reconnect Gmail" } });
+      expect(await refusal(s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign.review.hash }))).toMatch(/Nothing was approved/);
+    });
+
+    it("isn't offered where Prospector writes without campaigns: emails prepared there never waited for this inbox", async () => {
+      const s = await setup(t);
+      await s.as.mutation(api.prospectorCampaigns.create, { companyId: s.companyId });
+      await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("prospectorSettings").collect())[0]!._id, { status: "active" }));
+      await connectOutreach(s, { purposes: ["sales"] });
+      expect(await t.run((ctx) => offeredMailboxOf(ctx, s.companyId))).toMatchObject({ connection: null, shared: false, other: { address: OUTREACH } });
+    });
+  });
+
+  it("chat takes a campaign from a draft to its first email, with the Owner's approval at each step that spends or sends", async () => {
+    const s = await setup(t);
+    twoOffices();
+    await connectOutreach(s, { purposes: ["sales"] });
+    const chat = (name: string, args: Record<string, unknown> = {}, step: "preview" | "run" = "run") =>
+      t.run(async (ctx) => {
+        const companyRow = (await ctx.db.get(s.companyId))!;
+        const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
+        const tool = PROSPECTOR_TOOLS.find((row) => row.name === name)!;
+        const toolCtx = { ...ctx, company: companyRow, member, role: "owner" as const, conversationId: "c" as never, runId: "r" as never, idempotencyKey: `k-${name}` };
+        return (step === "preview" ? tool.preview!(toolCtx as never, args) : tool.run(toolCtx as never, args)) as unknown as Promise<Record<string, unknown> & { data: Record<string, unknown>; preview: { summary: string; lines: string[] } }>;
+      });
+
+    // Before anything: no dead end about another screen, and the connected Gmail is named.
+    expect(await chat("prospector_overview")).toMatchObject({ status: "done", data: { mailbox: expect.stringContaining(OUTREACH), campaign: null, next: expect.stringContaining("prospector_draft_campaign") } });
+    await chat("prospector_draft_campaign", { name: "Austin offices", targets: ["office"], places: ["Austin"], ask: "quote" });
+    expect((await chat("prospector_overview")).data.next).toMatch(/prospector_find_businesses/);
+
+    // The search: the Owner sees what it may spend. Seeing it starts nothing.
+    for (const name of ["prospector_find_businesses", "prospector_start_campaign"]) expect(PROSPECTOR_TOOLS.find((row) => row.name === name)).toMatchObject({ confirm: true, minimumRole: "owner" });
+    const search = await chat("prospector_find_businesses", { count: 5 }, "preview");
+    expect(search).toMatchObject({ status: "needs_approval", preview: { summary: expect.stringMatching(/Find up to 5 businesses for “Austin offices”, using at most [\d,]+ credits/), lines: expect.arrayContaining([expect.stringMatching(/Work stops at/), expect.stringMatching(/sets Prospector up/), expect.stringMatching(/Nobody is written to/)]) } });
+    expect(await t.run((ctx) => ctx.db.query("prospectorRuns").collect())).toHaveLength(0);
+    expect(await chat("prospector_find_businesses", { count: 5, creditCeiling: 1_000_000 }, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/credits left/) });
+    expect(await chat("prospector_find_businesses", { count: 5 })).toMatchObject({ status: "done" });
+    expect(await chat("prospector_find_businesses", { count: 5 }, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/already running/) });
+    const run = (await t.run((ctx) => ctx.db.query("prospectorRuns").collect()))[0]!;
+    expect(run.creditCeiling).toBeGreaterThan(0);
+    await settle(run._id);
+
+    // Nothing can start before there is an email to read.
+    expect(await chat("prospector_start_campaign", {}, "preview")).toMatchObject({ status: "refused" });
+    expect(await chat("prospector_campaign")).toMatchObject({ data: { businesses: { readyInItsPlaces: 2, chosen: 0 }, next: expect.stringContaining("prospector_prepare_campaign") } });
+    expect(await chat("prospector_prepare_campaign")).toMatchObject({ status: "done", summary: "Chose 2 businesses and wrote the first emails. Nothing was sent.", data: { stillNeeded: [], next: expect.stringContaining("prospector_start_campaign") } });
+    expect(await sequences()).toHaveLength(0);
+
+    // The start: the whole email, the sender, who gets it and the pace.
+    const started = await chat("prospector_start_campaign", {}, "preview");
+    expect(started).toMatchObject({ status: "needs_approval", preview: { summary: `Start emailing 2 businesses from ${OUTREACH}` } });
+    const shown = started.preview.lines.join("\n");
+    expect(shown).toMatch(/Approving also turns on Outreach for this Gmail/);
+    expect(shown).toMatch(/Cedar Suites/);
+    expect(shown).toMatch(/Maple Offices/);
+    expect(shown).toMatch(/Subject: .+\n\nHi/);
+    expect(shown).toContain("100 Congress Ave");
+    expect(await sequences()).toHaveLength(0);
+    expect(await chat("prospector_start_campaign")).toMatchObject({ status: "done", data: { businesses: 2 } });
+    await drainScheduled(t);
+    expect(await sequences()).toHaveLength(2);
+    expect(await chat("prospector_start_campaign", {}, "preview")).toMatchObject({ status: "refused", why: "This campaign is already sending." });
+    expect(await chat("prospector_prepare_campaign")).toMatchObject({ status: "refused" });
+  });
+
+  /** One of chat's tools, as the Owner or the manager chatting. */
+  const inChat = (s: S, name: string, args: Record<string, unknown> = {}, step: "preview" | "run" = "run") =>
+    t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId && m.role === "owner")!;
+      const tool = TOOL_BY_NAME.get(name)!;
+      const toolCtx = { ...ctx, company: (await ctx.db.get(s.companyId))!, member, role: "owner" as const, conversationId: undefined, runId: undefined, idempotencyKey: `k-${name}` };
+      return (step === "preview" ? tool.preview!(toolCtx as never, args) : tool.run(toolCtx as never, args)) as unknown as Promise<Record<string, unknown> & { why: string; data: Record<string, unknown>; preview: { summary: string; lines: string[] } }>;
+    });
+
+  describe("a company with no commercial service yet", () => {
+    type Set = { serviceId: string; draft: { name: string; price: string; customersRead: string; includes: string[]; notIncluded: string[] }; whereItCameFrom?: string[]; ask: { key: string; options: string[] } | null; stillToAskAfter: string[]; next: string };
+    const setUp = async (s: S, args: Record<string, unknown> = {}) => (await inChat(s, "prospector_commercial_service", args)).data as unknown as Set;
+
+    it("gets one drafted from its records, asked about one thing at a time, published by the Owner, and then the search goes on", async () => {
+      const s = await setup(t, "owner-c", "Juniper Cleaning", false);
+      twoOffices();
+      await t.run(async (ctx) => {
+        const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
+        await stateFact(ctx, s.companyId, member._id, "commercial.shifts", ["evening"]);
+      });
+      await inChat(s, "prospector_draft_campaign", { name: "Austin", targets: ["office", "multifamily"], places: ["Austin"], ask: "quote" });
+      // The refusal says what to do here, not which screen to go to.
+      expect(await inChat(s, "prospector_find_businesses", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/set up here in chat first/), data: { next: expect.stringContaining("prospector_commercial_service") } });
+      expect((await inChat(s, "prospector_campaign")).data.next).toMatch(/prospector_commercial_service/);
+
+      const first = await setUp(s);
+      expect(first.draft).toMatchObject({ name: "Commercial cleaning", price: expect.stringMatching(/quote|walkthrough/i), customersRead: expect.stringMatching(/offices, apartment clubhouses, gyms and mail rooms and vacant units between tenants.*Visits are in the evening\./) });
+      expect(first.draft.includes).toEqual(expect.arrayContaining(["Empty trash and recycling", "Wipe equipment surfaces"]));
+      expect(first.whereItCameFrom!.join(" ")).toMatch(/kinds of business your campaign approaches.*when you said your crews work/);
+      // What the records say isn't asked again; one question comes first.
+      expect(first.ask).toMatchObject({ key: "price", options: expect.arrayContaining(["Quote after a walkthrough"]) });
+      expect(first.stillToAskAfter).toEqual(["tasks"]);
+
+      // An amount is asked for, never filled in.
+      expect((await setUp(s, { price: "starting_price" })).ask).toMatchObject({ key: "amount" });
+      const priced = await setUp(s, { price: "starting_price", amount: 250 });
+      expect(priced).toMatchObject({ serviceId: first.serviceId, draft: { price: expect.stringContaining("$250") }, ask: { key: "tasks" } });
+      const done = await setUp(s, { answered: ["price"], addTasks: ["Water the plants"], removeTasks: ["Clean sink", "Polish the brass"] });
+      expect(done).toMatchObject({ notOnTheList: ["Polish the brass"], ask: null, next: expect.stringContaining("publish_service"), draft: { price: expect.stringContaining("$250") } });
+      expect(done.draft.includes).toContain("Water the plants");
+      expect(done.draft.includes).not.toContain("Clean sink");
+      // One draft, not live, and nothing in it is a template's example price.
+      const drafts = await t.run(async (ctx) => (await ctx.db.query("serviceDrafts").collect()).filter((row) => row.companyId === s.companyId));
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0]!.spec).toMatchObject({ illustrative: false, addOns: [], modifiers: { minimumCents: null, recurring: { enabled: false }, afterHours: { enabled: false } } });
+      expect(await inChat(s, "prospector_find_businesses", {}, "preview")).toMatchObject({ status: "refused" });
+
+      // The Owner reads all of it, then publishes; the campaign drafted before it offers it.
+      const args = { service: done.serviceId, reason: "So Prospector can offer it." };
+      const shown = await inChat(s, "publish_service", args, "preview");
+      expect(shown.preview.lines.join("\n")).toMatch(/Includes: .*Water the plants/);
+      expect(await inChat(s, "publish_service", args)).toMatchObject({ status: "done" });
+      const search = await inChat(s, "prospector_find_businesses", { count: 5 }, "preview");
+      expect(search).toMatchObject({ status: "needs_approval", preview: { lines: expect.arrayContaining(["Offers: Commercial cleaning."]) } });
+      expect(await inChat(s, "prospector_find_businesses", { count: 5 })).toMatchObject({ status: "done" });
+      expect((await t.run((ctx) => ctx.db.query("prospectorSettings").collect()))[0]!.serviceIds).toEqual([done.serviceId]);
+      expect(await setUp(s)).toMatchObject({ published: ["Commercial cleaning"] });
+    });
+
+    it("asks what it cleans when nothing says, and won't claim equipment nobody confirmed", async () => {
+      const s = await setup(t, "owner-c", "Juniper Cleaning", false);
+      expect((await setUp(s)).ask).toMatchObject({ key: "buildings" });
+      const warehouse = await setUp(s, { buildings: ["warehouses"], price: "walkthrough", hours: ["overnight"], answered: ["tasks"] });
+      expect(warehouse.ask).toMatchObject({ key: "requirements" });
+      expect(await inChat(s, "publish_service", { service: warehouse.serviceId, reason: "Go." }, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/Confirm that your company has this/) });
+      // "No, leave that work out": the buildings change, and the warehouse's tasks and needs go with it.
+      const offices = await setUp(s, { buildings: ["offices"], answered: ["price", "tasks", "hours"] });
+      expect(offices).toMatchObject({ serviceId: warehouse.serviceId, ask: null });
+      expect(offices.draft.includes.join()).not.toMatch(/Sweep or scrub/);
+    });
+
+    it("sets a rate only from what the person said", () => {
+      expect(pricingFor({ price: "hourly_per_cleaner", amount: 45 })).toEqual({ needs: expect.stringMatching(/least number of cleaner-hours/) });
+      expect(pricingFor({ price: "hourly_per_cleaner", amount: 45, minimumHours: 3 })).toMatchObject({ pricing: { rateCents: 4500, minimumHours: 3 } });
+      expect(pricingFor({ price: "per_sq_ft", amount: 0.12 })).toMatchObject({ pricing: { rateMillicents: 12_000 } });
+      expect(pricingFor({ price: "per_sq_ft", amount: 120 })).toMatchObject({ needs: expect.stringMatching(/really/) });
+      expect(pricingFor({ price: "starting_price" })).toMatchObject({ needs: expect.any(String) });
+    });
+  });
+
+  it("starts from Prospector's own chat too: its approval card carries the whole first email", async () => {
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    try {
+      const s = await setup(t);
+      const { id } = await readyToApprove(s);
+      await connectOutreach(s, { purposes: ["sales"] });
+      const review = (await view(s, id))!.review;
+      resetMockAgentLLM();
+      mockAgentLLM.script = [{ toolCalls: [{ name: "use_app_action", input: { tool: "prospector_start_campaign", arguments: "{}" } }] }, { text: "Waiting for you." }];
+      await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "prospector", text: "Start it." });
+      for (let i = 0; i < 10; i += 1) await drainScheduled(t);
+      const approval = (await t.run((ctx) => ctx.db.query("approvals").collect())).find((row) => row.proposal?.kind === "agent_runtime")!;
+      expect(approval.summary).toBe(`Start emailing 2 businesses from ${OUTREACH}`);
+      expect(approval.authorizes).toMatch(/Subject: .+\n\nHi [\s\S]+and we won't write again\./);
+      expect(approval.authorizes).toMatch(/monthly limit: [\d,]+ credits\./);
+      expect(approval.proposal).toMatchObject({ ownerOnly: true });
+      expect(await sequences()).toHaveLength(0);
+      await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+      await drainScheduled(t);
+      expect(await campaignRow(id)).toMatchObject({ status: "active", approval: { hash: review.hash } });
+      expect(await sequences()).toHaveLength(2);
+    } finally {
+      delete process.env.AGENT_LLM_PROVIDER;
+      resetMockAgentLLM();
+    }
+  });
+
+  it("looks for businesses in the towns a campaign names, and where the company works when it names none", async () => {
+    const s = await setup(t);
+    const places = (wanted?: string[]) => t.run(async (ctx) => placesFor(ctx, (await ctx.db.get(s.companyId))!, wanted));
+    expect(await places()).toEqual([{ city: "Austin", state: "TX" }]);
+    expect(await places(["Baytown", "Baytown, TX", "Lake Charles, Louisiana"])).toEqual([{ city: "Baytown", state: "TX" }, { city: "Lake Charles", state: "LA" }]);
+    // A ZIP code or a county isn't a town a search understands.
+    expect(await places(["77520", "Harris County"])).toEqual([{ city: "Austin", state: "TX" }]);
   });
 
   /**

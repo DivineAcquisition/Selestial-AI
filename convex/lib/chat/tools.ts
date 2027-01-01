@@ -1,4 +1,4 @@
-import { memberMayUse, outsideAreaWords, type Area } from "../areas";
+import { LOOK_ONLY_WORDS, memberMayChange, memberMayUse, outsideAreaWords, type Area } from "../areas";
 /**
  * What Company Chat can do: the server-side capability registry (docs/chat/00-architecture.md, section
  * "Capabilities"). A model chooses a tool and its inputs; it never writes to the database. Each tool:
@@ -25,7 +25,6 @@ import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName
 import { currentCoverAction } from "../dispatch/workflow";
 import { jobAssignments } from "../dispatch/facts";
 import { money } from "../dispatch/pay";
-import { userError } from "../errors";
 import type { Actor } from "../events";
 import { runTool as recruiterTool, type ToolInput as RecruiterInput, type ToolName as RecruiterToolName } from "../recruiter/tools";
 import { isManager, type Role } from "../roles";
@@ -35,7 +34,7 @@ import { assistantAuthor, chatRecord } from "./origin";
 export { assistantAuthor, chatRecord };
 export { describeRecord, type RecordTable } from "./describe";
 import { liveTaskByKey, openTask } from "../taskState";
-import { addLocalDays, atLocalMinute, clock } from "../time";
+import { addLocalDays, clock } from "../time";
 import { createArtifact, readableArtifact, reviseArtifact, setArtifactState, STATE_WORDS, unresolvedFields, versionOf } from "./artifacts";
 import { CalcError, evaluate } from "./calc";
 import { check, jsonSchema, stableHash, type Field } from "./fields";
@@ -64,10 +63,17 @@ import { RECRUITER_SETUP_TOOLS } from "./recruiterSetupTools";
 import { PLAN_TOOLS } from "./planTools";
 import { OPERATIONS_TOOLS } from "./operationsTools";
 import { APPLICANT_BRIEF_TOOLS } from "./applicantBriefTools";
+import { atLeast } from "./describe";
+import { localDateKey } from "../finance/settings";
 import { AGENT_TEAM_TOOLS } from "./agentTeamTools";
+import { CONTROL_TOOLS } from "./controlTools";
+import { MONEY_TOOLS } from "./moneyTools";
+import { RECORD_TOOLS } from "./recordTools";
+import { VISIT_TOOLS } from "./visitTools";
 import { LAUNCH_TOOLS } from "./launchTools";
+import { INTEGRATION_TOOLS } from "./integrationTools";
 import { OBJECTIVE_TOOLS } from "./objectiveTools";
-import { localDay } from "./localDay";
+import { localDay, localInstant } from "./localDay";
 import { ARTIFACT_KINDS, ARTIFACT_STATES, type ArtifactKind, type ArtifactState, type Link, type RecordRef } from "./schema";
 import type { Work } from "./work";
 import { featureOn, ownedAsset, queueGeneration, settingFor, capabilityFor, checkedParams } from "../ai/media";
@@ -124,12 +130,16 @@ export type ChatTool = {
   alsoIn?: readonly ("recruiter" | "marketing")[];
   /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
   area?: Area;
+  /** Writes something of the person's own (a document drafted in chat), so it needs no area. */
+  anyArea?: true;
   /** Offered only while agents may work together for the company (agents/collab/settings.ts). It checks that again itself. */
   together?: true;
   /** The person approves the exact preview before anything happens. */
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
   preview?: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<Outcome>;
+  /** The approval is of the whole preview (an email as it will go): an agent's approval card never cuts it short. */
+  wholePreview?: true;
   run: (ctx: ToolCtx, args: Record<string, unknown>) => Promise<Outcome>;
 };
 
@@ -144,19 +154,6 @@ const DAY = 24 * 60 * 60 * 1000;
 // ── Small helpers ────────────────────────────────────────────────────────────────────────────────
 
 export { localDay };
-
-/** "2027-03-02" or "2027-03-02T15:30" on the company's clock. */
-function localInstant(value: string, timezone: string): number {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(value.trim());
-  if (!match) throw userError(`"${value}" is not a date (YYYY-MM-DD, optionally THH:MM).`);
-  const day = localDay(match[1], timezone);
-  if (!match[2]) return atLocalMinute(day, 17 * 60, timezone);
-  const [hour, minute] = [Number(match[2]), Number(match[3])];
-  // A time that does not exist ("25:30") is refused, and the time is read on the company's clock even on the day
-  // the clocks change, not added to midnight as a plain number of hours (platform review P3-055).
-  if (hour > 23 || minute > 59) throw userError(`"${value}" is not a time of day (HH:MM, 00:00 to 23:59).`);
-  return atLocalMinute(day, hour * 60 + minute, timezone);
-}
 
 function idOf<T extends "customers" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "properties">(ctx: ToolCtx, table: T, value: unknown): Id<T> | null {
   return typeof value === "string" ? ctx.db.normalizeId(table, value) : null;
@@ -202,6 +199,22 @@ async function specialist(ctx: ToolCtx, agent: "dispatch" | "recruiter", tool: s
 async function accepted(ctx: ToolCtx, job: Doc<"jobs">) {
   const assignments = await jobAssignments(ctx, job);
   return { assignments, accepted: assignments.filter((row) => row.status === "accepted").length, required: job.requiredCrew ?? 1, offered: assignments.filter((row) => row.status === "offered").length };
+}
+
+/** The most visits one read of the schedule takes. */
+const LIST_JOBS = 500;
+
+/** Each day's visits, counted in code: a model never has to count a list, and a list may be shown in part. */
+function dayTotals(rows: { day: string; status: string; uncovered: boolean }[]) {
+  const days = new Map<string, { day: string; visits: number; cancelled: number; uncovered: number }>();
+  for (const row of rows) {
+    const day = days.get(row.day) ?? { day: row.day, visits: 0, cancelled: 0, uncovered: 0 };
+    day.visits += 1;
+    if (row.status === "cancelled") day.cancelled += 1;
+    if (row.uncovered) day.uncovered += 1;
+    days.set(row.day, day);
+  }
+  return [...days.values()];
 }
 
 // ── Field shapes reused by several tools ─────────────────────────────────────────────────────────
@@ -312,8 +325,8 @@ const TOOLS: ChatTool[] = [
           specialists: AGENTS.map((agent) => ({ agent, built: AGENT_PROFILES[agent].built, paused: ctx.company.pausedAgents.includes(agent) })),
           notBuilt: AGENTS.filter((agent) => !AGENT_PROFILES[agent].built),
           people: members.filter((row) => row.status === "active").map((row) => ({ name: row.name, role: row.role })),
-          activeCustomers: customers.length,
-          readyCleaners: cleaners.length,
+          activeCustomers: atLeast(customers.length, 1000),
+          readyCleaners: atLeast(cleaners.length, 1000),
           openHiringNeeds: needs.map((row) => ({ needId: row._id, title: row.title, openings: row.openings, payApproved: Boolean(row.compensation) })),
           services: (await publishedCatalog(ctx, ctx.company._id)).map(({ service, version }) => ({ id: service._id, name: service.name, price: priceSummary(version.spec), version: version.version, crew: version.spec.team.crewSize })),
           priceNote: "Live services are in Services. Use quote_service for a price and read_service for scope; only the Owner publishes a change.",
@@ -361,7 +374,7 @@ const TOOLS: ChatTool[] = [
       const canDecide = isManager(ctx.role);
       return {
         status: "done",
-        summary: `${approvals.length} approval${approvals.length === 1 ? "" : "s"} waiting, ${decisions.length} task${decisions.length === 1 ? "" : "s"} with a person, ${overdue.length} overdue, ${uncovered.length} uncovered visit${uncovered.length === 1 ? "" : "s"} in ${days} days`,
+        summary: `${atLeast(approvals.length, 100)} approval${approvals.length === 1 ? "" : "s"} waiting, ${atLeast(decisions.length, 100)} task${decisions.length === 1 ? "" : "s"} with a person, ${atLeast(overdue.length, 100)} overdue, ${jobs.length === 300 ? "at least " : ""}${uncovered.length} uncovered visit${uncovered.length === 1 ? "" : "s"} in ${days} days`,
         link: { href: "/app/approvals", label: "Open Approvals" },
         data: {
           approvals: canDecide ? approvals.slice(0, 15).map((row) => ({ approvalId: row._id, agent: row.agent, summary: row.summary, decideBy: when(row.decideBy, ctx.company.timezone) })) : { count: approvals.length, note: "Owners and Managers decide approvals." },
@@ -376,10 +389,10 @@ const TOOLS: ChatTool[] = [
   {
     name: "list_jobs",
     label: "Reading the schedule",
-    description: "Visits between two dates on the company's clock (up to 14 days), with customer, service, price if set, and accepted versus required cleaners.",
+    description: "Visits between two dates on the company's clock (up to 14 days), with customer, service, price if set, and accepted versus required cleaners, and how many there are each day.",
     kind: "read",
     minimumRole: "office",
-    input: { type: "object", properties: { from: { type: "string", max: 10, description: "First day, YYYY-MM-DD." }, to: { type: "string", max: 10, description: "Last day included, YYYY-MM-DD." } } },
+    input: { type: "object", properties: { from: { type: "string", max: 10, description: "First day, YYYY-MM-DD." }, to: { type: "string", max: 10, description: "Last day included, YYYY-MM-DD." }, uncoveredOnly: { type: "boolean", optional: true, description: "List only the visits without enough accepted cleaners. The totals still count every visit." } } },
     run: async (ctx, args) => {
       const tz = ctx.company.timezone;
       const from = localDay(args.from as string, tz);
@@ -390,13 +403,13 @@ const TOOLS: ChatTool[] = [
       const jobs = await ctx.db
         .query("jobs")
         .withIndex("by_company_start", (q) => q.eq("companyId", ctx.company._id).gte("startsAt", from).lt("startsAt", to))
-        .take(300);
+        .take(LIST_JOBS);
       const rows = [];
       for (const job of jobs) {
         const crew = await accepted(ctx, job);
-        rows.push({ jobId: job._id, when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), accepted: crew.accepted, required: crew.required, offersOut: crew.offered, uncovered: job.status === "scheduled" && crew.accepted < crew.required });
+        rows.push({ jobId: job._id, day: localDateKey(job.startsAt, tz), when: when(job.startsAt, tz), ends: clock(job.endsAt, tz), customer: await nameOf(ctx, job.customerId), service: job.serviceType, status: job.status, price: job.priceCents === undefined ? "not set" : money(job.priceCents), accepted: crew.accepted, required: crew.required, offersOut: crew.offered, uncovered: job.status === "scheduled" && crew.accepted < crew.required });
       }
-      return { status: "done", summary: `${rows.length} visit${rows.length === 1 ? "" : "s"} from ${args.from} to ${args.to}; ${rows.filter((row) => row.uncovered).length} without enough accepted cleaners`, link: { href: "/app/schedule", label: "Open the schedule" }, data: { visits: rows, truncated: jobs.length === 300 } };
+      return { status: "done", summary: `${atLeast(rows.length, LIST_JOBS)} visit${rows.length === 1 ? "" : "s"} from ${args.from} to ${args.to}; ${rows.filter((row) => row.uncovered).length} without enough accepted cleaners`, link: { href: "/app/schedule", label: "Open the schedule" }, data: { days: dayTotals(rows), visits: args.uncoveredOnly === true ? rows.filter((row) => row.uncovered) : rows, ...(jobs.length === LIST_JOBS ? { more: `Only the first ${LIST_JOBS} visits were read. Ask for fewer days.` } : {}) } };
     },
   },
   {
@@ -412,11 +425,9 @@ const TOOLS: ChatTool[] = [
       const match = (value: string | undefined) => (value ?? "").toLowerCase().includes(query);
       let found: Record<string, unknown>[] = [];
       if (args.kind === "customers") {
-        const rows = await ctx.db
-          .query("customers")
-          .withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", "active"))
-          .take(1000);
-        found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind }));
+        const rows = [];
+        for (const status of ["active", "archived"] as const) rows.push(...(await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(1000)));
+        found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind, ...(row.status === "archived" ? { archived: true } : {}) }));
       } else if (args.kind === "cleaners") {
         const rows = [];
         for (const status of ["ready", "onboarding", "paused"] as const) rows.push(...(await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(500)));
@@ -508,8 +519,8 @@ const TOOLS: ChatTool[] = [
       const crew = await accepted(ctx, job);
       const action = await currentCoverAction(ctx, job, crew.assignments);
       const authority = await authorityFor(ctx, ctx.company._id, action);
-      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Dispatch", authority.by)} ${authority.by === "run" ? "Ask Dispatch in its own chat, or offer" : "You can offer"} the visit yourself on the Dispatch Board.`);
-      if (authority.kind !== "level" || authority.level === "off") return refused(`Dispatch is not allowed to do this right now (${authority.kind === "paused" ? "Dispatch is paused" : "the permission is off"}).`);
+      if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Dispatch", authority.by)} ${authority.by === "run" ? "Offer" : "You can still offer"} it yourself with change_visit_crew.`);
+      if (authority.kind !== "level" || authority.level === "off") return refused(authority.kind === "paused" ? "Dispatch is paused. The Owner can turn it back on with resume_agent, or offer the visit yourself with change_visit_crew." : `The permission is off (${action}). The Owner can change it with set_agent_permission, or offer the visit yourself with change_visit_crew.`);
       const effect = authority.level === "propose" ? "Dispatch puts an approval in the Approvals queue. Nothing is sent to the cleaner until an Owner or Manager approves it there." : `Dispatch texts the offer to ${cleaner.name} now, because its permission for this is ${authority.level.replace(/_/g, " ")}.`;
       return {
         status: "needs_approval",
@@ -571,7 +582,7 @@ const TOOLS: ChatTool[] = [
       if (prepared.outcome === "refused") return refused(String(prepared.result.why));
       const authority = await authorityFor(ctx, ctx.company._id, "recruiter.send_invitation");
       if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Recruiter", authority.by)} ${authority.by === "run" ? "Ask Recruiter in its own chat, or send" : "You can send"} the link yourself from the applicant's page.`);
-      if (authority.kind !== "level" || authority.level === "off") return refused("Recruiter is not allowed to invite applicants right now.");
+      if (authority.kind !== "level" || authority.level === "off") return refused(authority.kind === "paused" ? "Recruiter is paused. The Owner can turn it back on with resume_agent." : "The permission is off (recruiter.send_invitation). The Owner can change it with set_agent_permission.");
       const blocked = prepared.result.blockedBy as string | null;
       return {
         status: "needs_approval",
@@ -809,6 +820,7 @@ const TOOLS: ChatTool[] = [
   // ── Create and revise ──
   {
     name: "save_draft",
+    anyArea: true,
     label: "Saving the draft",
     description:
       "Save a long output (agreement, proposal, pricing worksheet, SOP, checklist, onboarding guide, role description, message, campaign, plan, report) as an editable, versioned draft in Markdown. Mark every unknown term as [[TO CONFIRM: what is needed]]. Use this instead of pasting a long document into the reply.",
@@ -841,11 +853,12 @@ const TOOLS: ChatTool[] = [
       if (!artifact) return refused("No such draft.");
       const version = await versionOf(ctx, artifact, (args.version as number | undefined) ?? artifact.currentVersion);
       if (!version) return refused("No such version.");
-      return { status: "done", summary: `Read "${artifact.title}" version ${version.version}`, data: { artifactId: artifact._id, title: artifact.title, kind: artifact.kind, version: version.version, latestVersion: artifact.currentVersion, state: STATE_WORDS[artifact.state], content: version.content.slice(0, 60_000) } };
+      return { status: "done", summary: `Read "${artifact.title}" version ${version.version}`, data: { artifactId: artifact._id, title: artifact.title, kind: artifact.kind, version: version.version, latestVersion: artifact.currentVersion, state: STATE_WORDS[artifact.state], content: version.content } };
     },
   },
   {
     name: "revise_draft",
+    anyArea: true,
     label: "Revising the draft",
     description: "Save a new version of an existing draft. Give the whole revised document and the version you revised from; it is refused if the draft changed since.",
     kind: "draft",
@@ -867,6 +880,7 @@ const TOOLS: ChatTool[] = [
   },
   {
     name: "record_draft_status",
+    anyArea: true,
     label: "Recording the document's status",
     description:
       "Record, for the exact version shown, that a document's terms were approved, that it was sent, or that it was signed. These are a person's records of things done outside Selestial; no signing service is connected. The person approves in chat first. Managers and Owners only.",
@@ -935,7 +949,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS, ...RECORD_TOOLS, ...VISIT_TOOLS, ...MONEY_TOOLS, ...CONTROL_TOOLS, ...INTEGRATION_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 
@@ -958,10 +972,12 @@ export function toolArea(tool: Pick<ChatTool, "area" | "specialist">): Area | un
 type ToolMember = { areas?: readonly string[]; workflowPowers?: readonly WorkflowPower[] };
 
 /** Why this member may not use this tool: its area isn't theirs, or the Owner hasn't given them that workflow permission. Null when they may. */
-export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "area" | "specialist" | "power">): string | null {
+export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "area" | "specialist" | "power" | "kind" | "anyArea">): string | null {
   if (tool.power && !mayWorkflow(member, role, tool.power)) return POWER_WORDS[tool.power].refused;
   const area = toolArea(tool);
-  return area && !memberMayUse(member, role, area) ? outsideAreaWords(area) : null;
+  if (area) return memberMayUse(member, role, area) ? null : outsideAreaWords(area);
+  // Day-to-day work: reading is open, and a tool that writes or drafts is a change to it.
+  return (tool.kind === "write" || tool.kind === "draft") && !tool.anyArea && !memberMayChange(member, role, undefined) ? LOOK_ONLY_WORDS : null;
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */

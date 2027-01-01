@@ -248,7 +248,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         after: [{ label: name, value: "Working, within its permissions" }],
         notes: ["Work it planned while paused is checked again before it acts."],
         words: null,
-        link: { label: "Open agent controls", href: "/app/settings/permissions" },
+        link: { label: "Open agent controls", href: `/app/settings/agents?agent=${target.agent}` },
         fingerprint: `${revisionOf(ctx.company)}`,
       };
       if (!paused) return nothing(preview, `The ${name} agent isn't paused.`);
@@ -270,7 +270,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         ],
         notes: [...result.conditions, ...result.blocked, result.pending.words, result.drafts].filter((note): note is string => Boolean(note)),
         words: null,
-        link: { label: "Open Permissions", href: "/app/settings/permissions" },
+        link: { label: "Open Permissions", href: "/app/settings/agents" },
         fingerprint: `${result.revision}`,
       };
       if (result.from === result.to) return nothing(preview, `It's already ${result.to}.`);

@@ -10,7 +10,7 @@ import { Signature, THREAD } from "@/components/art/threads";
 import { ArrowRight, ChevronDown } from "@/components/icons";
 import { AvailabilityBadge } from "@/components/marketing/agentic";
 import { agentPagePath } from "@/lib/marketing/agent-pages";
-import { agentDisplayName, availabilityOf, type AgentId } from "@/lib/marketing/catalog";
+import { agentDisplayName, availabilityOf, type AgentId, type Sale } from "@/lib/marketing/catalog";
 import { TEAM } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ function Drawing({ agent, className }: { agent: AgentId; className?: string }) {
   );
 }
 
-export function TeamRows() {
+export function TeamRows({ sale }: { sale?: Sale }) {
   return (
     <div className="grid gap-4">
       {TEAM.groups.map((group, index) => {
@@ -62,7 +62,7 @@ export function TeamRows() {
                       <AgentAvatar agent={agent} size="sm" />
                     </span>
                     {agentDisplayName(agent)}
-                    <AvailabilityBadge availability={availabilityOf(agent)} />
+                    <AvailabilityBadge availability={availabilityOf(agent, sale)} />
                   </h3>
                   <p className="mt-2 text-[15px] leading-relaxed text-strong">{TEAM.tasks[agent].task}</p>
                   <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">

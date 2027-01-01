@@ -36,6 +36,7 @@ async function shortHash(text: string): Promise<string> {
 }
 
 export const report = companyMutation({
+  anyArea: true,
   // A locked workspace's screens fail too, and those are the ones worth seeing.
   whileLocked: true,
   args: {
@@ -70,6 +71,7 @@ const newFailureReference = () => `F-${Array.from(crypto.getRandomValues(new Uin
  * other, and gives them a reference to quote by email. Staff see the reference on the incident; it leads to no one by itself.
  */
 export const askForHelp = companyMutation({
+  anyArea: true,
   whileLocked: true,
   args: { area: literals(["setup.save", "setup.action"] as const) },
   handler: async (ctx, args): Promise<{ reference: string | null }> => {

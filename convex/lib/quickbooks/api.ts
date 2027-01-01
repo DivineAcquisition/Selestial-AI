@@ -9,13 +9,17 @@ import { apiBase, QuickBooksError, retryAfter, type Fetcher, type QuickBooksEnvi
 /** The API minor version Selestial is written against. */
 export const MINOR_VERSION = "75";
 
-export async function qboGet<T>(input: { environment: QuickBooksEnvironment; realmId: string; path: string; accessToken: string; fetcher: Fetcher }): Promise<T> {
+type Access = { environment: QuickBooksEnvironment; realmId: string; accessToken: string; fetcher: Fetcher };
+
+async function qbo<T>(input: Access, path: string, query: Record<string, string>, body?: unknown): Promise<T> {
   if (!/^\d{1,32}$/.test(input.realmId)) throw new QuickBooksError("rejected", "That QuickBooks company id isn't valid.");
-  const url = new URL(`${apiBase(input.environment)}/v3/company/${input.realmId}/${input.path.replace(/^\/+/, "")}`);
+  const url = new URL(`${apiBase(input.environment)}/v3/company/${input.realmId}/${path.replace(/^\/+/, "")}`);
+  for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
   url.searchParams.set("minorversion", MINOR_VERSION);
   let response: Response;
   try {
-    response = await input.fetcher(url.toString(), { headers: { Authorization: `Bearer ${input.accessToken}`, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+    const headers = { Authorization: `Bearer ${input.accessToken}`, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+    response = await input.fetcher(url.toString(), { ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }), headers, signal: AbortSignal.timeout(30_000) });
   } catch {
     throw new QuickBooksError("transient", "QuickBooks couldn't be reached.");
   }
@@ -25,6 +29,19 @@ export async function qboGet<T>(input: { environment: QuickBooksEnvironment; rea
   if (!response.ok) throw new QuickBooksError("rejected", `QuickBooks refused the request: ${await faultWords(response)}`, response.status, tid);
   return (await response.json()) as T;
 }
+
+export const qboGet = <T>(input: Access & { path: string }) => qbo<T>(input, input.path, {});
+
+/** A write. The same `requestId` sent again answers with what the first one made, so a lost answer never makes a second record. */
+export const qboPost = <T>(input: Access & { path: string; body: unknown; requestId?: string; query?: Record<string, string> }) => qbo<T>(input, input.path, { ...input.query, ...(input.requestId ? { requestid: input.requestId.slice(0, 50) } : {}) }, input.body);
+
+/** Rows of one kind that match, in Intuit's query language. Values go through `quoted`. */
+export async function qboQuery<T>(input: Access & { entity: string; where: string; max?: number }): Promise<T[]> {
+  const body = await qbo<{ QueryResponse?: Record<string, unknown> }>(input, "query", { query: `select * from ${input.entity} where ${input.where} maxresults ${input.max ?? 100}` });
+  const rows = body.QueryResponse?.[input.entity];
+  return Array.isArray(rows) ? (rows as T[]) : [];
+}
+export const quoted = (value: string) => `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 
 /**
  * Intuit's own words for a refused request (a syntax or validation error, for example), from its Fault

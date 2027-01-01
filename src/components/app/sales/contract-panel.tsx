@@ -23,12 +23,13 @@ import { Chip, fieldClass } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
 import { ScopeCalendar } from "./scope-calendar";
 
-type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
-type Site = Contract["sites"][number];
-type Owed = Contract["owed"][number];
+export type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
+export type ContractSite = Contract["sites"][number];
+type Site = ContractSite;
+export type Owed = Contract["owed"][number];
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const period = (key: string) => (key.includes("Q") ? `${key.slice(5)} ${key.slice(0, 4)}` : new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
+export const period = (key: string) => (key.includes("Q") ? `${key.slice(5)} ${key.slice(0, 4)}` : new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
 const TONE = { scheduled: "neutral", done: "success", moved: "neutral", waived: "neutral", needs_decision: "warning" } as const;
 
 function rowsOf(site: Site): ScopeRow[] {
@@ -53,7 +54,8 @@ function roomWords(longer: { minutes: number; booked: boolean } | null): string 
   return longer.booked ? ` It needs about ${longer.minutes} more minutes. Someone was already asked or booked for that visit, so its time didn't change: move the visit if they need longer.` : ` That visit is now ${longer.minutes} minutes longer.`;
 }
 
-function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
+/** When monthly or quarterly work that lost its visit should happen, or that the client agreed to skip it. */
+export function DecideOwed({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.commercialContracts.decideOwed);
   const [jobId, setJobId] = useState("");
@@ -85,7 +87,8 @@ function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; on
   );
 }
 
-function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onDone: (words: string) => void }) {
+/** Changes what gets done from a day on: the preview comes first, and it waits for the Owner. */
+export function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const propose = useMutation(api.commercialContracts.proposeAmendment);
   const [rows, setRows] = useState<ScopeRow[]>(() => rowsOf(site));
@@ -95,7 +98,7 @@ function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onD
   const [error, setError] = useState<string | null>(null);
   const days = [...new Set(site.visits.map((visit) => weekdayOf(visit.date)))].sort();
   return (
-    <div className="grid gap-3 border-t border-border pt-3">
+    <div className="grid gap-3">
       <ScopeBuilder rows={rows} days={days} included={[]} onChange={(next) => { setRows(next); setAsked(null); }} />
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm">
@@ -153,7 +156,8 @@ function AmendPreview({ contract, site, rows, from }: { contract: Contract; site
   );
 }
 
-function Proposed({ contract, change, onDone }: { contract: Contract; change: Contract["changes"][number]; onDone: (words: string) => void }) {
+/** A change waiting for the Owner, with how the client agreed. */
+export function Proposed({ contract, change, onDone }: { contract: Contract; change: Contract["changes"][number]; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.commercialContracts.decideAmendment);
   const [agreed, setAgreed] = useState("");
@@ -277,7 +281,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
             </>
           )}
           {amending === site.key ? (
-            <div className="mt-4">
+            <div className="mt-4 border-t border-border pt-3">
               <Amend contract={contract} site={site} onDone={done} />
             </div>
           ) : null}
@@ -306,7 +310,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
                     ) : null}
                   </span>
                 </div>
-                {deciding === row._id ? <Decide owed={row} site={contract.sites.find((site) => site.key === row.siteKey)} onDone={done} /> : null}
+                {deciding === row._id ? <DecideOwed owed={row} site={contract.sites.find((site) => site.key === row.siteKey)} onDone={done} /> : null}
               </li>
             ))}
           </ul>
