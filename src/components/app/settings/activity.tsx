@@ -1,13 +1,16 @@
 "use client";
 
 import { usePaginatedQuery } from "convex/react";
+import { useState } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { AuditLog } from "@/components/app/settings/audit-log";
 import { Guard } from "@/components/app/settings/guard";
 import { OwnerOnly } from "@/components/app/settings/billing";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { activityTitle, AREA_LABEL } from "@/lib/app/activity";
 
@@ -19,9 +22,21 @@ const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", 
 const AGENT_IDS = new Set(["sales", "recruiter", "dispatch", "retention"]);
 
 function ActivityLogInner() {
+  const { role } = useCompany();
+  const [view, setView] = useState<"all" | "people">("all");
+  if (role !== "owner") return <OwnerOnly what="Activity" />;
+  return (
+    <div className="grid gap-4">
+      <SegmentedControl label="What to show" hideLabel value={view} onChange={setView} options={[{ id: "all", label: "Everything" }, { id: "people", label: "Changes by people" }]} density="compact" />
+      {view === "people" ? <AuditLog /> : <Everything />}
+    </div>
+  );
+}
+
+/** What people, agents and Selestial did, as it was recorded. */
+function Everything() {
   const { companyId, role, timezone } = useCompany();
   const events = usePaginatedQuery(api.settings.activity, role === "owner" ? { companyId } : "skip", { initialNumItems: 25 });
-  if (role !== "owner") return <OwnerOnly what="Activity" />;
   return (
     <div className="grid gap-4">
       <p className="max-w-2xl text-sm text-muted-foreground">Newest first. Times are in your company&apos;s time zone. Activity records what was done, not the content of messages.</p>

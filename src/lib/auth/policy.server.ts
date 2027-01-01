@@ -2,7 +2,7 @@ import "server-only";
 
 import { policyFrom, type PasswordPolicy } from "./password";
 import { phoneRequired, type AttributeSettings } from "./phone";
-import { googleEnabled, type SocialSettings } from "./social";
+import { companySignInEnabled, googleEnabled, type SocialSettings } from "./social";
 
 /** The sign-in service's public address, which is written inside the publishable key. */
 function frontendApi(): string | null {
@@ -54,4 +54,9 @@ export async function phoneAtSignUp(): Promise<boolean> {
 /** Whether the sign-in and sign-up pages offer Google. */
 export async function googleSignIn(): Promise<boolean> {
   return googleEnabled(await settings());
+}
+
+/** Whether the sign-in page offers single sign-on. */
+export async function companySignIn(): Promise<boolean> {
+  return companySignInEnabled(await settings());
 }

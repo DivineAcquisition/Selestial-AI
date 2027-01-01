@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { actorValidator, eventDataValidator, subjectValidator, type Actor, type EventData, type Subject } from "./eventShapes";
 import { NOTICE_EVENT_TYPES, noticesForEvent } from "./notify/fromEvents";
+import { noteEvent } from "./audit/record";
 import { closeHandoff, HANDOFF_CONNECTED } from "./setup/handoff";
 import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
 import { noteRecruiterActivated } from "./acquisition/journey";
@@ -59,6 +60,8 @@ export async function recordEvent(
     data: event.data,
     at: Date.now(),
   });
+  // A person's change is one line in the audit log, with what it recorded (lib/audit/record.ts).
+  noteEvent(ctx, id, event.subject.table);
   // Security events are also filed for the staff Security view, ids and allowed facts only (lib/security/catalog.ts).
   await copySecurityEvent(ctx, { companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A few events tell the people who run the company by email (convex/lib/notify/fromEvents.ts).

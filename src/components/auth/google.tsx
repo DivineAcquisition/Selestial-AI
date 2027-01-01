@@ -10,7 +10,7 @@
  * agree on `/auth/continue` before the account is made.
  */
 import { HandleSSOCallback, useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ConsentField, Notice, QuietButton, SubmitButton, TextField } from "@/components/auth/fields";
@@ -113,17 +113,18 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfB
   );
 }
 
-/** Google's return. The service finishes what it can; this page only decides where the person goes next. */
+/** Google's return, and a company's own sign-in's (`via=sso`). The service finishes what it can; this page only decides where the person goes next. */
 export function SsoCallbackScreen() {
   const router = useRouter();
   const next = useNext();
+  const company = useSearchParams().get("via") === "sso";
   return (
-    <AuthShell eyebrow="Signing in" title="Finishing with Google." art={<TeamGathers given={2} running />} status="Confirming your Google sign-in.">
+    <AuthShell eyebrow="Signing in" title={company ? "Finishing with your company." : "Finishing with Google."} art={<TeamGathers given={2} running />} status={company ? "Confirming your company sign-in." : "Confirming your Google sign-in."}>
       <HandleSSOCallback
         navigateToApp={goOn(router, withNext(AUTH.callback, next))}
         // A second step (a code on a new device), or a security check that did not pass: the sign-in page takes it from here.
-        navigateToSignIn={() => router.replace(withParam(withNext(AUTH.login, next), "reason", "google"))}
-        // A first sign-in with Google that still needs an agreement or a name.
+        navigateToSignIn={() => router.replace(withParam(withNext(AUTH.login, next), "reason", company ? "sso" : "google"))}
+        // A first sign-in with either that still needs an agreement or a name.
         navigateToSignUp={() => router.replace(withNext(AUTH.continue, next))}
       />
     </AuthShell>
@@ -209,7 +210,7 @@ export function ContinueScreen() {
       <AuthShell
         eyebrow="Create account"
         title={unaskable.length > 0 ? "Sign-up isn’t available right now" : "There is nothing to finish here"}
-        lead={unaskable.length > 0 ? "Nothing was created. Please try again later, or create your account with your email address." : "This page finishes a sign-up started with Google in this browser. Start again from the sign-up page, or sign in."}
+        lead={unaskable.length > 0 ? "Nothing was created. Please try again later, or create your account with your email address." : "This page finishes a sign-up started in this browser. Start again from the sign-up page, or sign in."}
         art={<LooseEnd />}
       >
         <div className="grid gap-3">
@@ -227,7 +228,7 @@ export function ContinueScreen() {
       lead={
         signUp?.emailAddress ? (
           <>
-            For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{signUp.emailAddress}</span>, with Google.
+            For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{signUp.emailAddress}</span>.
           </>
         ) : (
           "Loading your sign-up."

@@ -74,7 +74,7 @@ export type EventInfo = {
 
 export const EVENT_INFO: Record<NoticeEvent, EventInfo> = {
   welcome: { category: "account", priority: "normal", audience: "owner", owner: "selestial", when: "Once, when an Owner creates a company." },
-  security_change: { category: "security", priority: "critical", audience: "owner", owner: "selestial", when: "A role changes, someone is removed, an inbox is connected, the payout account changes, deletion is requested, or an export is ready." },
+  security_change: { category: "security", priority: "critical", audience: "owner", owner: "selestial", when: "A role changes, someone is removed, an inbox is connected, the payout account changes, deletion is requested, an export is ready, or single sign-on is turned on, turned off or about to lapse." },
   approval_needed: { category: "approvals", priority: "high", audience: "managers", owner: "selestial", when: "An agent set to Ask me first proposes something. The first goes at once; any that follow within four hours come together in one email. An urgent one never waits." },
   approval_expiring: { category: "approvals", priority: "high", audience: "managers", owner: "selestial", when: "About two hours before an undecided proposal's deadline, with anything else due soon after in the same email." },
   agent_acted: { category: "activity", priority: "normal", audience: "managers", owner: "selestial", when: "An agent set to Act and notify me did something on its own. One recap a day, at 5:30 PM company time, for all your agents." },

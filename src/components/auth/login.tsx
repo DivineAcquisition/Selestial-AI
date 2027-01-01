@@ -10,19 +10,20 @@ import { GoogleButton, OrDivider } from "@/components/auth/google";
 import { TeamGathers } from "@/components/art/arrive";
 import { AuthAction, AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
-import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
+import { AUTH, inviteTokenIn, withNext, withParam } from "@/lib/auth/routes";
 
-type Stage = "password" | "second";
+type Stage = "password" | "second" | "sso" | "emailed";
 type SecondFactor = "email_code" | "totp" | "phone_code" | "backup_code";
 
 const REASONS: Record<string, string> = {
   session: "Your session ended. Sign in again to pick up where you left off.",
   signed_out: "You are signed out.",
   password: "Your password was updated. Sign in with the new one.",
+  sso: "Your company’s sign-in didn’t finish. Try again, or ask the person who runs it.",
   google: "Signing in with Google didn’t finish. Try again, or sign in with your email and password.",
 };
 
-export function LoginScreen({ google = false }: { google?: boolean }) {
+export function LoginScreen({ google = false, sso = false }: { google?: boolean; /** Some company has single sign-on, so the way to it is shown. */ sso?: boolean }) {
   const router = useRouter();
   const next = useNext();
   const reason = useSearchParams().get("reason");
@@ -40,9 +41,9 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
   const invited = inviteTokenIn(next) !== null;
   const resumed = useRef(false);
 
-  // Back from Google with a second step still to do (a code on a new device): carry on from there.
+  // Back from Google, or a company's own sign-in, with a second step still to do (a code on a new device): carry on from there.
   useEffect(() => {
-    if (resumed.current || reason !== "google" || !signIn) return;
+    if (resumed.current || (reason !== "google" && reason !== "sso") || !signIn) return;
     if (signIn.status !== "needs_second_factor" && signIn.status !== "needs_client_trust") return;
     resumed.current = true;
     void advance().catch(fail);
@@ -103,6 +104,49 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
     setBusy(false);
   }
 
+  /** To the company's own sign-in, chosen by the domain of the address. It comes back to the same page Google does. */
+  async function submitSso(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !signIn) return;
+    setBusy(true);
+    setProblem(null);
+    const { error } = await signIn.sso({ strategy: "enterprise_sso", identifier: email.trim(), redirectUrl: withNext(AUTH.callback, next), redirectCallbackUrl: withParam(withNext(AUTH.sso, next), "via", "sso") });
+    if (error) {
+      const found = problemOf(error);
+      setProblem(found.kind === "rate" || found.kind === "network" || found.kind === "locked" ? found : { message: "That address doesn’t use single sign-on. Check it, or sign in with your password.", field: "email", kind: "credentials" });
+      setBusy(false);
+    }
+    // Otherwise the browser is already on its way there.
+  }
+
+  /** For the person a company keeps a way in for when its own sign-in stops working. Anyone else on that domain is refused by the service. */
+  async function emailCode() {
+    if (busy || !signIn || cooldown.left > 0) return;
+    setBusy(true);
+    setProblem(null);
+    const { error } = await signIn.emailCode.sendCode({ emailAddress: email.trim() });
+    if (error) {
+      const found = problemOf(error);
+      setProblem(found.kind === "rate" || found.kind === "network" || found.kind === "locked" ? found : { message: "We can’t send a code to that address. Sign in through your company, or ask the Owner.", kind: "credentials" });
+    } else {
+      cooldown.start();
+      setCode("");
+      setStage("emailed");
+    }
+    setBusy(false);
+  }
+
+  async function submitEmailed(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !signIn) return;
+    setBusy(true);
+    setProblem(null);
+    const { error } = await signIn.emailCode.verifyCode({ code });
+    if (error) setProblem(problemOf(error));
+    else await advance();
+    setBusy(false);
+  }
+
   async function submitCode(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !signIn) return;
@@ -140,6 +184,39 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
   const inside = entering || alreadyIn === true;
   const art = <TeamGathers given={given} running={working || inside} open={inside} />;
   const status = inside ? "Opening your workspace" : busy ? (stage === "second" ? "Checking the code" : "Checking your email and password") : "";
+
+  if (stage === "sso" || stage === "emailed") {
+    const back = <AuthAction onClick={() => (setStage("password"), setProblem(null), setCode(""))}>Sign in with a password</AuthAction>;
+    if (stage === "emailed")
+      return (
+        <AuthShell eyebrow="Sign in" title="Check your email" lead={`We sent a six-digit code to ${email.trim()}.`} art={art} status={inside ? "Opening your workspace" : busy ? "Checking the code" : ""} screen="second" below={back}>
+          <form onSubmit={(event) => void submitEmailed(event).catch(fail)} className="grid gap-4" noValidate>
+            <CodeField value={code} onChange={setCode} error={problem?.field === "code" ? problem.message : null} autoFocus disabled={busy} />
+            {problem && problem.field !== "code" ? <Notice tone="error">{problem.message}</Notice> : null}
+            <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : "Checking"} disabled={code.length !== 6} hint="Enter the six-digit code to continue.">
+              Continue
+            </SubmitButton>
+            <QuietButton plain onClick={() => void emailCode().catch(fail)} disabled={cooldown.left > 0 || busy}>
+              {cooldown.left > 0 ? `Send a new code in ${cooldown.left}s` : "Send a new code"}
+            </QuietButton>
+          </form>
+        </AuthShell>
+      );
+    return (
+      <AuthShell eyebrow="Sign in" title="Sign in through your company" lead="Use the account your company gave you." art={art} status={inside ? "Opening your workspace" : busy ? "Opening your company’s sign-in" : ""} screen="sso" below={back}>
+        <form onSubmit={(event) => void submitSso(event).catch(fail)} className="grid gap-4" noValidate>
+          <TextField label="Work email" type="email" name="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} required autoFocus error={problem?.field === "email" ? problem.message : null} disabled={entering} />
+          {problem && problem.field !== "email" ? <Notice tone="error">{problem.message}</Notice> : null}
+          <SubmitButton busy={busy || entering} busyLabel="Opening your company’s sign-in" disabled={!signIn || !emailGiven} hint="Enter your work email to continue.">
+            Continue
+          </SubmitButton>
+          <QuietButton plain onClick={() => void emailCode().catch(fail)} disabled={!emailGiven || busy}>
+            Company sign-in not working? Email me a code
+          </QuietButton>
+        </form>
+      </AuthShell>
+    );
+  }
 
   if (stage === "second") {
     const fieldError = problem?.field === "code" ? problem.message : null;
@@ -218,6 +295,11 @@ export function LoginScreen({ google = false }: { google?: boolean }) {
             <OrDivider />
             <GoogleButton mode="signin" next={next} disabled={busy || entering} onStart={() => setProblem(null)} onProblem={setProblem} />
           </>
+        ) : null}
+        {sso ? (
+          <QuietButton plain onClick={() => (setStage("sso"), setProblem(null))} disabled={busy || entering}>
+            Use single sign-on
+          </QuietButton>
         ) : null}
       </form>
     </AuthShell>

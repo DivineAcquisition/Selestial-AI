@@ -33,6 +33,7 @@ import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { memberMayUse, outsideAreaWords, refuseChange, type Area } from "./areas";
+import { audited } from "./audit/record";
 import { holds } from "./finance/authority";
 import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
@@ -256,7 +257,9 @@ async function runAsMember<V extends AnyValidators, R>(def: MutationDef<V, R>, c
   if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
   await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
   await reach?.checkArgs(rest);
-  return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+  const db = reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {};
+  // Every change a person makes leaves a line saying who (lib/audit/record.ts).
+  return audited(ctx, { companyId, memberId: access.member._id, via: access.identity.issuer === "chat" ? "chat" : "app" }, rest, () => def.handler({ ...ctx, ...db, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>));
 }
 
 /** A member's write as chat runs it, kept on the registered function by `companyMutation`. */
@@ -287,9 +290,12 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         refuseOutsidePlan(access.company, def.fullPlan);
         await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
         // Support works as a Manager, never as the Owner: owner-only changes stay closed unless opened by name.
-        const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
-        await recordSupportChange(ctx, support, def.support, rest);
-        return result;
+        const opened = def.support;
+        return audited(ctx, { companyId, via: "support" }, rest, async () => {
+          const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
+          await recordSupportChange(ctx, support, opened, rest);
+          return result;
+        });
       }
       return runAsMember(def, ctx, await requireMember(ctx, companyId), rest, viewBranchId);
     },

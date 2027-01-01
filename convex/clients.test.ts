@@ -219,9 +219,29 @@ describe("Clients", () => {
       await ctx.db.insert("customers", { companyId, name: "Old Client", kind: "home", status: "active", createdAt: Date.now() });
     });
     expect((await as.query(api.clients.overview, { companyId })).needsPrepare).toBe(true);
-    expect(await as.mutation(api.clients.prepareDirectory, { companyId })).toEqual({ done: true, prepared: 1 });
+    expect(await as.mutation(api.clients.prepareDirectory, { companyId })).toEqual({ done: true, prepared: 1, cursor: null });
     expect(await names(as, companyId, "all")).toEqual(["Old Client"]);
     expect((await as.query(api.clients.overview, { companyId })).needsPrepare).toBe(false);
+  });
+
+  // Found by the load test (docs/launch/capacity.md): one call looked at the first 2,000 clients each time, so it ran out
+  // of time at a larger company and never reached the rest.
+  it("prepares them all a batch at a time, and keeps asking until the last one is in", async () => {
+    const { t, as, companyId } = await setup();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 90; i++) await ctx.db.insert("customers", { companyId, name: `Old Client ${i}`, kind: "home", status: i % 9 ? "active" : "archived", createdAt: Date.now() });
+    });
+    const needs = async () => (await as.query(api.clients.overview, { companyId })).needsPrepare;
+    let cursor: string | null = null;
+    const batches: number[] = [];
+    do {
+      const batch: { cursor: string | null; prepared: number } = await as.mutation(api.clients.prepareDirectory, { companyId, ...(cursor ? { cursor } : {}) });
+      cursor = batch.cursor;
+      batches.push(batch.prepared);
+      expect(await needs()).toBe(cursor !== null);
+    } while (cursor);
+    expect(batches).toEqual([40, 40, 10]);
+    expect(await t.run(async (ctx) => new Set((await ctx.db.query("clientViews").collect()).map((row) => row.customerId)).size)).toBe(90);
   });
 
   it("draws a client's year from completed visits, and credits Retention only when its offer went out in the break", async () => {

@@ -12,6 +12,7 @@ crons.interval("launch: restart stalled marketing drafts", { minutes: 10 }, inte
 crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
+crons.interval("single sign-on: tell Owners whose certificate is ending", { hours: 24 }, internal.singleSignOn.certificates, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
 crons.interval("team pay: autopay paydays an Owner authorized (off unless ACH_AUTOPAY is on)", { minutes: 5 }, internal.payAutopay.sweep, {});
 crons.interval("team pay: open the review reminder when a review day comes (never pays)", { hours: 1 }, internal.payRelease.remindSweep, {});

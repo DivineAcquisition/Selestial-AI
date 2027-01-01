@@ -76,7 +76,7 @@ describe("Testing a workflow has no external effects", () => {
 
     // ...and nothing but the drafts and their Test runs was written anywhere.
     const after = await snapshot(s);
-    expect(changed(before, after).sort()).toEqual(["events", "workflowDrafts", "workflowTestRuns"]);
+    expect(changed(before, after).sort()).toEqual(["auditEntries", "events", "workflowDrafts", "workflowTestRuns"]);
     // The company's own history notes each saved draft, and nothing else.
     const added = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => !before.events.has(`${row._id}:${JSON.stringify(row)}`)));
     expect(added.map((row) => row.type)).toEqual(["workflow.draft_saved", "workflow.draft_saved", "workflow.draft_saved"]);
