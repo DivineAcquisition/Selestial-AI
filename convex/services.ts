@@ -26,7 +26,7 @@ import { keepsOf, shortPrice, usualJob } from "./lib/services/card";
 import { checkSpec, priceSummary, quote as runQuote, type QuoteInput } from "./lib/services/engine";
 import { emptyCosts, profitability } from "./lib/services/profit";
 import { contextValidator, evidenceValidator, quoteInputValidator } from "./lib/services/schema";
-import { blankSpec, categoryValidator, specValidator, type Spec } from "./lib/services/spec";
+import { categoryValidator, specValidator, type Spec } from "./lib/services/spec";
 import {
   canonical,
   describeChanges,
@@ -37,7 +37,6 @@ import {
   ownedService,
   priceComparison,
   publishedSpec,
-  specHash,
   specialistNotes,
   submissionProblems,
   versionOf,
