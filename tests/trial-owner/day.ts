@@ -235,8 +235,8 @@ try {
     await theirs.close();
   });
   await step("receive the applicant", () => steps.openApplicant(page, CLEANER), page);
-  await step("schedule an interview", () => steps.bookInterview(page, { name: CLEANER.name, day: tomorrow }), page);
-  await step("prepare and send the offer", () => steps.makeOffer(page, CLEANER), page);
+  await step("schedule an interview", () => steps.bookInterview(page, { name: CLEANER.name, day: steps.dayFrom(2) }), page);
+  await step("prepare and send the offer", () => steps.makeOffer(page, { ...CLEANER, reminder: "planned" }), page);
   await step("connect Stripe", () => steps.connectStripe(page, async () => {
     await page.waitForURL(/connect\.stripe\.com/);
     for (const id of stripe.state.accounts.keys()) stripe.activate(id);
