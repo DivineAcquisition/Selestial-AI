@@ -114,7 +114,7 @@ function Card({ row, active, canMove, dragging, onOpen, onDragStart, onDragEnd, 
       }}
       onDragEnd={onDragEnd}
       data-testid={`card-${row.applicationId}`}
-      className={cn("grid gap-1.5 rounded-xl border bg-card p-3 text-sm shadow-xs", active ? "border-brand-500" : "border-border", dragging ? "opacity-50" : "", movable ? "cursor-grab active:cursor-grabbing" : "")}
+      className={cn("grid gap-1.5 rounded-xl white-box p-3 text-sm", active ? "border-brand-500" : "", dragging ? "opacity-50" : "", movable ? "cursor-grab active:cursor-grabbing" : "")}
     >
       <button type="button" onClick={onOpen} className="grid gap-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         <span className="flex items-start justify-between gap-2">

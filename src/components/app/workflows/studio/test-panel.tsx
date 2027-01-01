@@ -114,7 +114,7 @@ export function TestPanel({
               </h3>
               <ul className="grid gap-1.5">
                 {rows.map((row) => (
-                  <li key={row.id} className={cn("rounded-xl border bg-card", row.passed ? "border-border" : "border-destructive/50")}>
+                  <li key={row.id} className={cn("rounded-xl white-box", row.passed ? "" : "border-destructive/50")}>
                     <button
                       type="button"
                       aria-expanded={chosen === row.id}

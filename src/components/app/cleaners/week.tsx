@@ -241,7 +241,7 @@ function CellDetail({ row, at, day, onOpenPerson }: { row: WeekRow; at: number; 
   const { timezone } = useCompany();
   const openJob = useDetail();
   return (
-    <section aria-live="polite" aria-label={`${row.name}, ${weekday(at, timezone, "long")}`} className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.35rem] border border-brand-500/40 bg-card p-4 @3xl/main:flex">
+    <section aria-live="polite" aria-label={`${row.name}, ${weekday(at, timezone, "long")}`} className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl white-box border-brand-500/40 p-4 @3xl/main:flex">
       <Avatar name={row.name} initials={row.initials} photoUrl={row.photoUrl} />
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold text-strong">

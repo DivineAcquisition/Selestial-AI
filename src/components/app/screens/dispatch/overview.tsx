@@ -180,7 +180,7 @@ export function DispatchOverviewScreen() {
                   disabled={!some}
                   onClick={() => setShown(on ? null : count.id)}
                   className={cn(
-                    "rounded-2xl border bg-card px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500",
+                    "rounded-2xl white-box px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500",
                     on ? "border-brand-500/60" : "border-border",
                     some ? "hover:border-brand-500/50" : "cursor-default",
                   )}

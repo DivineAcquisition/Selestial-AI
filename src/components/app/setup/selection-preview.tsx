@@ -48,7 +48,7 @@ function Sheet({ row, onOpen }: { row: Row; onOpen: () => void }) {
         <span className="relative z-10 inline-flex rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${colour}` }}>
           <AgentAvatar agent={agent} size="md" />
         </span>
-        <span className={cn("-mt-5 grid w-full content-start gap-2.5 rounded-2xl border bg-card px-4 pt-10 pb-5 shadow-(--panel-shadow) transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transform-none sm:px-5", at.tone === "off" ? "border-dashed border-border" : "border-border")} aria-hidden>
+        <span className={cn("-mt-5 grid w-full content-start gap-2.5 rounded-2xl white-box bg-card px-4 pt-10 pb-5 transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transform-none sm:px-5", at.tone === "off" ? "border-dashed border-border" : "")} aria-hidden>
           {[70, 96, 84, 100, 62].map((width, i) => (
             <span key={i} className="block h-1.5 rounded-full" style={{ width: `${width}%`, backgroundColor: at.tone === "off" ? "var(--border)" : colour, opacity: i === 0 || at.tone === "off" ? 1 : 0.28 }} />
           ))}

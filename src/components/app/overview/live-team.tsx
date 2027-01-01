@@ -128,7 +128,7 @@ export function AgentActivity(props: Pick<Props, "agents" | "events" | "now" | "
           View team <span aria-hidden>↓</span>
         </a>
       </div>
-      <div className="rounded-2xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+      <div className="rounded-2xl white-box">
       <div className="grid gap-1 px-4 pt-3.5 sm:px-5">
         <h3 className="text-xs font-semibold text-muted-foreground">Open tasks</h3>
         <TaskList {...props} />

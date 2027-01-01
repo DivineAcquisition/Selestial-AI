@@ -402,7 +402,7 @@ function RecordCard({ card }: { card: NonNullable<TextItem["card"]> }) {
   const kind = CARD_KIND[card.kind] ?? CARD_KIND.link!;
   const Icon = kind.icon;
   return (
-    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl border border-[var(--panel-border)] bg-card text-left">
+    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl white-box text-left">
       <div className="flex gap-3 p-3">
         <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg", kind.tile)}>
           <Icon aria-hidden className="size-4" />

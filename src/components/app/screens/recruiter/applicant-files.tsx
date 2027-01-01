@@ -455,7 +455,7 @@ export function DocumentLine({ doc, batchSettled = true, onOpen, onReplace, sele
   const bad = doc.status === "unreadable" || doc.status === "unsupported";
   const pending = doc.status === "queued" || doc.status === "reading";
   return (
-    <li className={cn("grid min-w-0 gap-1 rounded-xl border bg-card px-3 py-2", selected ? "border-[#6838ef]/50 bg-[#f8f9fc] dark:bg-muted/30" : "border-border")}>
+    <li className={cn("grid min-w-0 gap-1 rounded-xl white-box px-3 py-2", selected ? "border-[#6838ef]/50 bg-[#f8f9fc] dark:bg-muted/30" : "")}>
       <div className="flex min-w-0 items-center gap-3">
         <FileMark name={doc.fileName} locked={doc.status === "sensitive"} />
         <div className="grid min-w-0 flex-1 gap-0.5">

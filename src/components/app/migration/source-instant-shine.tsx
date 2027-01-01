@@ -147,7 +147,7 @@ export function InstantShinePanel() {
   const pay = report?.config.pay.rule;
 
   return (
-    <section aria-labelledby="instant-shine" className="grid gap-5 rounded-2xl border border-brand-500/30 bg-card p-5 sm:p-6">
+    <section aria-labelledby="instant-shine" className="grid gap-5 rounded-3xl white-box border-brand-500/30 p-5 sm:p-6">
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 id="instant-shine" className="font-heading text-xl tracking-tight text-strong">

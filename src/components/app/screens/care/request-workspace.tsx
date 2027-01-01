@@ -74,7 +74,7 @@ function Steps({ steps, onRetry, busy }: { steps: CareDetail["steps"]; onRetry: 
   return (
     <ol className="grid gap-2.5">
       {steps.map((s) => (
-        <li key={s.id} className={cn("grid gap-2 rounded-xl border bg-background p-3.5", s.status === "partial" || s.status === "failed" || s.status === "uncertain" ? "border-warning/40" : "border-border")}>
+        <li key={s.id} className={cn("grid gap-2 rounded-xl border bg-background p-3.5", s.status === "partial" || s.status === "failed" || s.status === "uncertain" ? "border-brand-500/35" : "border-border")}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <p className="min-w-0 text-sm font-medium text-strong [overflow-wrap:anywhere]">{s.summary}</p>
             <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">{s.statusWords}</span>

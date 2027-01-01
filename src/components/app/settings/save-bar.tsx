@@ -60,7 +60,7 @@ export function SaveBar({
     );
   return (
     // Sticky only while there is something to save; the agent chat button rises above it meanwhile.
-    <StickyBar active={dirty} className={cn("grid gap-2 rounded-2xl border bg-card px-4 py-3 transition-shadow sm:px-5", dirty ? "border-brand-500/40 shadow-lg shadow-black/5" : "border-border")}>
+    <StickyBar active={dirty} className={cn("grid gap-2 rounded-2xl white-box bg-card px-4 py-3 transition-shadow sm:px-5", dirty ? "border-brand-500/40 shadow-lg shadow-black/5" : "")}>
       {stale ? (
         <p role="alert" className="flex items-start gap-2 text-sm text-strong">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />

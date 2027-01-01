@@ -30,7 +30,7 @@ export type ChangeReviewProps = {
 
 export function ChangeReview({ title = "Review your changes", changes, affects = [], communication, audience = "customers or cleaners", cost, approvals = [], inFlight, className }: ChangeReviewProps) {
   return (
-    <section aria-label={title} className={cn("grid gap-3 rounded-2xl border border-brand-500/30 bg-card p-4", className)}>
+    <section aria-label={title} className={cn("grid gap-3 rounded-2xl white-box border-brand-500/30 p-4", className)}>
       <h3 className="text-sm font-semibold text-strong">{title}</h3>
       {changes.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing has changed yet.</p>

@@ -125,7 +125,7 @@ function Stat({ value, label, hint, href, highlight }: { value: number; label: s
       <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
     </>
   );
-  const style = cn("block h-full rounded-2xl border bg-card px-4 py-3.5", highlight ? "border-brand-500/30" : "border-border");
+  const style = cn("block h-full rounded-2xl white-box px-4 py-3.5", highlight ? "border-brand-500/30" : "");
   return <li>{href ? <Link href={href} className={cn(style, "transition-all hover:-translate-y-px hover:shadow-sm")}>{body}</Link> : <div className={style}>{body}</div>}</li>;
 }
 

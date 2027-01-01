@@ -64,7 +64,7 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
     );
   }
   return (
-    <section id={bodyId} className={cn("grid gap-3 rounded-xl border bg-card p-3", preview.state === "ready" && !applied ? "border-brand-500/30" : "border-border")} aria-label={`Fix: ${preview.title}`}>
+    <section id={bodyId} className={cn("grid gap-3 rounded-xl white-box p-3", preview.state === "ready" && !applied ? "border-brand-500/30" : "")} aria-label={`Fix: ${preview.title}`}>
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-300" aria-hidden>
           <Wrench className="size-3.5" />
@@ -220,7 +220,7 @@ export function OpenIssues({ companyId, compact = false }: { companyId: Id<"comp
           <h3 className="text-sm font-semibold text-strong">Open issues</h3>
           <ul className="grid gap-2">
             {issues.open.slice(0, compact ? 3 : 8).map((issue) => (
-              <li key={issue.id} className={cn("grid gap-1 rounded-xl border bg-card p-3", issue.tone === "action" ? "border-warning/35" : "border-border")}>
+              <li key={issue.id} className={cn("grid gap-1 rounded-xl white-box p-3", issue.tone === "action" ? "border-brand-500/35" : "")}>
                 <span className="text-sm font-medium text-strong">{issue.title}</span>
                 <span className="text-xs text-muted-foreground">{issue.affected}</span>
                 <span className="text-xs text-strong">

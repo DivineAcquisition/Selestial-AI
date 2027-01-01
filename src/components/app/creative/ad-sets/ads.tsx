@@ -105,7 +105,7 @@ function AdCard({ set, item, index, size, changing, onEdit, onError }: { set: Cr
   const content = item.content;
   if (!content) return null;
   return (
-    <li data-ad={index + 1} data-style={item.style} className={cn("flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-(--elevation-xs)", item.approved ? "border-success/60" : "border-border")}>
+    <li data-ad={index + 1} data-style={item.style} className="flex min-w-0 flex-col overflow-hidden rounded-3xl white-box">
       <div className={cn("mx-auto w-full overflow-hidden", mine === "9x16" && "max-w-[19rem]")}>
         {final ? <MadeFile item={item} size={mine} /> : <LiveAd set={set} item={item} content={content} size={mine} onFit={setOver} label={`Ad ${index + 1}, ${item.styleName}`} />}
       </div>

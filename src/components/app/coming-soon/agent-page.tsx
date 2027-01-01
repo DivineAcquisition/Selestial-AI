@@ -127,7 +127,7 @@ function RequestAccess({ agent }: { agent: ComingSoonAgent }) {
   const [editing, setEditing] = useState(false);
   const asked = mine?.requested && mine.mine && !editing;
   return (
-    <section id="early-access" aria-labelledby="early-access-title" className="scroll-mt-24 rounded-2xl border border-brand-500/30 bg-card p-4 sm:p-6">
+    <section id="early-access" aria-labelledby="early-access-title" className="scroll-mt-24 rounded-3xl white-box border-brand-500/30 p-4 sm:p-6">
       <div className="grid gap-5 @3xl/main:grid-cols-[1fr_1.3fr]">
         <div>
           <p className={eyebrow}>Early access</p>

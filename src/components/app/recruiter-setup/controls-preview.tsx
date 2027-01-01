@@ -41,7 +41,7 @@ function ControlCard({ control, owner }: { control: Control; owner: boolean }) {
   };
   const name = `mode-${control.action}`;
   return (
-    <fieldset className={cn("grid gap-2 rounded-xl border bg-card p-4", control.fixedRequirementDecline ? "border-warning/40" : "border-border")} disabled={!owner || busy || control.paused || !control.implemented}>
+    <fieldset className={cn("grid gap-2 rounded-xl white-box p-4", control.fixedRequirementDecline ? "border-brand-500/35" : "")} disabled={!owner || busy || control.paused || !control.implemented}>
       <legend className="-ml-1 px-1 text-xs font-semibold text-strong">{control.words}</legend>
       {!control.implemented ? <p className="text-xs text-muted-foreground">{control.unavailable ?? "Recruiter can't do this yet."}</p> : null}
       {control.paused ? <p className="text-xs text-warning-foreground">Recruiter is paused for this company. Resume it in Recruiter to change this.</p> : null}

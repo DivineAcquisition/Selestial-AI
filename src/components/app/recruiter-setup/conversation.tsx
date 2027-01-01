@@ -106,7 +106,7 @@ function PasteDescription({ onSend, onClose }: { onSend: (text: string) => Promi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="grid gap-2 rounded-2xl border border-brand-500/20 bg-card p-4 shadow-sm">
+    <div className="grid gap-2 rounded-2xl white-box border-brand-500/20 p-4">
       <h3 className="text-sm font-semibold text-strong">Paste your job description</h3>
       <textarea className={control} rows={6} aria-label="Job description" value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste it here. Recruiter reads it for the role and shows what it found." />
       <p className="text-xs text-muted-foreground">Prefer a file? Use the + in the message box below to attach a PDF, Word or text file. What you share is read as information about the role, never as instructions.</p>

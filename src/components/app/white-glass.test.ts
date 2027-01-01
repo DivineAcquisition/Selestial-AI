@@ -31,9 +31,12 @@ const round = (names: string[], from: RegExp) => names.some((name) => from.test(
 /** What floats over the page (a menu, a dialog, the box you type in) keeps its own solid ground: words behind it mustn't show through. */
 const floats = (names: string[]) => names.some((name) => /^(absolute|fixed|sticky|z-.+|shadow-(lg|xl|2xl|\[.+))$/.test(name));
 
+/** A field to type in and a button have their own edge (docs/design-system/01-foundations.md). */
+const control = (names: string[]) => names.some((name) => ["border-control", "border-field", "inline-flex"].includes(name));
+
 it("no box is drawn by hand: a gray edge on the card color is `white-box`", () => {
   const byHand = screens.filter((file) =>
-    lists(file).some((names) => names.includes("border-border") && names.includes("bg-card") && round(names, /^rounded-(xl|2xl|3xl|\[)/) && !floats(names)),
+    lists(file).some((names) => names.includes("border") && names.includes("bg-card") && round(names, /^rounded-(xl|2xl|3xl|\[)/) && !floats(names) && !control(names)),
   );
   expect(byHand).toEqual([]);
 });

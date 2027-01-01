@@ -55,7 +55,7 @@ export function PerformanceScreen() {
     return (
       <div className="grid gap-5">
         <Header periodWords={null} checkedAt={null} />
-        <div className="flex items-start gap-3 rounded-2xl border border-line bg-card p-5">
+        <div className="flex items-start gap-3 rounded-3xl white-box p-5">
           <Lock aria-hidden className="mt-0.5 size-5 text-fg-tertiary" />
           <div>
             <p className="type-ui font-medium text-strong">Performance isn&apos;t part of your access</p>
@@ -301,7 +301,7 @@ function ExplainChange({ explain, against }: { explain: NonNullable<RevenueData[
   if (!explain.available) return <p className="px-1 type-meta text-muted-foreground">{explain.reason}</p>;
   const signed = (cents: number) => `${cents > 0 ? "+" : cents < 0 ? "−" : ""}${usd(Math.abs(cents))}`;
   return (
-    <section aria-label="Explain the change" className="rounded-2xl border border-line bg-card px-4 py-3 sm:px-5">
+    <section aria-label="Explain the change" className="rounded-2xl white-box px-4 py-3 sm:px-5">
       <h3 className="type-ui font-semibold text-strong">Explain the change</h3>
       <p className="mt-0.5 type-support text-fg-secondary">
         Revenue is visits × average value. {against ? `Against ${against}, ` : ""}

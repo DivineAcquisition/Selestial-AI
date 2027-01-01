@@ -600,7 +600,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "grid w-full gap-1.5 rounded-xl border bg-card p-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
+        "grid w-full gap-1.5 rounded-xl white-box p-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
         selected ? GLOW : f.attention.length ? "border-warning/50" : "border-border",
       )}
     >

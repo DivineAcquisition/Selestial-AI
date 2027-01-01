@@ -27,7 +27,7 @@ export function ConversationCard({ conversationId, showOutcome = false }: { conv
   if (!card) return null;
   const list = `parts-${conversationId}`;
   return (
-    <section aria-label="Agent conversation" className="grid gap-2.5 rounded-2xl border border-(--panel-border) bg-card p-3">
+    <section aria-label="Agent conversation" className="grid gap-2.5 rounded-2xl white-box p-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={list} className="flex min-h-8 w-full items-center gap-2.5 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         <Faces agents={card.participants} size="xs" />
         <span className="min-w-0 flex-1 text-xs">

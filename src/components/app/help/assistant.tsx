@@ -570,7 +570,7 @@ function StatusCard({ companyId, card, now, compact, onHealth }: { companyId: Id
   const [state, setState] = useState<"idle" | "sending" | "asked">("idle");
   const [error, setError] = useState<string | null>(null);
   return (
-    <section className={cn("grid gap-2 rounded-xl border bg-card p-3", card.tone === "problem" ? "border-destructive/40" : card.tone === "attention" ? "border-warning/40" : "border-border")} aria-label={card.label}>
+    <section className={cn("grid gap-2 rounded-xl white-box p-3", card.tone === "problem" ? "border-destructive/40" : card.tone === "attention" ? "border-brand-500/35" : "")} aria-label={card.label}>
       <div className="flex items-start gap-2">
         <span className="mt-0.5 inline-flex">
           <HealthTone tone={card.tone} />

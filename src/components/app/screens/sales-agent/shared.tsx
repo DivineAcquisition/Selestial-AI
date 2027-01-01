@@ -152,7 +152,7 @@ export function OpportunityCard({ card, now, onOpen, timezone, dense }: { card: 
       className={cn(
         "group grid w-full gap-1.5 rounded-xl border bg-background text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
         dense ? "px-3 py-2.5" : "px-3.5 py-3",
-        card.attention === "needs_review" || card.attention === "blocked" ? "border-warning/40" : "border-border",
+        card.attention === "needs_review" || card.attention === "blocked" ? "border-brand-500/35" : "border-border",
       )}
     >
       <span className="flex items-start justify-between gap-2">

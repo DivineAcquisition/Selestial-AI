@@ -85,7 +85,7 @@ export function SalesConversationsScreen() {
               <button
                 type="button"
                 onClick={() => open(row.opportunityId)}
-                className={cn("grid w-full gap-1.5 rounded-xl border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.unanswered ? "border-brand-500/40" : "border-border")}
+                className={cn("grid w-full gap-1.5 rounded-xl white-box px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.unanswered ? "border-brand-500/40" : "")}
               >
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">

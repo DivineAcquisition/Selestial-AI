@@ -649,7 +649,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
             <section
               key={plan.id}
               aria-labelledby={`plan-card-${plan.id}`}
-              className={cn("relative isolate flex min-w-0 flex-col gap-5 overflow-hidden rounded-[1.75rem] border bg-card p-5 shadow-(--elevation-xs) sm:p-6", mine ? "border-brand-500 ring-1 ring-brand-500" : "border-border")}
+              className={cn("relative isolate flex min-w-0 flex-col gap-5 overflow-hidden rounded-3xl white-box p-5 sm:p-6", mine ? "border-brand-500 ring-1 ring-brand-500" : "")}
             >
               {mine || buying ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-brand-500/12 blur-3xl" /> : null}
               <div>
@@ -891,7 +891,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   const payLabel = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} · Pay ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : intent.cardCheckDisclosure ? "Verify card and start" : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
-    <div role={inline ? "region" : "dialog"} aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={what} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
@@ -1106,7 +1106,7 @@ function MoveDownDialog({ intent, busy, error, onClose, onConfirm }: { intent: S
   const scheduled = intent.stage === "done" && intent.checkout.planActive;
   const title = `Move to ${to}`;
   return (
-    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role="dialog" aria-label={title} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
       {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting the details…</p> : null}
       {reviewing ? (
@@ -1178,7 +1178,7 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
     if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? (hosted.startsHere ? "Once your card passes the check" : "When you confirm") : "When your payment is confirmed" });
   }
   return (
-    <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
       {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting your total…</p> : null}
       {reviewing ? (

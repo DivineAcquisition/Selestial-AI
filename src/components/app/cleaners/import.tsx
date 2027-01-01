@@ -196,7 +196,7 @@ export function ImportScreen() {
               const skipped = skip.includes(row.index);
               const anyway = addAnyway.includes(row.index);
               return (
-                <li key={row.index} className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card px-4 py-3", problem ? "border-destructive/30" : similar && !anyway ? "border-warning/50" : "border-border", skipped && "opacity-60")}>
+                <li key={row.index} className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl white-box px-4 py-3", problem ? "border-destructive/30" : similar && !anyway ? "border-brand-500/35" : "", skipped && "opacity-60")}>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-strong">
                       <span className="mr-2 text-xs tabular-nums text-muted-foreground">Row {row.index + 2}</span>

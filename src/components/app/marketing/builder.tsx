@@ -682,7 +682,7 @@ function VersionsTab({ detail, campaignId, canEdit, now }: { detail: CampaignDet
           const isCurrent = ver.id === detail.current?.id;
           const isApproved = ver.id === detail.approved?.id;
           return (
-            <li key={ver.id} className={cn("grid gap-1 rounded-[1.35rem] border bg-card px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "border-border")}>
+            <li key={ver.id} className={cn("grid gap-1 rounded-2xl white-box px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "")}>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-strong">
                   Version {ver.number} · {STATE[ver.state] ?? ver.state}

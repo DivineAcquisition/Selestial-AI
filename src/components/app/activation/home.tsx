@@ -68,7 +68,7 @@ export function AgentsWorking() {
   const decisions = a.tasks.filter((t) => t.state === "ready_for_review");
 
   return (
-    <section ref={ref} id="agents-working" aria-labelledby="agents-working-title" className="scroll-mt-20 overflow-hidden rounded-2xl border border-brand-500/25 bg-card">
+    <section ref={ref} id="agents-working" aria-labelledby="agents-working-title" className="scroll-mt-20 overflow-hidden rounded-2xl white-box border-brand-500/25">
       <div className="relative border-b border-border bg-gradient-to-br from-brand-500/12 via-brand-500/5 to-transparent px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -150,7 +150,7 @@ function TaskCard({ task, onOpen }: { task: HomeTask; onOpen: () => void }) {
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <li className={cn("grid gap-2 rounded-lg border bg-card p-3", task.state === "working" ? "border-info/40" : task.state === "ready_for_review" ? "border-warning/40" : "border-border")}>
+    <li className={cn("grid gap-2 rounded-lg border bg-card p-3", task.state === "working" ? "border-info/40" : task.state === "ready_for_review" ? "border-brand-500/35" : "border-border")}>
       <div className="flex flex-wrap items-start gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium text-strong">{task.title}</p>
         {task.canStart ? (

@@ -78,7 +78,7 @@ export function AgentSummary({ agent, owner, busy, onTogglePause, children }: { 
   const l = agent.levels;
   const entry = agentById(agent.agent);
   return (
-    <li data-agent-controls={agent.agent} className="overflow-hidden rounded-2xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+    <li data-agent-controls={agent.agent} className="overflow-hidden rounded-2xl white-box">
       <div className="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5 sm:pb-5">
         <AgentAvatar agent={agent.agent} state={agent.paused ? "paused" : undefined} size="lg" />
         <div className="min-w-0 flex-[1_1_15rem]">

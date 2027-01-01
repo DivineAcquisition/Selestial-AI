@@ -336,7 +336,7 @@ function freshness(c: Capability, now: number, timezone: string): string {
 
 function Confirming({ title, children, onConfirm, onCancel, confirmLabel, disabled, busy, error }: { title: string; children: React.ReactNode; onConfirm: () => void; onCancel: () => void; confirmLabel: string; disabled: boolean; busy: boolean; error: string | null }) {
   return (
-    <section aria-labelledby="meta-confirm" className="grid gap-4 rounded-[1.75rem] border border-brand-500/50 bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="meta-confirm" className="grid gap-4 rounded-3xl white-box border-brand-500/50 p-4 sm:p-6">
       <Parts label="Setting up Meta" parts={STEPS} done={0} current={1} className="max-w-xl" />
       <h3 id="meta-confirm" className={BIG}>
         {title}

@@ -643,7 +643,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         </div>
         <ul className="grid gap-2">
           {relationship.sites.map((row) => (
-            <li key={row.propertyId} className={cn("rounded-xl border bg-card px-3.5 py-2", row.propertyId === site?.propertyId ? "border-brand-500/40" : "border-border")}>
+            <li key={row.propertyId} className={cn("rounded-xl white-box px-3.5 py-2", row.propertyId === site?.propertyId ? "border-brand-500/40" : "")}>
               <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="font-semibold text-strong">
                   {row.name}

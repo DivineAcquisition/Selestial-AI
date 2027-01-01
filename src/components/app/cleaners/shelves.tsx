@@ -136,7 +136,7 @@ export function RingAvatar({ row, met, total }: { row: Pick<Row, "name" | "initi
   );
 }
 
-const cardLook = "rounded-[1.35rem] border bg-card shadow-(--elevation-xs) transition-[border-color,box-shadow,transform] motion-reduce:transition-none";
+const cardLook = "rounded-2xl white-box transition-[border-color,box-shadow,transform] motion-reduce:transition-none";
 const pressable = "hover:-translate-y-px hover:border-brand-500/45 hover:shadow-[0_14px_28px_-20px_rgb(43_24_102/.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:hover:translate-y-0";
 
 function nextWords(row: Row, now: number, timezone: string): string {

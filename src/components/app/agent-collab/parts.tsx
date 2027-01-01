@@ -55,7 +55,7 @@ export function Deadline({ row }: { row: Pick<ConversationRow, "dueAt" | "status
   );
 }
 
-const rowLook = "group grid w-full gap-1.5 rounded-2xl border bg-card p-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500";
+const rowLook = "group grid w-full gap-1.5 rounded-2xl white-box p-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500";
 
 function RowBody({ row }: { row: ConversationRow }) {
   const { timezone } = useCompany();

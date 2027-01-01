@@ -36,7 +36,7 @@ const HANDLE = "!size-3 !rounded-full !border-2 !border-card !bg-brand-500";
 function Step({ data, selected }: NodeProps<StepNode>) {
   const Icon = KIND_ICON[data.kind];
   return (
-    <div className={cn("relative flex h-full w-full flex-col rounded-xl border bg-card shadow-xs transition-shadow motion-reduce:transition-none", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "border-border")}>
+    <div className={cn("relative flex h-full w-full flex-col rounded-xl white-box bg-card transition-shadow motion-reduce:transition-none", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "")}>
       {!data.start ? <Handle type="target" position={Position.Top} isConnectable={data.canEdit} className={HANDLE} /> : null}
       <div className="grid gap-0.5 p-3 pb-2">
         <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">

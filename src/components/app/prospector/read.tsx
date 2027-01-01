@@ -98,7 +98,7 @@ export function EmailEditor({ campaignId, email, onDone }: { campaignId: Id<"pro
   const [parts, setParts] = useState(email.parts);
   return (
     <form
-      className="grid min-w-0 gap-4 rounded-[1.75rem] border border-brand-500/50 bg-card p-5 sm:p-6"
+      className="grid min-w-0 gap-4 rounded-3xl white-box border-brand-500/50 p-5 sm:p-6"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {

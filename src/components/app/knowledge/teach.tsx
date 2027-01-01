@@ -318,7 +318,7 @@ function TemplatesTeach() {
           const on = chosen.includes(t.key);
           return (
             <li key={t.key}>
-              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border bg-card px-4 py-3", on ? "border-brand-500/50 bg-brand-950/40" : "border-border")}>
+              <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl white-box px-4 py-3", on ? "border-brand-500/50 bg-brand-950/40" : "")}>
                 <Checkbox checked={on} onCheckedChange={(next: boolean) => setChosen(next ? [...chosen, t.key] : chosen.filter((k) => k !== t.key))} />
                 <span className="grid gap-0.5">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">

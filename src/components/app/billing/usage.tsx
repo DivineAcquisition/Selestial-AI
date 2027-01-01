@@ -584,7 +584,7 @@ function ExecutionDetail({ executionId, onClose }: { executionId: Id<"aiExecutio
   if (row === undefined) return <Skeleton className="mt-4 h-40 rounded-2xl" />;
   if (!row) return null;
   return (
-    <div role="dialog" aria-label={`${row.agent}: ${row.action}`} className="mt-4 rounded-2xl border border-brand-500/40 bg-card p-4 text-sm">
+    <div role="dialog" aria-label={`${row.agent}: ${row.action}`} className="mt-4 rounded-2xl white-box border-brand-500/40 p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-base font-semibold text-strong">

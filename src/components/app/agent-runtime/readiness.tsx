@@ -73,7 +73,7 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
   const detailsId = `readiness-${readiness.agent}`;
   const Mark = ready ? CheckCircle2 : paused ? PauseCircleIcon : readiness.status === "needs_setup" ? AlertTriangle : Info;
   return (
-    <section aria-label={`${readiness.name} readiness`} data-readiness={readiness.status} className={cn("rounded-2xl border bg-card p-4 sm:p-5", readiness.status === "needs_setup" || paused ? "border-warning/35" : "border-border", className)}>
+    <section aria-label={`${readiness.name} readiness`} data-readiness={readiness.status} className={cn("rounded-3xl white-box p-4 sm:p-5", readiness.status === "needs_setup" || paused ? "border-brand-500/35" : "", className)}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <span aria-hidden className={cn("mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full", ready ? "bg-success/10 text-success" : readiness.status === "limited" ? "bg-brand-500/10 text-brand-600 dark:text-brand-300" : "bg-warning/12 text-warning-foreground")}>
           <Mark className="size-4" />

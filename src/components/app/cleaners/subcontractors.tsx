@@ -104,7 +104,7 @@ export function SubcontractorsScreen() {
 
 function CompanyRow({ row, selected, onSelect }: { row: Row; selected: boolean; onSelect: () => void }) {
   return (
-    <button type="button" aria-expanded={selected} onClick={onSelect} className={cn("flex w-full items-start justify-between gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", selected ? "border-brand-500" : "border-border hover:border-brand-500/40")}>
+    <button type="button" aria-expanded={selected} onClick={onSelect} className={cn("flex w-full items-start justify-between gap-3 rounded-2xl white-box px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", selected ? "border-brand-500" : "border-border hover:border-brand-500/40")}>
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate font-semibold text-strong">{row.name}</span>

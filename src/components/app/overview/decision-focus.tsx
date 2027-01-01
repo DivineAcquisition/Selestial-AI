@@ -45,7 +45,7 @@ export function DecisionFocus({ decisions, now, timezone, approving, error, onAp
   if (!decision) return null;
   const left = decisions.length - 1;
   return (
-    <div className="rounded-3xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+    <div className="rounded-3xl white-box">
       <Focus key={decision.ref.id} decision={decision} now={now} timezone={timezone} busy={approving?.has(decision.ref.id)} error={error?.id === decision.ref.id ? error.message : null} onApprove={onApprove} onSkip={onSkip} onOpen={onOpen} />
       {left > 0 ? (
         <nav aria-label="Decisions" className="flex items-center justify-center gap-3 border-t border-line-subtle px-4 py-2.5">

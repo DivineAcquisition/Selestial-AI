@@ -65,7 +65,7 @@ export function InboxFrame({
       <div
         className={cn(
           "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden",
-          "rounded-2xl border border-[var(--panel-border)] bg-card shadow-(--elevation-xs)",
+          "rounded-2xl white-box",
           "grid-cols-[minmax(0,1fr)] @3xl/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)]",
           "@[68rem]/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)_clamp(16.25rem,23cqi,20rem)]",
         )}

@@ -208,7 +208,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
   }
 
   return (
-    <li className={cn("grid gap-3 rounded-xl border bg-card p-4", broken ? "border-red-500/40" : "border-border")}>
+    <li className={cn("grid gap-3 rounded-xl white-box p-4", broken ? "border-red-500/40" : "")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex items-center gap-2 font-medium break-all text-strong">

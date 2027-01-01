@@ -52,7 +52,7 @@ function StyleTile({ style, studio, set, busy, full, onAdd, onLess, onClear, onT
   const way = ways.find((w) => w.id === how)!;
   const outputs = [...new Set(spec.treatments.map((t) => OUTPUT_WORDS[t.output]))];
   return (
-    <li className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-(--elevation-xs) transition-shadow motion-reduce:transition-none", on ? "border-brand-500 ring-3 ring-brand-500" : "border-border")}>
+    <li className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-3xl white-box transition-shadow motion-reduce:transition-none", on ? "border-brand-500 ring-3 ring-brand-500" : "")}>
       <button type="button" onClick={() => onPreview(style)} aria-label={`How it works: ${spec.name}`} className="group relative block w-full focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-brand-500">
         <StyleArt style={style} />
         <span className="flex min-h-11 items-center justify-between gap-2 border-b border-line-subtle px-4 text-sm">
@@ -177,7 +177,7 @@ function Summary({ set, changing, onNext }: { set: CreativeSet | null; changing:
 function BundleCard({ bundle, busy, onUse }: { bundle: Bundle; busy: boolean; onUse: (mix: MixRow[]) => void }) {
   const [swap, setSwap] = useState(false);
   return (
-    <li className={cn("flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-[1.5rem] border bg-card p-4 shadow-(--elevation-xs) sm:w-80", bundle.recommended ? "border-brand-500/60" : "border-border")}>
+    <li className={cn("flex w-[17.5rem] shrink-0 snap-start flex-col gap-3 rounded-3xl white-box p-4 sm:w-80", bundle.recommended ? "border-brand-500/60" : "")}>
       <div className="flex gap-1.5" aria-hidden>
         {bundle.mix.map((m, i) => (
           <StyleArt small key={i} style={m.style} className="min-w-0 flex-1 rounded-xl" />

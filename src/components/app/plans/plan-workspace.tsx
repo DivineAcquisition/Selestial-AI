@@ -126,7 +126,7 @@ function StepRow({ plan, step, checked, onToggle }: { plan: Plan; step: Step; ch
   const ownerOnly = step.approverRole === "owner" && !step.mayApprove && (step.state === "proposed" || step.state === "failed");
   const needs = step.dependsOn.map((key) => plan.steps.find((row) => row.key === key)).filter((row): row is Step => Boolean(row));
   return (
-    <li className={cn("rounded-xl border bg-card", checked ? "border-brand-500/50" : "border-border")}>
+    <li className={cn("rounded-xl white-box", checked ? "border-brand-500/50" : "")}>
       <div className="flex items-start gap-3 px-3.5 py-3">
         {can ? (
           <input id={id} type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand-500" />
@@ -465,7 +465,7 @@ export function PlanCard({ planId, onOpen }: { planId: string; onOpen: () => voi
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-3 rounded-xl border border-brand-500/30 bg-card px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group flex w-full items-center gap-3 rounded-xl white-box border-brand-500/30 px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-600" aria-hidden>
         <ListChecks className="size-4.5" />

@@ -494,7 +494,7 @@ function TextCleaner({ member, label }: { member: Member; label: string }) {
         event.stopPropagation();
         back();
       }}
-      className="grid w-full gap-2 rounded-xl border border-brand-500/30 bg-card p-3"
+      className="grid w-full gap-2 rounded-xl white-box border-brand-500/30 p-3"
     >
       <p className="text-sm text-strong">
         Text {name} now? It asks them to check in, send a new ETA, or say they can’t come. Only {name} gets it.

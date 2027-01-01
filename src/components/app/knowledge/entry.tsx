@@ -175,7 +175,7 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
   };
 
   return (
-    <section className="rounded-2xl border border-brand-500/30 bg-card">
+    <section className="rounded-2xl white-box border-brand-500/30">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <div>
           <h3 className="font-heading text-base tracking-tight text-strong">{working ? (working.state === "in_review" ? `Version ${working.version}, waiting for approval` : `Draft, version ${working.version}`) : "New version"}</h3>

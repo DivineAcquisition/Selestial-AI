@@ -123,7 +123,7 @@ export function RunList() {
         <LiveList as="ul" ids={runs.map((run) => run.runId)} className="grid gap-2">
           {(arrived) => runs.map((run) => (
             <LiveRow key={run.runId} arrived={arrived.has(run.runId)}>
-              <Link href={`/app/agents/runs/${run.runId}`} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500", arrived.has(run.runId) ? "border-brand-500/40" : "border-(--panel-border)")}>
+              <Link href={`/app/agents/runs/${run.runId}`} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl white-box px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500", arrived.has(run.runId) ? "border-brand-500/40" : "")}>
                 <AgentAvatar agent={run.agent as AgentId} size="md" className="row-span-2 mt-0.5" />
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="font-medium text-strong">{agentName(run.agent)}</span>
@@ -376,7 +376,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
       <Link href="/app/agents/runs" className="inline-flex min-h-8 w-fit items-center text-sm font-medium text-brand-600 underline-offset-2 hover:underline">
         All runs
       </Link>
-      <header className="grid gap-3 rounded-2xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) sm:p-5">
+      <header className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <AgentAvatar agent={run.agent as AgentId} size="lg" />
           <div className="min-w-0 flex-1">
@@ -424,7 +424,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
                       <mark.Icon aria-hidden className="size-4" />
                       <span className="sr-only">{mark.words}</span>
                     </span>
-                    <div className={cn("grid min-w-0 flex-1 gap-1.5 text-sm", plain ? "py-0.5" : "rounded-2xl border bg-card px-4 py-3", !plain && (fresh ? "border-brand-500/40" : "border-(--panel-border)"))}>
+                    <div className={cn("grid min-w-0 flex-1 gap-1.5 text-sm", plain ? "py-0.5" : "rounded-2xl white-box px-4 py-3", !plain && (fresh ? "border-brand-500/40" : ""))}>
                       <StepBody step={step} mark={mark} name={name} timezone={timezone} />
                     </div>
                   </LiveRow>
