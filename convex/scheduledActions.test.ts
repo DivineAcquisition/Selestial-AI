@@ -20,6 +20,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 const KNOWN: Record<string, string> = {
+  // A press's own record says it is under way and the sweep reads what is true (singleSignOn.test.ts). Forgetting tries again for a day and a half, then says so.
+  singleSignOn: "forget work",
   acquisition: "invoicePaid",
   activation: "execute",
   "agents.collab.again": "insist",
@@ -161,6 +163,7 @@ const KNOWN: Record<string, string> = {
   supportMail: "helpAnswer sendStaffAlerts",
   supportRequests: "inspect",
   teamSetup: "tellStaff",
+  stripeSignIn: "letGo",
   telnyxCheck: "execute",
   texting: "checkActive checkCode offboard provision runSearch",
   textingCase: "inspect",

@@ -24,8 +24,10 @@ import { requireFinance } from "./lib/finance/authority";
 import { automaticSettled, cardSaved } from "./lib/finance/savedCard";
 import { FINAL_DISPUTES } from "./lib/finance/invoiceState";
 import { recompute } from "./lib/finance/ledger";
+import { stripeFactsValidator as factsValidator } from "./lib/finance/schema";
 import { jobCrew, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import {
+  accountControl,
   accountFacts,
   cancelPaymentIntent,
   chargeSavedCard,
@@ -45,7 +47,7 @@ import {
   type RawPaymentIntent,
   type StripeEvent,
 } from "./lib/finance/stripe";
-import { currentStripeAccount } from "./lib/finance/stripeState";
+import { currentStripeAccount, rowOfAccount } from "./lib/finance/stripeState";
 import { appOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
 import { addRefundCredit, cancelStartedPayments, closeOversizedPayments } from "./finance";
@@ -73,6 +75,8 @@ export const connect = ownerMutation({
     if (!(await allow(ctx, `stripe-connect:${ctx.companyId}`, 10, 10 * MINUTE))) return { ok: false as const, problem: "Too many tries. Wait a few minutes and try again." };
     const now = Date.now();
     let row = await currentStripeAccount(ctx, ctx.companyId);
+    // Stripe makes its set-up pages only for accounts a platform opened. The company's own is finished where they sign in to it.
+    if (row?.controlled === false && row.status !== "disconnected" && row.livemode === config.livemode) return { ok: false as const, problem: "This is your own Stripe account. Finish what Stripe asks for in your Stripe Dashboard, then check again here." };
     if (!row || row.status === "disconnected" || row.livemode !== config.livemode) {
       const id = await ctx.db.insert("stripeAccounts", {
         companyId: ctx.companyId,
@@ -134,7 +138,7 @@ export const onboard = internalAction({
         return;
       }
       accountId = created.data.id;
-      await ctx.runMutation(internal.financeStripe.accountCreated, { rowId: row._id, accountId, facts: accountFacts(created.data) });
+      await ctx.runMutation(internal.financeStripe.accountCreated, { rowId: row._id, accountId, facts: { ...accountFacts(created.data), ...accountControl(created.data) } });
     }
     const origin = appOrigin();
     if (!origin) {
@@ -148,16 +152,6 @@ export const onboard = internalAction({
     }
     await ctx.runMutation(internal.financeStripe.onboardingReady, { rowId: row._id, url: link.data.url, expiresAt: link.data.expires_at * 1000 });
   },
-});
-
-const factsValidator = v.object({
-  chargesEnabled: v.boolean(),
-  payoutsEnabled: v.boolean(),
-  detailsSubmitted: v.boolean(),
-  requirementsDue: v.number(),
-  problem: v.optional(v.string()),
-  businessName: v.optional(v.string()),
-  status: v.union(v.literal("active"), v.literal("restricted"), v.literal("onboarding")),
 });
 
 async function applyAccount(ctx: MutationCtx, row: Doc<"stripeAccounts">, facts: typeof factsValidator.type) {
@@ -202,7 +196,7 @@ export const syncAccount = internalAction({
     const found = await ctx.runQuery(internal.financeStripe.rowFor, { rowId: args.rowId });
     if (!found?.row.accountId) return;
     const answer = await retrieveAccount(found.row.accountId);
-    if (answer.kind === "ok") await ctx.runMutation(internal.financeStripe.accountRead, { rowId: args.rowId, facts: accountFacts(answer.data) });
+    if (answer.kind === "ok") await ctx.runMutation(internal.financeStripe.accountRead, { rowId: args.rowId, facts: { ...accountFacts(answer.data), ...accountControl(answer.data) } });
     else if (answer.kind === "refused" && (answer.status === 403 || answer.status === 401)) await ctx.runMutation(internal.financeStripe.accountLost, { rowId: args.rowId });
   },
 });
@@ -831,10 +825,7 @@ export const webhookReceived = internalMutation({
       return { handled: true };
     }
     if (!event.account) return { handled: false };
-    const row = await ctx.db
-      .query("stripeAccounts")
-      .withIndex("by_account", (q) => q.eq("accountId", event.account!))
-      .first();
+    const row = await rowOfAccount(ctx, event.account);
     if (!row) {
       // A partner's Express payout account: readiness is read back from Stripe, never taken from the event.
       if (event.type === "account.updated") {

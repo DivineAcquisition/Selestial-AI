@@ -77,5 +77,4 @@ scheduling something does not keep it running on their authority.
 |---|---|
 | **Branches / locations** | A `branches` table under the company, `branchId` on the records that belong to one place (jobs, cleaners, customers' properties), and `members.branches` working like `areas`: absent means all. The builders would gain one more check, and the indexes one more prefix. No branch scoping was built, because no customer needs it yet. |
 | **Custom roles** | Today's three roles become named presets over the same two dimensions (how much × where). A custom role would be a stored preset. The checks do not change. |
-| **SSO** | Clerk enterprise connections (a plan feature, not bought). Membership is by verified email and bound sign-in, so an SSO sign-in joins exactly like a password one. Per-customer connections and domain verification are an operational step. |
 | **Provisioning (SCIM)** | It would create and deactivate `members` rows through the same paths as invitations and removal, which already take effect on the next call (verified on a real backend). Deferred until a customer asks for it. |

@@ -48,6 +48,13 @@ export const SECURITY_EVENT_TYPES: Readonly<Record<string, SecurityKind>> = {
   "invitation.reissued": k("permissions", "info"),
   "security.two_step_required": k("permissions", "notice"),
   "security.two_step_optional": k("permissions", "warning"),
+  "security.sso_started": k("sign_in", "notice"),
+  "security.sso_provider_changed": k("sign_in", "warning"),
+  "security.sso_on": k("sign_in", "notice"),
+  "security.sso_off": k("sign_in", "warning"),
+  "security.sso_removed": k("sign_in", "notice"),
+  "security.sso_off_asked": k("sign_in", "warning"),
+  "security.sso_certificate_ending": k("sign_in", "warning"),
   "permission.changed": k("permissions", "notice"),
   // The Owner's permission for Selestial Support to change records.
   "support.access_granted": k("support", "notice"),

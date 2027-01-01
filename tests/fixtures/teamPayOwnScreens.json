@@ -275,6 +275,7 @@
    "opening": false,
    "own": {
     "availableCents": null,
+    "cards": null,
     "checkedAt": null,
     "checking": false,
     "connected": false,
@@ -1440,6 +1441,7 @@
    "opening": false,
    "own": {
     "availableCents": null,
+    "cards": null,
     "checkedAt": null,
     "checking": false,
     "connected": true,
@@ -2855,6 +2857,7 @@
    "opening": false,
    "own": {
     "availableCents": 150000,
+    "cards": null,
     "checkedAt": 1804604400002,
     "checking": false,
     "connected": true,
@@ -5507,6 +5510,7 @@
    "opening": false,
    "own": {
     "availableCents": 150000,
+    "cards": null,
     "checkedAt": 1804604400005,
     "checking": false,
     "connected": true,
@@ -8125,7 +8129,8 @@
    "opening": false,
    "own": {
     "availableCents": 90000,
-    "checkedAt": 1804604400011,
+    "cards": null,
+    "checkedAt": 1804604400012,
     "checking": false,
     "connected": true,
     "connectedAt": 1804604400010,
@@ -9851,7 +9856,7 @@
     ],
     "own": {
      "availableCents": 90000,
-     "checkedAt": 1804604400011,
+     "checkedAt": 1804604400012,
      "shortCents": 28000
     },
     "plan": null,
@@ -9991,7 +9996,7 @@
     ],
     "own": {
      "availableCents": 90000,
-     "checkedAt": 1804604400011,
+     "checkedAt": 1804604400012,
      "shortCents": 28000
     },
     "plan": null,
@@ -10778,6 +10783,7 @@
    "opening": false,
    "own": {
     "availableCents": 118000,
+    "cards": null,
     "checkedAt": 1804604400015,
     "checking": false,
     "connected": true,

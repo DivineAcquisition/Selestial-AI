@@ -482,6 +482,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleConnections", "Google connections, disconnected and revoked first."),
   del("googleCredentials", "Sealed Google authorizations (deleted on disconnect; any left are deleted here)."),
   del("googleOAuthStates", "Ten-minute Google sign-in records."),
+  del("stripeSignIns", "Stripe sign-ins in progress, as hashes. Each is deleted within the hour anyway."),
   del("squareOAuthStates", "Ten-minute Square authorization records, with any sealed tokens waiting for confirmation."),
   del("googleResources", "Google calendars, sheets and accounts chosen."),
   del("googleJobs", "Google work, cancelled on disconnect."),
@@ -501,6 +502,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleDriveTexts", "Text read from Drive files."),
   del("googleSettings", "Google settings."),
   del("quickbooksConnections", "QuickBooks connections, disconnected and revoked at Intuit first."),
+  del("auditEntries", "Who changed what in the company."),
+  del("ssoConnections", "The company's single sign-on, removed at the sign-in service first."),
   del("quickbooksRecords", "Which record in QuickBooks is which record here. What was written in QuickBooks is the company's and stays there."),
   del("quickbooksCredentials", "Sealed QuickBooks tokens (deleted on disconnect; any left are deleted here)."),
   del("quickbooksStates", "Ten-minute QuickBooks sign-in records."),
@@ -754,6 +757,7 @@ export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PL
  * Every settings object goes: each can hold the Owner's words, people's names, phone numbers or member ids.
  */
 export const COMPANY_TOMBSTONE_CLEARS = [
+  "sso",
   "dispatch",
   "dispatchPolicy",
   "residentialPlaybook",

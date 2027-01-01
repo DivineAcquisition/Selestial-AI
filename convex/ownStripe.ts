@@ -19,6 +19,7 @@ import { payeeRow } from "./lib/finance/connectRuns";
 import { OWN_WORDS } from "./lib/finance/connectWords";
 import { keyProblem, modeHere, openKey, ownOpenTo, ownPlatform, ownRow, sealedTo } from "./lib/finance/ownStripe";
 import { accountInStripeKey } from "./lib/finance/stripe";
+import { rowOfAccount } from "./lib/finance/stripeState";
 import { AchError } from "./lib/finance/stripeAch";
 import * as stripe from "./lib/finance/stripeConnectPay";
 import { allow } from "./lib/rateLimit";
@@ -63,7 +64,9 @@ export const saveKey = ownerMutation({
     // Selestial's own accounts, whichever they are here, are never a company's to pay from.
     if ([process.env.STRIPE_SECRET_KEY, process.env.CONNECT_PAY_KEY].some((k) => k && accountInStripeKey(k) === account)) throw userError("That key isn't from your company's Stripe account.");
     // Stripe doesn't let an account that a platform opened pay other people (support.stripe.com, "Platform controls for connected accounts").
-    if (await ctx.db.query("stripeAccounts").withIndex("by_account", (q) => q.eq("accountId", `acct_${account}`)).first()) throw userError("That is the Stripe account Selestial opened for your customers' payments. Stripe doesn't let that kind pay other people. Use a Stripe account your company opened itself, like the one you had before Selestial.");
+    const card = await rowOfAccount(ctx, `acct_${account}`);
+    if (card && card.companyId !== ctx.companyId) throw userError("That Stripe account is already used by another company here. Each company needs its own.");
+    if (card && card.controlled !== false) throw userError("That is the Stripe account Selestial opened for your customers' payments. Stripe doesn't let that kind pay other people. Use a Stripe account your company opened itself, like the one you had before Selestial.");
     const others = await ctx.db.query("companyStripes").withIndex("by_account", (q) => q.eq("account", account)).collect();
     if (others.some((r) => r.companyId !== ctx.companyId)) throw userError("That Stripe account is already used by another company here. Each company needs its own.");
     const row = await ownRow(ctx, ctx.companyId);

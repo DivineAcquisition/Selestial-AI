@@ -270,7 +270,11 @@ export function PrepareDirectory() {
     started.current = true;
     void (async () => {
       try {
-        for (let i = 0; i < 100; i++) if ((await prepare({ companyId })).done) return;
+        let cursor: string | null = null;
+        do {
+          const batch: { cursor: string | null } = await prepare({ companyId, ...(cursor ? { cursor } : {}) });
+          cursor = batch.cursor;
+        } while (cursor);
       } catch {
         setProblem("Your clients could not be put in the list. Reload to try again.");
       }

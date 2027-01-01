@@ -227,12 +227,12 @@ export const OWN = {
 export const CUSTOM = ["agreements", "cleaners", "crews", "customers", "properties", "smsConversations"] as const;
 
 export const READABLE = [
-  "acquisitionJourneys", "activationTasks", "activations", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
+  "acquisitionJourneys", "activationTasks", "activations", "auditEntries", "agentDailyUsage", "agreementAcceptances", "allowanceDays", "billingAccounts",
   "billingAllowances", "billingDunning", "connectorConnections", "controlChanges", "costGovernorMonths", "earlyOffers", "enterpriseContracts",
   "foundingClaims", "foundingPartnerGrants", "googleBusy", "googleConnections", "googleEvents", "googleTravel", "highlevelConnections", "inboxSavedReplies",
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
-  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "stripeAccounts",
+  "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "ssoConnections", "stripeAccounts",
   "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
 
@@ -281,7 +281,7 @@ export const HIDDEN = [
   "prospectorProviders", "prospectorReceipts", "prospectorRuns", "prospectorSequences", "prospectorSpend", "prospectorSpotted", "prospectorTouches", "prospectorWatches", "providerChecks", "publicResearchRuns",
   "qualityCredentials", "qualityImprovements", "quickbooksCredentials", "quickbooksStates", "recruiterFindings", "recruiterFreePlaces",
   "recruiterIntros", "recruiterOnboardings", "recruiterSetupChanges", "researchBriefs", "researchSources", "retentionOffers", "revenueEvents",
-  "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates",
+  "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates", "stripeSignIns",
   "standingGrantUses", "supportAssistantStats", "supportAudit", "supportChecks", "supportEvents", "supportFixes", "supportNotes", "supportSessions",
   "textingEvidence", "textingExceptions", "textingNotes", "textingRecommendations", "textingRequests", "textingSubmissions", "trustRequests",
   "tutorialEvents", "tutorialReports", "webhookDeliveries", "webhookEvents", "websitePages", "websiteReads", "workflowTestRuns", "workflowTests",

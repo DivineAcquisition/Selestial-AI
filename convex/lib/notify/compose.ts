@@ -101,6 +101,11 @@ function securityChange(facts: NoticeFacts | undefined): SecurityChange | null {
       return num(facts, "deleteAfter") ? { kind: "deletion_requested", deleteAfter: num(facts, "deleteAfter")! } : null;
     case "export_ready":
       return num(facts, "expiresAt") ? { kind: "export_ready", expiresAt: num(facts, "expiresAt")! } : null;
+    case "sso_on":
+    case "sso_off":
+      return str(facts, "domain") ? { kind: str(facts, "kind") as "sso_on" | "sso_off", domain: str(facts, "domain")! } : null;
+    case "sso_certificate":
+      return str(facts, "domain") && num(facts, "endsAt") ? { kind: "sso_certificate", domain: str(facts, "domain")!, endsAt: num(facts, "endsAt")! } : null;
     default:
       return null;
   }
