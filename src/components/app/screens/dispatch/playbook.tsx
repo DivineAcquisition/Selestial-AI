@@ -5,8 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChecklistEditor, HowItWorks, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
-import { onVioletQuiet } from "@/components/app/one-answer";
+import { ChecklistEditor, HowItWorks, lineAction, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
 import { CalendarCheckIcon, Hand, HistoryIcon, HouseIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
 import { ScopeArea } from "@/components/checklists/areas";
 import { checklistProblems, checklistRules, checklistSummary, flattenChecklist, groupChecklist, minutesWords, newAreaId, type ChecklistSection } from "@/lib/app/agentic";
@@ -617,8 +616,8 @@ export function PlaybookScreen() {
 
   const flows: PlaybookFlow[] = ready
     ? [
-        { id: "cover", label: "A cleaner drops out", title: "When a cleaner drops out", steps: coverLine(policy, coverLevels), note: policy.coverRule ? <>Includes your published callout workflow (revision {policy.coverRule.revision}). <a href="#workflows">Open Workflows</a></> : undefined, action: <a href="#coverage" className={onVioletQuiet}>Every way it can go</a> },
-        { id: "check-in", label: "No check-in", title: "When a cleaner hasn’t checked in", steps: noCheckInSteps({ contact: String(policy.contactAfterMinutes), alert: String(policy.alertAfterMinutes), noShow: String(policy.noShowAfterMinutes) }), action: <a href="#day-of" className={onVioletQuiet}>Change these times</a> },
+        { id: "cover", label: "A cleaner drops out", title: "When a cleaner drops out", steps: coverLine(policy, coverLevels), note: policy.coverRule ? <>Includes your published callout workflow (revision {policy.coverRule.revision}). <a href="#workflows">Open Workflows</a></> : undefined, action: <a href="#coverage" className={lineAction}>Every way it can go</a> },
+        { id: "check-in", label: "No check-in", title: "When a cleaner hasn’t checked in", steps: noCheckInSteps({ contact: String(policy.contactAfterMinutes), alert: String(policy.alertAfterMinutes), noShow: String(policy.noShowAfterMinutes) }), action: <a href="#day-of" className={lineAction}>Change these times</a> },
       ]
     : [];
   const DETAIL: Record<SectionId, string> = {
@@ -629,8 +628,8 @@ export function PlaybookScreen() {
     permissions: "What Dispatch may do without asking",
   };
   return (
-    <PlaybookSections
-      label="Dispatch Playbook"
+    <PlaybookSections agent="dispatch"
+     
       how={
         <HowItWorks
           does={["Offers each visit to the cleaners who fit it, and staffs days ahead", "Finds cover when a confirmed cleaner drops out", "Watches check-ins and texts a cleaner who hasn’t arrived"]}

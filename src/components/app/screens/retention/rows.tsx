@@ -157,17 +157,40 @@ export function dueWords(card: Pick<CaseCard, "status" | "dueAt" | "overdue" | "
 /** What a case says on its line: the customer's own words, else what needs a person, else what is happening or how it ended. */
 export const caseLine = (card: Pick<CaseCard, "needs" | "doing" | "outcome"> & { said?: string | null }) => (card.said ? `“${card.said}”` : plainDates(card.needs ?? card.outcome?.words ?? card.doing));
 
-/**
- * A case as a row. Its press is the one step it waits for: taking a serious concern, setting a correction's pay, or reading what
- * needs an approval. Every other case opens. `status` adds where it stands, for a list of more than what needs a person.
- */
-export function CaseRow({ card, now, timezone, onOpen, checkInAt, status = false, lead = false }: { card: CaseCard; now: number; timezone: string; onOpen: (id: string) => void; checkInAt?: number | null; status?: boolean; /** The first of a list that waits on a person: its press is the lit one. */ lead?: boolean }) {
+/** The one step a case waits for: taking a serious concern, setting a correction's pay, or reading what needs an approval. Every other opens. */
+export function useCasePress(card: CaseCard, onOpen: (id: string) => void) {
   const { companyId, role } = useCompany();
   const takeOver = useMutation(api.retentionAgent.takeOver);
   const { busy, error, run } = useRun();
   const open = () => onOpen(card.caseId);
-  const due = dueWords(card, now, timezone, checkInAt);
   const can = card.press === "take" || (card.press === "set_pay" ? role === "owner" : card.press === "approve" && canManage(role));
+  const take = can && card.press === "take";
+  return {
+    busy,
+    error,
+    can,
+    label: take ? "Take over" : can && card.press === "set_pay" ? "Set pay" : can && card.press === "approve" ? "Review" : "Open",
+    open,
+    press: take ? () => void run(async () => (await takeOver({ companyId, caseId: card.caseId as Id<"retentionCases"> }), open())) : open,
+  };
+}
+
+/** Picks up what a record shows: it becomes a case, which opens. Null for someone who may only read it. */
+export function useSignalPress(signal: Signal, onOpen: (id: string) => void) {
+  const { companyId, role } = useCompany();
+  const toCase = useMutation(api.retentionAgent.caseFromSignal);
+  const { busy, error, run } = useRun();
+  if (signal.caseId) return { busy, error, label: "Open", press: () => onOpen(signal.caseId!) };
+  if (!canManage(role)) return null;
+  return { busy, error, label: "Follow up", press: () => void run(async () => onOpen((await toCase({ companyId, signalId: signal.signalId as Id<"retentionSignals"> })).caseId)) };
+}
+
+/**
+ * A case as a row. Its press is the one step it waits for (`useCasePress`). `status` adds where it stands, for a list of more than what needs a person.
+ */
+export function CaseRow({ card, now, timezone, onOpen, checkInAt, status = false, lead = false }: { card: CaseCard; now: number; timezone: string; onOpen: (id: string) => void; checkInAt?: number | null; status?: boolean; /** The first of a list that waits on a person: its press is the lit one. */ lead?: boolean }) {
+  const { busy, error, can, label, open, press } = useCasePress(card, onOpen);
+  const due = dueWords(card, now, timezone, checkInAt);
   const variant = lead ? "primary" : "secondary";
   return (
     <>
@@ -185,15 +208,9 @@ export function CaseRow({ card, now, timezone, onOpen, checkInAt, status = false
         actions={
           <>
             {status ? <StatusPill status={card.status} words={card.statusWords} className="hidden @2xl/main:inline-flex" /> : null}
-            {can && card.press === "take" ? (
-              <Button size="xs" className="h-8" variant={variant} loading={busy} onClick={() => void run(async () => (await takeOver({ companyId, caseId: card.caseId as Id<"retentionCases"> }), open()))}>
-                Take over
-              </Button>
-            ) : (
-              <Button size="xs" className="h-8" variant={can ? variant : "secondary"} onClick={open}>
-                {can && card.press === "set_pay" ? "Set pay" : can && card.press === "approve" ? "Review" : "Open"}
-              </Button>
-            )}
+            <Button size="xs" className="h-8" variant={can ? variant : "secondary"} loading={busy} onClick={press}>
+              {label}
+            </Button>
           </>
         }
       />

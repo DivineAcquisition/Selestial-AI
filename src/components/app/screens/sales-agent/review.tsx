@@ -12,11 +12,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { eyebrow } from "@/components/app/agent";
+import type { Need } from "@/components/app/agent-home/frame";
 import { SegmentEstimate } from "@/components/app/billing/segment-estimate";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, useRun } from "@/components/app/form";
 import { Mark } from "@/components/app/sales/look";
-import { AlertTriangle, Check, ChevronRight, PenLine, SendIcon } from "@/components/icons";
+import { AlertTriangle, Check, ChevronRight, Mail, PenLine, SendIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -294,17 +295,33 @@ function NeedRow({ name, segment, words, flag, open, onToggle, href, action, chi
  * Everyone who needs a person, one line each: a message Sales is holding opens in its line, to read, edit and decide there;
  * an opportunity whose next step is a person's opens its record.
  */
+/** What waits on a person, once each: the first messages, each message to decide, then opportunities that need something else. */
+function waitingOn(waiting: Waiting, attention: readonly Attention[]) {
+  const batch = !waiting.firstBatch.decided && waiting.firstBatch.batchId && waiting.firstBatch.items.length > 0 ? waiting.firstBatch : null;
+  // A message to decide already says what its opportunity needs, so the opportunity isn't listed twice.
+  const held = new Set<string>([...waiting.pending, ...(batch?.items ?? [])].map((item) => item.opportunityId));
+  return { batch, pending: waiting.pending, others: attention.filter((card) => !held.has(card.opportunityId)) };
+}
+const saidIn = (item: Item) => `“${item.editable.replaceAll("{link}", "[quote link]").replace(/\s+/g, " ").trim()}”`;
+
+/** The same, as the cards on Sales's Home. A message is read and sent right there. */
+export function salesNeeds(waiting: Waiting, attention: readonly Attention[], now: number, onOpen: (id: string) => void): Need[] {
+  const { batch, pending, others } = waitingOn(waiting, attention);
+  return [
+    ...(batch ? [{ key: "batch", name: "First messages", icon: Mail, title: "Read Sales’s first messages", detail: `${plural(batch.items.length, "message")}, none sent yet`, press: "Review", body: <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} /> }] : []),
+    ...pending.map((item) => ({ key: item.actionId as string, name: item.customer, title: `Read the reply to ${item.customer}`, detail: saidIn(item), press: "Read", body: <ul><PendingItem item={item} canDecide={waiting.canDecide} onOpen={onOpen} /></ul> })),
+    ...others.map((card) => ({ key: card.opportunityId as string, name: card.customer, title: card.customer, late: card.nextAction && until(card.nextAction.dueAt, now).late ? "Late." : null, detail: card.nextAction?.what ?? card.attentionWords, press: "Open", href: recordHref("opportunity", card.opportunityId) })),
+  ];
+}
+
 export function NeedsYou({ attention, onOpen, now }: { attention: readonly Attention[]; onOpen: (id: string) => void; now: number }) {
   const { companyId } = useCompany();
   const waiting = useQuery(api.salesActions.waiting, { companyId });
   const [openId, setOpenId] = useState<string | null>(null);
   if (waiting === undefined) return <Skeleton className="h-28 rounded-2xl" />;
-  const batch = !waiting.firstBatch.decided && waiting.firstBatch.batchId && waiting.firstBatch.items.length > 0 ? waiting.firstBatch : null;
+  const { batch, pending, others } = waitingOn(waiting, attention);
   const toggle = (id: string) => setOpenId((current) => (current === id ? null : id));
-  // A message to decide already says what its opportunity needs, so the opportunity isn't listed twice.
-  const held = new Set<string>([...waiting.pending, ...(batch?.items ?? [])].map((item) => item.opportunityId));
-  const others = attention.filter((card) => !held.has(card.opportunityId));
-  const total = waiting.pending.length + (batch ? 1 : 0) + others.length;
+  const total = pending.length + (batch ? 1 : 0) + others.length;
   return (
     <section aria-labelledby="sales-needs" className="min-w-0">
       <h2 id="sales-needs" className="mb-2.5 font-heading text-xl font-semibold tracking-[-0.03em] text-strong">
@@ -319,8 +336,8 @@ export function NeedsYou({ attention, onOpen, now }: { attention: readonly Atten
               <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} />
             </NeedRow>
           ) : null}
-          {waiting.pending.map((item) => (
-            <NeedRow key={item.actionId} name={item.customer} words={`${item.kindWords}: “${item.editable.replaceAll("{link}", "[quote link]").replace(/\s+/g, " ").trim()}”`} open={openId === item.actionId} onToggle={() => toggle(item.actionId)} action="Read the reply">
+          {pending.map((item) => (
+            <NeedRow key={item.actionId} name={item.customer} words={`${item.kindWords}: ${saidIn(item)}`} open={openId === item.actionId} onToggle={() => toggle(item.actionId)} action="Read the reply">
               <ul>
                 <PendingItem item={item} canDecide={waiting.canDecide} onOpen={onOpen} />
               </ul>

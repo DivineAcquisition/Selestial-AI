@@ -8,7 +8,6 @@ import { expect, it } from "vitest";
 
 const OLDER = /\b(VioletPanel|onViolet|onVioletQuiet)\b|import \{[^}]*\b(GLASS|PLATE)\b[^}]*\} from "@\/components\/app\/glass"/;
 const STILL = [
-  "src/components/app/agentic/timeline.tsx",
   "src/components/app/cleaners/person.tsx",
   "src/components/app/cleaners/shelves.tsx",
   "src/components/app/marketing/builder.tsx",
@@ -22,17 +21,11 @@ const STILL = [
   "src/components/app/one-answer.tsx",
   "src/components/app/prospector/activity.tsx",
   "src/components/app/prospector/campaign.tsx",
-  "src/components/app/prospector/onboarding.tsx",
   "src/components/app/sales/internal-booking-screen.tsx",
   "src/components/app/sales/look.tsx",
   "src/components/app/sales/scope-calendar.tsx",
-  "src/components/app/screens/care/setup.tsx",
-  "src/components/app/screens/dispatch/playbook.tsx",
-  "src/components/app/screens/quality/playbook.tsx",
-  "src/components/app/screens/retention/playbook.tsx",
   "src/components/app/screens/sales-agent/drawer.tsx",
   "src/components/app/screens/sales-agent/home.tsx",
-  "src/components/app/screens/sales-agent/playbook.tsx",
 ];
 
 it("no new screen is drawn with an older look, and one that changed over is off the list", () => {

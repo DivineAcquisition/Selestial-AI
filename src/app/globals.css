@@ -51,6 +51,8 @@
   --color-later-soft: #d9cdfb;
   --color-paper-edge: #e4e0f0;
   --color-tear: #cbbcf6;
+  /* A circle on glass in the dark: solid, so the line behind it does not show through. */
+  --color-disc: #211d31;
 
   /* Neutrals, violet-shifted a touch so the brand sits naturally on top. */
   --color-ink-950: #07070b; /* page */

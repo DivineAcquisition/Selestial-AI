@@ -54,7 +54,7 @@ const list = [
     assert.equal(await page.getByRole("link", { name: "See the route" }).getAttribute("href"), `${ROOT}/accounts?view=visit`);
     assert.match(await page.getByRole("link", { name: "See who wrote back" }).getAttribute("href"), /\/campaigns\//);
     await page.getByRole("button", { name: /Add your own list/ }).click();
-    await page.getByText("Choose a CSV file").waitFor();
+    await page.getByText("Choose an Excel or CSV file").waitFor();
   }],
   ["draft: the words of the sentence change the campaign, and Start approves exactly what is shown", { screen: "prospector-compose", address: `${ROOT}/campaigns/c` }, async (page) => {
     await page.getByRole("heading", { level: 1, name: "Say who. I'll write to them." }).waitFor();
@@ -207,9 +207,9 @@ const list = [
     assert.deepEqual(args.hours.map((row) => [row.weekday, row.start]), [1, 2, 3, 4].map((day) => [day, 600]));
   }],
   ["Playbook: each way has its own steps, and a change shows the way to save it", { screen: "prospector-playbook", address: `${ROOT}/strategy` }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "From a stranger to a walkthrough" }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "From a stranger to a walkthrough" }).waitFor();
     await page.locator("label").filter({ hasText: /^Visit$/ }).click();
-    await page.getByRole("heading", { level: 1, name: "From a street to a walkthrough" }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "From a street to a walkthrough" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Save changes" }).count(), 0);
     await page.getByRole("tab", { name: /Pace and limit/ }).click();
     await page.getByLabel("Monthly credit limit").fill("500");

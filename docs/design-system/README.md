@@ -14,4 +14,5 @@ scope, the type utilities) and the shared components in `src/components/ui/`. Pu
 | [05-workforce.md](05-workforce.md) | How the AI team is shown: what a screen may say, routes and their data, coverage, gaps, and how to turn it off |
 | [06-threads.md](06-threads.md) | The agents' lines: Selestial's own drawings, what each one shows, and the rules for a new one |
 | [11-white-glass.md](11-white-glass.md) | **The one look of the app, since January 1, 2027.** Its four rules, the one part to use for each thing, and the areas that keep their own way of working. It wins over every file above |
+| [12-agent-pages.md](12-agent-pages.md) | The one Home and the one Playbook every agent has: what is on them, and in which order |
 | [progress.md](progress.md) | The working record of the December 15 transformation: stages, decisions, checks |

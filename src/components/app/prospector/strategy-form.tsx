@@ -124,7 +124,7 @@ function Setting({ title, value, needed, open, hint, children }: { title: string
     <details open={open || needed || undefined} className="group/setting border-t border-border first:border-t-0">
       <summary className="flex min-h-15 cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
         <span className="shrink-0 text-base font-semibold tracking-[-0.015em] text-strong">{title}</span>
-        <span className={cn("min-w-0 flex-1 truncate text-right text-sm", needed ? "font-semibold text-warning-foreground" : "text-muted-foreground")}>{needed ? "Needed" : value}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-right text-sm", needed ? "font-semibold text-brand-300" : "text-muted-foreground")}>{needed ? "Needed" : value}</span>
         <ChevronRight className="size-4.5 shrink-0 text-muted-foreground transition-transform group-open/setting:rotate-90 motion-reduce:transition-none" aria-hidden />
       </summary>
       <div className="grid gap-4 px-4 pt-1 pb-5 sm:px-5">

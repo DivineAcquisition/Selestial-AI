@@ -39,10 +39,8 @@ export async function checkWorkspaces({ check, base, shots }) {
       page.setDefaultTimeout(12000);
       await page.goto(root + "&agent=" + agent);
       const href = "/app/agents/" + agent + "/" + destination + "record123";
-      await page
-        .locator('main a[href="' + href + '"]')
-        .first()
-        .waitFor();
+      // Retention opens a client's record beside its Home, so there it is a press; everywhere else it is a link.
+      await (agent === "retention" ? page.getByRole("main").getByRole("button", { name: /: Dana Reed$/ }) : page.locator('main a[href="' + href + '"]')).first().waitFor();
       await capture(page, agent + "-brief");
       await page.locator('main a[href$="?work=records"]').click();
       const panel = page.locator("main");
@@ -73,7 +71,7 @@ export async function checkWorkspaces({ check, base, shots }) {
     async (page) => {
       page.setDefaultTimeout(8000);
       await page.goto(root);
-      await page.getByText("2 are waiting on you.").waitFor();
+      await page.getByText("2 people are waiting on you.").waitFor();
       const composer = page.getByLabel("Message Recruiter", { exact: true });
       // The briefing has no message box of its own: it opens the one in Chat.
       assert.equal(await page.locator("main textarea").count(), 0);
@@ -126,7 +124,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.getByRole("button", { name: "Close application" }).click();
       await composer.fill("Keep these edits");
       await page.locator("[data-chat-return]").click();
-      await page.getByText("2 are waiting on you.").waitFor();
+      await page.getByText("2 people are waiting on you.").waitFor();
       await capture(page, "recruiter-phone");
       await page.goBack();
       await page.waitForURL("**/app/chat/agent/thread1*");
@@ -148,7 +146,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       // The app's router follows the link in place; here a link is a plain one.
       const follow = async () => {
         await more(page);
-        const href = await page.getByRole("menuitem", { name: /^Conversations/ }).getAttribute("href");
+        const href = await page.getByRole("menuitem", { name: /^Earlier chats/ }).getAttribute("href");
         await page.keyboard.press("Escape");
         await page.getByRole("menu").waitFor({ state: "detached" });
         assert.match(href, /^\/app\/chat\?view=history/);
@@ -172,7 +170,7 @@ export async function checkWorkspaces({ check, base, shots }) {
       await page.getByRole("button", { name: "Collapse sidebar" }).click();
       await rail.waitFor();
       await page.goBack();
-      await page.getByText("2 are waiting on you.").waitFor();
+      await page.getByText("2 people are waiting on you.").waitFor();
       // On a phone the same link opens the list over the page, and it goes away when closed.
       await page.setViewportSize({ width: 390, height: 844 });
       await follow();

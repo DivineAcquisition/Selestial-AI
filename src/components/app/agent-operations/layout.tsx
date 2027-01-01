@@ -314,7 +314,7 @@ function ViewNav({ agent, name, view, pathname, params, briefing }: { agent: Age
 }
 
 /** The agent's specialist pages that are built, for More's "Go to" list; the page being shown is left out. */
-function defaultTools(agent: Agent, pathname: string, role: Role): { label: string; href: string }[] {
+export function defaultTools(agent: Agent, pathname: string, role: Role): { label: string; href: string }[] {
   const entry = agentById(agent);
   if (!entry) return [];
   return disclosedTabs(entry).flatMap((tab) => {

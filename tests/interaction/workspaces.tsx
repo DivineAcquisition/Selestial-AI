@@ -182,7 +182,7 @@ export function prepareWorkspace() {
     },
     "quality:overview": {
       problems: [],
-      counts: { serious: 0 },
+      counts: { decisions: 1, cases: 0, serious: 0, waiting: 0, verifiedRecently: 0 },
       reviews: [{ id: "record123", job: { customer: { name: "Dana Reed" }, service: "Office clean", day: "Friday" }, words: "After photos missing" }],
       needsAttention: [],
       outcomes: [],

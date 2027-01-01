@@ -10,54 +10,33 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { HowItWorks } from "@/components/app/agentic/sections";
+import { HowItWorks, PlaybookHeader, PlaybookWaiting } from "@/components/app/agentic/sections";
+import { WorkflowTimeline } from "@/components/app/agentic/timeline";
+import { Glass } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { ArrowRight, Check, ChevronRight, Lock, Mail, TriangleAlert } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { CheckboxRow } from "@/components/ui/selection";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { Note, PROSPECTOR_LEAD, plural, type Onboarding } from "./shared";
+import { outreachFlows } from "./flows";
+import { Note, plural, type Onboarding } from "./shared";
 import { argsOf, draftFrom, StrategyFields, type StrategyDraft } from "./strategy-form";
-
-const PROGRESS = ["Finding businesses", "Checking service fit", "Identifying contacts", "Verifying email addresses", "Preparing outreach", "Sending eligible messages", "Watching for replies"];
 
 export function ProspectorOnboarding() {
   const { companyId } = useCompany();
   const onboarding = useStableQuery(api.prospector.onboarding, { companyId });
   if (!onboarding) {
-    return (
-      <>
-        <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-96 rounded-2xl" />
-        </div>
-      </>
-    );
+    return <PlaybookWaiting agent="prospector" />;
   }
   return <Form onboarding={onboarding} />;
 }
 
-const DOES = ["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes from your own mailbox and answers simple questions"];
-const YOURS = ["The first email, before anything goes", "Every call and every visit", "Pricing, walkthroughs and closing, with Sales"];
-
-/** The page's one question, and what Prospector is behind a press. */
-function Intro({ onboarding, title }: { onboarding: Onboarding; title: string }) {
-  return (
-    <>
-      <Headline over="Prospector" title={title} actions={<Badge variant="outline">{onboarding.status === "draft" ? "Draft saved" : "Not started"}</Badge>} />
-      <HowItWorks does={DOES} comesToYou={YOURS} more={<p className="text-muted-foreground">Setting up Selestial doesn&apos;t authorize outreach. Only confirming on this page does.</p>} />
-    </>
-  );
-}
+const how = <HowItWorks does={["Finds businesses in your service area that fit", "Finds who buys cleaning there and checks their address", "Writes from your own mailbox and answers simple questions"]} comesToYou={["The first email, before anything goes", "Every call and every visit", "Pricing, walkthroughs and closing, with Sales"]} />;
 
 function Form({ onboarding }: { onboarding: Onboarding }) {
   const { companyId } = useCompany();
@@ -72,12 +51,11 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
 
   if (!onboarding.workspace.ok) {
     return (
-      <>
-        <div className="grid gap-5">
-          <Intro onboarding={onboarding} title="Who should it win for you?" />
-          <Note tone="warning">{onboarding.workspace.reason}</Note>
-        </div>
-      </>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+        <PlaybookHeader agent="prospector" />
+        <Note tone="warning">{onboarding.workspace.reason}</Note>
+        {how}
+      </div>
     );
   }
 
@@ -102,27 +80,33 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
 
   return (
     <>
-      <div className="grid gap-5">
-        <Intro onboarding={onboarding} title="Who should it win for you?" />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5" data-agent-playbook="prospector">
+        <PlaybookHeader agent="prospector" />
         {!isOwner ? <Note>Only the company&apos;s Owner can set up Prospector, because it writes to businesses in your name and spends credits. You can see what is planned here.</Note> : null}
 
+        <WorkflowTimeline flows={outreachFlows(onboarding, draft)} />
+
+        <h2 className="mt-2 font-heading text-xl font-semibold tracking-[-0.03em] text-strong">Who should it win for you?</h2>
         <StrategyFields onboarding={onboarding} draft={draft} onChange={change} readOnly={!isOwner} parts={["targets", "offer", "signature", "spend", "mode"]} />
 
         {isOwner && (!reviewing || !onboarding.sentence) ? (
-          <VioletPanel label="Read it back" className="p-5 sm:p-7">
+          <Glass label="Read it back" trace className="grid gap-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <p className="min-w-0 flex-[1_1_16rem] text-xl leading-tight font-semibold tracking-[-0.025em] text-balance sm:text-2xl">Nothing is researched or sent until you read it back and confirm.</p>
+              <div className="min-w-0 flex-[1_1_16rem]">
+                <p className="text-lg leading-snug font-semibold tracking-[-0.02em] text-balance text-strong">Nothing is researched or sent until you read it back and confirm.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Setting up Selestial doesn’t authorize outreach. Only confirming on this page does.</p>
+              </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy} onClick={() => void run(saveDraft)} className={onVioletQuiet}>
+                <Button size="lg" variant="outline" disabled={busy} onClick={() => void run(saveDraft)}>
                   Save for later
-                </button>
-                <button type="button" disabled={busy} onClick={() => void review()} className={onViolet}>
-                  Read it back <ArrowRight className="size-4" aria-hidden />
-                </button>
+                </Button>
+                <Button size="lg" variant="primary" disabled={busy} onClick={() => void review()}>
+                  Read it back <ArrowRight aria-hidden />
+                </Button>
               </div>
             </div>
             <FormError message={error} />
-          </VioletPanel>
+          </Glass>
         ) : null}
 
         {isOwner && reviewing && onboarding.sentence ? (
@@ -218,20 +202,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
           </Panel>
         ) : null}
 
-        <details className="group/after overflow-hidden rounded-[1.35rem] border border-border bg-card">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-base font-semibold text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
-            What happens after you confirm
-            <ChevronRight className="size-4.5 shrink-0 text-muted-foreground transition-transform group-open/after:rotate-90 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <ol className="grid gap-1.5 px-4 pb-4 sm:px-5">
-            {PROGRESS.map((step, index) => (
-              <li key={step} className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full border border-border text-2xs tabular-nums">{index + 1}</span>
-                {step}
-              </li>
-            ))}
-          </ol>
-        </details>
+        {how}
       </div>
     </>
   );
