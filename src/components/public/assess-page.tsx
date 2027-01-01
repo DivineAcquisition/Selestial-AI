@@ -8,6 +8,7 @@ import { Action, Card, Loading, Notice, Page, Problem, problemWords } from "@/co
 import { api } from "../../../convex/_generated/api";
 
 import { Select } from "@/components/ui/selection";
+import { phoneWords } from "@/lib/app/client-words";
 
 /** The assessor's page at the property: what to record, photos, then finish. Saves as they go. */
 export function AssessPage({ token }: { token: string }) {
@@ -106,7 +107,7 @@ export function AssessPage({ token }: { token: string }) {
         {view.siteContact ? (
           <p className="text-xs text-muted-foreground">
             Meet {view.siteContact.name}
-            {view.siteContact.phone ? ` · ${view.siteContact.phone}` : ""}
+            {view.siteContact.phone ? ` · ${phoneWords(view.siteContact.phone)}` : ""}
           </p>
         ) : null}
       </Card>

@@ -273,7 +273,7 @@ export const claim = internalMutation({
     }
     // Growth email is Selestial's own sales email: without a working way to stop it, it doesn't go.
     if (m.channel === "email" && !(await growthUnsubscribeFor(m._id))) {
-      await settle("blocked", "Unsubscribe links aren't set up on this deployment (ACTION_LINK_SECRET), so Growth email isn't sent.");
+      await settle("blocked", "Unsubscribe links aren't set up yet (ACTION_LINK_SECRET), so Growth email isn't sent.");
       return null;
     }
     const automated = isAutomated(m.author);
@@ -407,7 +407,7 @@ export const deliver = internalAction({
       if (claimed.channel === "sms") {
         const provider = messagingProvider();
         if (!provider) {
-          await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Texting isn't connected on this deployment." });
+          await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Texting isn't connected right now." });
           return "failed";
         }
         const result = await provider.send({ to: claimed.to, from: claimed.from, messagingProfileId: claimed.profileId ?? undefined, body: claimed.body, idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt });
@@ -420,7 +420,7 @@ export const deliver = internalAction({
       }
       const provider = emailProvider();
       if (!provider) {
-        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Email isn't connected on this deployment." });
+        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Email isn't connected right now." });
         return "failed";
       }
       const subject = claimed.subject ?? "Selestial";
@@ -428,7 +428,7 @@ export const deliver = internalAction({
       // carries the one-click Unsubscribe header. The stored message keeps only what the person wrote.
       const optOut = await growthUnsubscribeFor(args.messageId);
       if (!optOut) {
-        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Unsubscribe links aren't set up on this deployment, so nothing was sent." });
+        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Unsubscribe links aren't set up yet, so nothing was sent." });
         return "failed";
       }
       const mail = growthEmail(claimed.body, { reason: claimed.reason, pageUrl: optOut.pageUrl });

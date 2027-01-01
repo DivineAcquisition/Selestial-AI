@@ -13,9 +13,10 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { useBottomBar } from "@/components/app/layout";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { SaveIndicator } from "@/components/app/save-indicator";
@@ -375,7 +376,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
       </div>
 
       {/* Phone: sticky back and next. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 py-2 backdrop-blur md:hidden">
+      <PhoneBar>
         <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => onStep(STEPS[index - 1].id)}>
           <ArrowLeft aria-hidden /> Back
         </Button>
@@ -385,7 +386,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
         <Button variant="ghost" size="sm" disabled={index === STEPS.length - 1} onClick={() => onStep(STEPS[index + 1].id)}>
           Next <ArrowRight aria-hidden />
         </Button>
-      </div>
+      </PhoneBar>
 
       {previewOpen ? (
         <Modal open onClose={() => setPreviewOpen(false)} title="Preview" description="Exactly what a new worker's page shows, from this draft. Nothing is sent.">
@@ -429,7 +430,7 @@ function StepContent({ step, data, content, editable, company, setContent }: { s
       return (
         <Section title="Welcome and support" description="Shown at the top of every new worker's setup.">
           <Field label="Welcome message (optional)">
-            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company}.`} />
+            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company.replace(/\.$/, "")}.`} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Support phone">
@@ -1047,5 +1048,16 @@ function History({ data }: { data: Setup }) {
         ))}
       </ol>
     </Disclosure>
+  );
+}
+
+/** The step's back and next on a phone. The chat button rises above it. */
+function PhoneBar({ children }: { children: React.ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useBottomBar(bar);
+  return (
+    <div ref={bar} className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+      {children}
+    </div>
   );
 }

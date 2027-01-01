@@ -207,7 +207,7 @@ export const retrieve = internalAction({
     const app = appFor(claimed);
     const token = app ? await unseal(claimed.sealedPageToken, grantBinding(claimed.grantId)) : null;
     if (!app || !token) {
-      await fail(app ? "The stored access to this Page can't be opened here. The Owner reconnects it." : "Selestial's Meta app isn't set up on this deployment.", false, Boolean(app));
+      await fail(app ? "The stored access to this Page can't be opened here. The Owner reconnects it." : "Selestial's Meta app isn't set up yet.", false, Boolean(app));
       return null;
     }
     const fetcher = fetcherFor(claimed);

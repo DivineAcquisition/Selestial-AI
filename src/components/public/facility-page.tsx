@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { Action, Card, linkKey, Loading, Notice, Page, Problem, problemWords, TextBox, useDraft } from "@/components/cleaner/shell";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -48,7 +49,7 @@ function Reach({ brand }: { brand: View["brand"] }) {
       Need {brand.name} now?{" "}
       {brand.phone ? (
         <a className="font-medium text-foreground underline underline-offset-4" href={`tel:${brand.phone}`}>
-          {brand.phone}
+          {phoneWords(brand.phone)}
         </a>
       ) : null}
       {brand.phone && brand.email ? " or " : null}

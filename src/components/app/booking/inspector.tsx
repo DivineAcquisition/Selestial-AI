@@ -41,6 +41,7 @@ import { contrast } from "@/components/booking/theme";
 import { PairList, PairPanel } from "./pair-panel";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Disclosure, StoredNumberField } from "@/components/ui/fields";
+import { phoneWords } from "@/lib/app/client-words";
 
 export type BuilderData = {
   kind: ExperienceKind;
@@ -222,7 +223,7 @@ function HeaderPanel({ def, change, data }: Props) {
     <Panel title="Header" description="The sticky bar at the top of every step.">
       <Inherited title="Name, logo, phone and website come from the company's public profile" href={RULES} label="Open booking rules">
         {data.settings.profile.displayName}
-        {data.settings.profile.phone ? ` · ${data.settings.profile.phone}` : " · no phone set"}
+        {data.settings.profile.phone ? ` · ${phoneWords(data.settings.profile.phone)}` : " · no phone set"}
       </Inherited>
       <Toggle label="Show the phone number" checked={h.showPhone} onChange={(v) => change((d) => void (d.header.showPhone = v))} />
       <Toggle label="Show the website link" checked={h.showWebsite} onChange={(v) => change((d) => void (d.header.showWebsite = v))} />

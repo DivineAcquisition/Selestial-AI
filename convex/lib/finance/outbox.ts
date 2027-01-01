@@ -23,6 +23,7 @@ import { payToken, payUrl } from "./payLinks";
 import { startingState } from "../messaging/planning";
 import { noticeOf, TRUE_IN } from "./holdNotices";
 import { protectUrlFor } from "./protectLinks";
+import { oneStop } from "../text";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Channel = "email" | "sms";
@@ -103,7 +104,7 @@ export async function queueCustomerMessage(ctx: MutationCtx, planned: PlannedCus
     customerId: customer._id,
     invoiceId: invoice._id,
     to: status === "not_sent" ? undefined : (to ?? undefined),
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,

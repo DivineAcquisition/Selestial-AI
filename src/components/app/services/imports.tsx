@@ -16,6 +16,7 @@ import { buttonClasses } from "@/components/ui/button-variants";
 import { useConfirm } from "@/components/ui/fields/confirm";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { plural } from "@/lib/app/client-words";
 import { centsFrom, dollarsText, SERVICES_ROOT, servicePath } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
@@ -81,7 +82,7 @@ export function ImportReview({ importId }: { importId: string }) {
       ) : null}
       {view === "sorted" ? <Arranged data={data} /> : data.rows.length ? <Rows data={data} /> : null}
       <FormError message={error} />
-      <Fold icon={FilesIcon} title={data.name} detail={`Your list as you gave it. ${data.source.split("\n").length.toLocaleString("en-US")} lines`}>
+      <Fold icon={FilesIcon} title={data.name} detail={`Your list as you gave it. ${plural(data.source.split("\n").length, "line")}`}>
         <pre className="max-h-80 overflow-auto rounded-2xl bg-brand-500/[.05] p-3.5 text-sm whitespace-pre-wrap text-strong dark:bg-brand-500/12">{data.source}</pre>
         {data.state === "review" && data.canEdit ? (
           <Button

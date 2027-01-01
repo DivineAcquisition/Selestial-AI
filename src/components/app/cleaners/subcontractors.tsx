@@ -32,6 +32,7 @@ import { CleanersNav } from "./local-nav";
 import { profilePath } from "./state";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
 import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
+import { phoneWords } from "@/lib/app/client-words";
 
 type Row = FunctionReturnType<typeof api.subcontractors.list>[number];
 type Detail = FunctionReturnType<typeof api.subcontractors.get>;
@@ -153,7 +154,7 @@ function CompanyDetail({ subcontractorId }: { subcontractorId: Id<"subcontractor
           <div className="flex items-center gap-2">
             <Phone className="size-4 text-muted-foreground" aria-hidden />
             <dt className="sr-only">Phone</dt>
-            <dd className="text-strong">{data.contact.phone}</dd>
+            <dd className="text-strong">{phoneWords(data.contact.phone)}</dd>
           </div>
         ) : null}
         {"email" in data.contact && data.contact.email ? (
@@ -275,7 +276,7 @@ function ContactAccess({ detail }: { detail: Detail }) {
           </Button>
         ) : null}
       </div>
-      {!data.configured ? <p className="text-sm text-muted-foreground">Links are not set up on this deployment yet.</p> : null}
+      {!data.configured ? <p className="text-sm text-muted-foreground">Links are not set up yet.</p> : null}
       {words ? (
         <p className="rounded-lg bg-muted/40 px-2.5 py-1.5 text-sm text-strong" role="status">
           {copied ? "Copied. " : ""}

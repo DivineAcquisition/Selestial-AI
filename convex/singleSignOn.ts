@@ -17,6 +17,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { featureVerdict } from "./lib/billing/access";
 import { ownerMutation, ownerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { type Actor, byMember, recordEvent } from "./lib/events";
@@ -41,6 +42,9 @@ const WARN_DAYS = [30, 7] as const;
 const rowOf = (ctx: Ctx, companyId: Id<"companies">) => ctx.db.query("ssoConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).first();
 const busy = (row: Row, now: number) => row.job !== undefined && now - row.job.at < JOB_QUIET_MS;
 
+/** In the company's plan (lib/billing/catalog.ts single_sign_on), or offered to it by Selestial staff. */
+const offeredTo = (company: Doc<"companies">): boolean => company.sso?.open === true || featureVerdict(company, "single_sign_on").ok;
+
 function newToken(): string {
   const bytes = new Uint8Array(20);
   crypto.getRandomValues(bytes);
@@ -53,12 +57,12 @@ export const view = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const row = await rowOf(ctx, ctx.companyId);
-    // Offered company by company by Selestial staff: each connection is paid for. One that exists is always shown, so it can be turned off.
-    if (!row) return { offered: ctx.company.sso?.open === true, connection: null };
+    // One that exists is always shown, so it can be turned off after the plan that had it.
+    if (!row) return { offered: offeredTo(ctx.company), connection: null };
     const members = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(1000)).filter((member) => member.status === "active");
     const onDomain = members.filter((member) => domainOf(member.email) === row.domain).length;
     return {
-      offered: ctx.company.sso?.open === true,
+      offered: offeredTo(ctx.company),
       connection: {
         domain: row.domain,
         proved: row.provedAt !== undefined,
@@ -111,7 +115,7 @@ export const start = ownerMutation({
   args: { domain: v.string() },
   handler: async (ctx, args) => {
     ownerOnly(ctx);
-    if (ctx.company.sso?.open !== true) throw userError("Single sign-on isn't part of your plan yet. Ask Selestial if you need it.", "not_allowed");
+    if (!offeredTo(ctx.company)) throw userError("Single sign-on isn't part of your plan yet. Ask Selestial if you need it.", "not_allowed");
     const check = domainFrom(args.domain);
     if (!check.ok) throw userError(check.words);
     await requireRecentSignIn(ctx, "set up single sign-on");
@@ -438,11 +442,11 @@ export const staffStatus = staffQuery({
     if (!company) notFound();
     const row = await rowOf(ctx, company._id);
     const by = company.sso?.changedBy ? await ctx.db.get(company.sso.changedBy) : null;
-    return { open: company.sso?.open === true, changedAt: company.sso?.changedAt ?? null, by: by?.name ?? null, note: company.sso?.note ?? null, connection: row ? { domain: row.domain, proved: row.provedAt !== undefined, made: row.remoteId !== undefined, onAt: row.onAt ?? null, certificateEndsAt: row.certificateEndsAt ?? null, problem: row.problem ?? null } : null };
+    return { open: company.sso?.open === true, inPlan: featureVerdict(company, "single_sign_on").ok, changedAt: company.sso?.changedAt ?? null, by: by?.name ?? null, note: company.sso?.note ?? null, connection: row ? { domain: row.domain, proved: row.provedAt !== undefined, made: row.remoteId !== undefined, onAt: row.onAt ?? null, certificateEndsAt: row.certificateEndsAt ?? null, problem: row.problem ?? null } : null };
   },
 });
 
-/** Offers it to a company, or stops offering it. Stopping leaves one that is on alone: turning that off is its own step. */
+/** Offers it to a company whose plan doesn't have it, or stops. Stopping leaves one that is on alone: turning that off is its own step. */
 export const setOpen = staffMutation({
   adminOnly: true,
   args: { companyId: v.id("companies"), open: v.boolean(), note: v.string() },

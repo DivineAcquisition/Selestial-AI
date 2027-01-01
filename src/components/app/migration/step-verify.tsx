@@ -12,12 +12,34 @@ import { CheckCircle2, Download, Minus, TriangleAlert } from "@/components/icons
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { KIND_LABELS } from "../../../../convex/lib/migration/rules";
 import { csvCell, download, plural, useMigration } from "./context";
 import { ActivationReview, UndoPanel } from "./activation";
 import { Section, StepHeading } from "./parts";
 
 const RECORD_WORDS: Record<string, string> = { customers: "customer", properties: "property", servicePlans: "recurring", jobs: "visit", cleaners: "team member", importedHistory: "past visit", openingBalances: "opening balance" };
+
+/** For what didn't fit in one go, such as older service history. */
+function AnotherRound({ held, after }: { held: number; after: Id<"migrations"> }) {
+  const { companyId, act, go, view } = useMigration();
+  const another = useMutation(api.migration.another);
+  return (
+    <Section title="Bring in more" lead={`One round takes up to ${view.limits.rows.toLocaleString("en-US")} rows. Older service history, or anything else left in your old system, can follow in another. It's matched to the clients you already have.`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="outline" size="sm" disabled={held > 0} onClick={() =>
+            void act(async () => {
+              await another({ companyId, after });
+              await go("files");
+            })
+          }>
+          Start another round
+        </Button>
+        <p className="text-xs text-muted-foreground">{held ? "Release your imported schedule and team first." : "What you've brought in stays. It can no longer be undone together once another round starts."}</p>
+      </div>
+    </Section>
+  );
+}
 
 export function VerifyStep() {
   const { companyId, act, go } = useMigration();
@@ -136,6 +158,7 @@ export function VerifyStep() {
       </Section>
 
       <ActivationReview />
+      <AnotherRound held={report.held.visits + report.held.plans + report.held.cleaners} after={report.migrationId} />
       <UndoPanel />
     </div>
   );

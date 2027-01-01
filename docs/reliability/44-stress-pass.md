@@ -480,3 +480,19 @@ names its test or commit.
 **One slip to know about:** while checking a command's help, the critical-journeys command was started outside the network sandbox
 for a few minutes. It starts without any of the machine's keys, and the tests' own guard refuses outside requests; it was stopped
 before any site build. The command now starts nothing for an option it doesn't know.
+
+## Every page and every button
+
+Two sweeps open the app as the Owner of Juniper (the presenter's company, built through the product: clients, cleaners, four weeks of
+visits, invoices, applicants, requests), over the real server functions on this machine:
+
+```
+npx vitest run --config tests/journey/sweep.config.ts tests/journey/every-page.sweep.ts
+npx vitest run --config tests/journey/sweep.config.ts tests/journey/every-button.sweep.ts
+```
+
+The first opens every address under `src/app/(product)/app` on a desk and on a phone; the second presses every button it finds, each from a
+freshly opened page, and sends any form that opens as it is. What they look for is in `tests/journey/everything.ts`. They take long (the
+second about half an hour on four cores, in three parts with `EVERY_PAGE_ONLY`), so they are run by hand and aren't part of CI. A press
+that only timed out on a busy machine is worth trying alone before it is believed. They say nothing about Stripe, Google, texting, Intuit or
+a model's own answers: those are stood in for.

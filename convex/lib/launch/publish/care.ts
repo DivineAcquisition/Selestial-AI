@@ -33,7 +33,7 @@ export async function publishSupport(env: Env): Promise<Outcome> {
   }
 
   if (!supportDomain()) return waitingOn("selestial", "This deployment doesn't receive email yet, so no address could be made. Connecting your Gmail works today.");
-  if (!emailProvider()) return waitingOn("selestial", "Selestial's email service isn't connected on this deployment, so an address couldn't be checked.");
+  if (!emailProvider()) return waitingOn("selestial", "Selestial's email service isn't connected right now, so an address couldn't be checked.");
   // So a person's answer, and Care's, can go out from the first day.
   await ensureEmailFrom(env);
   const { row, made } = (await ensureSupportAddress(ctx, company))!;

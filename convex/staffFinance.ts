@@ -168,7 +168,7 @@ export const readMonth = staffMutation({
   args: { month: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const state = billingState();
-    if (!state.connected) throw userError("Billing isn't connected on this deployment.");
+    if (!state.connected) throw userError("Billing isn't connected right now.");
     const month = args.month ?? currentMonth(Date.now());
     if (!MONTH_RE.test(month) || month > currentMonth(Date.now())) throw userError("Choose a month up to this one.");
     await ctx.scheduler.runAfter(0, internal.staffFinance.read, { month });

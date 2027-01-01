@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, loseJob, person, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import { PLAN_FEATURES, planIdFromAutumn, planIncludesFeature } from "./lib/billing/catalog";
 import { domainFrom, textOf } from "./lib/sso/domain";
 import { testProblem } from "./lib/sso/clerk";
 
@@ -199,6 +200,24 @@ describe("who may", () => {
     expect(await refusal(stale.mutation(api.singleSignOn.saveIdentity, { ...ready.c, metadata: XML }))).toMatch(/confirm it's you/);
   });
 
+  // Expand and Enterprise (which reads as Expand) have it, the Owner's decision. Until it is released only a test backend shows it.
+  it("is offered by the plan once released, and by hand until then", async () => {
+    const s = await setUp("brightside.com", { offered: false });
+    const offered = async (plan: "operate" | "expand") => {
+      await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan }));
+      return (await s.as.query(api.singleSignOn.view, s.c)).offered;
+    };
+    expect([planIdFromAutumn("enterprise_brightside"), planIncludesFeature("expand", "single_sign_on"), planIncludesFeature("operate", "single_sign_on")]).toEqual(["expand", true, false]);
+    expect(await offered("expand")).toBe(PLAN_FEATURES.single_sign_on.built);
+    vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_x");
+    vi.stubEnv("UNRELEASED_FEATURES", "single_sign_on");
+    expect([await offered("operate"), await offered("expand")]).toEqual([false, true]);
+    await s.as.mutation(api.singleSignOn.start, { ...s.c, domain: "brightside.com" });
+    // A plan without it: nothing new can be set up, and what is there can still be seen and turned off.
+    expect(await offered("operate")).toBe(false);
+    expect(await s.view()).toMatchObject({ domain: "brightside.com" });
+  });
+
   it("can't change the provider while people sign in through it", async () => {
     const s = await setUp();
     await tested(s);
@@ -211,6 +230,12 @@ describe("who may", () => {
     for (const typed of ["Brightside.com", "dana@brightside.com", "https://www.brightside.com/about", "brightside.com."]) expect(domainFrom(typed)).toEqual({ ok: true, domain: "brightside.com" });
     for (const typed of ["gmail.com", "dana@Outlook.com", "selestial.io", "mail.selestial.io", "brightside", "", "10.0.0.1", "bad_name.com"]) expect(domainFrom(typed).ok, typed).toBe(false);
     expect(textOf('"selestial-" "sign-in=abc"')).toBe("selestial-sign-in=abc");
+  });
+
+  it("takes Selestial's one test address only on a backend that isn't production", () => {
+    const on = (backend: string | undefined, typed = "sso-test.selestial.io") => (vi.stubEnv("CONVEX_CLOUD_URL", backend), domainFrom(typed).ok);
+    expect([on(undefined), on("https://stoic-gazelle-731.convex.cloud"), on("https://api.selestial.io"), on("https://some-test-backend.convex.cloud")]).toEqual([false, false, false, true]);
+    expect([on("https://some-test-backend.convex.cloud", "selestial.io"), on("https://some-test-backend.convex.cloud", "a.sso-test.selestial.io")]).toEqual([false, false]);
   });
 
   it("never uses a live key off production", async () => {

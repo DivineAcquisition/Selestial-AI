@@ -180,6 +180,8 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           <Link href={FORMS_ROOT} aria-label="All application forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
+          {/* The name is a field here, so the page's heading is said only to a screen reader. */}
+          <h1 className="sr-only">{data.form.name}</h1>
           <NameField key={data.form.name} formId={formId} name={data.form.name} disabled={!canEdit} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.form.isDefault ? <Badge variant="info">Default</Badge> : null}

@@ -13,6 +13,7 @@ import { ArrowUpRight, CalendarIcon, Mail, MapPin, Phone } from "@/components/ic
 import { Badge } from "@/components/ui/badge";
 import { CADENCE_LABELS, clientPath, PROPERTY_KIND_LABELS, propertyPath } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import type { api } from "../../../../convex/_generated/api";
 import { arrival, Card, day, money, PropertyKindIcon, StaffingLine, when } from "./bits";
@@ -279,7 +280,7 @@ export function ContactList({ contacts, properties, onEdit }: { contacts: Contac
           <div className="mt-1.5 grid gap-0.5 text-xs">
             {contact.phone ? (
               <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 text-strong hover:underline">
-                <Phone aria-hidden className="size-3.5 text-muted-foreground" /> {contact.phone}
+                <Phone aria-hidden className="size-3.5 text-muted-foreground" /> {phoneWords(contact.phone)}
               </a>
             ) : null}
             {contact.email ? (

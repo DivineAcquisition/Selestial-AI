@@ -22,6 +22,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -130,7 +131,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             ) : null}
-            {record.phone ? <span>{record.phone}</span> : null}
+            {record.phone ? <span>{phoneWords(record.phone)}</span> : null}
             <span>Found through {record.source}</span>
           </p>
         </div>

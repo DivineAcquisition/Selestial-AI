@@ -11,6 +11,7 @@ import { MapPin, Plus, Search, TriangleAlert, User, X } from "@/components/icons
 import { Button } from "@/components/ui/button";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
 import { money } from "@/lib/app/format";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -175,7 +176,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-strong">{customer.name}</p>
-                  <p className="text-xs text-muted-foreground">{[customer.email, customer.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
+                  <p className="text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No contact details"}</p>
                 </div>
                 {customer.properties.length === 0 ? (
                   <Button size="sm" variant="outline" onClick={() => onPick(customer._id, null)}>
@@ -241,7 +242,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
               </span>
               <div>
                 <p className="text-sm font-semibold text-strong">{customer.name}</p>
-                <p className="text-xs text-muted-foreground">{[customer.email, customer.phone].filter(Boolean).join(" · ") || "No email or phone yet"}</p>
+                <p className="text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No email or phone yet"}</p>
                 {context ? (
                   <p className="mt-1 flex flex-wrap gap-1.5">
                     {context.visits.length ? <Chip>{context.visits.length === 6 ? "6+" : context.visits.length} past visit{context.visits.length === 1 ? "" : "s"}</Chip> : <Chip tone="brand">New customer</Chip>}

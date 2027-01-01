@@ -14,6 +14,7 @@ import { Check, Clock, MapPin, Sparkles } from "@/components/icons";
 import { useStill } from "@/components/still";
 import { totalsOf } from "@/lib/app/areas";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useAct } from "./act";
@@ -395,7 +396,7 @@ export function IssueCard({ detail }: { detail: Detail }) {
           <p className="whitespace-pre-line text-muted-foreground">{safety.guidance}</p>
           {safety.phone ? (
             <a href={`tel:${safety.phone.replace(/[^\d+]/g, "")}`} className="mt-1 inline-block font-semibold text-brand-300">
-              Call {safety.phone}
+              Call {phoneWords(safety.phone)}
             </a>
           ) : null}
         </div>

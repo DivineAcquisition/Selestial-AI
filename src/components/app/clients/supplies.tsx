@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CLIENTS_PATH } from "@/lib/app/clients";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -215,7 +216,7 @@ function Purchase({ moveId, onDone }: { moveId: Id<"supplyMoves">; onDone: () =>
             <span className="min-w-0">
               <span className="font-medium text-strong">{row.vendor}</span>
               <span className="text-muted-foreground">
-                {row.spentOn ? ` · ${row.spentOn}` : ""}
+                {row.spentOn ? ` · ${calendarDate(row.spentOn)}` : ""}
                 {row.amountCents !== null ? ` · ${money(row.amountCents)}` : ""}
               </span>
             </span>

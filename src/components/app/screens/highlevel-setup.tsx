@@ -111,7 +111,7 @@ export function HighLevelSetupScreen() {
         <Skeleton className="h-48 rounded-2xl" />
       ) : !view.available ? (
         <Panel title="Not available yet">
-          <p className="text-sm text-muted-foreground">Selestial&apos;s HighLevel app isn&apos;t registered on this deployment yet, so it can&apos;t be installed. Nothing about your HighLevel account has been read.</p>
+          <p className="text-sm text-muted-foreground">Selestial&apos;s HighLevel app isn&apos;t registered yet, so it can&apos;t be installed. Nothing about your HighLevel account has been read.</p>
         </Panel>
       ) : !view.connection ? (
         <Panel title="Connect HighLevel">

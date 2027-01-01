@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../../convex/_generated/api";
 import { LIMITS } from "../../../../../convex/lib/launch/programs";
+import { oneStop } from "../../../../../convex/lib/text";
 import { Frame, Section, when } from "./shared";
 
 type Program = FunctionReturnType<typeof api.launch.programs>["programs"][number];
@@ -40,7 +41,7 @@ function Sequence({ program, company, canEdit, isOwner }: { program: Program; co
   const [messages, setMessages] = useState(program.messages);
   const [timing, setTiming] = useState<Record<string, string>>(Object.fromEntries(Object.entries(program.timing).map(([key, value]) => [key, String(value)])));
   const changed = JSON.stringify(messages) !== JSON.stringify(program.messages) || Object.entries(program.timing).some(([key, value]) => timing[key] !== String(value));
-  const preview = (text: string) => text.replaceAll("{first_name}", "Dana").replaceAll("{company}", company);
+  const preview = (text: string) => oneStop(text.replaceAll("{first_name}", "Dana").replaceAll("{company}", company));
   return (
     <Section
       id={program.key}

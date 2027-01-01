@@ -204,7 +204,7 @@ describe("Inbox screen", () => {
     data["inbox:overview"] = { ...overview, rows: [], counts: Object.fromEntries(VIEWS.map((v) => [v.view, 0])) };
     const page = html(<ConversationsScreen />);
     expect(page).toContain("No text conversations yet.");
-    expect(page).toContain("Set up texting in Integrations");
+    expect(page).toContain("Set up texting in Connected apps");
   });
 });
 

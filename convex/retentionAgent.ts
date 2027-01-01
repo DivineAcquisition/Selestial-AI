@@ -127,7 +127,7 @@ async function readiness(ctx: Ctx) {
   return [
     { key: "sms", label: "Texting", ok: sms.length === 0, detail: sms.length ? sms.map((g) => g.words).join(" ") : "Ready. Consent, opt-outs and quiet hours are checked on every send." },
     { key: "email", label: "Email", ok: email, detail: email ? "Ready." : "Email isn't connected for Selestial yet." },
-    { key: "links", label: "Customer links", ok: links, detail: links ? "Ready. Each link is scoped to one customer, expires, and can be closed." : "Customer links are not set up on this deployment, so feedback and plan pages cannot be sent." },
+    { key: "links", label: "Customer links", ok: links, detail: links ? "Ready. Each link is scoped to one customer, expires, and can be closed." : "Customer links are not set up yet, so feedback and plan pages cannot be sent." },
     { key: "reader", label: "AI reading", ok: model !== null && billing.connected, detail: model ? (billing.connected ? `Customer messages are read by ${model.name}, with credits held first. Without credits the company's rules read them.` : `An AI reader is connected, but ${billing.message.toLowerCase()} The company's rules read instead.`) : "Customer messages are read by the company's rules. No AI reader is connected, and no credits are used." },
     { key: "balance", label: "Messaging balance", ok: false, detail: MESSAGING_BALANCE.words },
   ];
@@ -825,7 +825,7 @@ export const shareLink = managerMutation({
     const url = await careLinkUrl(link);
     if (!url) {
       await revokeCareLink(ctx, link, "Links are not set up.", byMember(ctx));
-      throw userError("Customer links are not set up on this deployment yet.");
+      throw userError("Customer links are not set up yet.");
     }
     return { url, expiresAt: link.expiresAt, linkId: link._id };
   },

@@ -249,7 +249,7 @@ const AGENT_PAGES: DocPage[] = [
     problems: [
       { problem: "The first batch is waiting with \"No data source\".", fix: "Upload a list of businesses, or turn on a data source in the Playbook once it shows Available or Connected." },
       { problem: "Nothing is being sent.", fix: "Prospector sends only from your own Gmail, once you approve a campaign. If Gmail isn't connected, connect it in Settings › Connected apps › Gmail. If it is, check that it may send and that Outreach is on for it; until then emails are prepared and wait." },
-      { problem: "A data source says Awaiting access or Not configured.", fix: "That provider hasn't approved Selestial's use yet, or isn't set up on this deployment. Nothing is called until it is; uploaded lists work meanwhile." },
+      { problem: "A data source says Awaiting access or Not configured.", fix: "That provider hasn't approved Selestial's use yet, or isn't set up yet. Nothing is called until it is; uploaded lists work meanwhile." },
     ],
     openIn: { label: "Open Prospector", href: "/app/agents/prospector" },
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },

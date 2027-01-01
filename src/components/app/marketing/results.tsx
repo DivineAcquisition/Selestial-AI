@@ -20,6 +20,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { ConnectionsView } from "./connections";
@@ -247,7 +248,7 @@ function AdResult({ row: c, targets, now, timezone, open }: { row: Row; targets:
                   </dl>
                   <p className="text-xs text-muted-foreground">
                     {f.reported.days} day{f.reported.days === 1 ? "" : "s"}
-                    {f.reported.firstDay ? `, ${f.reported.firstDay} to ${f.reported.lastDay}` : ""}, from {f.reported.sources.map((s) => SOURCE_WORDS[s] ?? s).join(" and ")}.
+                    {f.reported.firstDay ? `, ${calendarDate(f.reported.firstDay)} to ${calendarDate(f.reported.lastDay)}` : ""}, from {f.reported.sources.map((s) => SOURCE_WORDS[s] ?? s).join(" and ")}.
                   </p>
                 </>
               ) : (

@@ -34,7 +34,7 @@ export function marketingStatus(o: MarketingOverview): OperationsStatus {
   if (!o.access.workspace.ok) return { label: "Not on your plan", tone: "neutral" };
   if (o.runs.some((r) => r.state === "queued" || r.state === "running")) return { label: "Working", tone: "working" };
   if (o.counts.in_review > 0 || o.reviews.length > 0) return { label: "Waiting on you", tone: "attention" };
-  if (!o.drafterReady) return { label: "Can't draft here", tone: "info", title: "Marketing's writer isn't connected on this deployment." };
+  if (!o.drafterReady) return { label: "Can't draft here", tone: "info", title: "Marketing's writer isn't connected right now." };
   return { label: "Ready", tone: "done" };
 }
 

@@ -174,6 +174,7 @@ async function imports(look: Look): Promise<Evidence[]> {
   const migration = await look.ctx.db
     .query("migrations")
     .withIndex("by_company", (q) => q.eq("companyId", look.company._id))
+    .order("desc")
     .first();
   const label = "Import";
   if (!migration) return [fact("import.run", label, "none", "No import has been started on your account.", { steps: ["open_guide"], questions: ["what_part"] })];

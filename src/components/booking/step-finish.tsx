@@ -28,6 +28,7 @@ import { moneyExact } from "./theme";
 import { CardForm, returnedForm, type CardFormView, type HoldLook } from "@/components/pay/card-hold";
 import { Checkbox, ChoiceChips, RadioButtonGroup, Select } from "@/components/ui/selection";
 import { useStill } from "@/components/still";
+import { phoneWords } from "@/lib/app/client-words";
 
 // ── Details and agreement ────────────────────────────────────────────────────────────────────────
 
@@ -1006,7 +1007,7 @@ export function ConfirmationStep() {
                 {inquiry ? "Try another ZIP code" : "Book another visit"}
               </button>
             ) : null}
-            <p className="text-center text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{company.email ? `Questions? Email ${company.email}` : company.phone ? `Questions? Call ${company.phone}` : null}</p>
+            <p className="text-center text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{company.email ? `Questions? Email ${company.email}` : company.phone ? `Questions? Call ${phoneWords(company.phone)}` : null}</p>
           </div>
         </div>
       </div>

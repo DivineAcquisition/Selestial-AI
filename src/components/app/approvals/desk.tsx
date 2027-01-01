@@ -192,11 +192,11 @@ export function DeskCard({
   const item = decision.shows ?? null;
   return (
     <article data-decision={decision.ref.id} aria-current={focused || undefined} className={cn("group/desk @container live-enter flex h-full flex-col rounded-[2rem] p-1", focused && "ring-2 ring-brand-500/70 ring-offset-4 ring-offset-background")}>
-      <header className="mb-3 flex min-h-9 items-center justify-between gap-3 px-1.5">
+      <header className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1.5">
         <span className="flex min-w-0 items-center gap-2.5">
           {proposal ? <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={`Select "${decision.title}"`} /> : null}
           <AgentAvatar agent={decision.agent} state="needs_you" size="sm" />
-          <span className="truncate text-[15px] font-semibold text-strong">
+          <span className="text-[15px] font-semibold whitespace-nowrap text-strong">
             {decision.agentName}
             <span className="sr-only"> {proposal ? "proposes" : "handed this to you"}</span>
           </span>

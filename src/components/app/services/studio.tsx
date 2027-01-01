@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { aboutHours, plainMoney, priceSays, roundDollars } from "@/lib/app/service-words";
 import { SERVICES_ROOT } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
+import { todayKey } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { shortCents } from "../../../../convex/lib/services/card";
@@ -161,7 +162,8 @@ function JobCard({ services, job, costs, trace, open, onOpen, onChange, onRemove
   const result = useMemo(() => (spec ? runQuote(spec, job.input) : null), [job.input, spec]);
   const profit = useMemo(() => (result && spec && costs?.pay && hasPrice(spec) ? profitability(result, costs) : null), [costs, result, spec]);
   const says = profit && costs ? priceSays(profit, costs) : null;
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const { timezone } = useCompany();
+  const [today] = useState(() => todayKey(timezone));
   if (!spec || !result) return <Box label={job.label}><Small>There is nothing to price here.</Small></Box>;
   const counted = result.lines.filter((line) => line.kind !== "info" && line.kind !== "billed_later");
   const notes = result.lines.filter((line) => line.kind === "info" || line.kind === "billed_later");

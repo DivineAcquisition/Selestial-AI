@@ -247,7 +247,8 @@ export function dayWords(load: Load): { say: string; tone: "bad" | "free" | "non
   if (load.hours === 0) return { say: load.off ? "Time off" : "Off", tone: "none" };
   if (load.asked) return { say: `${count(load.asked, "answer")} to come`, tone: "none" };
   const longest = [...load.gaps].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-  if (!longest || longest[1] - longest[0] < 60) return { say: "Full", tone: "none" };
+  // Little of the day may be left because it is late, not because it is taken.
+  if (!longest || longest[1] - longest[0] < 60) return { say: load.booked + load.held < load.hours * 0.8 ? "No time left" : "Full", tone: "none" };
   return { say: `Free ${hourWords(longest[0])} to ${hourWords(longest[1])}`, tone: "free" };
 }
 

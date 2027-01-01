@@ -18,7 +18,7 @@ import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from 
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { FIELDS, IMPORTABLE, valuesOf, type Importable } from "./lib/migration/rules";
-import { editable, LIMITS, requireMigration, scheduleCheck } from "./migration";
+import { editable, LIMITS, migrationOf, requireMigration, scheduleCheck } from "./migration";
 
 /** Sources whose rows arrive from an adapter rather than an uploaded CSV. */
 const ADAPTER_SOURCES = ["instant_shine"] as const;
@@ -155,7 +155,7 @@ export const saveReport = managerMutation({
 export const report = managerQuery({
   args: {},
   handler: async (ctx) => {
-    const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+    const migration = await migrationOf(ctx, ctx.companyId);
     if (!migration) return null;
     const row = await ctx.db.query("migrationSourceReports").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).first();
     if (!row) return null;
