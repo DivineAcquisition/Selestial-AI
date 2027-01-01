@@ -30,8 +30,8 @@ export type Bridge = {
   calls: { kind: string; name: string; args: unknown; by: string }[];
   /** Makes the next call to a function fail once, before or after it ran, as a dropped connection would. */
   lose: { name: string; when: "before" | "after" } | null;
-  /** Reads that fail, or are never answered, until taken out: a backend that is struggling. */
-  broken: Map<string, "fails" | "silent" | "busy once">;
+  /** Reads that fail, or are never answered, until taken out: a backend that is struggling. "refused" is the server saying no to this person. */
+  broken: Map<string, "fails" | "silent" | "busy once" | "refused">;
   /** Every read asked for since this was last emptied. */
   asked: Set<string>;
   /** Holds every call to a function until it is released. */
@@ -113,6 +113,7 @@ export async function startBridge(t: T): Promise<Bridge> {
                 bridge.broken.delete(row.name);
                 rows.push({ key: row.key, error: { message: `[CONVEX Q(${row.name})] [Request ID: 1] Server Error\nFunction execution timed out (maximum duration: 1s)` } });
               }
+              if (broken === "refused") rows.push({ key: row.key, error: { message: "Not allowed.", data: { code: "not_allowed", message: "Not allowed." } } });
               if (broken === "fails") rows.push({ key: row.key, error: { message: "The server did not answer in time." } });
               continue;
             }

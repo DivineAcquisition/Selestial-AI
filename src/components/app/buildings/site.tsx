@@ -7,15 +7,18 @@ import { Component, type ReactNode } from "react";
 
 import { FOCUS, PRESS } from "@/components/app/agreements/look";
 import { BranchLine } from "@/components/app/branch-switch";
-import { Box, H2, MoreMenu } from "@/components/app/clients/look";
+import { Box, H2, MoreMenu, Small } from "@/components/app/clients/look";
 import type { MenuAction } from "@/components/app/clients/menu";
 import type { Profile } from "@/components/app/clients/profile";
 import type { Detail } from "@/components/app/clients/properties";
 import { useCompany } from "@/components/app/company";
+import { LoadProblem } from "@/components/app/load-problem";
+import { isUnavailable } from "@/components/app/recovery";
 import { useNow } from "@/components/app/use-now";
 import { ChevronLeft, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonClasses } from "@/components/ui/button-variants";
+import { useAskAgain } from "@/lib/app/ask-again";
 import { BUILDINGS_PATH } from "@/lib/app/clients";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
@@ -129,13 +132,28 @@ export const Go = ({ href, children, variant = "outline", size, className }: { h
   </Link>
 );
 
-/** A read that this person's access refuses leaves its own space empty and takes nothing else with it. */
-export class Quietly extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+/** A busy moment is asked again without the person having to, as on a whole page (../recovery.tsx). */
+function NotLoaded({ title, error, retry }: { title: string; error: unknown; retry: () => void }) {
+  if (useAskAgain(error, retry)) return <Small>This is taking longer than usual. Trying again…</Small>;
+  return (
+    <LoadProblem title={title} onRetry={retry}>
+      The rest of this page loaded. Try again.
+    </LoadProblem>
+  );
+}
+
+/**
+ * One section beside the others. A read this person's access refuses leaves its own space empty: trying again won't change it.
+ * Any other failure says so there, with Retry. Neither takes anything else on the page with it.
+ */
+export class Section extends Component<{ /** What is said when it fails: "… didn’t load." */ failed: string; children: ReactNode }, { error: unknown; broken: boolean }> {
+  state = { error: null as unknown, broken: false };
+  static getDerivedStateFromError(error: unknown) {
+    return { error, broken: true };
   }
+  retry = () => this.setState({ error: null, broken: false });
   render() {
-    return this.state.failed ? null : this.props.children;
+    if (!this.state.broken) return this.props.children;
+    return isUnavailable(this.state.error) ? null : <NotLoaded title={this.props.failed} error={this.state.error} retry={this.retry} />;
   }
 }
