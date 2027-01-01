@@ -84,6 +84,9 @@ const browser = await chromium.launch({ proxy, executablePath });
 /** Addresses can carry one-time sign-in tokens after the "?", and this is printed where others can read it. */
 const bare = (words: string) => words.replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, "$1");
 const problems: string[] = [];
+/** Reads the backend was too busy to answer in its one second, on a machine that runs everything at once. Said, and not held against the day: a step that didn't get over it fails. */
+const busy: string[] = [];
+const TOO_BUSY = "Function execution timed out";
 const pages: Page[] = [];
 async function open(options: BrowserContextOptions): Promise<BrowserContext> {
   const context = await browser.newContext({ baseURL: BASE, ignoreHTTPSErrors: Boolean(proxy), ...options });
@@ -93,7 +96,7 @@ async function open(options: BrowserContextOptions): Promise<BrowserContext> {
     pages.push(page);
     page.on("pageerror", (error) => problems.push(`page error at ${page.url()}: ${error.message}`));
     page.on("console", (message) => {
-      if (message.type() === "error" && !/Failed to load resource/.test(message.text())) problems.push(`console at ${page.url()}: ${message.text().slice(0, 500)}`);
+      if (message.type() === "error" && !/Failed to load resource/.test(message.text())) (message.text().includes(TOO_BUSY) ? busy : problems).push(`console at ${page.url()}: ${message.text().slice(0, 500)}`);
     });
     page.on("response", (response) => {
       if (response.status() >= 400 && response.url().startsWith(BASE)) problems.push(`${response.status()} ${response.request().method()} ${response.url()}`);
@@ -136,6 +139,29 @@ async function saveCard(page: Page) {
   if (billing.state.checkouts.has(`company_${customer!.companyId}`)) billing.payCheckout(customer!.companyId);
   const asked = [...billing.state.calls].reverse().find((call) => (call.body as { success_url?: string } | null)?.success_url);
   await page.goto((asked!.body as { success_url: string }).success_url);
+}
+
+/** Answers the first asking of each of these reads the way the backend does when it is too busy. */
+async function tooBusyAtFirst(page: Page, reads: string[]) {
+  const left = new Set(reads);
+  await page.routeWebSocket(/\/api\/[^/]+\/sync$/, (socket) => {
+    const backend = socket.connectToServer();
+    const asked = new Map<number, string>();
+    socket.onMessage((text) => {
+      for (const change of (JSON.parse(String(text)) as { modifications?: { type: string; queryId: number; udfPath?: string }[] }).modifications ?? []) if (change.type === "Add") asked.set(change.queryId, change.udfPath!);
+      backend.send(text);
+    });
+    backend.onMessage((text) => {
+      const said = JSON.parse(String(text)) as { type: string; modifications?: { type: string; queryId: number; journal?: string | null }[] };
+      if (said.type !== "Transition") return socket.send(text);
+      const modifications = said.modifications!.map((change) => {
+        const name = asked.get(change.queryId) ?? "";
+        return change.type === "QueryUpdated" && left.delete(name) ? { type: "QueryFailed", queryId: change.queryId, errorMessage: `[Request ID: 0] Server Error\n${TOO_BUSY} (maximum duration: 1s)`, logLines: [], journal: change.journal ?? null } : change;
+      });
+      socket.send(JSON.stringify({ ...said, modifications }));
+    });
+  });
+  return left;
 }
 
 let failed: string | null = null;
@@ -222,6 +248,15 @@ try {
     await page.getByText("INV-1001").first().waitFor();
     await steps.seeVisit(page, { client: CLIENT.name, day: tomorrow });
   }, page);
+  await step("a busy moment at the backend passes by itself", async () => {
+    const again = await context.newPage();
+    const left = await tooBusyAtFirst(again, ["billing:entitlements", "agentChat:unread"]);
+    await again.goto("/app/settings/billing");
+    await again.getByText("This is taking longer than usual").waitFor();
+    await again.getByRole("button", { name: "Cancel subscription" }).waitFor();
+    await again.getByRole("link", { name: "Open Chat" }).waitFor();
+    if (left.size) throw new Error(`These were never asked for, so nothing was tried: ${[...left].join(", ")}`);
+  });
 } finally {
   await browser.close();
   server.closeAllConnections();
@@ -233,6 +268,7 @@ try {
     for (const person of found) await api("DELETE", `/users/${person.id}`);
   }
 }
+if (busy.length) console.log(`\nThe backend was too busy for a moment, and the page asked again:\n${[...new Set(busy.map((row) => bare(row).split("\n")[0]!))].map((row) => `  - ${row}`).join("\n")}`);
 const wrong = [...problems, ...unanswered.map((words) => `a stand-in could not answer: ${words}`)];
 if (wrong.length) console.log(`\nWent wrong along the way:\n${[...new Set(wrong.map(bare))].slice(0, 30).map((row) => `  - ${row}`).join("\n")}`);
 if (wrong.length && !failed) results.push({ name: "nothing went wrong along the way", ok: false, ms: 0 });
