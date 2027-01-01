@@ -21,13 +21,14 @@ function holdLearned() {
 
 /**
  * A decision moves only when a person holds the button. A stray click or tap approves nothing.
- * Works with a pointer, and with Space or Enter held down.
+ * Works with a pointer, and with Space or Enter held down. `quiet` is the same press without the fill, for every one on a
+ * screen but the one that is next: a screen has one filled button.
  */
-export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, className, onProgress }: { label: string; holdingLabel: string; onConfirm: () => void; disabled?: boolean; busy?: boolean; className?: string; /** How far the hold is, 0 to 1, for a drawing that closes with it. */ onProgress?: (value: number) => void }) {
+export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, quiet, className, onProgress }: { label: string; holdingLabel: string; onConfirm: () => void; disabled?: boolean; busy?: boolean; quiet?: boolean; className?: string; /** How far the hold is, 0 to 1, for a drawing that closes with it. */ onProgress?: (value: number) => void }) {
   const [progress, setShown] = useState(0);
   const [heldNow, setHeldNow] = useState(false);
   const learned = useSyncExternalStore(subscribeLearned, holdLearned, () => false);
-  const hint = !learned && !heldNow;
+  const hint = !learned && !heldNow && !quiet;
   const hintId = useId();
   const told = useRef(onProgress);
   useEffect(() => {
@@ -104,11 +105,12 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, cla
         onBlur={stop}
         onContextMenu={(event) => event.preventDefault()}
         className={cn(
-          "ui-btn-primary relative inline-flex h-9 w-full touch-none items-center justify-center gap-2 overflow-hidden rounded-lg border border-transparent bg-[#6838ef] px-4 text-sm font-medium text-white shadow-[var(--primary-shadow,0_0_#0000)] transition-shadow duration-(--duration-fast) select-none max-sm:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60",
+          "relative inline-flex h-9 w-full touch-none items-center justify-center gap-2 overflow-hidden rounded-lg border px-4 text-sm font-medium transition-shadow duration-(--duration-fast) select-none max-sm:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60",
+          quiet ? "ui-btn-outline border-control bg-card text-strong shadow-[var(--outline-shadow,0_0_#0000)] hover:bg-state-hover" : "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[var(--primary-shadow,0_0_#0000)]",
           className,
         )}
       >
-        <span aria-hidden className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${progress * 100}%` }} />
+        <span aria-hidden className={cn("absolute inset-y-0 left-0", quiet ? "bg-brand-500/25" : "bg-white/25")} style={{ width: `${progress * 100}%` }} />
         <span className="relative inline-flex items-center gap-2">
           {busy || progress > 0 ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Hand className="size-4" aria-hidden />}
           {progress > 0 ? holdingLabel : label}
