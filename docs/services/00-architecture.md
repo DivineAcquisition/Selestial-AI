@@ -265,11 +265,10 @@ These rules apply to every Services screen:
 - `serviceDrafts` holds the one working draft per service, shared by people and Chat. Every save names the
   revision it started from. A different revision is refused, with who saved and when. Nothing is overwritten
   unless a person chooses "Save my version over theirs".
-- On first open by the Owner, the services in `companies.businessSettings.services` are copied once into
-  version 1 (live, `source: "settings"`). Settings' copy is left as a record and is no longer read once
-  `companies.servicesMigratedAt` is set. Before that, `jobs.create` still reads it, so nothing breaks
-  between deploy and first open. `services:migrateCompany` (internal) moves a company without anyone
-  opening the page.
+- Services were once a list in `companies.businessSettings.services`. `services:moveOldLists` (hourly) copies
+  what a company still had there into version 1 (live, `source: "settings"`), once, and sets
+  `companies.servicesMigratedAt`. A visit that names a service not copied yet has the list copied in the same
+  transaction. Nothing else reads the old list. It is left as a record.
 
 ## The engine
 

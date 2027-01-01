@@ -1,7 +1,7 @@
 /** Companies that were here before setup: described from their records, and changed by nothing but their Owner. */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import { dispatchPlace } from "../harness";
 import { newOwner, sync } from "../onboardingHarness";
 import { billing } from "../setupBilling";
@@ -77,6 +77,29 @@ describe("a company that never went through setup", () => {
     await sync(j.t, owner.companyId);
     await page.getByText(/Operate/).first().waitFor();
     expect(await owner.as.query(api.setup.state, { companyId: owner.companyId })).toMatchObject({ setup: null });
+    expect(j.problems).toEqual([]);
+  });
+
+  it("finds the services it once kept under Settings in Services, with nothing to press, and can choose one for a visit", async () => {
+    const owner = await established("operate");
+    await j.t.run((ctx) => ctx.db.patch(owner.companyId, { businessSettings: { services: [{ id: "deep-clean", name: "Deep clean", scope: "Top to bottom", durationMinutes: 180, defaultCrew: 2, skills: [], startingPriceCents: 25000, status: "active" }] } }));
+    const { page } = await j.open("owner-a", { timezoneId: "America/New_York" });
+    await page.goto("/app/services");
+    await page.getByRole("heading", { name: "What do you sell?" }).waitFor({ timeout: 15_000 });
+    // The hourly job, with the page already open.
+    await j.t.mutation(internal.services.moveOldLists, {});
+    await page.getByText("Deep clean").first().waitFor({ timeout: 15_000 });
+    await sound(page, "services that were under Settings");
+    await shot(page, "33-existing-services");
+
+    await page.goto("/app/calendar");
+    await page.getByRole("button", { name: /^(Add|New|Create)/ }).first().click();
+    await page.getByRole("menuitem", { name: /visit/i }).click();
+    const form = page.getByRole("dialog", { name: "Add a visit" });
+    await form.getByLabel(/^Service$/).first().click({ timeout: 15_000 });
+    await page.getByRole("option", { name: /Deep clean/ }).first().click();
+    await sound(page, "a visit by a service that was under Settings");
+    await shot(page, "34-existing-visit", false);
     expect(j.problems).toEqual([]);
   });
 });

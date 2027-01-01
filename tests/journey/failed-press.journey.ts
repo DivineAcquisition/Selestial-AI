@@ -66,11 +66,7 @@ describe.each(["desk", "phone"] as const)("a press that fails says so (%s)", (si
     expect(j.problems).toEqual([]);
   });
 
-  it("services still in Settings, and the first application form, are never 'on their way' for good", async () => {
-    await j.t.run((ctx) => ctx.db.patch(owner.companyId, { servicesMigratedAt: undefined, businessSettings: { services: [{ id: "deep-clean", name: "Deep clean", scope: "Top to bottom", durationMinutes: 180, defaultCrew: 2, skills: [], startingPriceCents: 25000, status: "active" }] } as never }));
-    await failsThenRetries("services:migrateFromSettings", () => page.goto("/app/services"), "services");
-    await page.getByText("Deep clean").first().waitFor();
-
+  it("the first application form is never 'on its way' for good", async () => {
     await failsThenRetries("applicationForms:ensureStarter", () => page.goto("/app/agents/recruiter/forms"), "forms");
     await page.getByTestId("forms").getByRole("article").first().waitFor();
     expect(j.problems).toEqual([]);

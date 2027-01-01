@@ -22,9 +22,10 @@ import { liveInvoiceForJob } from "../finance/ledger";
 import { syncJobEarnings } from "../finance/teamPay";
 import { supersede } from "../notices/engine";
 import { onVisitEnded } from "../quality/requests";
-import { businessSettingsOf, checkArea, checkHours, findService } from "../settings/business";
+import { businessSettingsOf, checkArea, checkHours } from "../settings/business";
 import type { Quote, QuoteInput } from "../services/engine";
 import { quote as runQuote, saveQuote, visitInput, visitScope } from "../services/operations";
+import { moveOldList } from "../services/fromSettings";
 import { addPropertyTasks, dayOf, engineInput, priceInForce, withPropertyTasks } from "../services/propertyPrices";
 import { quoteInputValidator } from "../services/schema";
 import { publishedByKey } from "../services/store";
@@ -101,16 +102,15 @@ function deadlineFor(at: number, endsAt: number): number {
 export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs, origin?: VisitOrigin, recovery?: VisitRecovery): Promise<Id<"jobs">> {
     const customer = await owned(ctx, args.customerId);
     const settings = businessSettingsOf(ctx.company);
-    // The one catalog is Services. Until a company's Settings services are copied there, the old list still serves.
-    const catalog = args.serviceId === undefined ? null : await publishedByKey(ctx, ctx.companyId, args.serviceId);
-    const legacy = args.serviceId === undefined || catalog || ctx.company.servicesMigratedAt !== undefined ? null : findService(settings, args.serviceId);
+    // Services is the one catalog. A company whose old Settings list hasn't been copied there yet has it copied now.
+    let catalog = args.serviceId === undefined ? null : await publishedByKey(ctx, ctx.companyId, args.serviceId);
     if (args.serviceId !== undefined) {
-      if (!catalog && !legacy) throw userError("That service is not in the company's catalog, or it has no published version.");
-      const status = catalog?.service.status ?? legacy?.status;
-      if (status === "archived") throw userError(`"${catalog?.service.name ?? legacy?.name}" is archived, so new visits cannot use it. Choose an active service.`);
+      if (!catalog && (await moveOldList(ctx, ctx.company, { kind: "system" })).moved) catalog = await publishedByKey(ctx, ctx.companyId, args.serviceId);
+      if (!catalog) throw userError("That service is not in the company's catalog, or it has no published version.");
+      if (catalog.service.status === "archived") throw userError(`"${catalog.service.name}" is archived, so new visits cannot use it. Choose an active service.`);
     }
     const spec = catalog?.version.spec ?? null;
-    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec, args.quoteInput?.spaces), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
+    const service = spec ? { name: spec.name, scope: visitScope(spec, args.quoteInput?.spaces), defaultCrew: spec.team.crewSize, skills: spec.team.skills } : null;
     const serviceType = args.serviceType ?? service?.name;
     const scope = args.scope ?? service?.scope;
     if (serviceType === undefined || scope === undefined) throw userError("Choose a service, or enter the service type and scope.");
@@ -137,7 +137,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
         priced = { input, result };
       }
     }
-    const price = args.priceCents ?? priced?.result.totalCents ?? service?.startingPriceCents;
+    const price = args.priceCents ?? priced?.result.totalCents ?? undefined;
     const priceSource = origin?.priceSource === "plan" && args.priceCents !== undefined ? ("plan" as const) : args.priceCents !== undefined ? ("manual" as const) : priced ? ("quote" as const) : ("none" as const);
     const jobId = await ctx.db.insert("jobs", {
       companyId: ctx.companyId,
@@ -146,10 +146,8 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
       serviceType: text(serviceType, "Service type", 80),
       scope: text(withPropertyTasks(scope, own?.addedTasks ?? []), "Scope", 2000),
       requiredSkills: tags(args.requiredSkills ?? service?.skills ?? [], "Required skills"),
-      // What the template said when this visit was made. Editing or archiving it later leaves this alone.
-      ...(legacy
-        ? { serviceSnapshot: { serviceId: legacy.id, name: legacy.name, scope: legacy.scope, durationMinutes: legacy.durationMinutes, defaultCrew: legacy.defaultCrew, skills: legacy.skills, ...(legacy.startingPriceCents !== undefined ? { startingPriceCents: legacy.startingPriceCents } : {}), capturedAt: Date.now() } }
-        : catalog && spec
+      // What the service said when this visit was made. Editing or archiving it later leaves this alone.
+      ...(catalog && spec
           ? {
               serviceSnapshot: {
                 serviceId: catalog.service.key,

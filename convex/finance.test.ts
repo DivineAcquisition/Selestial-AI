@@ -621,7 +621,7 @@ describe("a busy company", () => {
 });
 
 describe("services from the Services catalog", () => {
-  it("lists the catalog's published services once the company moved to it, and taxes a visit made from one", async () => {
+  it("lists the catalog's published services, for a company that never had any in Settings, and taxes a visit made from one", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     await t.run(async (ctx) => {
@@ -629,7 +629,6 @@ describe("services from the Services catalog", () => {
       await ctx.db.insert("services", { ...base, key: "deep-clean", name: "Deep clean", status: "active", publishedVersion: 1, publishedAt: NOW });
       await ctx.db.insert("services", { ...base, key: "never-published", name: "Draft idea", status: "draft" });
       await ctx.db.insert("services", { ...base, key: "old", name: "Old service", status: "archived", publishedVersion: 1, publishedAt: NOW });
-      await ctx.db.patch(companyId, { servicesMigratedAt: NOW });
     });
     const settings = await as.query(api.finance.settings, { companyId });
     expect(settings.services).toEqual([{ id: "deep-clean", name: "Deep clean" }]);

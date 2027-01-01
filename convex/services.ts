@@ -26,7 +26,7 @@ import { keepsOf, shortPrice, usualJob } from "./lib/services/card";
 import { checkSpec, priceSummary, quote as runQuote, type QuoteInput } from "./lib/services/engine";
 import { emptyCosts, profitability } from "./lib/services/profit";
 import { contextValidator, evidenceValidator, quoteInputValidator } from "./lib/services/schema";
-import { blankSpec, categoryValidator, specValidator, type Spec } from "./lib/services/spec";
+import { categoryValidator, specValidator, type Spec } from "./lib/services/spec";
 import {
   canonical,
   describeChanges,
@@ -37,13 +37,12 @@ import {
   ownedService,
   priceComparison,
   publishedSpec,
-  specHash,
   specialistNotes,
   submissionProblems,
   versionOf,
 } from "./lib/services/store";
 import { costsValidator } from "./lib/services/profit";
-import { businessSettingsOf } from "./lib/settings/business";
+import { moveOldList } from "./lib/services/fromSettings";
 import { actorLabel, bookingForms, changeHash, closeChange, createDraft, impactLines, STALE_DRAFT, submitDraft, writeDraft } from "./lib/services/workflow";
 import { assumptionsFor, emptyContext } from "./lib/services/setup";
 import { PART_LABELS, undone } from "./lib/services/edits";
@@ -144,7 +143,6 @@ export const catalog = companyQuery({
       });
     }
     services.sort((a, b) => a.name.localeCompare(b.name));
-    const legacy = businessSettingsOf(ctx.company).services;
     const profile = await ctx.db
       .query("pricingProfiles")
       .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
@@ -157,8 +155,6 @@ export const catalog = companyQuery({
       owner: await ownerFirstName(ctx),
       /** The least the Owner wants to keep of a price, in percent. The Owner's alone. */
       keepAtLeast: costs?.floorMarginPercent ?? null,
-      /** Services still only in Settings, waiting to be copied into this catalog. */
-      legacyWaiting: ctx.company.servicesMigratedAt === undefined ? legacy.length : 0,
       setupDone: profile?.setupCompletedAt !== undefined,
       services,
       counts: {
@@ -1086,51 +1082,25 @@ function checkCosts(c: Doc<"pricingProfiles">["costs"]): Doc<"pricingProfiles">[
 
 // ── Moving services out of Settings ─────────────────────────────────────────────────────────────────
 
-/**
- * Copies the services kept under Settings into this catalog, once. Each becomes version 1, live, with the
- * same key, so visits that name it still find it. Settings' copy is left as it was, as a record.
- */
-export const migrateFromSettings = ownerMutation({
-  fullPlan: true,
-  args: {},
-  handler: async (ctx) => migrate(ctx, ctx.company, byMember(ctx)),
-});
+/** Companies looked at in one go. */
+const MOVES = 200;
 
-export const migrateCompany = internalMutation({
-  args: { companyId: v.id("companies") },
-  handler: async (ctx, args) => {
-    const company = await ctx.db.get(args.companyId);
-    if (!company) return { migrated: 0 };
-    return migrate(ctx, company, { kind: "system" });
+/** Every company whose old Settings list hasn't been copied here yet, each in its own step so one that fails holds up no other. */
+export const moveOldLists = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("companies")
+      .withIndex("by_services_moved", (q) => q.eq("servicesMigratedAt", undefined))
+      .take(MOVES);
+    for (const company of waiting) await ctx.scheduler.runAfter(0, internal.services.moveOldListOf, { companyId: company._id });
   },
 });
 
-export async function migrate(ctx: MutationCtx, company: Doc<"companies">, actor: Actor): Promise<{ migrated: number }> {
-  if (company.servicesMigratedAt !== undefined) return { migrated: 0 };
-  const legacy = businessSettingsOf(company).services;
-  const now = Date.now();
-  let migrated = 0;
-  for (const old of legacy) {
-    const existing = await ctx.db
-      .query("services")
-      .withIndex("by_company_key", (q) => q.eq("companyId", company._id).eq("key", old.id))
-      .first();
-    if (existing) continue;
-    const base = blankSpec("residential");
-    const spec = normalizeSpec({
-      ...base,
-      name: old.name,
-      summary: old.scope,
-      pricing: old.startingPriceCents === undefined ? { method: "custom_quote", fromCents: null, laborMinutes: old.durationMinutes * old.defaultCrew } : { method: "fixed", amountCents: old.startingPriceCents, laborMinutes: old.durationMinutes * old.defaultCrew },
-      team: { ...base.team, crewSize: old.defaultCrew, maxCrew: Math.max(old.defaultCrew, base.team.maxCrew), skills: old.skills, maxVisitMinutes: Math.max(old.durationMinutes, base.team.maxVisitMinutes) },
-    });
-    const status = old.status === "archived" ? "archived" : "active";
-    const serviceId = await ctx.db.insert("services", { companyId: company._id, key: old.id, name: spec.name, category: spec.category, status, latestVersion: 1, origin: "settings", createdBy: actor, createdAt: now, updatedAt: now });
-    const versionId = await ctx.db.insert("serviceVersions", { companyId: company._id, serviceId, version: 1, spec, hash: specHash(spec), source: "settings", note: "Copied from Settings › Services & pricing", author: actor, createdAt: now });
-    await ctx.db.patch(serviceId, { publishedVersion: 1, publishedVersionId: versionId, publishedAt: now });
-    migrated += 1;
-  }
-  await ctx.db.patch(company._id, { servicesMigratedAt: now });
-  await recordEvent(ctx, { companyId: company._id, type: "service.migrated", actor, subject: { table: "companies", id: company._id }, data: { services: migrated } });
-  return { migrated };
-}
+export const moveOldListOf = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    return company ? await moveOldList(ctx, company, { kind: "system" }) : { moved: 0 };
+  },
+});

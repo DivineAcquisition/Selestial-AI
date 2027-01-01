@@ -109,6 +109,9 @@ crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.cha
 // Configuration plans whose executor stopped answering: a lapsed step is put back (it was rolled back) and the plan goes on.
 crons.interval("configuration plans pick up stalled steps", { minutes: 2 }, internal.configurationPlans.sweep, {});
 
+// Services: what a company still had in the old Settings list is copied into Services. It finds nobody once all are done.
+crons.interval("services: copy old Settings lists into Services", { hours: 1 }, internal.services.moveOldLists, {});
+
 // Agreements: signing requests past their expiry are closed, renewal dates open a task for a person (never a renewal), and abandoned uploads are removed.
 crons.interval("find agreements whose send was lost", { minutes: 10 }, internal.agreementSigning.sweepWaiting, {});
 crons.interval("expire agreement signing requests", { minutes: 30 }, internal.agreementSigning.sweep, {});
