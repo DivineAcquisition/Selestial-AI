@@ -1,5 +1,5 @@
 /** Bundles the product's own screens for the journey once, before any test (./entry.tsx). Nothing here is deployed. */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,9 +10,12 @@ const mocks = path.join(root, "tests/interaction/mocks");
 const visual = path.join(root, "tests/visual/mocks");
 
 export default async function setup() {
-  const out = process.env.JOURNEY_BUNDLE ?? path.join(root, "node_modules/.cache/selestial-journey");
+  // Each run has its own: two at once in one folder emptied it under each other, and a page's code went missing mid-run.
+  const shared = process.env.JOURNEY_BUNDLE ?? (process.env.JOURNEY_KEEP_BUNDLE ? path.join(root, "node_modules/.cache/selestial-journey/kept") : null);
+  const out = shared ?? path.join(root, `node_modules/.cache/selestial-journey/run-${process.pid}`);
   process.env.JOURNEY_BUNDLE = out;
-  if (process.env.JOURNEY_KEEP_BUNDLE) return;
+  // Kept from one run to the next, for someone changing only a journey.
+  if (process.env.JOURNEY_KEEP_BUNDLE && existsSync(path.join(out, "app.css"))) return;
   mkdirSync(out, { recursive: true });
   const require = createRequire(path.join(root, "package.json"));
   const { build } = await import(require.resolve("vite"));
@@ -45,4 +48,7 @@ export default async function setup() {
   const tailwind = require("@tailwindcss/postcss");
   const css = path.join(root, "src/app/globals.css");
   writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css + readFileSync(path.join(root, "src/components/motion/preferences.css"), "utf8"));
+  return () => {
+    if (!shared) rmSync(out, { recursive: true, force: true });
+  };
 }

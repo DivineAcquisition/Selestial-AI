@@ -15,7 +15,8 @@ import { begin, shot, type Journey } from "./journey";
 
 const only = process.env.EVERY_PAGE_ONLY ? new RegExp(process.env.EVERY_PAGE_ONLY) : null;
 const state = process.env.EVERY_STATE;
-const pages = () => addresses().filter((pattern) => !pattern.includes("[") && (!only || only.test(pattern)));
+// Read once: a page added or moved while this runs would otherwise be opened without its reads being known.
+const pages = addresses().filter((pattern) => !pattern.includes("[") && (!only || only.test(pattern)));
 const named = (pattern: string) => pattern.slice(1).replace(/[^\w-]+/g, "_");
 
 let j: Journey;
@@ -40,7 +41,7 @@ it.skipIf(state && state !== "new")("a company with nothing in it: every page ex
   await firstDay();
   for (const [on, viewport] of [["desk", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
     const { page } = await j.open("owner-a", { viewport });
-    for (const pattern of pages()) {
+    for (const pattern of pages) {
       const [problems, refusals] = [j.problems.length, j.bridge.refusals.length];
       const found: string[] = [];
       try {
@@ -70,7 +71,7 @@ for (const how of ["fails", "silent"] as const)
     const reads = new Map<string, Set<string>>();
     const { page } = await j.open("owner-a");
     const everywhere = new Map<string, number>();
-    for (const pattern of pages()) {
+    for (const pattern of pages) {
       j.bridge.asked.clear();
       await page.goto(pattern);
       await still(page).catch(() => undefined);
@@ -80,7 +81,7 @@ for (const how of ["fails", "silent"] as const)
     // The frame's reads are the ones nearly every page makes.
     const frame = new Set([...everywhere].filter(([, count]) => count > reads.size * 0.6).map(([name]) => name));
     await page.context().close();
-    for (const pattern of pages()) {
+    for (const pattern of pages) {
       const own = [...reads.get(pattern)!].filter((name) => !frame.has(name));
       if (!own.length) continue;
       const { page: tab } = await j.open("owner-a");
@@ -103,7 +104,10 @@ for (const how of ["fails", "silent"] as const)
         if (!(await retry()) && (loading || words.length < 120)) found.push(`no Retry, with ${own.join(", ")} ${how === "fails" ? "failing" : "unanswered"}. It says: "${words.replace(/\s+/g, " ").slice(0, 300)}"`);
         await shot(tab, `${how}-${named(pattern)}`, false);
       } catch (error) {
-        found.push(`could not be looked at: ${(error as Error).message.split("\n")[0]}`);
+        // What was there instead, and what it was still waiting for: a page that opens only most of the time is a fault too.
+        const there = await tab.evaluate(() => ({ words: document.body.innerText.trim().slice(0, 200), busy: document.querySelector("[aria-busy=true]")?.getAttribute("aria-label") ?? null, crash: (window as unknown as { __crash?: string[] }).__crash?.[0]?.slice(0, 200) ?? null, scripts: performance.getEntriesByType("resource").filter((row) => row.duration > 3_000 || (row as PerformanceResourceTiming).responseEnd === 0).map((row) => `${row.name.split("/").pop()} ${Math.round(row.duration)}ms`).slice(0, 8) })).catch((caught: Error) => caught.message);
+        await shot(tab, `${how}-${named(pattern)}-stuck`, false).catch(() => undefined);
+        found.push(`could not be looked at: ${(error as Error).message.split("\n")[0]} There instead: ${JSON.stringify(there)}`);
       } finally {
         j.bridge.broken.clear();
         await tab.context().close();

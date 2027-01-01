@@ -19,6 +19,7 @@ let search = "";
 const router = { replace: () => undefined, push: () => undefined };
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
+  useQueries: (reads: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) => Object.fromEntries(Object.entries(reads).map(([key, { query }]) => [key, data[getFunctionName(query)]])),
   useMutation: () => async () => undefined,
   useConvex: () => ({ query: async () => undefined }),
 }));

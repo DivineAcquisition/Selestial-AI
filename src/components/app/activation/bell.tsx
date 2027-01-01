@@ -5,7 +5,7 @@
  * state kept on the server, so it is the same on every device. Each notice opens the record it is about;
  * the page it opens checks the person's role again.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -17,6 +17,7 @@ import { AlertTriangle, Bell, CheckCircle2, Hand, Plug, ShieldCheck, Sparkles } 
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -27,7 +28,7 @@ const KIND_ICON = { first_result: Sparkles, asset_created: CheckCircle2, task_co
 export function NotificationBell() {
   const quietly = useQuietly();
   const { companyId } = useCompany();
-  const inbox = useQuery(api.notifications.inbox, { companyId, limit: 30 });
+  const inbox = useFrameRead(api.notifications.inbox, { companyId, limit: 30 });
   const markRead = useMutation(api.notifications.markRead);
   const markAll = useMutation(api.notifications.markAllRead);
   const now = useNow() ?? 0;

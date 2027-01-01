@@ -5,11 +5,11 @@
  * export only, and how to change that. The server refuses the writes either way (convex/lib/builders.ts fullPlan);
  * this only says so before anyone tries.
  */
-import { useQuery } from "convex/react";
 import Link from "next/link";
 
 import { AURA_BUTTON, AuraStrip } from "@/components/app/billing/paywall-art";
 import { useCompany } from "@/components/app/company";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -37,7 +37,7 @@ export function onFullPlanPage(pathname: string): boolean {
 
 export function PlanScopeNotice({ pathname }: { pathname: string }) {
   const { companyId, role } = useCompany();
-  const scope = useQuery(
+  const scope = useFrameRead(
     api.billing.planScope,
     onFullPlanPage(pathname) ? { companyId } : "skip",
   );

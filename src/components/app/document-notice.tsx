@@ -6,13 +6,14 @@
  * what changed, a link to the full text, and a way to close it. Closing is remembered for the person, so it
  * isn't shown again in this or any other company they belong to.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { FileText } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FormError, useRun } from "@/components/app/form";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -22,7 +23,7 @@ const date = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("e
 
 export function DocumentNotice({ companyId }: { companyId: Id<"companies"> }) {
   const { busy, error, run, again } = useRun({ repeatable: true });
-  const notices = useQuery(api.trust.documentNotices, { companyId });
+  const notices = useFrameRead(api.trust.documentNotices, { companyId });
   const dismiss = useMutation(api.trust.dismissDocumentNotice);
   // Hidden at once when closed, without waiting for the server to answer, and back with the reason if that wasn't kept.
   const [closed, setClosed] = useState<string[]>([]);
