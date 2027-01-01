@@ -1,7 +1,7 @@
 /**
  * Company → Finance: invoices, payments, credits and refunds, and the overview that reads them
- * (docs/finance/00-plan.md). The Owner only (navigation.ts; the owner's decision of November 15, 2026),
- * and each call also names the finance capability it uses (convex/lib/finance/authority.ts).
+ * (docs/finance/00-plan.md). The Owner, and for the few functions on booksQuery and booksMutation anyone the Owner gave
+ * Revenue to. Each call also names the finance capability it uses (convex/lib/finance/authority.ts).
  *
  * Stripe calls happen in convex/financeStripe.ts; this file only records what a person decided and
  * schedules the call, so a page always shows the true state of the call while it runs.
@@ -12,11 +12,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { areaBuilders, booksMutation, booksQuery, type MemberAccess } from "./lib/builders";
 import { readOnce } from "./lib/readOnce";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { requireFinance } from "./lib/finance/authority";
+import { holds, requireFinance } from "./lib/finance/authority";
 import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { findings, type FindingInput } from "./lib/finance/findings";
@@ -202,6 +202,13 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
   };
 }
 
+const NO_TEAM_PAY: Awaited<ReturnType<typeof teamPayWaiting>> = {
+  findings: { review: [], unpaid: [], started: [], noPay: [] },
+  metric: { reviewCents: 0, reviewCount: 0, reviewMissing: 0, approvedUnpaidCents: 0, approvedCount: 0, startedCents: 0, paidInPeriodCents: 0, paidInPeriodCount: 0, any: false },
+};
+/** What the Overview finds that someone who keeps the books can finish themselves. */
+const BOOKS_FINDINGS = new Set(["uninvoiced", "expense_repeats", "expenses_review"]);
+
 /** Expenses as the Overview needs them: the period's recorded spending, and what waits on the Owner. */
 async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; company: Doc<"companies"> }, now: number, range: { from: number; to: number }) {
   const tz = ctx.company.timezone;
@@ -266,7 +273,7 @@ const PAYMENTS_ADDED_UP = 5000;
 const INVOICES_ADDED_UP = 3000;
 
 /** The overview: where the money stands, what changed in the period and what needs the Owner. */
-export const overview = ownerQuery({
+export const overview = booksQuery({
   args: { period: periodValidator },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -372,7 +379,9 @@ export const overview = ownerQuery({
       const about = dueNow.get(row.invoiceId);
       if (row.stage === "overdue_14" && about && stepOfNow(row, about)) scheduleDone.add(row.invoiceId);
     }
-    const teamPay = await teamPayWaiting(ctx, now, range);
+    // Cleaner pay, and what waits for a decision only the Owner can make, are left out for someone who keeps the books.
+    const full = ctx.role === "owner";
+    const teamPay = full ? await teamPayWaiting(ctx, now, range) : NO_TEAM_PAY;
     const expenses = await expensesSummary(ctx, now, range);
     // Where the visit of each paid deposit stands. One call may look up only so many: past those, nothing is said about them.
     const visitOf = new Map<string, "ahead" | "cancelled" | "unread">();
@@ -405,14 +414,14 @@ export const overview = ownerQuery({
     findings(input((id) => (named.add(id), "")));
     const names = await namesFor(ctx, named);
     const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
-    const found = findings(input(name));
+    const found = findings(input(name)).filter((row) => full || BOOKS_FINDINGS.has(row.id));
 
     const events = await ctx.db
       .query("events")
       .withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
       .take(400);
-    const activity = events.filter((event) => FINANCE_EVENT.test(event.type)).slice(0, 12);
+    const activity = events.filter((event) => FINANCE_EVENT.test(event.type) && (full || !event.type.startsWith("team_payment."))).slice(0, 12);
     const activityRows = [];
     for (const event of activity) activityRows.push(await activityRow(ctx, event));
 
@@ -501,9 +510,9 @@ const EVENT_WORDS: Record<string, string> = {
   "collection.skipped": "Prepared message skipped",
 };
 
-/** Who did it, in a word: the Owner, Stripe (what its notices changed) or Selestial (its schedule and checks). */
-function whoDid(event: Doc<"events">): string {
-  if (event.actor.kind === "member") return "You";
+/** Who did it, in a word: the person, Stripe (what its notices changed) or Selestial (its schedule and checks). */
+async function whoDid(ctx: QueryCtx & Pick<MemberAccess, "member">, event: Doc<"events">): Promise<string> {
+  if (event.actor.kind === "member") return event.actor.memberId === ctx.member._id ? "You" : ((await ctx.db.get(event.actor.memberId))?.name ?? "A team member");
   if (event.type === "payment.started") return "Customer";
   if (event.actor.kind === "system" && /^square\./.test(event.type)) return "Square";
   if (event.actor.kind === "system" && /^(payment|refund|invoice\.paid)/.test(event.type) && (event.data as { provider?: string } | undefined)?.provider === "square") return "Square";
@@ -511,7 +520,7 @@ function whoDid(event: Doc<"events">): string {
   return "Selestial";
 }
 
-async function activityRow(ctx: QueryCtx, event: Doc<"events">) {
+async function activityRow(ctx: QueryCtx & Pick<MemberAccess, "member">, event: Doc<"events">) {
   let invoiceId: Id<"invoices"> | null = null;
   if (event.subject.table === "invoices") invoiceId = event.subject.id;
   if (event.subject.table === "payments" || event.subject.table === "refunds" || event.subject.table === "invoiceCredits" || event.subject.table === "financeMessages" || event.subject.table === "tips") {
@@ -530,12 +539,12 @@ async function activityRow(ctx: QueryCtx, event: Doc<"events">) {
   const invoice = invoiceId ? await ctx.db.get(invoiceId) : null;
   const customer = invoice ? await ctx.db.get(invoice.customerId) : null;
   const amount = typeof event.data?.amountCents === "number" ? event.data.amountCents : null;
-  const by = whoDid(event);
+  const by = await whoDid(ctx, event);
   return { id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Revenue updated", invoiceId, invoiceNumber: invoice?.number ?? null, customer: customer?.name ?? cleaner, amountCents: amount, by };
 }
 
 /** The invoice list, with the filters the Invoices & Payments tab offers. */
-export const invoices = ownerQuery({
+export const invoices = booksQuery({
   args: { filter: v.union(v.literal("all"), v.literal("outstanding"), v.literal("overdue"), v.literal("drafts"), v.literal("paid"), v.literal("void")) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -606,7 +615,7 @@ async function unfinishedBooking(ctx: Ctx, invoice: Doc<"invoices">) {
 }
 
 /** One invoice with everything that happened to it, for the invoice drawer. */
-export const invoice = ownerQuery({
+export const invoice = booksQuery({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -618,7 +627,8 @@ export const invoice = ownerQuery({
     const job = invoice.jobId ? await ctx.db.get(invoice.jobId) : null;
     const rows = await invoiceRows(ctx, invoice);
     const settings = settingsOf(await settingsRow(ctx, ctx.companyId));
-    const token = invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
+    // The link is what a customer is sent, so only someone who may send has it.
+    const token = holds(ctx, "send") && invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
     const history = await ctx.db
       .query("events")
       .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", invoice._id))
@@ -638,10 +648,10 @@ export const invoice = ownerQuery({
           .take(20)),
       );
     }
-    const timeline = [...history, ...childEvents]
+    const timeline = await Promise.all([...history, ...childEvents]
       .sort((a, b) => b.at - a.at)
       .slice(0, 40)
-      .map((event) => ({ id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Updated", amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null, by: whoDid(event) }));
+      .map(async (event) => ({ id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Updated", amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null, by: await whoDid(ctx, event) })));
     const state = invoiceState(invoice, now);
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -710,7 +720,7 @@ export const invoice = ownerQuery({
 });
 
 /** Everything a customer was charged, paid, refunded and credited, with the running balance. */
-export const statement = ownerQuery({
+export const statement = booksQuery({
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -767,7 +777,7 @@ export const statement = ownerQuery({
 });
 
 /** What the Owner picks from when starting an invoice: customers with properties, and visits not invoiced yet. */
-export const invoiceSources = ownerQuery({
+export const invoiceSources = booksQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -785,7 +795,7 @@ export const invoiceSources = ownerQuery({
   },
 });
 
-export const settings = ownerQuery({
+export const settings = booksQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -794,7 +804,8 @@ export const settings = ownerQuery({
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
       .take(500);
-    const tiers = (ctx.company.payTiers ?? []).filter((t) => !t.archived).map((t) => ({ ...t, cleaners: cleaners.filter((c) => c.pay?.kind === "tier" && c.pay.tierId === t.id).length }));
+    // What cleaners are paid is the Owner's.
+    const tiers = (ctx.role === "owner" ? (ctx.company.payTiers ?? []) : []).filter((t) => !t.archived).map((t) => ({ ...t, cleaners: cleaners.filter((c) => c.pay?.kind === "tier" && c.pay.tierId === t.id).length }));
     return { settings: settingsOf(await settingsRow(ctx, ctx.companyId)), services, tiers, stripe: await stripeState(ctx, ctx.companyId), square: await squareState(ctx, ctx.companyId, await secretsConfigured()), payLinksConfigured: payLinksConfigured(), cardsConfigured: stripeConfig() !== null };
   },
 });
@@ -931,7 +942,7 @@ function lineId(): string {
 }
 
 /** Starts a draft from a completed visit (its price and service) or for a customer with no visit. */
-export const createInvoice = ownerMutation({
+export const createInvoice = booksMutation({
   fullPlan: true,
   args: { jobId: v.optional(v.id("jobs")), customerId: v.optional(v.id("customers")) },
   handler: async (ctx, args) => {
@@ -991,7 +1002,7 @@ async function draft(ctx: Ctx, invoiceId: Id<"invoices">, revision: number): Pro
 }
 
 /** Saves a draft. Amounts are worked out again on the server; the browser's arithmetic is never trusted. */
-export const saveDraft = ownerMutation({
+export const saveDraft = booksMutation({
   fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
@@ -1112,11 +1123,12 @@ async function voidFacts(ctx: Ctx, invoice: Doc<"invoices">) {
   return { invoice: invoice._id, status: invoice.status, total: invoice.totals.totalCents, netPaid, live, credited: invoice.totals.creditedCents };
 }
 
-export const voidPreview = ownerQuery({
+export const voidPreview = booksQuery({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
+    // A draft nobody has seen can be thrown away by whoever may write one.
+    requireFinance(ctx, invoice.status === "draft" ? "draft" : "edit");
     const facts = await voidFacts(ctx, invoice);
     const customer = await ctx.db.get(invoice.customerId);
     const blocked = facts.live > 0 ? "A payment on this invoice is still processing. Wait for it to finish." : facts.netPaid > 0 ? `The customer has paid ${dollars(facts.netPaid)} on this invoice. Refund it first, then void.` : null;
@@ -1128,12 +1140,13 @@ export const voidPreview = ownerQuery({
   },
 });
 
-export const voidInvoice = ownerMutation({
+export const voidInvoice = booksMutation({
   fullPlan: true,
   args: { invoiceId: v.id("invoices"), reason: v.string(), bindsTo: v.string() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
+    // A draft nobody has seen can be thrown away by whoever may write one.
+    requireFinance(ctx, invoice.status === "draft" ? "draft" : "edit");
     if (invoice.status === "void") return { already: true };
     const facts = await voidFacts(ctx, invoice);
     await requireSame(args.bindsTo, "void_invoice", facts);
@@ -1156,7 +1169,7 @@ export const voidInvoice = ownerMutation({
 // ── Payments recorded by hand ────────────────────────────────────────────────────────────────────
 
 /** The Owner records money they received outside Selestial. They confirm it arrived; it is never assumed. */
-export const recordPayment = ownerMutation({
+export const recordPayment = booksMutation({
   fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
@@ -1169,7 +1182,7 @@ export const recordPayment = ownerMutation({
     clientKey: v.string(),
   },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!args.confirmedReceived) throw userError("Confirm that you received this money.");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
     const repeat = await ctx.db

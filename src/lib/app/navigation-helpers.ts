@@ -3,6 +3,7 @@
  * navigation.ts. These are pure functions: no React, no storage, no network. The future sidebar
  * component calls them; it does not re-implement them.
  */
+import { holds } from "../../../convex/lib/finance/authority";
 import {
   AGENT_IDS,
   AGENTS,
@@ -94,6 +95,12 @@ const ROLE_RANK: Record<Role, number> = { office: 0, manager: 1, owner: 2 };
  *
  * A paused agent is deliberately not an input: its records stay reachable while it is paused.
  */
+/** Whether this person's menu and search hold the destination. Revenue is the Owner's and whoever they gave it to by name. */
+export function maySee(destination: Destination & { id: string }, viewer: { role: Role; areas?: readonly string[]; limited?: boolean }): boolean {
+  if (destination.id === "finance") return holds({ role: viewer.role, member: { areas: viewer.areas, scope: viewer.limited } }, "read");
+  return mayShow(destination, viewer.role);
+}
+
 export function mayShow(destination: Destination, role: Role): boolean {
   if (destination.minimumRole === "undecided") return role === "owner";
   return ROLE_RANK[role] >= ROLE_RANK[destination.minimumRole];

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGGREGATE_CHECK, ANONYMOUS, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
+import { AGGREGATE_CHECK, ANONYMOUS, BROWSER_SHARDS, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
 const NEWER = "b".repeat(40);
@@ -465,7 +465,7 @@ describe("the CI workflow and the gate agree", () => {
   const jobNames = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1].trim().replace(/^"(.*)"$/, "$1"));
 
   it("names every job the gate fails fast on, and the aggregate check", () => {
-    for (const name of CI_REQUIRED_JOBS.filter((name) => !name.startsWith("Tests ("))) expect(jobNames, name).toContain(name);
+    for (const name of CI_REQUIRED_JOBS.filter((name) => !/^(?:Tests|Browser journeys) \(/.test(name))) expect(jobNames, name).toContain(name);
     expect(jobNames).toContain("Tests (${{ matrix.shard }}/" + TEST_SHARDS + ")");
     expect(workflow).toMatch(new RegExp(`shard: \\[${Array.from({ length: TEST_SHARDS }, (_, i) => i + 1).join(", ")}\\]`));
     // Only a full run (push or manual) may carry the aggregate's name; a pull request's scoped run is named apart.
@@ -473,10 +473,22 @@ describe("the CI workflow and the gate agree", () => {
     expect(jobNames).not.toContain(AGGREGATE_CHECK);
   });
 
+  it("runs every shard of both browser suites, each over its own suite's files", () => {
+    expect(jobNames).toContain("Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})");
+    const rows = [...workflow.matchAll(/- \{ suite: (\w+), config: (\S+), shard: (\d+\/\d+) \}/g)].map(([, suite, config, shard]) => `${suite} ${config} ${shard}`);
+    const config = { owner: "tests/journey/vitest.config.ts", booking: "tests/booking/vitest.config.ts" };
+    // A shard left out would leave its test files unrun with everything still green.
+    expect(rows).toEqual(Object.entries(BROWSER_SHARDS).flatMap(([suite, count]) => Array.from({ length: count }, (_, i) => `${suite} ${config[suite]} ${i + 1}/${count}`)));
+    expect(workflow).toContain("npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}");
+    // Real Chrome and ffmpeg: without them the videos these journeys make neither render nor play (31 Dec 2026).
+    expect(workflow).toContain("JOURNEY_CHROMIUM: /usr/bin/google-chrome");
+    expect(workflow).toContain("--no-install-recommends ffmpeg");
+  });
+
   it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {
     const release = workflow.slice(workflow.indexOf("\n  readiness:\n"), workflow.indexOf("\n  report:\n"));
     const needs = /needs: \[([^\]]+)\]/.exec(release)?.[1].split(",").map((job) => job.trim());
-    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "journeys-config", "journeys"]));
+    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "browser-journeys", "journeys-config", "journeys"]));
     expect(release).toMatch(/if: always\(\)/);
     // A skip only counts when the change-scope job planned it, and never on a push to main.
     expect(release).toContain("node scripts/release-readiness.mjs");

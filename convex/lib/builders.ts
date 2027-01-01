@@ -33,6 +33,7 @@ import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { memberMayUse, outsideAreaWords, refuseChange, type Area } from "./areas";
+import { holds } from "./finance/authority";
 import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
@@ -399,6 +400,31 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+
+/**
+ * The books: the Owner, and anyone the Owner gave Revenue by name (lib/finance/authority.ts). Being let in is only
+ * reading; each function still names the capability it uses with requireFinance.
+ */
+export function booksQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
+  return companyQuery({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!holds(ctx, "read")) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+export function booksMutation<V extends AnyValidators, R>(def: MutationDef<V, R>) {
+  return companyMutation({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!ctx.support && !holds(ctx, "read")) notAllowed();
       return def.handler(ctx, args);
     },
   });

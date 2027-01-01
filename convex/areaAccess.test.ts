@@ -13,7 +13,7 @@ import { company, person, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { availability } from "./agents/chat/start";
-import { type Area, areasFor, JOBS, jobOf, LOOK_ONLY_WORDS, memberMayChange, partsOf } from "./lib/areas";
+import { type Area, areasFor, EVERYTHING, JOBS, jobOf, LOOK_ONLY_WORDS, memberMayChange, partsOf } from "./lib/areas";
 import { toolsFor } from "./lib/chat/tools";
 
 const NOW = Date.now();
@@ -87,13 +87,15 @@ it("giving someone more access needs the Owner's recent sign-in; taking it away 
   expect(await refusal(stale.mutation(api.members.setAreas, { companyId: s.companyId, memberId: s.memberId, areas: ["finance", "operations"] }))).toMatch(/confirm it's you/);
   expect(await refusal(stale.mutation(api.members.setAreas, { companyId: s.companyId, memberId: s.memberId, areas: null }))).toMatch(/confirm it's you/);
   await s.owner.mutation(api.members.setAreas, { companyId: s.companyId, memberId: s.memberId, areas: null });
-  await stale.mutation(api.members.setAreas, { companyId: s.companyId, memberId: s.memberId, areas: ["finance"] });
+  await stale.mutation(api.members.setAreas, { companyId: s.companyId, memberId: s.memberId, areas: ["reporting"] });
 });
 
 it("finds the job a set of areas is, and says when it is none", () => {
   for (const job of JOBS) expect(jobOf(areasFor(job.parts)?.reverse())).toBe(job.id);
   expect(areasFor(["reporting", "operations", "recruiting"])).toBeNull();
-  // Day-to-day pages read what agents may do, so it always comes along. Revenue never does.
+  // Day-to-day pages read what agents may do, so it always comes along. Revenue never does: it is given by name.
+  expect(partsOf(null)).toEqual([...EVERYTHING]);
+  expect(areasFor(["operations", "recruiting", "finance", "reporting"])).toEqual(["operations", "recruiting", "finance", "reporting", "admin"]);
   expect(areasFor(["operations"])).toEqual(["operations", "admin"]);
   expect(jobOf(["operations", "recruiting", "admin"])).toBeNull();
   expect(partsOf(["operations", "recruiting", "admin"])).toEqual(["operations", "recruiting"]);

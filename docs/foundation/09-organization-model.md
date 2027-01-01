@@ -20,12 +20,16 @@ allow a call. Example: an Office member limited to Recruiting can read applicati
 change hiring settings, because those are Owner-only.
 
 **Jobs: how the Owner sets areas.** Under Settings › Office team & access the Owner picks a job for each Manager or
-Office person: Everything, Dispatcher, Hiring, or their own choice of Day-to-day work, Hiring and Reports. Only the areas
+Office person: Everything, Dispatcher, Bookkeeper, Hiring, or their own choice of Day-to-day work, Hiring, Revenue and Reports. Only the areas
 are kept (`JOBS`, `areasFor` and `jobOf` in `convex/lib/areas.ts`), and it takes effect on the next call. Giving someone more
 than they have needs the Owner's recent sign-in; taking away never does.
 
-- **Revenue is not a choice.** Its reads and writes are the Owner's alone, so giving it to someone would open nothing. A
-  bookkeeper's job needs that decision changed first.
+- **Revenue is given by name.** Everything has never held it and still doesn't. Bookkeeper does, and so does choosing it
+  yourself (the owner's decision of December 31, 2026). It opens four of the kinds of authority in
+  `convex/lib/finance/authority.ts`: read, analyze, draft and record. Issuing and sending, refunds, credits, voiding,
+  payment setup and all of cleaner pay stay the Owner's. Functions open to it use `booksQuery` and `booksMutation`, and
+  `convex/bookkeeper.test.ts` lists every one. Pay links and pay tiers are left out of what they read. Someone limited to
+  some branches can't have it, because the books cover every branch.
 - **Connections and agents comes with every job.** Day-to-day pages read it, and changing what matters there is the Owner's.
 - **Without day-to-day work, someone may look and not change.** Reads of clients, visits and cleaners stay open. Every change
   in a module with no area is refused (`refuseChange` in the builders), whether it comes from a page, a connected assistant or

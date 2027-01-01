@@ -31,8 +31,8 @@ const OWN = "own";
 
 /** Where someone works, in words: what their job holds, or each part the Owner chose. Null when nothing is left out. */
 export function whereWords(areas: Member["areas"]): string | null {
+  if (jobOf(areas) === "everything") return null;
   const parts = partsOf(areas);
-  if (!parts || parts.length === PARTS.length) return null;
   return parts.length === 1 ? PART_WORDS[parts[0]] : parts.map((part) => AREA_NAMES[part]).join(", ");
 }
 
@@ -59,7 +59,7 @@ function useJob(member: Member) {
     />
   );
   const parts = own ? (
-    <ChoiceChips density="compact" aria-label={`Where ${member.name} works`} disabled={busy} options={PARTS.map((part) => ({ value: part, label: AREA_NAMES[part] }))} value={partsOf(member.areas) ?? [...PARTS]} onValueChange={(next) => next.length && void keep(next)} />
+    <ChoiceChips density="compact" aria-label={`Where ${member.name} works`} disabled={busy} options={PARTS.map((part) => ({ value: part, label: AREA_NAMES[part] }))} value={partsOf(member.areas)} onValueChange={(next) => next.length && void keep(next)} />
   ) : null;
   return { picker, parts, error };
 }
@@ -141,7 +141,7 @@ export function PeopleAccess() {
         </div>
         {!owner ? <p className="mt-3 text-xs text-muted-foreground">Only the Owner invites people, changes roles and removes access.</p> : <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
             <p>A job takes effect at once, and their menu leaves out the rest. Without day-to-day work they can look at clients and visits, but not change them.</p>
-            <p>Revenue is yours alone, whatever someone&rsquo;s job. The Owner cannot be removed or demoted here.</p>
+            <p>Everything leaves out Revenue. A Bookkeeper has it: they prepare invoices and record payments and expenses. Sending, refunds and cleaner pay stay with the Owner, who cannot be removed or demoted here.</p>
           </div>}
         {owner ? <Invitations /> : null}
       </Panel>

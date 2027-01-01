@@ -55,6 +55,7 @@ jobs:
       tests: ${{ steps.plan.outputs.tests }}
       build: ${{ steps.plan.outputs.build }}
       interactions: ${{ steps.plan.outputs.interactions }}
+      browser_journeys: ${{ steps.plan.outputs.browser_journeys }}
       journeys: ${{ steps.plan.outputs.journeys }}
     steps:
       - id: checkout
@@ -341,6 +342,79 @@ jobs:
           name: interaction-failures
           path: interaction-failures
 
+  # What a new owner and their customers do, in a real browser over the app's own server functions (docs/launch/release-checks.md,
+  # "Browser journeys"): first trial, setup, hiring, going live, purchase, phone sizes, and a customer booking and paying on
+  # the real website. Stripe, Square, Autumn, texts and email are stand-ins; nothing is deployed and no key is offered.
+  browser-journeys:
+    name: Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 1/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 2/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 3/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 4/4 }
+          - { suite: booking, config: tests/booking/vitest.config.ts, shard: 1/2 }
+          - { suite: booking, config: tests/booking/vitest.config.ts, shard: 2/2 }
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: browser_journeys
+      - name: This job must not be able to deploy
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      # The browser is the Google Chrome this image comes with, as owners use: Playwright's own small one can't play the ads
+      # and clips these journeys make. The ad renderer in them is the real one, and it needs ffmpeg, which the image lacks.
+      - name: Chrome, and ffmpeg for the ad renderer
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          google-chrome --version
+          [ "${{ matrix.suite }}" = "owner" ] || exit 0
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          install() { sudo timeout 150 apt-get update -qq && sudo timeout 150 apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null; }
+          install || install
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+      - name: Journeys
+        if: steps.scope.outputs.run == 'true'
+        run: npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
+          JOURNEY_SHOTS: shots
+          BOOKING_SHOTS: shots
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-journeys-${{ strategy.job-index }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file in the
   # repository ran in one of the shards and passed something, nothing is focused with .only, and the total is not far
   # short (scripts/test-evidence.mjs, on all eight shards' reports together).
@@ -483,7 +557,7 @@ jobs:
   # the full run production requires when the same commit reaches main.
   readiness:
     name: ${{ github.event_name == 'pull_request' && 'Pull request readiness' || 'Release readiness' }}
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -509,7 +583,7 @@ jobs:
   # this run's own job list. Not part of the aggregate, and it runs after it, so it never delays a release.
   report:
     name: Pipeline timing
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys, readiness]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, readiness]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

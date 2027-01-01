@@ -26,7 +26,9 @@ export function useCredit(profile: Profile) {
 }
 
 export function CreditCard({ profile }: { profile: Profile }) {
-  const { companyId, timezone } = useCompany();
+  const { companyId, timezone, role } = useCompany();
+  // Credit changes what a client owes, so giving it and taking it back are the Owner's.
+  const owner = role === "owner";
   const now = useNow();
   const on = (value: string) => shortDay(value, now ? dayKey(now, timezone) : "");
   const credit = useCredit(profile);
@@ -40,9 +42,11 @@ export function CreditCard({ profile }: { profile: Profile }) {
     <Named
       title="Credit"
       action={
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          {open ? "Close" : "Give credit"}
-        </button>
+        owner ? (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            {open ? "Close" : "Give credit"}
+          </button>
+        ) : undefined
       }
     >
       <Small>{credit.availableCents ? `${usd(credit.availableCents)} to use on an online booking.` : "None to use. What you give comes off their next online booking."}</Small>
@@ -83,7 +87,7 @@ export function CreditCard({ profile }: { profile: Profile }) {
                   {[`given ${on(row.givenOn)}`, row.usedCents ? `${usd(row.usedCents)} used` : null, row.heldCents ? `${usd(row.heldCents)} held for a booking` : null, row.state === "withdrawn" ? "taken back" : row.expiresOn ? `${row.state === "expired" ? "ended" : "ends"} ${on(row.expiresOn)}` : null].filter(Boolean).join(", ")}
                 </span>
               </span>
-              {row.state === "open" && row.leftCents > 0 ? (
+              {owner && row.state === "open" && row.leftCents > 0 ? (
                 <button type="button" disabled={busy} onClick={() => void run(() => withdraw({ companyId, creditId: row.id }))} className={buttonVariants({ variant: "ghost", size: "xs" })}>
                   Take back {usd(row.leftCents)}
                 </button>

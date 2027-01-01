@@ -69,7 +69,7 @@ type Authorization = Doc<"payAutopayAuthorizations">;
 export async function authorizationProblem(ctx: QueryCtx | MutationCtx, a: Authorization, company: Doc<"companies"> | null): Promise<{ code: string; again: boolean } | null> {
   if (!company || company.suspendedAt || company.billingLockedAt || company.closingAt || company.deletedAt) return { code: "company_locked", again: false };
   const owner = await ctx.db.get(a.approvedBy);
-  if (!owner || owner.companyId !== a.companyId || owner.status !== "active" || !isOwner(roleOf(owner.role)) || !holds(roleOf(owner.role), "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return { code: "owner_access", again: true };
+  if (!owner || owner.companyId !== a.companyId || owner.status !== "active" || !isOwner(roleOf(owner.role)) || !holds({ role: roleOf(owner.role), member: owner }, "initiate_payments") || !memberMayUse(owner, roleOf(owner.role), "finance")) return { code: "owner_access", again: true };
   const s = ach.sender(a.companyId);
   if (!s) return { code: "setup_changed", again: false };
   if (s.account !== a.source.account || s.mode !== a.source.mode || s.deployment !== a.source.deployment || s.reserveCents !== a.reserveCents || company.timezone !== a.timezone) return { code: "authorization_changed", again: true };

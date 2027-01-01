@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useLayoutEffect, useRef } from "react";
 
-import { useCompany } from "@/components/app/company";
+import { mayMoney, useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { Plus, Settings } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -88,15 +88,16 @@ export function useFinanceNav(): FinanceNav & { params: URLSearchParams; set: (c
 }
 
 function Finance() {
-  const { role } = useCompany();
+  const company = useCompany();
+  const owner = company.role === "owner";
   const nav = useFinanceNav();
-  if (role !== "owner") {
+  if (!mayMoney(company, "read")) {
     return (
       <>
         <PageHeader title="Revenue" />
         <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-          <p className="text-base font-semibold text-strong">Revenue is for the Owner</p>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Invoices, payments and balances are kept to the company&apos;s Owner. Ask them if you need something from here.</p>
+          <p className="text-base font-semibold text-strong">Revenue isn&rsquo;t part of your work here</p>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Invoices, payments and balances are for the Owner, and anyone they give Revenue to. Ask them if you need something from here.</p>
         </div>
       </>
     );
@@ -105,10 +106,10 @@ function Finance() {
   const customerId = nav.params.get("customer") as Id<"customers"> | null;
   const expenseId = nav.params.get("expense") as Id<"expenses"> | null;
   // Team Pay opens with its own answer, and its own pages have their own way back: the row of sections is on its front page only.
-  if (nav.tab === "team-pay")
+  if (nav.tab === "team-pay" && owner)
     return (
       <>
-        {pageOf(nav.params) === "home" ? <div className="mx-auto mb-5 w-full max-w-[77.5rem]"><Tabs active={nav.tab} onPick={(tab) => nav.set({ tab: tab === "overview" ? null : tab, filter: null }, true)} /></div> : null}
+        {pageOf(nav.params) === "home" ? <div className="mx-auto mb-5 w-full max-w-[77.5rem]"><Tabs active={nav.tab} owner={owner} onPick={(tab) => nav.set({ tab: tab === "overview" ? null : tab, filter: null }, true)} /></div> : null}
         <TeamPay nav={nav} />
       </>
     );
@@ -116,13 +117,13 @@ function Finance() {
     <>
       <PageHeader
         title="Revenue"
-        lead="What you earned, what you're owed, and what's waiting on you. Your company's money, kept apart from your Selestial plan."
+        lead={owner ? "What you earned, what you're owed, and what's waiting on you. Your company's money, kept apart from your Selestial plan." : "You can prepare invoices and record payments and expenses. The Owner sends invoices, gives refunds and pays the team."}
         actions={
           <>
-            <Link href={`${FINANCE_PATH}/setup`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+            {owner ? <Link href={`${FINANCE_PATH}/setup`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
               <Settings className="size-4" aria-hidden />
               Payments setup
-            </Link>
+            </Link> : null}
             <Button variant="default" onClick={nav.newInvoice}>
               <Plus aria-hidden />
               New invoice
@@ -130,11 +131,11 @@ function Finance() {
           </>
         }
       />
-      <Tabs active={nav.tab} onPick={(tab) => nav.set({ tab: tab === "overview" ? null : tab, filter: null }, true)} />
+      <Tabs active={nav.tab === "team-pay" ? "overview" : nav.tab} owner={owner} onPick={(tab) => nav.set({ tab: tab === "overview" ? null : tab, filter: null }, true)} />
       <div className="mt-5">{nav.tab === "invoices" ? <InvoicesTab nav={nav} /> : nav.tab === "expenses" ? <ExpensesTab nav={nav} /> : <OverviewTab nav={nav} />}</div>
       <InvoiceSheet invoiceId={invoiceId} onClose={() => nav.set({ invoice: null })} onOpenStatement={nav.openStatement} />
       <StatementSheet customerId={invoiceId ? null : customerId} onClose={() => nav.set({ customer: null })} onOpenInvoice={nav.openInvoice} />
-      <ReviewSheet open={nav.params.get("queue") === "1" && !invoiceId} onClose={() => nav.set({ queue: null })} onOpenInvoice={(id) => nav.set({ queue: null, invoice: id }, true)} />
+      {owner ? <ReviewSheet open={nav.params.get("queue") === "1" && !invoiceId} onClose={() => nav.set({ queue: null })} onOpenInvoice={(id) => nav.set({ queue: null, invoice: id }, true)} /> : null}
       <ExpenseSheet expenseId={expenseId} onClose={() => nav.set({ expense: null })} />
       <NewInvoiceDialog open={nav.params.get("new") === "1"} onClose={() => nav.set({ new: null })} onCreated={(id) => nav.set({ new: null, invoice: id, tab: "invoices" })} />
     </>
@@ -142,7 +143,7 @@ function Finance() {
 }
 
 /** Sections are buttons that say which one is open; sections still being built say "Soon" and do nothing. */
-function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
+function Tabs({ active, owner, onPick }: { active: FinanceTab; owner: boolean; onPick: (tab: FinanceTab) => void }) {
   const row = useRef<HTMLElement>(null);
   // On a phone the row is wider than the page: the open section is brought into view, sideways only.
   useLayoutEffect(() => {
@@ -154,7 +155,7 @@ function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab
   return (
     <nav ref={row} aria-label="Revenue sections" className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden">
       <div className={cn(trayGroup, "max-w-none flex-nowrap min-w-full sm:min-w-0")}>
-        {FINANCE_TABS.map((tab) =>
+        {FINANCE_TABS.filter((tab) => owner || tab.id !== "team-pay").map((tab) =>
           tab.built ? (
             <button
               key={tab.id}

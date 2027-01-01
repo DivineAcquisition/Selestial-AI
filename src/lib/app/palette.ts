@@ -5,7 +5,7 @@
  */
 import type { WorkflowPower } from "../../../convex/lib/workflows/powers";
 import { AGENTS, NAV_ITEMS, type AgentId, type Role } from "./navigation";
-import { departmentLabel, disclosedTabs, forAreas, forLimited, hrefFor, mayShow } from "./navigation-helpers";
+import { departmentLabel, disclosedTabs, forAreas, forLimited, maySee, hrefFor, mayShow } from "./navigation-helpers";
 import { searchSections, sectionsFor } from "./settings";
 
 export type Viewer = {
@@ -41,7 +41,7 @@ export function matchesWords(query: string, text: string): boolean {
 export function destinationsFor(viewer: Viewer, mayViewWorkflows: boolean): PaletteDestination[] {
   const company = forAreas(forLimited(NAV_ITEMS, viewer.limited), viewer.areas).flatMap((item): PaletteDestination[] => {
     const href = hrefFor(item);
-    const allowed = item.id === "workflows" ? mayViewWorkflows : mayShow(item, viewer.role);
+    const allowed = item.id === "workflows" ? mayViewWorkflows : maySee(item, viewer);
     return href && allowed ? [{ key: item.id, label: item.label, hint: "", href, agent: null, words: `${item.label} ${item.purpose}` }] : [];
   });
   const agents = agentsFor(viewer).flatMap((agent): PaletteDestination[] => {

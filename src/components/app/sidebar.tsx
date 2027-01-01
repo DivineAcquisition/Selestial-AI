@@ -25,7 +25,7 @@ import {
   agentsIn,
   disclosedTabs,
   hrefFor,
-  mayShow,
+  maySee,
   selectDepartment,
   shownDepartment,
   toggleAgent,
@@ -497,7 +497,7 @@ export function Sidebar({
   // Without day-to-day work there are one or two agents at most: listed as they are, not under departments that would be empty.
   const few = areas && !areas.includes("operations") ? forAreas(forLimited(AGENTS, limited), areas) : null;
   // Workflows follows what the Owner let this person do with them, which may differ from their role.
-  const shown = (items: readonly NavItem[]) => forAreas(forLimited(items, limited), areas).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
+  const shown = (items: readonly NavItem[]) => forAreas(forLimited(items, limited), areas).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : maySee(item, { role, areas, limited })));
 
   if (collapsed) {
     return (

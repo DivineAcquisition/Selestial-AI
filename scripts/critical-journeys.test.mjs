@@ -25,7 +25,7 @@ describe("the local critical journeys", () => {
   });
 });
 
-describe("the browser suites CI does not run", () => {
+describe("the browser suites, in CI and by hand", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   const byHand = readFileSync(".github/workflows/browser-journeys.yml", "utf8");
   // Every folder under tests/ with a runner of its own. tests/sandbox calls real test accounts, so it is never started here.
@@ -36,13 +36,14 @@ describe("the browser suites CI does not run", () => {
     expect(ci).toMatch(/^\s+run: node tests\/collab\/run\.mjs/m);
   });
 
-  it("are each in the workflow run by hand, and the release summary says CI left them out", () => {
+  it("are each either in CI or left out of it, and the release summary says which were left out", () => {
+    const leftOut = { stress: /Crowds on the booking pages/, load: /ten thousand applicants/ };
     expect(suites.sort()).toEqual(["booking", "journey", "load", "stress"]);
     for (const name of suites) {
       expect(byHand, name).toContain(`tests/${name}/vitest.config.ts`);
-      expect(ci.includes(`tests/${name}/vitest.config.ts`), `${name} runs in CI now: take it out of what the summary says CI leaves out`).toBe(false);
+      expect(ci.includes(`tests/${name}/vitest.config.ts`), name in leftOut ? `${name} runs in CI now: take it out of what the summary says CI leaves out` : `CI must run ${name}`).toBe(!(name in leftOut));
+      if (name in leftOut) expect(MANUAL_CHECKS.some(([words]) => leftOut[name].test(words)), name).toBe(true);
     }
-    expect(MANUAL_CHECKS.some(([name]) => /Browser journeys/.test(name))).toBe(true);
   });
 
   it("hold no secret, no schedule and nothing that could deploy", () => {

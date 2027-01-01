@@ -1,9 +1,9 @@
-# The browser suites CI does not run, started by hand (Actions › Browser journeys › Run workflow): the first trial and the
-# rest of the Owner's journeys, a customer booking and paying, crowds on the booking pages, and ten thousand applicants at one company. They take too long for every
-# pull request (docs/launch/release-checks.md, "Browser journeys"), and Release readiness lists them as not run.
+# The browser suites pressed harder than CI does, started by hand (Actions › Browser journeys › Run workflow): crowds on the
+# booking pages and ten thousand applicants at one company, besides the owner's and the customer's journeys, which CI runs on
+# every pull request (docs/launch/release-checks.md, "Browser journeys"). Release readiness lists the first two as not run.
 #
 # Everything is a stand-in inside the job: no secret is offered to it, nothing is deployed, and no paid service is called.
-# It is not a required check. Run it before a release that touches sign-up, setup, billing, booking or payments.
+# It is not a required check. Run it before a release that touches booking under load or the applicant list.
 name: Browser journeys
 
 on:
@@ -53,14 +53,17 @@ jobs:
         if: steps.checkout.outcome != 'success'
         uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: Install the browser
+      # As in ci.yml: Google Chrome comes with the image, and the real ad renderer needs ffmpeg.
+      - name: Chrome, and ffmpeg for the ad renderer
         run: |
+          google-chrome --version
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
       - name: ${{ matrix.name }}
         run: npx vitest run --config ${{ matrix.config }}
         env:
           STRESS: ${{ inputs.stress }}
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
           JOURNEY_SHOTS: shots
           BOOKING_SHOTS: shots
       - if: failure()

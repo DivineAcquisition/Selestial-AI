@@ -643,12 +643,16 @@ export function BusinessEmail() {
 
           {view.state === "off" ? (
             owner ? (
-              <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
-                  await enable({ companyId });
-                  setSaid("Business email is on. Nothing was sent.");
-                })}>
-                Set up business email
-              </Button>
+              <div className="grid gap-2">
+                <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
+                    await enable({ companyId });
+                    setSaid("Business email is on. Nothing was sent.");
+                  })}>
+                  Set up business email
+                </Button>
+                {/* Said here too: what stopped it was only ever shown on the part of the page that opens once it worked. */}
+                <Said error={error} said={null} />
+              </div>
             ) : (
               <p className="text-xs text-muted-foreground">Your company&apos;s Owner sets this up.</p>
             )

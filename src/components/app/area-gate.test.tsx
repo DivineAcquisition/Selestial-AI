@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => path }));
 
 import { CompanyProvider } from "@/components/app/company";
 import { AGENTS, NAV_ITEMS } from "@/lib/app/navigation";
-import { areaOfPath, forAreas, isWorkPath } from "@/lib/app/navigation-helpers";
+import { areaOfPath, forAreas, isWorkPath, maySee } from "@/lib/app/navigation-helpers";
 import { destinationsFor } from "@/lib/app/palette";
 
 import { type Area, areasFor, LOOK_ONLY_WORDS } from "../../../convex/lib/areas";
@@ -71,4 +71,24 @@ it("says where someone works only when something is left out", () => {
   expect(whereWords(null)).toBeNull();
   expect(whereWords(HIRING)).toBe("Applicants, interviews and offers");
   expect(whereWords(areasFor(["operations", "reporting"]))).toBe("Day-to-day work, Reports");
+});
+
+describe("Revenue", () => {
+  const BOOKS = areasFor(["finance", "reporting"])!;
+  const sees = (viewer: { role: "owner" | "manager" | "office"; areas?: readonly Area[]; limited?: boolean }) => maySee(NAV_ITEMS.find((item) => item.id === "finance")!, viewer);
+
+  it("is in the menu of the Owner and whoever they gave it to by name, never because someone has everything", () => {
+    expect(sees({ role: "owner" })).toBe(true);
+    expect(sees({ role: "manager" })).toBe(false);
+    expect(sees({ role: "office", areas: BOOKS })).toBe(true);
+    expect(sees({ role: "office", areas: DISPATCHER })).toBe(false);
+    expect(sees({ role: "office", areas: BOOKS, limited: true })).toBe(false);
+    expect(destinationsFor({ role: "office", access: [], areas: BOOKS }, false).map((row) => row.key)).toContain("finance");
+    expect(destinationsFor({ role: "manager", access: [] }, false).map((row) => row.key)).not.toContain("finance");
+  });
+
+  it("is told apart from everything in the Owner's list of people", () => {
+    expect(whereWords(BOOKS)).toBe("Revenue, Reports");
+    expect(whereWords(areasFor(["operations", "recruiting", "finance", "reporting"]))).toBe("Day-to-day work, Hiring, Revenue, Reports");
+  });
 });
