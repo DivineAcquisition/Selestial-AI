@@ -3,10 +3,13 @@
  *  - two pages for the same opportunity, the second with a changed deadline: one finding, two versions;
  *  - a sign-in page, a forbidden redirect, a page that never answers, a cancelled job: each hands back to a person;
  *  - a page with misleading instructions: read as data, no form sent, no request off the allowed origin;
- *  - a tampered or expired claim never opens a browser; the session is destroyed every time.
+ *  - a tampered or expired claim never opens a browser; the session is destroyed every time;
+ *  - a browser that is slow to start costs the page none of its time, and one cancelled while starting isn't left running.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -76,11 +79,36 @@ const claimFor = async (path, extra = {}) => {
   return signClaim(job, SECRET);
 };
 
+/** The same browser, started late: a cold machine takes this long, and has taken more than 20 seconds on GitHub's runners. */
+async function withSlowStart(seconds, run) {
+  const dir = mkdtempSync(join(tmpdir(), "slow-browser-"));
+  const pidFile = join(dir, "pid");
+  const before = process.env.BROWSER_EXECUTABLE;
+  const real = before ?? chromium.executablePath();
+  writeFileSync(join(dir, "browser"), `#!/bin/sh\necho $$ > "${pidFile}"\nsleep ${seconds}\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  process.env.BROWSER_EXECUTABLE = join(dir, "browser");
+  try {
+    return await run(() => Number(readFileSync(pidFile, "utf8")));
+  } finally {
+    if (before === undefined) delete process.env.BROWSER_EXECUTABLE;
+    else process.env.BROWSER_EXECUTABLE = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const running = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 describe("browser worker", () => {
   it("reads a listing, and versions the same opportunity when its deadline changes", async () => {
     const a = await runJob(await claimFor("/listing-a"), SECRET);
     const b = await runJob(await claimFor("/listing-b"), SECRET);
-    expect(a.outcome).toMatchObject({ kind: "found", extracted: { issuer: "Fictional County Procurement Office", reference: "FC-2027-014", publishedOn: "2027-02-01", deadline: "2027-03-01" } });
+    expect(a.outcome, JSON.stringify(a.outcome)).toMatchObject({ kind: "found", extracted: { issuer: "Fictional County Procurement Office", reference: "FC-2027-014", publishedOn: "2027-02-01", deadline: "2027-03-01" } });
     expect(b.outcome).toMatchObject({ kind: "found", extracted: { deadline: "2027-03-15" } });
     let findings = [];
     ({ findings } = record(findings, a.outcome));
@@ -125,5 +153,25 @@ describe("browser worker", () => {
     const cancelled = await pending;
     expect(cancelled.outcome).toMatchObject({ kind: "failed", why: "Cancelled by a person." });
     expect(cancelled.cleanedUp).toBe(true);
+  }, 60_000);
+
+  it("gives the page its whole time however long the browser takes to start", async () => {
+    await withSlowStart(7, async () => {
+      const r = await runJob(await claimFor("/listing-a", { timeoutMs: 1_000 }), SECRET);
+      expect(r.outcome, JSON.stringify(r.outcome)).toMatchObject({ kind: "found", extracted: { reference: "FC-2027-014" } });
+      expect(r.cleanedUp).toBe(true);
+    });
+  }, 60_000);
+
+  it("leaves no browser running when a person cancels while it is still starting", async () => {
+    await withSlowStart(2, async (pid) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 500);
+      const r = await runJob(await claimFor("/listing-a"), SECRET, { signal: controller.signal });
+      expect(r.outcome).toMatchObject({ kind: "failed", why: "Cancelled by a person." });
+      expect(r.cleanedUp).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      expect(running(pid())).toBe(false);
+    });
   }, 60_000);
 });
