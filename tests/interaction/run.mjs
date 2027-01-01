@@ -1780,8 +1780,10 @@ await check("marketing Playbook: a chosen goal says it is unsaved, Confirm sends
   same(sent.name, "marketing:saveSetup", "the function called");
   same(sent.args.goals.length, 1, "goals sent");
   await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. once the new revision is in");
-  await page.getByText("Confirmed").first().waitFor();
   same(await page.getByRole("group", { name: "Goals" }).getByRole("checkbox", { checked: true }).count(), 1, "goals chosen after saving");
+  // Who confirmed it, and when, stands on the Playbook's first page.
+  await page.getByRole("button", { name: "Back to the Playbook" }).click();
+  await page.getByText("Confirmed").first().waitFor();
 });
 
 await check("marketing Playbook without a plan: every section still opens to read, and its answers are locked", async (page) => {
@@ -2116,7 +2118,7 @@ await check(
     await open(page, "sales");
     const tab = await page.getByRole("tab").first().evaluate((node) => getComputedStyle(node).transitionProperty);
     same(tab, "none", "a tab's transition");
-    const step = await page.getByRole("button", { name: /Reminder 1/ }).first().evaluate((node) => getComputedStyle(node).transitionProperty);
+    const step = await page.getByRole("button", { name: /Reminder 1/ }).first().evaluate((node) => getComputedStyle(node.firstElementChild).transitionProperty);
     same(step, "none", "a step's transition");
   },
   { reducedMotion: "reduce" },
