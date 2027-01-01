@@ -27,3 +27,13 @@ export function movedChat(query: Query): string {
   const link = chatLink({ kind: "new", to: isRecipient(agent) ? agent : SELESTIAL, from });
   return words ? `${link}${link.includes("?") ? "&" : "?"}draft=${encodeURIComponent(words)}` : link;
 }
+
+/**
+ * Where a request for one of them is sent, or null for any other address. The proxy asks (src/proxy.ts), because a page's own
+ * `redirect()` under a layout that streams is carried out by the browser. The pages keep it for moves made inside the app.
+ */
+export function movedAddress(pathname: string, search: URLSearchParams): string | null {
+  const path = pathname.replace(/\/$/, "");
+  const to = path === "/app/chats" ? movedHistory : path === "/app/agents/chat" ? movedChat : null;
+  return to && to(Object.fromEntries([...new Set(search.keys())].map((key) => [key, search.getAll(key).length > 1 ? search.getAll(key) : search.get(key)!])));
+}
