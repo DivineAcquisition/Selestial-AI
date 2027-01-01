@@ -120,12 +120,23 @@ async function backend(issuer, tls, relay) {
   const set = await fetch(`${BACKEND}/api/v1/update_environment_variables`, { method: "POST", headers: { authorization: `Convex ${key}`, "content-type": "application/json" }, body: JSON.stringify({ changes: Object.entries(settings).map(([name, value]) => ({ name, value })) }) });
   if (!set.ok) throw new Error(`The backend refused its settings: ${set.status} ${await set.text()}`);
   await run("npx", ["convex", "deploy", "--yes", "--codegen", "disable", "--typecheck", "disable"], { env: { ...bare, CONVEX_SELF_HOSTED_URL: BACKEND, CONVEX_SELF_HOSTED_ADMIN_KEY: key } });
+  await settled();
   const admin = new ConvexHttpClient(BACKEND);
   admin.setAdminAuth(key);
+  /** Getting ready, before the day. A new backend limits what is written a second, and may still be writing its indexes. */
+  const prepare = async (name, args) => {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await admin.mutation(name, args);
+      } catch (error) {
+        if (!String(error?.message ?? error).includes("TooManyWrites") || tries >= 20) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
+  };
   // Launch is on sale, as it is live. Its release is recorded against a member of staff.
-  await admin.mutation("staff:grant", { email: "ops@selestial.test", name: "Ops", role: "admin" });
-  await admin.mutation("subscriptions:launchEssentialsOnce", {});
-  await settled();
+  await prepare("staff:grant", { email: "ops@selestial.test", name: "Ops", role: "admin" });
+  await prepare("subscriptions:launchEssentialsOnce", {});
 }
 
 let app = null;
