@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, loseJob, person, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import { PLAN_FEATURES, planIdFromAutumn, planIncludesFeature } from "./lib/billing/catalog";
 import { domainFrom, textOf } from "./lib/sso/domain";
 import { testProblem } from "./lib/sso/clerk";
 
@@ -197,6 +198,24 @@ describe("who may", () => {
     await tested(ready);
     for (const ask of [api.singleSignOn.turnOn] as const) expect(await refusal(stale.mutation(ask, ready.c))).toMatch(/confirm it's you/);
     expect(await refusal(stale.mutation(api.singleSignOn.saveIdentity, { ...ready.c, metadata: XML }))).toMatch(/confirm it's you/);
+  });
+
+  // Expand and Enterprise (which reads as Expand) have it, the Owner's decision. Until it is released only a test backend shows it.
+  it("is offered by the plan once released, and by hand until then", async () => {
+    const s = await setUp("brightside.com", { offered: false });
+    const offered = async (plan: "operate" | "expand") => {
+      await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan }));
+      return (await s.as.query(api.singleSignOn.view, s.c)).offered;
+    };
+    expect([planIdFromAutumn("enterprise_brightside"), planIncludesFeature("expand", "single_sign_on"), planIncludesFeature("operate", "single_sign_on")]).toEqual(["expand", true, false]);
+    expect(await offered("expand")).toBe(PLAN_FEATURES.single_sign_on.built);
+    vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_x");
+    vi.stubEnv("UNRELEASED_FEATURES", "single_sign_on");
+    expect([await offered("operate"), await offered("expand")]).toEqual([false, true]);
+    await s.as.mutation(api.singleSignOn.start, { ...s.c, domain: "brightside.com" });
+    // A plan without it: nothing new can be set up, and what is there can still be seen and turned off.
+    expect(await offered("operate")).toBe(false);
+    expect(await s.view()).toMatchObject({ domain: "brightside.com" });
   });
 
   it("can't change the provider while people sign in through it", async () => {
