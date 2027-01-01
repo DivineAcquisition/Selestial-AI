@@ -14,8 +14,10 @@ import { payToken } from "../../../convex/lib/finance/payLinks";
 import { linkToken } from "../../../convex/lib/sales/links";
 import { blankSpec } from "../../../convex/lib/services/spec";
 
+/** Convex gives every hosted deployment its address. One on this machine has a local address, or none when it was started without (CI). */
 function throwaway() {
-  if (environment() === "production" || !/^http:\/\/(127\.0\.0\.1|localhost):/.test(deploymentName() ?? "")) throw new Error("Only a backend on this machine.");
+  const name = deploymentName();
+  if (environment() === "production" || (name !== null && !/^http:\/\/(127\.0\.0\.1|localhost):/.test(name))) throw new Error("Only a backend on this machine.");
 }
 const DAY = 24 * 60 * 60_000;
 /** The most one document may hold in Convex. */
