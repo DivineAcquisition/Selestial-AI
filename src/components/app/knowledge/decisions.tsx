@@ -90,7 +90,7 @@ function Measures({ report }: { report: Report }) {
         </div>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[34rem] text-left text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
               <th className="py-1 pr-3 font-medium">Agent</th>

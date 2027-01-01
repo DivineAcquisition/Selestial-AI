@@ -600,11 +600,11 @@ function DraftEditor({ detail }: { detail: Detail }) {
                 <div className="grid grid-cols-3 gap-2 sm:contents">
                   <label className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">Qty</span>
-                    <NumberField value={line.qtyText} onChange={(text) => update(line.id, { qtyText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+                    <NumberField value={line.qtyText} onChange={(text) => update(line.id, { qtyText: text })} className="w-full min-w-0 [&_input]:text-right" precision={2} />
                   </label>
                   <label className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">{line.kind === "discount" ? "Amount off" : "Price"}</span>
-                    <NumberField value={line.priceText} placeholder="0.00" onChange={(text) => update(line.id, { priceText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+                    <NumberField value={line.priceText} placeholder="0.00" onChange={(text) => update(line.id, { priceText: text })} className="w-full min-w-0 [&_input]:text-right" precision={2} />
                   </label>
                   <span className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">Amount</span>
@@ -669,7 +669,7 @@ function DraftEditor({ detail }: { detail: Detail }) {
         {depositOn ? (
           <label className="grid max-w-48 gap-1 text-sm">
             <span className="font-medium text-strong">Deposit</span>
-            <NumberField value={deposit} placeholder="50.00" onChange={(text) => (setDeposit(text), touch())} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+            <NumberField value={deposit} placeholder="50.00" onChange={(text) => (setDeposit(text), touch())} precision={2} />
           </label>
         ) : null}
         <label className="grid gap-1 text-sm">

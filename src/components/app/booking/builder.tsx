@@ -214,7 +214,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     <div className="grid gap-4">
       {/* Top bar */}
       <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
           <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
