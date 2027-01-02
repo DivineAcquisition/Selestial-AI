@@ -119,6 +119,8 @@ it("every function open to someone who keeps the books is listed, and names a ca
     clientBilling: "credit summary",
     expenses: "addExpense addReceipts applyRules expense generateUploadUrl importStatement linkOptions overview recordMany rules saveExpense saveRule statementPreview voidExpense",
     finance: "createInvoice invoice invoiceSources invoices overview recordPayment saveDraft settings statement voidInvoice voidPreview",
+    // Read over Revenue's own records. `askBank` asks the provider what became of a charge, and `runCheck` adds the records up.
+    recurringMoney: "askBank bill bills checks forPlan prepareMoney runCheck scheduled series summary",
   };
   const dir = join(process.cwd(), "convex");
   const found: Record<string, string> = {};

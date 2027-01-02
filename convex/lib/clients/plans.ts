@@ -70,7 +70,8 @@ export function pausedNow(plan: Pick<Doc<"servicePlans">, "bookedThrough">, paus
  */
 export function endedNow(plan: Pick<Doc<"servicePlans">, "bookedThrough" | "kind" | "state">, endsOn: string, today: string): "active" | "ended" {
   const reached = plan.bookedThrough !== undefined && endsOn <= addDays(plan.bookedThrough, 1);
-  return plan.kind === "recurring" && plan.state === "active" && !reached && endsOn > today ? "active" : "ended";
+  // Ending tomorrow is ending now: there is no day between to book.
+  return plan.kind === "recurring" && plan.state === "active" && !reached && endsOn > addDays(today, 1) ? "active" : "ended";
 }
 
 /** The price agreed for a day: the plan's own, or the last change to it that had started by then. */

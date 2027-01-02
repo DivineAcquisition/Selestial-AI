@@ -39,7 +39,7 @@ const PLACES: readonly [RegExp, AuditArea][] = [
   [/^(clientConversations|inbox|sms|texting|businessTexting|managedEmail|email|notices|notifications|communications|messag)/, "messages"],
   [/^(jobs|assignments|dispatch|coverage|crews|fieldOps|fieldTime|calendar|commercialFacilities|commercialWorkOrders|commercialReports|commercialSupplies|commercialInspections|schedule|quality|routes)/, "schedule"],
   [/^(cleaner|personnel|availability|workforce|coaching|subcontract|myWork|portal|teamDirectory)/, "cleaners"],
-  [/^(clients|clientImports|clientProperties|servicePlans|customers|properties|propertyPrices|plans|clientCare|retention|care|recurring|contacts)/, "clients"],
+  [/^(clients|clientImports|clientProperties|servicePlans|customers|properties|propertyPrices|plans|clientCare|retention|care|recurring|memberships|planLinks|contacts)/, "clients"],
   [/^(agent|tasks|approval|permissions|controls|configurationPlans|configure|objectives|workflow|chatArtifacts|learning|knowledge|activation|impact|performance|valueReport|standingGrants|ai$|ai[A-Z]|setupWork|setupPreview)/, "agents"],
   [/^(consent|compliance|dataRights|companyDeletion|trust|support|fileChecks|operations|auditLog)/, "privacy"],
   [/^(companies|services|setup|checklists?|businessRules|settings|mobile|waitlist|acquisition)/, "business"],

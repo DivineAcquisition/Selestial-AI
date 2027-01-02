@@ -311,6 +311,14 @@ export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason:
   return true;
 }
 
+/** A person changed the plan: whatever was prepared for it before this is out of date, and Recurring works it out again. */
+export async function salesPlanChanged(ctx: MutationCtx, planId: Id<"recurringPlans">) {
+  const plan = await ctx.db.get(planId);
+  if (!plan) return;
+  await ctx.db.patch(planId, { changes: (plan.changes ?? 0) + 1 });
+  await markSales(ctx, plan);
+}
+
 /**
  * What changing the future from `effectiveFrom` does to visits already made: the scheduled ones it
  * replaces and whether a cleaner had accepted each. Completed visits and their invoices are never touched.

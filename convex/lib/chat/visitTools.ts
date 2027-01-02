@@ -15,6 +15,7 @@ import { dispatchSettings } from "../dispatch/settings";
 import { previewCancelled, previewMoved, type ClientNotice } from "../notices/visitChange";
 import { loadPlan, previewPlanChange, type PlanView } from "../retention/planChanges";
 import { PLAN_CHANGES, type PlanRef } from "../retention/schema";
+import { controlOn } from "../recurring/controls";
 import { isOwner } from "../roles";
 import { clock } from "../time";
 import { nameOf, when } from "./describe";
@@ -25,6 +26,7 @@ import { attempt, perform, refused, rehearse, type ScreenArgs } from "./screens"
 import { quoteInputField, toQuoteInput } from "./serviceTools";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
+const NO_AGENT_CHANGES = "The Owner switched off changes from agents in Recurring's settings. Say what you would change, and let a person make it there.";
 const MINUTE = 60_000;
 const SCHEDULE = { href: "/app/schedule", label: "Open the schedule" };
 const TELL = choice("notify sends the client the company's notice. told: they already know. none: say nothing. Ask unless it's plain.", ["notify", "told", "none"]);
@@ -325,6 +327,7 @@ export const VISIT_TOOLS: ChatTool[] = [
     },
     preview: (ctx, args) =>
       attempt(async () => {
+        if (!(await controlOn(ctx, ctx.company._id, "agent_actions"))) return refused(NO_AGENT_CHANGES);
         const change = await planChange(ctx, args);
         if (!change) return refused("No such plan in this company. get_record on the client lists its plans.");
         if (change.preview.blocked) return refused(change.preview.blocked);
@@ -332,6 +335,8 @@ export const VISIT_TOOLS: ChatTool[] = [
       }),
     run: (ctx, args) =>
       attempt(async () => {
+        // Read again here: it may have been switched off between the question and the yes.
+        if (!(await controlOn(ctx, ctx.company._id, "agent_actions"))) return refused(NO_AGENT_CHANGES);
         const change = await planChange(ctx, args);
         if (!change) return refused("No such plan in this company.");
         const done = await perform(ctx, "retentionAgent.requestChange", { plan: change.ref, ...change.input, shown: change.preview.shown as Id<"jobs">[], reason: args.reason as string | undefined });

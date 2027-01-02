@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { booksMutation, booksQuery, ownerMutation as anyOwnerMutation, type MemberAccess } from "./lib/builders";
+import { areaBuilders, booksMutation, booksQuery, type MemberAccess } from "./lib/builders";
 import { nextMonth } from "./lib/booking/repeat";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -27,6 +27,8 @@ import { addDays } from "./lib/sales/cadence";
 import { todayIn } from "./lib/sales/plans";
 import { text } from "./lib/text";
 import { startOfDate } from "./lib/time";
+
+const { ownerMutation } = areaBuilders("finance");
 
 type Ctx = QueryCtx & MemberAccess;
 const DAY = 86_400_000;
@@ -368,8 +370,7 @@ export const forPlan = booksQuery({
 });
 
 /** Takes back the permission to charge this plan's card. What is owed is still owed, and is asked for by link. */
-export const stopCard = anyOwnerMutation({
-  area: "finance",
+export const stopCard = ownerMutation({
   whileLocked: true,
   args: { ref: v.string() },
   handler: async (ctx, args) => {
@@ -524,8 +525,7 @@ export const checks = booksQuery({
 });
 
 /** The Owner found out what happened and says so. Nothing about the money changes here. */
-export const settleDifference = anyOwnerMutation({
-  area: "finance",
+export const settleDifference = ownerMutation({
   args: { differenceId: v.id("moneyDifferences"), resolution: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");

@@ -21,14 +21,16 @@ import { addDays } from "../agreements/store";
 import { localParts } from "../availability";
 import { refreshClient } from "../clients/directory";
 import { joinPause } from "../clients/pauses";
-import { bookAhead, pausedNow, upcomingPlanVisits } from "../clients/plans";
+import { bookAhead, endedNow, pausedNow, upcomingPlanVisits } from "../clients/plans";
 import { money } from "../dispatch/pay";
 import { tellCrewTogether, type Displaced } from "../dispatch/displaced";
 import { recordEvent, type Actor } from "../events";
 import { knownStarts, tellPlanChanged, type PlanChange as ClientPlanChange } from "../notices/visitChange";
 import { cancelVisit } from "../jobs/visits";
+import { controlOn } from "../recurring/controls";
+import { markService } from "../recurring/project";
 import { cadenceLabel, localInstant } from "../sales/cadence";
-import { cancelVisitJob, futureVisits, generateVisits, pausedPlan, replaceFrom, versionFor, versionsOf } from "../sales/plans";
+import { cancelVisitJob, futureVisits, generateVisits, pausedPlan, replaceFrom, salesPlanChanged, versionFor, versionsOf } from "../sales/plans";
 import { clock, dayName } from "../time";
 import type { PlanChange, PlanRef } from "./schema";
 
@@ -282,8 +284,13 @@ export type PlanChangeSpec = NonNullable<Doc<"retentionActions">["planChange"]>;
 export async function carryOutPlanChange(ctx: MutationCtx, company: Doc<"companies">, customerId: Id<"customers">, change: PlanChangeSpec, actor: Actor, via: "retention" | "client_care"): Promise<{ ok: boolean; detail: string; retry?: boolean }> {
   const shown = (await knownStarts(ctx, (await Promise.all(change.shown.map((id) => ctx.db.get(id)))).filter((job): job is Doc<"jobs"> => job !== null))).sort((a, b) => a - b);
   const displaced: Displaced[] = [];
+  // An agent acting by itself, which the Owner can switch off at any time. Read here, in the step that makes the change, so one
+  // that was already on its way stops too. What a person approved is that person's.
+  if (actor.kind === "agent" && !(await controlOn(ctx, company._id, "agent_actions"))) return { ok: false, detail: "The Owner switched off changes from agents in Recurring. A person can make this change." };
   const outcome = await changePlan(ctx, company, customerId, change, actor, via, displaced);
   if (!outcome.ok) return outcome;
+  if (change.plan.kind === "service") await markService(ctx, { _id: change.plan.id, companyId: company._id });
+  else await salesPlanChanged(ctx, change.plan.id);
   // Everyone this takes off a crew hears of it once, however many visits went.
   await tellCrewTogether(ctx, company._id, displaced, actor);
   const words = clientWords(change, shown, company.timezone);
@@ -361,7 +368,7 @@ async function changePlan(ctx: MutationCtx, company: Doc<"companies">, customerI
       return { ok: true, detail: `Service resumed. ${booked.booked} ${booked.booked === 1 ? "visit was" : "visits were"} booked ahead.${booked.problems.length ? ` ${booked.problems.length} could not be booked; Dispatch has a task.` : ""}` };
     }
     for (const job of visits) await cancelVisit(scoped, job, `Service ended ${who}: ${reason}`.slice(0, 500), actor, false, displaced);
-    await ctx.db.patch(record._id, { state: "ended", endsOn: preview.from!, ...bump });
+    await ctx.db.patch(record._id, { state: endedNow(record, preview.from!, today), endsOn: preview.from!, ...bump });
     await recordEvent(ctx, { companyId: company._id, type: "plan.ended", actor, subject, data: { from: preview.from!, cancelled: visits.length, via } });
     await refreshClient(ctx, record.customerId);
     return { ok: true, detail: `Service ended on ${preview.from}. ${visits.length} ${visits.length === 1 ? "visit was" : "visits were"} cancelled. Completed visits and issued invoices are unchanged.` };
@@ -406,7 +413,9 @@ async function changePlan(ctx: MutationCtx, company: Doc<"companies">, customerI
     await ctx.db.patch(found.visit._id, { state: "cancelled", exception: "Plan ended", updatedAt: Date.now() });
     cancelled += 1;
   }
-  await ctx.db.patch(record._id, { endDate: preview.from!, status: "ended", endedReason: reason.slice(0, 300), updatedAt: Date.now() });
+  // `from` is the first day without service. Until then the days before it go on being booked, as when the plan's own page ends it.
+  const last = addDays(preview.from!, -1);
+  await ctx.db.patch(record._id, { endDate: last, ...(last <= today ? { status: "ended" as const } : {}), endedReason: reason.slice(0, 300), updatedAt: Date.now() });
   await recordEvent(ctx, { companyId: company._id, type: "recurring_plan.ended", actor, subject, data: { lastDate: preview.from!, cancelled, via } });
   await refreshClient(ctx, record.customerId);
   return { ok: true, detail: `Service ended on ${preview.from}. ${cancelled} ${cancelled === 1 ? "visit was" : "visits were"} cancelled. Completed visits and issued invoices are unchanged.` };

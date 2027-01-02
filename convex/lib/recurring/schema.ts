@@ -210,7 +210,8 @@ export const recurringTables = {
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_status", ["companyId", "status", "firstSeenAt"])
     .index("by_company_money_status", ["companyId", "money", "status", "firstSeenAt"])
-    .index("by_ref_status", ["ref", "status"]),
+    .index("by_ref_status", ["ref", "status"])
+    .index("by_status_code", ["status", "code", "firstSeenAt"]),
 
   recurringControls: defineTable({
     companyId: v.id("companies"),
@@ -443,6 +444,7 @@ export const recurringTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_invoice", ["invoiceId", "status"])
+    .index("by_status", ["status", "firstSeenAt"])
     .index("by_company_status", ["companyId", "status", "firstSeenAt"]),
 
   /** What recurring clients paid, a day at a time, worked out from the payments and refunds themselves. */

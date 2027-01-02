@@ -33,7 +33,7 @@ import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/fin
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
 import { invoiceLineValidator, MANUAL_METHODS, paymentMethodValidator, type InvoiceLine, type PaymentMethod } from "./lib/finance/schema";
 import { companyServices } from "./lib/finance/services";
-import { dueAfterDays, endOfLocalDate, invoiceNumber, localDateKey, periodRange, periodValidator, settingsOf, settingsRow } from "./lib/finance/settings";
+import { dueAfterDays, endOfLocalDate, invoiceNumber, localDateKey, periodRange, periodValidator, settingsOf, settingsRow, termsDaysFor } from "./lib/finance/settings";
 import { stripeConfig } from "./lib/finance/stripe";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
@@ -693,7 +693,7 @@ export const invoice = booksQuery({
       credits: rows.credits.sort((a, b) => b.at - a.at).map((c) => ({ id: c._id, amountCents: c.amountCents, reason: c.reason, at: c.at, reversed: c.reversed ? { at: c.reversed.at, reason: c.reversed.reason } : null, fromRefund: c.refundId !== undefined })),
       timeline,
       taxSettings: { rateBps: settings.taxRateBps, label: settings.taxLabel },
-      termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
+      termsDueDate: localDateKey(dueAfterDays(now, await termsDaysFor(ctx, invoice, settings), tz), tz),
       /** The customer agreed to have the rest charged to the card they paid with (lib/finance/savedCard.ts). */
       savedCard: await savedCardView(ctx, invoice, rows.payments),
       /** The hold on the customer's card for this visit, with what may be done about it (lib/finance/holds.ts). */
@@ -1070,7 +1070,7 @@ export const issueInvoice = ownerMutation({
     const tz = ctx.company.timezone;
     const row = await settingsRow(ctx, ctx.companyId);
     const settings = settingsOf(row);
-    const dueAt = args.dueDate ? endOfLocalDate(args.dueDate, tz) : dueAfterDays(now, settings.paymentTermsDays, tz);
+    const dueAt = args.dueDate ? endOfLocalDate(args.dueDate, tz) : dueAfterDays(now, await termsDaysFor(ctx, invoice, settings), tz);
     if (dueAt < startOfLocalDay(now, tz)) throw userError("The due date can't be in the past.");
     const number = invoiceNumber(settings);
     if (row) await ctx.db.patch(row._id, { nextInvoiceNumber: settings.nextInvoiceNumber + 1 });
@@ -1110,7 +1110,7 @@ export const requestBalance = ownerMutation({
     const now = Date.now();
     const tz = ctx.company.timezone;
     const settings = settingsOf(await settingsRow(ctx, ctx.companyId));
-    const dueAt = args.dueDate ? endOfLocalDate(args.dueDate, tz) : dueAfterDays(now, settings.paymentTermsDays, tz);
+    const dueAt = args.dueDate ? endOfLocalDate(args.dueDate, tz) : dueAfterDays(now, await termsDaysFor(ctx, invoice, settings), tz);
     if (dueAt < startOfLocalDay(now, tz)) throw userError("The due date can't be in the past.");
     await ctx.db.patch(invoice._id, { balanceRequestedAt: now, dueAt, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "invoice.balance_requested", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.balanceCents } });

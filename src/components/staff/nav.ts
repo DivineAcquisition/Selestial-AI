@@ -73,6 +73,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     label: "Reliability & security",
     items: [
       { href: "/staff/operations", label: "Operations", hint: "Platform condition, incidents, agent health, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts reliability overview availability agent health recovery audit activity integrations connections" },
+      { href: "/staff/recurring", label: "Recurring health", hint: "Booking, billing and charges for companies' repeating clients that fell behind", icon: Activity, keywords: "recurring plans memberships schedule unconfirmed charges reconciliation replay" },
       { href: "/staff/reliability", label: "Reliability", hint: "Held and refused files, and failures screens reported", icon: Activity, keywords: "reliability files intake quarantine scanner virus malware legacy errors failures screens client" },
       { href: "/staff/security", label: "Security", hint: "Sign-in, refused access, permission, credential, staff and support events", icon: ShieldCheck, keywords: "security events audit log sign-in failed authentication unauthorized access permissions roles credentials api keys webhooks signature support sessions exports deletion virus abuse disputes refunds" },
       { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },

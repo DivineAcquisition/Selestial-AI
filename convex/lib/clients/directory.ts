@@ -17,6 +17,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { phoneKeyOf } from "../compliance/recipients";
 import { recordEvent, type Actor } from "../events";
+import { markCustomer } from "../recurring/project";
 import type { ClientView, Relationship } from "./schema";
 
 const YEAR = 365 * 24 * 60 * 60 * 1000;
@@ -133,6 +134,7 @@ export async function refreshClient(ctx: MutationCtx, customerId: Id<"customers"
     for (const row of old) await ctx.db.delete(row._id);
     return;
   }
+  await markCustomer(ctx, customer);
   // The phone key follows the phone, whichever path changed it, so texts from the client find them by index.
   const phoneKey = phoneKeyOf(customer.phone);
   if (customer.phoneKey !== phoneKey) await ctx.db.patch(customer._id, { phoneKey });

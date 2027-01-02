@@ -63,6 +63,23 @@ export function settingsOf(row: Doc<"financeSettings"> | null): FinanceSettings 
   };
 }
 
+/**
+ * How many days a client has to pay this invoice: what their commercial contract says, when it is for work under one, and the
+ * company's own terms otherwise. A contract signed for 30 days was sent due in 7, because only the company's were read.
+ */
+export async function termsDaysFor(ctx: QueryCtx | MutationCtx, invoice: Pick<Doc<"invoices">, "companyId" | "contractFee" | "monthly">, settings: Pick<FinanceSettings, "paymentTermsDays">): Promise<number> {
+  const plan = invoice.contractFee ? null : invoice.monthly ? await ctx.db.get(invoice.monthly.planId) : null;
+  const contractId = invoice.contractFee?.contractId ?? plan?.contractId;
+  const contract = contractId ? await ctx.db.get(contractId) : null;
+  if (!contract || contract.companyId !== invoice.companyId) return settings.paymentTermsDays;
+  const accepted = await ctx.db
+    .query("proposalVersions")
+    .withIndex("by_proposal_version", (q) => q.eq("proposalId", contract.proposalId).eq("version", contract.proposalVersion))
+    .first();
+  const days = (accepted?.content as { terms?: { netDays?: unknown } } | undefined)?.terms?.netDays;
+  return typeof days === "number" && Number.isInteger(days) && days >= 0 && days <= 365 ? days : settings.paymentTermsDays;
+}
+
 /** "2026-11-17" on the company's clock. */
 export function localDateKey(at: number, timezone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));

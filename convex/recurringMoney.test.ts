@@ -1,103 +1,21 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Recurring money from the booking page to the ledger, against the brief's own numbers (R01, R02, R07, R08, R14, R15;
+ * Recurring money from the booking page to the ledger, against the brief's own numbers (R01, R02, R07, R08, R15;
  * docs/recurring/05-money.md). What Stripe was asked is counted at the stand-in, apart from what the app says it did.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accept, BOOKING_ENV, choosePolicy, connectStripe, editForm, giveDetails, records, see } from "../tests/bookingHarness";
-import { fakeStripe } from "../tests/fakeStripe";
-import { NOW, refusal, type T } from "../tests/harness";
-import { alsoOffer, chooseOn, DEEP, flatSpec, HALF, openDay, planShop, toCalendar } from "../tests/offerHarness";
+import { records } from "../tests/bookingHarness";
+import { refusal } from "../tests/harness";
+import { agrees, DAY, enrolled, finish, money, moneyEnv, soon, stripe, taken, visits } from "../tests/recurringMoneyHarness";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
-const DAY = 86_400_000;
-let stripe = fakeStripe();
-let keys = 0;
 vi.setConfig({ testTimeout: 60_000 });
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-  for (const [name, value] of Object.entries(BOOKING_ENV)) vi.stubEnv(name, value);
-  vi.stubEnv("RECURRING_WORKSPACE", "on");
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllEnvs();
-  setStripeTransportForTests(null);
-});
-type Shop = Awaited<ReturnType<typeof planShop>>["c"];
-const soon = async (t: T, turns = 10) => {
-  for (let i = 0; i < turns; i += 1) {
-    vi.advanceTimersByTime(5);
-    await t.finishInProgressScheduledFunctions();
-  }
-};
-const pay = async (t: T, token: string, key = `client-key-${(keys += 1)}-0000`) => {
-  const result = await t.mutation(api.bookingSessions.startPayment, { token, clientKey: key });
-  if (!("paymentId" in result)) throw new Error(result.refused);
-  await soon(t);
-  return result.paymentId as Id<"payments">;
-};
-const settled = async (t: T, paymentId: Id<"payments">) => {
-  stripe.settle((await t.run((ctx) => ctx.db.get(paymentId)))!.stripe!.paymentIntentId!, "succeeded");
-  await t.action(internal.financeStripe.syncPayment, { paymentId });
-  await soon(t);
-};
-/** What the bank really took, by its own list. */
-const taken = () => [...stripe.state.intents.values()].filter((pi) => pi.status === "succeeded").map((pi) => pi.amount);
-
-/** $185 every 14 days, the first visit a $249 deep clean with $50 down. */
-async function enrolled() {
-  stripe = fakeStripe();
-  setStripeTransportForTests(stripe.fetch);
-  const { t, c } = await planShop(flatSpec({ name: "Home clean", pricing: { method: "fixed", amountCents: 18_500, laborMinutes: 120 }, modifiers: { ...flatSpec().modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "fixed", value: 0 } }] } } }));
-  await connectStripe(c, stripe, () => t.finishAllScheduledFunctions(vi.runAllTimers));
-  await choosePolicy(c, { ...HALF, kind: "deposit_fixed", cents: 5_000 } as never);
-  const deep = await alsoOffer(c, DEEP({ pricing: { method: "fixed", amountCents: 24_900, laborMinutes: 240 } }));
-  await editForm(c, (def) => void (def.services.offered[0]!.repeat!.firstKey = deep));
-  const token = await toCalendar(t, c, { schedule: "every_14_days" });
-  await t.mutation(api.bookingSessions.selectService, { token, serviceKey: c.serviceKey, schedule: "every_14_days", firstKey: deep, addOns: [], answers: {} });
-  await chooseOn(t, token, await openDay(t, token, 1));
-  await accept(t, token);
-  await giveDetails(t, token);
-  await t.mutation(api.bookingSessions.allowAutopay, { token, allow: true, hash: (await see(t, token)).autopay!.hash });
-  // Two presses with the same key, then the notice, the return and the scheduler again.
-  const key = `client-key-${(keys += 1)}-0000`;
-  const [a, b] = await Promise.all([pay(t, token, key), pay(t, token, key)]);
-  expect(a).toBe(b);
-  await settled(t, a);
-  await t.mutation(api.bookingSessions.paymentReturned, { token, paymentId: a });
-  await t.action(internal.financeStripe.syncPayment, { paymentId: a });
-  await soon(t);
-  const plan = (await t.run((ctx) => ctx.db.query("servicePlans").collect()))[0]!;
-  return { t, c, token, plan, ref: `service:${plan._id}` };
-}
-const visits = async (t: T, c: Shop) => (await records(t, c.companyId)).jobs.filter((job) => job.planId).sort((a, b) => a.startsAt - b.startsAt);
-async function finish(t: T, c: Shop, jobId: Id<"jobs">) {
-  await t.run((ctx) => ctx.db.patch(jobId, { status: "in_progress", completionReportedAt: Date.now() }));
-  await c.as.mutation(api.jobs.reviewCompletion, { companyId: c.companyId, jobId, decision: "close" });
-  await soon(t);
-}
-const money = (t: T) => t.run(async (ctx) => ({ invoices: await ctx.db.query("invoices").collect(), payments: await ctx.db.query("payments").collect() }));
-/** Each invoice added up here from its own payments, then the company's, and nothing unexplained on any one of them. */
-async function agrees(t: T, c: Shop, bank: number) {
-  const { invoices, payments } = await money(t);
-  for (const invoice of invoices.filter((row) => row.status !== "void")) {
-    const on = payments.filter((row) => row.invoiceId === invoice._id && row.status === "succeeded");
-    expect(invoice.totals.balanceCents).toBe(invoice.totals.totalCents - invoice.totals.creditedCents - on.reduce((sum, row) => sum + row.amountCents, 0) + invoice.totals.refundedCents);
-  }
-  expect(payments.filter((row) => row.status === "succeeded").reduce((sum, row) => sum + row.amountCents, 0)).toBe(bank);
-  expect(taken().reduce((sum, cents) => sum + cents, 0)).toBe(bank);
-  await c.as.mutation(api.recurringMoney.runCheck, { companyId: c.companyId });
-  await soon(t, 30);
-  const check = await c.as.query(api.recurringMoney.checks, { companyId: c.companyId });
-  expect(check.last).toMatchObject({ state: "done", different: 0 });
-  expect(check.open).toEqual([]);
-}
+let restore: () => void;
+beforeEach(() => void (restore = moneyEnv()));
+afterEach(() => restore());
 
 describe("R01 and R02: a $249 first clean with $50 down, then $185 every two weeks", () => {
   it("is one plan, one first visit and one deposit, and comes to $4,874 over 26 visits", async () => {
@@ -259,5 +177,14 @@ describe("A check that does its own arithmetic", () => {
     await soon(t, 30);
     const { open } = await c.as.query(api.recurringMoney.checks, { companyId: c.companyId });
     expect(open.map((row) => [row.kind, row.foundCents - row.expectedCents]).sort((x, y) => Number(x[1]) - Number(y[1]))).toEqual([["totals", -700], ["totals", 700]]);
+  });
+
+  it("goes on by itself when a look stopped part way, so nobody is left waiting on it", async () => {
+    const { t, c } = await enrolled();
+    const checkId = await t.run((ctx) => ctx.db.insert("moneyChecks", { companyId: c.companyId, state: "running", checked: 0, different: 0, trigger: "person", startedAt: Date.now(), updatedAt: Date.now() }));
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    await t.mutation(internal.recurringSweep.resume, {});
+    await soon(t, 20);
+    expect((await t.run((ctx) => ctx.db.get(checkId)))!.state).toBe("done");
   });
 });

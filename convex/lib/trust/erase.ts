@@ -357,6 +357,19 @@ async function eraseEmailConversations(ctx: Ctx, linked: Doc<"emailThreads">[], 
 const emailWords = (erased: { threads: number; emails: number }) =>
   `${erased.threads} email conversation${erased.threads === 1 ? "" : "s"} and ${erased.emails} email${erased.emails === 1 ? "" : "s"} received blanked; attachments deleted.`;
 
+/** Recurring's list repeats a client's name and address to search by, and their own page holds what they wrote there. */
+async function eraseRecurring(ctx: Ctx, customerId: Id<"customers">): Promise<EraseStep> {
+  const plans = await ctx.db.query("recurringPlanIndex").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customerId)).take(MAX_ROWS);
+  const links = await ctx.db.query("planLinks").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customerId)).take(MAX_ROWS);
+  const asks = (await Promise.all(plans.map((row) => ctx.db.query("planAsks").withIndex("by_company_ref", (q) => q.eq("companyId", ctx.companyId).eq("ref", row.ref)).take(MAX_ROWS)))).flat();
+  for (const row of plans) await ctx.db.patch(row._id, { client: ERASED_CUSTOMER, sortName: `${ERASED_CUSTOMER.toLowerCase()} ${row.ref}`, address: "Erased address", searchText: "" });
+  for (const row of links) if (!row.revoked) await ctx.db.patch(row._id, { revoked: { at: Date.now(), by: "system", reason: "The client was erased." }, updatedAt: Date.now() });
+  for (const row of asks) if ("words" in row.ask) await ctx.db.patch(row._id, { ask: { ...row.ask, words: "" } as Doc<"planAsks">["ask"], answer: undefined });
+  const drafts = (await ctx.db.query("recurringDrafts").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).filter((row) => row.customerId === customerId);
+  for (const row of drafts) await ctx.db.patch(row._id, { scopeNote: undefined, ...(row.status === "open" ? { status: "dropped" as const } : {}), updatedAt: Date.now() });
+  return { step: "Recurring plans", state: "done", detail: `${plans.length} plan${plans.length === 1 ? "" : "s"} in Recurring no longer name or find them; ${links.length} private page${links.length === 1 ? "" : "s"} closed.` };
+}
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
@@ -365,6 +378,8 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
 
   await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, phoneKey: "", preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
   steps.push({ step: "Customer details", state: "done", detail: "Name replaced with \"Erased customer\"; email, phone, preferences and notes removed; the customer is archived." });
+
+  steps.push(await eraseRecurring(ctx, customer._id));
 
   const contacts = await ctx.db
     .query("clientContacts")

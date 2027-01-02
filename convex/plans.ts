@@ -25,7 +25,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { cadenceValidator } from "./lib/sales/schema";
 import { cadenceLabel, cadenceProblem, cadenceRate, localInstant, type Cadence } from "./lib/sales/cadence";
-import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, moveSoldVisits, pausedPlan, pauseOf, replaceFrom, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
+import { cancelVisitJob, closeDateTask, draftMonthlyInvoice, futureVisits, generateVisits, isDate, moveSoldVisits, pausedPlan, pauseOf, replaceFrom, salesPlanChanged, todayIn, versionFor, versionsOf } from "./lib/sales/plans";
 import { priceChoice } from "./lib/sales/pricing";
 import { pricingSchedule } from "./lib/sales/cadence";
 import { quoteInputValidator } from "./lib/services/schema";
@@ -45,14 +45,6 @@ function same(plan: Doc<"recurringPlans">, prepared: Prepared, touched: readonly
   if (!prepared) return;
   const ids = (rows: readonly string[]) => [...rows].sort().join(",");
   if (prepared.revision !== `p${plan.currentVersion}.${plan.changes ?? 0}` || ids(prepared.shown) !== ids(touched.map((row) => row.job._id))) throw userError(STALE);
-}
-
-/** A person changed the plan: whatever was prepared for it before this is out of date. */
-async function changed(ctx: MutationCtx, planId: Id<"recurringPlans">) {
-  const plan = await ctx.db.get(planId);
-  if (!plan) return;
-  await ctx.db.patch(planId, { changes: (plan.changes ?? 0) + 1 });
-  await markSales(ctx, plan);
 }
 
 /** How a series reads to its client: "weekly on Tuesday, between 9 and 10 AM". */
@@ -234,7 +226,7 @@ export const skipVisit = companyMutation({
     }
     await ctx.db.patch(visit._id, { state: "skipped", exception: reason, updatedAt: Date.now() });
     await closeDateTask(ctx, visit, `Skipped: ${reason}`, byMember(ctx));
-    await changed(ctx, plan._id);
+    await salesPlanChanged(ctx, plan._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.visit_skipped", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { date: visit.date } });
     const customerNotice = startedAt === null ? null : await tellClient(ctx, plan, { kind: "skip", date: startedAt }, `skip:${visit._id}`, args.client, startedAt);
     return { customerNotice, effect: plan.billing === "per_visit" ? "Nothing is billed for a skipped visit." : "A skipped visit is left out of the month's invoice." };
@@ -264,7 +256,7 @@ export const pause = companyMutation({
       cancelled += 1;
     }
     await ctx.db.patch(plan._id, { ...pausedPlan(plan, joined.pause, reason), updatedAt: Date.now() });
-    await changed(ctx, plan._id);
+    await salesPlanChanged(ctx, plan._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.paused", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { from: args.from, until: args.until ?? null, cancelled } });
     await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));
     const customerNotice = await tellClient(ctx, plan, { kind: "pause", from: noon(args.from, plan.timezone), until: args.until ? noon(addDays(args.until, 1), plan.timezone) : null, dates }, `pause:${plan.updatedAt}`, args.client, dates[0] ?? null);
@@ -283,7 +275,7 @@ export const resume = companyMutation({
     const fresh = (await ctx.db.get(plan._id))!;
     await replaceFrom(ctx, fresh, args.from, "Plan resumed", byMember(ctx));
     const made = await generateVisits(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
-    await changed(ctx, plan._id);
+    await salesPlanChanged(ctx, plan._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.resumed", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { from: args.from, made } });
     const customerNotice = await tellClient(ctx, plan, { kind: "resume", from: noon(args.from, plan.timezone), again: noon(args.from, plan.timezone) }, `resume:${plan.updatedAt}`, args.client, null);
     return { made, customerNotice };
@@ -400,7 +392,7 @@ export const changeFuture = companyMutation({
       });
       // Nothing has changed for the client yet, so nobody is told until the price is approved.
       await ctx.db.patch(versionId, { approvalId });
-      await changed(ctx, plan._id);
+      await salesPlanChanged(ctx, plan._id);
       return { applied: false, waitingForApproval: true, replaced: 0, customerNotice: null };
     }
     const dates = await knownStarts(ctx, (await futureVisits(ctx, plan, args.effectiveFrom)).map(({ job }) => job));
@@ -419,7 +411,7 @@ async function applyVersion(ctx: MutationCtx, plan: Doc<"recurringPlans">, effec
   if (applied) await moveSoldVisits(ctx, plan, applied, actor);
   await ctx.db.patch(plan._id, { currentVersion: version, updatedAt: Date.now() });
   await generateVisits(ctx, (await ctx.db.get(plan._id))!, actor);
-  await changed(ctx, plan._id);
+  await salesPlanChanged(ctx, plan._id);
   await recordEvent(ctx, { companyId: plan.companyId, type: "recurring_plan.changed", actor, subject: { table: "recurringPlans", id: plan._id }, data: { version, effectiveFrom, replaced } });
   return replaced;
 }
@@ -502,7 +494,7 @@ export const end = companyMutation({
     for (const visit of undecided) if (visit.state === "exception") await closeDateTask(ctx, visit, `Plan ended: ${reason}`, byMember(ctx), "cancelled");
     const ended = args.lastDate <= todayIn(plan.timezone);
     await ctx.db.patch(plan._id, { endDate: args.lastDate, ...(ended ? { status: "ended" as const, endedReason: reason } : {}), updatedAt: Date.now() });
-    await changed(ctx, plan._id);
+    await salesPlanChanged(ctx, plan._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recurring_plan.ended", actor: byMember(ctx), subject: { table: "recurringPlans", id: plan._id }, data: { lastDate: args.lastDate, cancelled } });
     await refreshClient(ctx, plan.customerId);
     await tellCrewTogether(ctx, ctx.companyId, displaced, byMember(ctx));

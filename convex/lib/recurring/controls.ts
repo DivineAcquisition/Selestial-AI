@@ -19,7 +19,7 @@ export const recurringOn = (): boolean => process.env.RECURRING_WORKSPACE?.trim(
 
 /**
  * How each switch stands before anyone touches it. What the app already did (booking visits ahead, making invoices,
- * collecting what a client agreed to) is on, so a company that never opens this page sees no change. What is new is off.
+ * collecting what a client agreed to, agents preparing a change for somebody to approve) is on, so a company that never opens this page sees no change. What is new is off.
  */
 export const BEFORE_ANYONE_CHOSE: Record<Control, boolean> = {
   visible: true,
@@ -29,7 +29,7 @@ export const BEFORE_ANYONE_CHOSE: Record<Control, boolean> = {
   collect: true,
   memberships: false,
   client_changes: false,
-  agent_actions: false,
+  agent_actions: true,
 };
 
 export const CONTROL_WORDS: Record<Control, { name: string; on: string; off: string }> = {

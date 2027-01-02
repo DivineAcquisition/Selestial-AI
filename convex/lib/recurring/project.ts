@@ -44,6 +44,16 @@ export async function markPlan(ctx: MutationCtx, companyId: Id<"companies">, ref
 export const markService = (ctx: MutationCtx, plan: Pick<Doc<"servicePlans">, "_id" | "companyId">) => markPlan(ctx, plan.companyId, serviceRef(plan._id));
 export const markSales = (ctx: MutationCtx, plan: Pick<Doc<"recurringPlans">, "_id" | "companyId">) => markPlan(ctx, plan.companyId, salesRef(plan._id));
 
+/** A client or an address changed: each of their plans shows the new one. */
+export async function markCustomer(ctx: MutationCtx, customer: Pick<Doc<"customers">, "_id" | "companyId">): Promise<void> {
+  if (!recurringOn()) return;
+  const rows = await ctx.db
+    .query("recurringPlanIndex")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", customer.companyId).eq("customerId", customer._id))
+    .take(100);
+  for (const row of rows) await markPlan(ctx, row.companyId, row.ref as PlanRef);
+}
+
 /** The plan a visit belongs to. Either link is enough: a Clients plan is named on the visit, a Sales plan names the visit. */
 export async function refOfJob(ctx: Ctx, job: Pick<Doc<"jobs">, "_id" | "companyId" | "planId">): Promise<{ ref: PlanRef; day: string | null } | null> {
   if (job.planId) return { ref: serviceRef(job.planId), day: (job as Doc<"jobs">).planDate ?? null };
