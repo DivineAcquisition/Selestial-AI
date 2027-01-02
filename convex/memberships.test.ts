@@ -98,6 +98,10 @@ describe("A $399 membership with two visits a month", () => {
     expect((await see()).units).toMatchObject({ free: 0, reserved: 1, spent: 1 });
     // The one it paid for is never invoiced as well. The other is an ordinary visit.
     expect(await refusal(s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId: covered }))).toMatch(/monthly fee/);
+    // Not even when Recurring has been turned off since, to go back to how things were.
+    process.env.RECURRING_WORKSPACE = "off";
+    expect(await refusal(s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId: covered }))).toMatch(/monthly fee/);
+    process.env.RECURRING_WORKSPACE = "on";
     await finish(s, other);
     await s.as.mutation(api.finance.createInvoice, { companyId: s.companyId, jobId: other });
     await adds(s);

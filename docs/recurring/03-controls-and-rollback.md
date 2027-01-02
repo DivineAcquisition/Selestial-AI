@@ -52,6 +52,6 @@ the same report. Nobody's billing changes because of it, and no old balance is c
 4. **A price change was made** (`servicePlans.prices`): older code would book those visits at the old price. Before going back past
    this release, end or finish those changes by hand. `startDryRun` after the rollback is not available; list them first.
 
-Memberships keep billing as ordinary monthly plans if Recurring is turned off: the month's invoice is the plan's. Benefits stop being given, and a
-visit already paid for by one is not invoiced again while Recurring is on. **Turn Recurring off for a company with members only
-after deciding what becomes of their included visits.**
+Memberships keep billing as ordinary monthly plans if Recurring is turned off: the month's invoice is the plan's. A visit an included one
+already pays for is still never invoiced, on or off. No more included visits are given, so **before turning Recurring off for a company with
+members, decide what becomes of the ones they were promised.**

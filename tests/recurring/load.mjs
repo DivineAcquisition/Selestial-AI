@@ -13,6 +13,7 @@
  * no provider key is set, texting and email are the product's own mock, and targets.mjs refuses any other address.
  * It fails when something is done twice, lost, or slower than the brief allows (reads 500 ms and changes 800 ms, at p95).
  */
+import { spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -290,6 +291,38 @@ async function workers(admin, companies) {
   must("the daily booking, run twice at once and then again, books no day twice", found === 0 && again === 0, `${made} visits in about ${first} s, ${again} more the next time, ${found} doubled`);
 }
 
+/**
+ * The backend is killed, not stopped, in the middle of making a list, booking a day and a rush of changes, and started again. What
+ * was under way must finish by itself, and nothing may be done twice or lost.
+ */
+async function killed(backend, admin, companies) {
+  const c = companies.find((one) => one.name === "established") ?? companies[0];
+  const before = (await c.owner.query("recurring:overview", { companyId: c.companyId, asOf: Date.now() })).plans;
+  const jobs = await counts(admin, "jobs");
+  await admin.mutation("recurringSweep:startRebuild", { companyId: c.companyId });
+  await admin.mutation("servicePlans:bookAll", {});
+  const rush = (await c.owner.query("recurring:plans", { companyId: c.companyId, state: "running", paginationOpts: { numItems: 20, cursor: null } })).page.map((row) => admin.mutation("recurringSweep:refresh", { ref: row.ref }).catch(() => null));
+  await pause(400);
+  spawnSync("docker", ["kill", backend.name]);
+  await Promise.allSettled(rush);
+  spawnSync("docker", ["start", backend.name]);
+  const from = Date.now();
+  while (!(await fetch(`${backend.url}/version`).then((answer) => answer.ok, () => false))) await pause(250);
+  const up = Math.round((Date.now() - from) / 1000);
+  for (;;) {
+    const ready = await c.owner.query("recurring:access", { companyId: c.companyId }).then((access) => access.list === "ready", () => false);
+    if (ready && (await counts(admin, "recurringDirty")) === 0) break;
+    if (Date.now() - from > 1_500_000) throw new Error("The work under way when the backend was killed didn't finish in 25 minutes");
+    await pause(1_000);
+  }
+  const healthy = Math.round((Date.now() - from) / 1000);
+  await pause(3_000);
+  const after = (await c.owner.query("recurring:overview", { companyId: c.companyId, asOf: Date.now() })).plans;
+  const same = ["running", "paused", "pending", "ended"].every((key) => before[key] === after[key]);
+  must("killed part way, the work finishes by itself and the totals are the same", same && (await counts(admin, "jobs")) === jobs, `up in ${up} s, nothing waiting after ${healthy} s`);
+  must("nothing is waiting five minutes after it is back", healthy <= 300, `${healthy} s`);
+}
+
 const backend = await start("selestial-recurring-load", Number(process.env.PORT ?? 3310));
 let code = 0;
 try {
@@ -303,6 +336,7 @@ try {
   if (!process.env.ONLY_PROFILES) {
     companies.push(await collisions(backend, admin, specs));
     await workers(admin, companies);
+    await killed(backend, admin, companies);
     // Two companies side by side: an Owner of one asking for the other's.
     const [a, b] = companies.slice(-2);
     const crossed = await Promise.allSettled(["recurring:overview", "recurring:plans", "recurring:issues"].map((name) => a.owner.query(name, { companyId: b.companyId, asOf: Date.now(), paginationOpts: { numItems: 5, cursor: null } })));

@@ -10,7 +10,6 @@ import { keptCents } from "./invoiceState";
 import { totalsFor } from "./money";
 import type { InvoiceTotals } from "./schema";
 import { paidByBenefit } from "../recurring/benefits";
-import { recurringOn } from "../recurring/controls";
 import { markInvoice } from "../recurring/project";
 
 /** Refunds that took money back out: done by Stripe, or recorded by the Owner. */
@@ -57,8 +56,9 @@ export async function liveInvoiceForJob(ctx: QueryCtx | MutationCtx, job: Pick<D
 export async function paidByFee(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId" | "planId" | "planDate">): Promise<boolean> {
   // A visit of a service plan charged by the month, on a day of its series. Extra work on another day is billed as any visit.
   if (job.planId && job.planDate && (await ctx.db.get(job.planId))?.billing?.kind === "monthly") return true;
-  // A visit a membership includes was paid for with its month, whichever day it is on.
-  if (recurringOn() && (await paidByBenefit(ctx, job))) return true;
+  // A visit a membership includes was paid for with its month, whichever day it is on. True whether Recurring is on or has been
+  // switched off since: going back to before it must never bill a visit twice.
+  if (await paidByBenefit(ctx, job)) return true;
   const visit = await ctx.db
     .query("planVisits")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
