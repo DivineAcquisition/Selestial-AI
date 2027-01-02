@@ -444,6 +444,7 @@ export const recurringTables = {
     settledAt: v.optional(v.number()),
   })
     .index("by_company_key", ["companyId", "key"])
+    .index("by_invoice", ["invoiceId", "status"])
     .index("by_company_status", ["companyId", "status", "firstSeenAt"]),
 
   /** What recurring clients paid, a day at a time, worked out from the payments and refunds themselves. */

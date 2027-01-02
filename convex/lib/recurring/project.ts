@@ -87,6 +87,25 @@ export async function markInvoice(ctx: MutationCtx, invoiceId: Id<"invoices">): 
   if (!invoice || !ref) return;
   if (invoice.recurring?.ref !== ref) await ctx.db.patch(invoice._id, { recurring: { on: true, ref } });
   await markPlan(ctx, invoice.companyId, ref);
+  await markDays(ctx, invoice);
+}
+
+/** The days this invoice's money moved on are added up again, each in a step of its own and once however much changed. */
+async function markDays(ctx: MutationCtx, invoice: Doc<"invoices">): Promise<void> {
+  const company = await ctx.db.get(invoice.companyId);
+  if (!company) return;
+  const of = { payments: await ctx.db.query("payments").withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoice._id)).take(50), refunds: await ctx.db.query("refunds").withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoice._id)).take(50) };
+  const days = new Set([...of.payments.flatMap((row) => (row.succeededAt ? [todayIn(company.timezone, row.succeededAt)] : [])), ...of.refunds.flatMap((row) => (row.settledAt ? [todayIn(company.timezone, row.settledAt)] : []))]);
+  for (const day of days) {
+    const row = await ctx.db
+      .query("recurringMoneyDays")
+      .withIndex("by_company_day", (q) => q.eq("companyId", company._id).eq("day", day))
+      .unique();
+    if (row && !row.done) continue;
+    if (row) await ctx.db.patch(row._id, { done: false });
+    else await ctx.db.insert("recurringMoneyDays", { companyId: company._id, day, currency: "usd", collectedCents: 0, refundedCents: 0, payments: 0, done: false, computedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.recurringMoney.workDay, { companyId: company._id, day });
+  }
 }
 
 // ── Working a plan out ──────────────────────────────────────────────────────────────────────────────
@@ -173,7 +192,7 @@ async function moneyFacts(ctx: Ctx, terms: Terms, now: number): Promise<Facts["m
       .order("desc")
       .take(20);
     // A bank debit takes days on its own. A card answers in seconds, so one that hasn't is a question for a person.
-    const silent = payments.find((p) => p.status === "checking" || (p.status === "processing" && p.method === "card" && now - p.updatedAt > ANSWER_BY));
+    const silent = payments.find((p) => (p.status === "checking" || (p.status === "processing" && p.method === "card")) && now - p.createdAt > ANSWER_BY);
     if (silent && !out.unknown) out.unknown = { invoiceId: invoice._id, cents: silent.amountCents, since: silent.createdAt };
     const last = payments.find((p) => p.status !== "canceled" && p.status !== "voided");
     if (last?.automatic && last.status === "failed" && !payments.some((p) => UNANSWERED.includes(p.status)) && !out.failed) out.failed = { invoiceId: invoice._id, cents: invoice.totals.balanceCents };

@@ -322,5 +322,6 @@ crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC
 crons.interval("recurring: look again at plans time has changed", { minutes: 10 }, internal.recurringSweep.sweep, {});
 crons.interval("recurring: go on with work that stopped part way", { minutes: 15 }, internal.recurringSweep.resume, {});
 crons.daily("recurring: give members the month that begins", { hourUTC: 9, minuteUTC: 21 }, internal.memberships.sweep, {});
+crons.daily("recurring: check that clients' money agrees", { hourUTC: 8, minuteUTC: 23 }, internal.recurringMoney.checkAll, {});
 
 export default crons;

@@ -95,6 +95,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   payAutopay: "finance",
   cleanerPay: "finance",
   clientBilling: "finance",
+  recurringMoney: "finance",
   quickbooks: "finance",
   quickbooksSync: "finance",
   messagingFunds: "finance",
