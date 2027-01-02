@@ -35,7 +35,7 @@ import { knownFirstName } from "../greeting";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 import { callOutcome, callStatusFinal } from "./calls";
-import { recordsDue } from "./records";
+import { forgetRecords, recordsDue } from "./records";
 
 const MINUTE = 60_000;
 const SYSTEM = { kind: "system" as const };
@@ -97,6 +97,8 @@ const channelOf = (kind: HighLevelMessage["kind"]) => (kind === "email" ? "email
 
 type Match = { state: "matched" | "review"; customerId?: Id<"customers">; applicantId?: Id<"applicants">; cleanerId?: Id<"cleaners">; why?: string };
 
+const SEVERAL = "More than one";
+
 /** One clear record per kind, or review. A person with the same number as two customers is not guessed between. */
 export function decideMatch(found: RecipientRecord[]): Match {
   const unique = new Map(found.map((r) => [`${r.kind}:${r.id}`, r]));
@@ -104,7 +106,7 @@ export function decideMatch(found: RecipientRecord[]): Match {
   for (const r of unique.values()) byKind[r.kind].push(r.id);
   if (!unique.size) return { state: "review", why: "No customer, applicant or cleaner in Selestial has this phone number or email." };
   const several = (Object.keys(byKind) as (keyof typeof byKind)[]).filter((k) => byKind[k].length > 1);
-  if (several.length) return { state: "review", why: `More than one ${several[0]} in Selestial has this phone number or email.` };
+  if (several.length) return { state: "review", why: `${SEVERAL} ${several[0]} in Selestial has this phone number or email.` };
   return {
     state: "matched",
     ...(byKind.customer[0] ? { customerId: byKind.customer[0] as Id<"customers"> } : {}),
@@ -126,6 +128,15 @@ export async function contactFor(ctx: MutationCtx, connection: Connection, conta
     // Matched again on every message while it waits: a new address may settle it, and so may a client added or imported
     // since it was first seen. A person's decision is never revisited.
     if (row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
+    // The other way round: one clear match, until someone else with the same number or email was added. Who is writing is now
+    // a question for a person, so this message goes to neither of them, and no agent answers it as the first one.
+    else if (row.state === "matched" && row.method === "matched_address") {
+      const again = await matchAddresses(ctx, connection.companyId, phones, emails);
+      if (again.why?.startsWith(SEVERAL)) {
+        await forgetRecords(ctx, row);
+        Object.assign(patch, { ...again, recordsReadAt: undefined, recordsDueAt: undefined });
+      }
+    }
     const due = recordsDue(connection, { ...row, ...patch }, now);
     if (due !== undefined && due !== row.recordsDueAt) patch.recordsDueAt = due;
     await ctx.db.patch(row._id, patch);

@@ -16,6 +16,7 @@ import { clientConversation, type Conversation } from "../lib/clients/said";
 import { withholdAccess } from "../lib/clientCare/read";
 import { AGENT_PROFILES } from "../lib/departments";
 import { historyGap } from "../lib/highlevel/readiness";
+import { concernWords, openConcernsFor } from "../lib/retention/concerns";
 import { findingLine, findingsOf } from "../lib/imports/findings";
 import { FINDING_WORDS } from "../lib/imports/noteFacts";
 import { FINDING_KINDS } from "../lib/imports/schema";
@@ -191,6 +192,8 @@ export async function followUpState(ctx: Ctx, company: Doc<"companies">, custome
     const by = await ctx.db.get(customer.conversationHeld.by);
     reasons.push(`${by?.name ?? "Someone on the team"} took over their conversation on ${date(customer.conversationHeld.since, timezone)}, and no agent writes until it is handed back.`);
   }
+  const concerns = await openConcernsFor(ctx, company._id, customer._id);
+  if (concerns.count) reasons.push(concernWords(concerns));
   const [target] = await targetsOf(ctx, customer);
   const ways = [];
   for (const channel of ["sms", "email"] as const) {

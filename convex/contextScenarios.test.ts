@@ -16,6 +16,7 @@ import { connectAndActivate, fakeHighLevel, highLevelEnv, HIGHLEVEL_SCOPES, hlEv
 import { api, internal } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
 import type { ImportRow } from "./lib/clients/importing";
+import { recipientsAt } from "./lib/compliance/recipients";
 import { HighLevelError, mockHighLevel, type HighLevelMessage, type HighLevelNote } from "./lib/highlevel/client";
 
 const NUMBER = "+15125550199";
@@ -393,6 +394,32 @@ describe("whose history it is", () => {
     expect(theirs).toEqual(["What are your two packages?", "Is the second one cheaper?"]);
   });
 
+  it("19. an open complaint is the reason given for not following up, and what every agent sees first", async () => {
+    const s = await careSetup();
+    await s.text("The bathroom was filthy and nobody called me back. I want to complain.");
+    expect((await all(s, "careRequests")).some((row) => row.category === "complaint")).toBe(true);
+    const state = done(await history(s));
+    expect(JSON.stringify(state)).toMatch(/open issue.*must be resolved first/);
+    expect(JSON.stringify(await agentReads(s, "sales", "get_client_history", { about: `customers:${s.place.customerId}` }))).toContain("filthy");
+  });
+
+  it("a page of HighLevel history fits in one call however many clients the company has", async () => {
+    const s = await careSetup();
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 600; i += 1) await ctx.db.insert("customers", { companyId: s.companyId, name: `Person ${i}`, kind: "home", status: "active", phone: `(512) 444-${String(1000 + i)}`, createdAt: Date.now() });
+    });
+    const reads = { scans: 0 };
+    const counted = await s.t.run(async (ctx) => {
+      const db = new Proxy(ctx.db, { get: (target, key) => (key === "query" ? (table: "customers") => (reads.scans += 1, target.query(table)) : typeof (target as never)[key] === "function" ? ((target as never)[key] as (...args: unknown[]) => unknown).bind(target) : (target as never)[key]) });
+      const found = [];
+      for (let i = 0; i < 100; i += 1) found.push((await recipientsAt({ ...ctx, db } as never, s.companyId, "sms", `+1512444${1000 + i}`)).map((row) => row.name));
+      return found;
+    });
+    // Each found although none has its phone key, with the company's people read once and not once a person.
+    expect(counted).toEqual(Array.from({ length: 100 }, (_, i) => [`Person ${i}`]));
+    expect(reads.scans).toBeLessThan(220);
+  });
+
   it("20. another company's client is no client here, even with the same phone and the same file", async () => {
     const s = await careSetup();
     const hl = fakeHighLevel();
@@ -424,6 +451,23 @@ describe("whose history it is", () => {
     // Not even by the name HighLevel has for them.
     expect((await all(s, "highlevelContacts")).find((row) => row.contactId === "CT7")).toMatchObject({ state: "review" });
     expect(await all(s, "highlevelRecords")).toHaveLength(0);
+  });
+
+  it("21. a second client added later with the same number makes it a question again, answered by nobody, with the first one's HighLevel records let go", async () => {
+    const s = await careSetup();
+    const hl = fakeHighLevel();
+    hl.messages.push(past("X1", "incoming", "See you Friday", 3));
+    card(hl, [{ id: "N1", body: "Prefers Maria.", at: Date.now() - DAY }]);
+    await connectAndActivate(s, { history: "30_days", records: true });
+    await sync(s);
+    expect(await all(s, "highlevelRecords")).toHaveLength(1);
+    await importRows(s, [{ name: "Dana's roommate", phone: CUSTOMER_PHONE }], { addAnyway: [0] });
+    const before = await acts(s);
+    await arrives(s, { messageId: "L1", body: "Can we cancel Friday?", webhookId: "wh-shared" });
+    expect((await all(s, "highlevelContacts")).find((row) => row.contactId === "CT1")).toMatchObject({ state: "review", why: expect.stringContaining("More than one customer") });
+    expect((await all(s, "highlevelMessages")).find((row) => row.messageId === "L1")).toMatchObject({ processing: "held_for_review" });
+    expect(await all(s, "highlevelRecords")).toHaveLength(0);
+    expect(await acts(s)).toEqual(before);
   });
 
   it("25. someone who is a client and a cleaner keeps their work matters out of what client agents read", async () => {

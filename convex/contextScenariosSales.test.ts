@@ -12,6 +12,7 @@ import { HOUR } from "../tests/harness";
 import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, signed } from "../tests/highlevelHarness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
 import { api } from "./_generated/api";
+import { monthOf } from "./lib/aiBudget/policy";
 import type { ImportRow } from "./lib/clients/importing";
 import type { HighLevelMessage } from "./lib/highlevel/client";
 
@@ -75,6 +76,18 @@ describe("Sales and what came before", () => {
     const view = JSON.stringify(done(await chatReads(s, "owner", "read_client_history", { customerId: customer })).before);
     expect(view).toContain("it ran out on");
     expect(view).toContain("price has to be worked out again");
+  });
+
+  it("23. with no AI budget left, notes are still read, history still shown and matched, and no AI is asked", async () => {
+    const s = await agentSetup({ autonomous: true });
+    await s.t.run(async (ctx) => ctx.db.insert("aiBudgetPeriods", { owner: `company:${s.companyId}`, companyId: s.companyId, month: monthOf(Date.now()), state: "open", settledMicros: 45_000_000, openMicros: 0, unresolvedMicros: 0, adjustmentMicros: 0, broughtMicros: 45_000_000, mirroredMicros: 0, refundedMicros: 0, byProvider: {}, byAgent: {}, byDay: {}, calls: 0, stage: 0, openedAt: Date.now(), updatedAt: Date.now() }));
+    const hl = fakeHighLevel();
+    hl.messages.push(past("H1", "incoming", "Please use the side door", 6));
+    await connectAndActivate(s, { history: "30_days", agents: ["sales"] });
+    const customer = await known(s, "Weekly, prefers Maria.");
+    const view = JSON.stringify(await agentReads(s, "sales", "get_client_history", { about: `customers:${customer._id}` }));
+    for (const part of ["Maria", "side door"]) expect(view).toContain(part);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("aiSpendAttempts").collect()).length)).toBe(0);
   });
 
   it("an ordinary first message is not held up by any of this", async () => {

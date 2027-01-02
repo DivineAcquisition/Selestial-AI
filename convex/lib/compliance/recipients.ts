@@ -67,6 +67,54 @@ export function phoneKeyOf(phone: string | undefined | null): string {
  */
 const madeBefore = <Before, Rest extends { lt(field: "_creationTime", value: number): Before }>(range: Rest, before: number | undefined): Rest | Before => (before === undefined ? range : range.lt("_creationTime", before));
 
+type People = { sms: Map<string, string[]>; email: Map<string, string[]> };
+/** What one call to the backend already scanned, kept by its own database handle and gone with it. */
+const scans = new WeakMap<object, Map<string, Promise<unknown>>>();
+function once<T>(ctx: Ctx, key: string, scan: () => Promise<T>): Promise<T> {
+  const mine = scans.get(ctx.db) ?? new Map<string, Promise<unknown>>();
+  scans.set(ctx.db, mine);
+  const before = mine.get(key) as Promise<T> | undefined;
+  if (before) return before;
+  const made = scan();
+  mine.set(key, made);
+  return made;
+}
+
+/**
+ * The records a lookup's index may miss, by phone and by email, read once in a call however many people it looks for. Read
+ * again for each, a page of a hundred HighLevel messages in a company with a few hundred clients went past what one call may
+ * read, and its history never finished. Only ids are kept: each match is read again, so a change made since is seen.
+ */
+async function scanned(ctx: Ctx, table: "customers" | "cleaners", companyId: Id<"companies">, before?: number): Promise<People> {
+  return once(ctx, `${table}:${companyId}:${before ?? ""}`, async () => {
+    const people: People = { sms: new Map(), email: new Map() };
+    const add = (map: Map<string, string[]>, key: string | null, id: string) => void (key && map.set(key, [...(map.get(key) ?? []), id]));
+    for (const status of table === "customers" ? RECORD_STATUSES : CLEANER_STATUSES) {
+      const rows = table === "customers"
+        ? await ctx.db.query("customers").withIndex("by_company_status", (q) => madeBefore(q.eq("companyId", companyId).eq("status", status as (typeof RECORD_STATUSES)[number]), before)).order("desc").take(SCAN_LIMIT)
+        : await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status as (typeof CLEANER_STATUSES)[number])).take(SCAN_LIMIT);
+      for (const row of rows) {
+        add(people.sms, normalAddress("sms", row.phone), row._id);
+        add(people.email, normalAddress("email", row.email), row._id);
+      }
+    }
+    return people;
+  });
+}
+
+/** The same for the people at clients, whose records have no index by phone or email. */
+export const scannedContacts = (ctx: Ctx, companyId: Id<"companies">): Promise<People> =>
+  once(ctx, `contacts:${companyId}`, async () => {
+    const people: People = { sms: new Map(), email: new Map() };
+    for (const row of await ctx.db.query("clientContacts").withIndex("by_company_customer", (q) => q.eq("companyId", companyId)).take(5000)) {
+      for (const [channel, value] of [["sms", row.phone], ["email", row.email]] as const) {
+        const key = normalAddress(channel, value);
+        if (key) people[channel].set(key, [...(people[channel].get(key) ?? []), row._id]);
+      }
+    }
+    return people;
+  });
+
 /**
  * The clients whose own phone is this number, found by the phone key at any size of company (platform review P2-063:
  * a client past the first 2,000 was taken for a stranger). A record whose key is missing (written before the key, until
@@ -80,13 +128,9 @@ export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, add
     .withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", address))
     .take(50);
   for (const row of keyed) if (normalAddress("sms", row.phone) === address) found.set(row._id, row);
-  for (const status of RECORD_STATUSES) {
-    const rows = await ctx.db
-      .query("customers")
-      .withIndex("by_company_status", (q) => madeBefore(q.eq("companyId", companyId).eq("status", status), before))
-      .order("desc")
-      .take(SCAN_LIMIT);
-    for (const row of rows) if (!found.has(row._id) && normalAddress("sms", row.phone) === address) found.set(row._id, row);
+  for (const id of (await scanned(ctx, "customers", companyId, before)).sms.get(address) ?? []) {
+    const row = found.has(id) ? null : await ctx.db.get(id as Id<"customers">);
+    if (row && normalAddress("sms", row.phone) === address) found.set(row._id, row);
   }
   return [...found.values()];
 }
@@ -99,13 +143,9 @@ export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, add
     .withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", address))
     .take(50);
   for (const row of exact) found.set(row._id, row);
-  for (const status of RECORD_STATUSES) {
-    const rows = await ctx.db
-      .query("customers")
-      .withIndex("by_company_status", (q) => madeBefore(q.eq("companyId", companyId).eq("status", status), before))
-      .order("desc")
-      .take(SCAN_LIMIT);
-    for (const row of rows) if (normalAddress("email", row.email) === address) found.set(row._id, row);
+  for (const id of (await scanned(ctx, "customers", companyId, before)).email.get(address) ?? []) {
+    const row = found.has(id) ? null : await ctx.db.get(id as Id<"customers">);
+    if (row && normalAddress("email", row.email) === address) found.set(row._id, row);
   }
   return [...found.values()];
 }
@@ -117,15 +157,9 @@ export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, add
  */
 export async function recipientsAt(ctx: Ctx, companyId: Id<"companies">, channel: Channel, address: string): Promise<RecipientRecord[]> {
   const out: RecipientRecord[] = [];
-  const field = channel === "sms" ? "phone" : "email";
-  for (const status of CLEANER_STATUSES) {
-    const rows = await ctx.db
-      .query("cleaners")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
-      .take(SCAN_LIMIT);
-    for (const doc of rows) {
-      if (normalAddress(channel, doc[field]) === address) out.push({ kind: "cleaner", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
-    }
+  for (const id of (await scanned(ctx, "cleaners", companyId))[channel].get(address) ?? []) {
+    const doc = await ctx.db.get(id as Id<"cleaners">);
+    if (doc && normalAddress(channel, channel === "sms" ? doc.phone : doc.email) === address) out.push({ kind: "cleaner", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
   }
   const customers = channel === "sms" ? await customersAtPhone(ctx, companyId, address) : await customersAtEmail(ctx, companyId, address);
   for (const doc of customers) out.push({ kind: "customer", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });

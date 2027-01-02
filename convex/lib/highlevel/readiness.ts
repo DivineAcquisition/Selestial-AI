@@ -75,6 +75,8 @@ export function readinessOf(connection: Connection, counts: { review: number; wa
         ? { state: "reading", words: `Reading earlier conversations: ${plural(read, "message")} so far.`, read, from }
         : counts.waiting > 0
           ? { state: "matching", words: `Reading the HighLevel notes and records of ${plural(counts.waiting, "client")}.`, read, from }
+          : connection.status === "checking"
+            ? { state: "behind", words: "Reading waits while Selestial checks what HighLevel allows.", read, from }
           : connection.syncPartial
             ? { state: "behind", words: "Catching up on a burst of messages.", read, from }
             : { state: "current", words: read ? `Up to date, with ${plural(read, "earlier message")} read.` : "Up to date.", read, from };
@@ -83,13 +85,16 @@ export function readinessOf(connection: Connection, counts: { review: number; wa
     ? { state: "off", words: "Agents don't use HighLevel yet." }
     : synchronization.state === "interrupted"
       ? { state: "waiting", words: "Agents are told that recent HighLevel messages may be missing. They ask, or bring you in, before relying on them." }
+      : connection.status === "checking"
+        ? { state: "partly", words: "Agents use what was read before. Newer messages come once the check is done." }
       : synchronization.state === "reading" || synchronization.state === "matching"
         ? { state: "partly", words: "Agents answer new messages, and are told earlier ones are still being read. They don't guess at what was said before." }
         : refused.length || counts.review
           ? { state: "partly", words: counts.review ? `Ready, except for ${plural(counts.review, "contact")} nobody has matched to a client yet.` : `Ready, without HighLevel's ${list(refused)}.` }
           : { state: "ready", words: "Agents have everything you chose to share." };
 
-  const status: Readiness = !on && !ended
+  const checking = connection.status === "checking";
+  const status: Readiness = (!on && !ended) || (checking && synchronization.state !== "interrupted")
     ? "connected"
     : synchronization.state === "interrupted"
       ? "interrupted"
@@ -102,7 +107,7 @@ export function readinessOf(connection: Connection, counts: { review: number; wa
             : counts.review
               ? "needs_review"
               : "ready";
-  return { status, label: READINESS_LABELS[status], words: status === "connected" ? "HighLevel is connected, but not turned on. Review your choices below and turn it on." : status === "interrupted" && ended ? authorization.words : agents.words, authorization, synchronization, agents };
+  return { status, label: READINESS_LABELS[status], words: status === "connected" && checking ? authorization.words : status === "connected" ? "HighLevel is connected, but not turned on. Review your choices below and turn it on." : status === "interrupted" && ended ? authorization.words : agents.words, authorization, synchronization, agents };
 }
 
 const day = (at: number, timezone: string) => new Date(at).toLocaleDateString("en-US", { timeZone: timezone, month: "long", day: "numeric", year: "numeric" });

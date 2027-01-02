@@ -356,7 +356,7 @@ async function madeHere(ctx: WriteCtx, row: Doc<"migrationRows">, property: Doc<
   return false;
 }
 
-async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: string): Promise<Outcome> {
+async function writeProperty(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string): Promise<Outcome> {
   const values = effective(row);
   if (choice === "keep_existing") {
     const existing = await ownProperty(ctx, target(row, "properties"));
@@ -398,6 +398,7 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
         ...(given.details ? { details: { ...given.details, ...known.details } } : {}),
       });
       if (contact && !known.siteContactId) await addSiteContact(ctx, customer._id, known._id, contact);
+      await readNotes(ctx, migration, customer._id, values.crewNotes);
       await refreshClient(ctx, customer._id);
       return { outcome: "linked", table: "properties", id: known._id, reason: `The same address as another row of your files, added once to ${customer.name}.` };
     }
@@ -712,7 +713,7 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
       row.kind === "customers"
         ? await writeCustomer(ctx, migration, row, choice, actor)
         : row.kind === "properties"
-          ? await writeProperty(ctx, row, choice)
+          ? await writeProperty(ctx, migration, row, choice)
           : row.kind === "cleaners"
             ? await writeCleaner(ctx, migration, row, choice, actor)
             : row.kind === "recurring"

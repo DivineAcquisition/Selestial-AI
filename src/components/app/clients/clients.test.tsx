@@ -34,6 +34,7 @@ const { EveryoneScreen } = await import("./everyone");
 const { ClientProfileScreen } = await import("./profile");
 const { NewClientScreen } = await import("./add-client");
 const { ClientPanel } = await import("./panel");
+const { ImportedNotesScreen } = await import("./imported-notes");
 
 type Role = "owner" | "office";
 function draw(node: React.ReactNode, { role = "owner" as Role, query = "", params = "" } = {}) {
@@ -50,6 +51,31 @@ const one = (tab: TabId, who = "hannah", options: Parameters<typeof draw>[1] = {
   return draw(<ClientProfileScreen customerId={id} tab={tab} propertyId={first ?? null} />, options);
 };
 const PARTS: TabId[] = ["overview", "services", "conversations", "documents", "billing", "properties", "details"];
+
+describe("what the old notes say", () => {
+  it("shows each with the words it came from and says what confirming doesn't do", () => {
+    const html = draw(<ImportedNotesScreen />);
+    const words = text(html);
+    for (const part of ["Prefers Maria", "Weekly, prefers Maria, never mornings.", "clients.csv", "Not confirmed", "It gives no discount or credit by itself.", "never books a visit, starts a service, gives a credit or sends a message"]) expect(words, part).toContain(part);
+    expect(words).toContain("Hannah Morales");
+    expect(text(draw(<ImportedNotesScreen />, { params: "clients=none" }))).toContain("Nothing to check.");
+  });
+
+  it("leaves deciding to an Owner or Manager, who alone see everyone's", () => {
+    const office = draw(<ImportedNotesScreen />, { role: "office" });
+    expect(text(office)).toContain("An Owner or Manager checks these.");
+    expect(office).not.toContain("Maria");
+    const page = one("overview", "hannah", { role: "office", params: "notes=1" });
+    expect(text(page)).toContain("Prefers Maria");
+    expect(text(page)).not.toContain("That's right");
+  });
+
+  it("is on the client's page beside what HighLevel holds, with what is missing said, and not there at all without any", () => {
+    const words = text(one("overview", "hannah", { params: "notes=1" }));
+    for (const part of ["What your old notes say", "3 things to check", "That's right", "In HighLevel", "An appointment there isn't a visit here", "still being read"]) expect(words, part).toContain(part);
+    expect(text(one("overview"))).not.toContain("old notes");
+  });
+});
 
 describe("the front of Clients", () => {
   it("leads with who needs someone, says why, and puts them first", () => {

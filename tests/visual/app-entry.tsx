@@ -39,6 +39,7 @@ import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { NewClientScreen } from "@/components/app/clients/add-client";
+import { ImportedNotesScreen } from "@/components/app/clients/imported-notes";
 import { EveryoneScreen } from "@/components/app/clients/everyone";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
 import type { TabId } from "@/lib/app/clients";
@@ -699,6 +700,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "buildings-contracts": () => <ContractsScreen />,
   "building": () => <ClientProfileScreen customerId={buildingIds.customerId} tab="properties" propertyId={buildingPlace} />,
   "client-new": () => <NewClientScreen />,
+  "client-notes": () => <ImportedNotesScreen />,
   // One client: `who` whose page, `part` which part of it (services, conversations, documents, billing, properties, details).
   "client-profile": () => {
     const who = clientIds[params.get("who") ?? "hannah"];

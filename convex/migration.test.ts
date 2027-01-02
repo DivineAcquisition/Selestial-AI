@@ -732,7 +732,7 @@ describe("Certain duplicates, imported", () => {
     const header = CUSTOMERS.split("\n")[0];
     const pat = (id: string, street: string, zip: string, stop = "") => `${id},Pat Lee,,Pat,Lee,Residential,512-555-0141,pat@example.com,${street},,Austin,TX,${zip},${stop}`;
     await upload(t, as, companyId, "clients.csv", `${[header, pat("1", "12 Elm St", "78701"), pat("2", "12 Elm St", "78701", "Yes"), pat("3", "9 Oak St", "78702")].join("\n")}\n`);
-    await upload(t, as, companyId, "properties.csv", "Property ID,Customer ID,Street,City,State,ZIP,Access notes,Bedrooms\nP1,2,12 Elm St,Austin,TX,78701,Door code 4411,3\n");
+    await upload(t, as, companyId, "properties.csv", "Property ID,Customer ID,Street,City,State,ZIP,Access notes,Bedrooms,Notes\nP1,2,12 Elm St,Austin,TX,78701,Door code 4411,3,Prefers Maria\n");
     const view = (await as.query(api.migration.view, { companyId }))!;
     expect(view.files.map((f) => f.kind)).toEqual(["customers", "properties"]);
     expect(Object.values(view.migration.summary).reduce((n, s) => n + s.awaiting + s.error, 0)).toBe(0);
@@ -746,6 +746,10 @@ describe("Certain duplicates, imported", () => {
     expect(all.properties.map((p) => p.address.line1).sort()).toEqual(["12 Elm St", "9 Oak St"]);
     expect(all.properties.find((p) => p.address.line1 === "12 Elm St")).toMatchObject({ accessInstructions: "Door code 4411", details: { bedrooms: 3 } });
     expect(all.stops.map((s) => s.channel).sort()).toEqual(["email", "sms"]);
+    // What an address's own note says is theirs to confirm too, and the door code is no part of it.
+    const learned = await t.run(async (ctx) => ctx.db.query("importedFindings").collect());
+    expect(learned).toMatchObject([{ kind: "cleaner", customerId: all.customers[0]._id, state: "suggested" }]);
+    expect(JSON.stringify(learned)).not.toContain("4411");
     // Undone as one: nothing the import made is left behind.
     await as.mutation(api.migration.undo, { companyId, confirm: true, kinds: ["customers", "properties"] });
     await settle(t);

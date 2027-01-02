@@ -111,6 +111,9 @@ const SCREENS = [
   ["clients", "/app/clients", "clients"],
   ["clients-all", "/app/clients/all", "clients-all"],
   ["client-new", "/app/clients/new", "client-new"],
+  // What an import's notes seem to say: everyone's, and on one client's page beside what HighLevel holds.
+  ["client-notes", "/app/clients/imported-notes", "client-notes"],
+  ["client-noted", "/app/clients/visual/overview", "client-profile", "part=overview&notes=1"],
   ["client-plan", "/app/clients/visual/services", "client-profile", "part=services&view=plans"],
   ["client-messages", "/app/clients/visual/conversations", "client-profile", "part=conversations"],
   ["client-money", "/app/clients/visual/billing", "client-profile", "part=billing"],
