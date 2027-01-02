@@ -137,7 +137,7 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   const agent = agentState(company, settings);
   if (!agent.ok) return { kind: "later", at: now + RECHECK, words: agent.reason };
   // The Owner's pause holds every outgoing text and email to contacts, whoever prepared it (companies.pauseMessaging).
-  if (isStopped("outreach")) return { kind: "later", at: now + RECHECK, words: STOP_WORDS.outreach };
+  if (isStopped("outreach", company._id)) return { kind: "later", at: now + RECHECK, words: STOP_WORDS.outreach };
   if (company.messagingPause) return { kind: "later", at: now + RECHECK, words: "Messaging is paused by the Owner. This email waits and goes when messaging resumes." };
   if (first) {
     const outreach = outreachState(company, settings, now);

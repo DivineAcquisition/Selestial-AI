@@ -9,6 +9,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { Check, ExternalLink, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -25,12 +26,13 @@ export function OpportunityRecord({ id }: { id: string }) {
   const dismiss = useMutation(api.prospectorWatches.dismiss);
   const reopen = useMutation(api.prospectorDiscover.reopenSpotted);
   const { busy, error, run } = useRun();
+  const quietly = useQuietly();
   const manage = canManage(role);
   // Opened by someone who can act on it: what changed has been seen.
   const unseen = manage && record?.type === "notice" && record.tracked && record.changed !== null;
   useEffect(() => {
-    if (unseen) void mark({ companyId, noticeId: id as Id<"publicNotices">, status: "seen" }).catch(() => {});
-  }, [unseen, mark, companyId, id]);
+    if (unseen) quietly(mark({ companyId, noticeId: id as Id<"publicNotices">, status: "seen" }), "prospector.opportunity.seen");
+  }, [unseen, mark, companyId, id, quietly]);
   if (record === undefined)
     return (
       <div className="grid gap-4 p-5" aria-busy="true" aria-label="Loading the opportunity">

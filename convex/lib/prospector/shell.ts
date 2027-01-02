@@ -25,7 +25,7 @@ async function stripOf(ctx: QueryCtx, company: Doc<"companies">, settings: Doc<"
   if (settings?.status === "active") {
     const state = agentState(company, settings);
     if (!state.ok && state.code === "paused") return { tone: "stop", key: "paused", title: "Prospector is paused", words: "Nothing is researched or sent.", press: "Agent Controls", href: "/app/settings/agents?agent=prospector" };
-    if (isStopped("outreach") && live?.status === "active") return { tone: "stop", key: "stopped", title: "Outreach is stopped", words: STOP_WORDS.outreach, press: "See the campaign", href: campaignPath(live._id) };
+    if (isStopped("outreach", company._id) && live?.status === "active") return { tone: "stop", key: "stopped", title: "Outreach is stopped", words: STOP_WORDS.outreach, press: "See the campaign", href: campaignPath(live._id) };
     if (settings.outreachPauseReason && (settings.outreachPausedUntil ?? 0) > now) return { tone: "stop", key: `bounce:${settings.outreachPausedUntil}`, title: "New outreach is paused", words: settings.outreachPauseReason, press: "See why", href: `${PATH}?view=operations` };
     const mailbox = await outreachMailboxOf(ctx, company._id);
     const box = mailboxView(mailbox);

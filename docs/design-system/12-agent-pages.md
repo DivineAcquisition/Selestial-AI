@@ -16,6 +16,9 @@ all eight. An agent brings its own facts, never its own layout. Both are drawn i
 5. **The box that writes to it**, and what people often ask.
 6. **Four presses.** Two of its own, then "What it did" and "How it works", in the same place for everyone.
 
+**One exception, where it is switched on.** Prospector can open on Discover, its list of local businesses, instead of this Home (the owner's
+choice, January 2, 2027; [the five views](../prospector/08-five-views.md)). Its Playbook is the same as everyone's.
+
 Everything else an agent knows is on its fuller page, at Operations (`?view=operations`), and in More.
 
 | Agent | The line | File |

@@ -17,7 +17,7 @@ The names come from two lists in code. Change a name there first, then here:
 | **Client** | Customer (as the name of the record or its page) | `/app/clients` | A person or business in the company's records, prospects included. |
 | **Customer** | | | Plain English for the people a company cleans for, when no record or page is meant ("so customers can book it themselves"). |
 | **Cleaner** | Team member, Personnel | `/app/cleaners` | Someone who cleans. People who use the office app are the **office team**. |
-| **Conversations** | Calls & messages | `/app/agents/<agent>/conversations` | The texts and emails an agent handles. |
+| **Conversations** | Calls & messages | `/app/agents/<agent>/conversations` | The texts and emails an agent handles. In Prospector's five views its tab is called **Replies**. |
 | **Services** | Services & pricing | `/app/services` | What the company sells and what it costs. |
 | **Plan & usage** | Billing, AI & usage | `/app/settings/billing` | The company's Selestial plan. Money from clients is **Revenue** (`/app/finance`). |
 | **Email & texting** | Messaging, Compliance | `/app/settings/messaging` | Who messages come from, carrier registration, quiet hours and consent wording. |

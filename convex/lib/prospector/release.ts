@@ -10,8 +10,9 @@
  *
  * A value is `on` for every company, or company ids separated by commas. Anything else is off.
  *
- *   PROSPECTOR_STOP        the emergency stop: `all`, or any of `directory, bids, searches, lookups, watches, outreach`. It only ever
- *                          stops. Replies, opt-outs, receipts and reconciling go on whatever it says.
+ *   PROSPECTOR_STOP        the emergency stop: `all`, or any of `directory, bids, searches, lookups, watches, outreach`. For one company, its id
+ *                          after a colon: `outreach:<id>`, `all:<id>`. It only ever stops. Replies, opt-outs, receipts and reconciling go on
+ *                          whatever it says.
  */
 import type { Id } from "../../_generated/dataModel";
 import { billingState } from "../billing/access";
@@ -40,8 +41,12 @@ export function isOn(which: Switch, companyId: Id<"companies">, env: Env = proce
   return billing.connected && billing.env !== "production";
 }
 
-export function isStopped(what: Stop, env: Env = process.env): boolean {
-  return words(env.PROSPECTOR_STOP).some((value) => value.toLowerCase() === "all" || value.toLowerCase() === what);
+/** Whether a part is stopped, for everyone or for this company. Null asks about everyone alone: what a shared job does. */
+export function isStopped(what: Stop, companyId: Id<"companies"> | null, env: Env = process.env): boolean {
+  return words(env.PROSPECTOR_STOP).some((value) => {
+    const [part, only] = value.split(":").map((word) => word.trim());
+    return (part!.toLowerCase() === "all" || part!.toLowerCase() === what) && (only === undefined || only === companyId);
+  });
 }
 
 export const STOP_WORDS: Record<Stop, string> = {

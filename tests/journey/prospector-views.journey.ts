@@ -3,13 +3,16 @@
  * and agrees to it, tells a bid from a signal, reads a reply and hands it to Sales, and finds their way by link and by keyboard. Every
  * call runs the app's real server functions; Hunter and every website are stand-ins. And with the switch off, nothing is different.
  */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 
 import { setProspectorTransportForTests } from "../../convex/lib/prospector/providers/transport";
 import { montgomery, wroteBack } from "../prospectorViewsSeed";
 import { fixtures, page as site, prospectorTransport, type Fixtures } from "../prospectorFixtures";
-import { drainScheduled } from "../harness";
+import { addMember, drainScheduled } from "../harness";
 import { begin, shot, sound, type Journey } from "./journey";
 
 const P = "/app/agents/prospector";
@@ -36,10 +39,22 @@ const settled = async (page: Page) => {
   await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(150);
 };
+const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+/** What a person using a screen reader, or who can't tell colors apart, would run into: WCAG 2.1 A and AA, by axe. */
+async function scan(page: Page, where: string) {
+  await page.evaluate(AXE);
+  const faults = await page.evaluate(async () => {
+    const { axe } = window as unknown as { axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { html: string; any: { message: string }[] }[] }[] }> } };
+    const dialog = document.querySelector('[role="dialog"][data-open], [data-testid="record-sheet"]');
+    const found = await axe.run({ include: [["main"], ...(dialog ? [['[role="dialog"]']] : [])] }, { resultTypes: ["violations"], runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] });
+    return found.violations.map((one) => `${one.id}: ${one.nodes.slice(0, 3).map((node) => `${node.html.slice(0, 160)} (${node.any[0]?.message ?? ""})`).join(" / ")}`);
+  });
+  expect(faults, where).toEqual([]);
+}
 const receipts = () => j.t.run(async (ctx) => (await ctx.db.query("prospectorReceipts").collect()).map((row) => [row.task, row.status, row.credits]));
 
 it("opens on local businesses, and every view draws on every size of screen", async () => {
-  for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["laptop", { width: 1024, height: 768 }], ["tablet", { width: 768, height: 1024 }], ["phone", { width: 390, height: 844 }], ["small", { width: 320, height: 690 }], ["wide", { width: 1920, height: 1080 }], ["landscape", { width: 844, height: 390 }]] as const) {
+  for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["laptop", { width: 1024, height: 768 }], ["tablet", { width: 768, height: 1024 }], ["phone", { width: 390, height: 844 }], ["small", { width: 320, height: 690 }], ["narrow", { width: 360, height: 740 }], ["notebook", { width: 1280, height: 720 }], ["wide", { width: 1920, height: 1080 }], ["landscape", { width: 844, height: 390 }]] as const) {
     const { page, context } = await j.open("owner-a", { viewport });
     for (const [path, label] of [[P, "discover"], [`${P}/opportunities`, "opportunities"], [`${P}/accounts`, "accounts"], [`${P}/campaigns`, "campaigns"], [`${P}/conversations`, "replies"], [`${P}/sources`, "sources"]] as const) {
       await page.goto(path);
@@ -52,7 +67,7 @@ it("opens on local businesses, and every view draws on every size of screen", as
   }
   expect(await receipts()).toEqual([]);
   expect(j.problems).toEqual([]);
-}, 170_000);
+}, 240_000);
 
 it("saves for free, shows a price before it finds anyone, and keeps the receipt", async () => {
   const { page } = await j.open("owner-a", { viewport: { width: 1440, height: 900 } });
@@ -88,7 +103,7 @@ it("saves for free, shows a price before it finds anyone, and keeps the receipt"
   const find = panel.getByRole("button", { name: /Find contact\s*up to 3 credits/ });
   await find.click();
   const ask = page.getByRole("dialog", { name: "Find a contact at Linden Dental Studio" });
-  await ask.getByText("You have 1,000 of 1,000 left this month.", { exact: false }).waitFor();
+  await ask.getByText("1,000 of 1,000 credits are left this month.", { exact: false }).waitFor();
   await shot(page, "views-price", false);
   // Escape puts away the price and nothing under it, and nothing was asked.
   await page.keyboard.press("Escape");
@@ -247,5 +262,132 @@ it("is exactly what it was for a company it isn't on for, and every new address 
   await page.waitForURL(/prospector\/playbook/);
   await page.goto(`${P}/conversations`);
   await page.getByText(/What would weekly cleaning/).waitFor();
+  expect(j.problems).toEqual([]);
+}, 120_000);
+
+it("reads well to a screen reader and to eyes that need contrast, by day and by night, with a record, a price or a dialog open", async () => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const { page, context } = await j.open("owner-a", { viewport: { width: 1280, height: 860 }, colorScheme, reducedMotion: "reduce" });
+    for (const [path, label] of [[P, "discover"], [`${P}/opportunities`, "opportunities"], [`${P}/accounts`, "accounts"], [`${P}/campaigns`, "campaigns"], [`${P}/conversations`, "replies"], [`${P}/sources`, "sources"]] as const) {
+      await page.goto(path);
+      await page.locator(label === "sources" ? "main h1" : `[data-prospector-view="${label}"]`).first().waitFor({ timeout: 20_000 });
+      await settled(page);
+      await scan(page, `${label}, ${colorScheme}`);
+    }
+    await page.goto(P);
+    await page.getByRole("button", { name: /Linden Dental Studio/ }).first().click();
+    const panel = page.getByTestId("record-panel");
+    await panel.getByText(/7712 Alder Lane/).first().waitFor();
+    await scan(page, `a business, ${colorScheme}`);
+    const save = panel.getByRole("button", { name: "Save to Accounts, free" });
+    if (await save.count()) await save.click();
+    await panel.getByRole("button", { name: /Find contact\s*up to/ }).click();
+    await page.getByRole("dialog", { name: /Find a contact/ }).waitFor();
+    await scan(page, `a price, ${colorScheme}`);
+    await shot(page, `views-price-${colorScheme}`, false);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Filters" }).click();
+    await page.getByRole("dialog").last().waitFor();
+    await scan(page, `the filters, ${colorScheme}`);
+    await context.close();
+  }
+  expect(j.problems).toEqual([]);
+}, 200_000);
+
+it("opens every address Prospector had before, with what it named", async () => {
+  const { page } = await j.open("owner-a", { viewport: { width: 1280, height: 860 } });
+  const lark = await j.t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect())[0]!._id);
+  const places: [from: string, to: RegExp, seen: RegExp][] = [
+    [P, /\/prospector$/, /Find your next client/],
+    [`${P}?view=operations`, /view=operations/, /Prospector/],
+    [`${P}?view=activity`, /view=activity/, /Receipts|Nothing has used credits yet/],
+    [`${P}/accounts`, /\/accounts$/, /Lark Medical Group/],
+    [`${P}/accounts?account=${lark}`, new RegExp(`account=${lark}|open=`), /Hand to Sales|Dana Cole/],
+    [`${P}/accounts?view=working`, /view=working/, /Accounts/],
+    [`${P}/accounts?view=sales`, /view=sales/, /None with Sales yet/],
+    [`${P}/accounts?view=set_aside`, /view=set_aside/, /None set aside/],
+    [`${P}/accounts?view=spotted`, /\/opportunities$/, /Westfield Civic Center/],
+    [`${P}/accounts?view=call`, /view=call/, /call/i],
+    [`${P}/accounts?view=visit`, /view=visit/, /visit/i],
+    [`${P}/conversations`, /\/conversations$/, /Lark Medical Group/],
+    [`${P}/conversations?account=${lark}`, new RegExp(lark), /What would weekly cleaning/],
+    [`${P}/playbook`, /\/playbook$/, /Prospector/],
+    [`${P}/playbook?part=hours`, /part=hours/, /hours/i],
+    [`${P}/guide`, /\/guide$/, /campaign/i],
+    // What isn't there, or isn't this company's, says so and leads back.
+    [`${P}?open=00000000000000099999directoryPlaces`, /prospector/, /This isn’t here/],
+    // What was never an address of ours opens the list and nothing beside it.
+    [`${P}?open=nothing-like-this`, /prospector/, /Find your next client/],
+  ];
+  for (const [from, to, seen] of places) {
+    await page.goto(from);
+    await page.waitForURL(to, { timeout: 15_000 });
+    await page.getByText(seen).filter({ visible: true }).first().waitFor({ timeout: 15_000 }).catch(async () => {
+      throw new Error(`${from} opened ${page.url()} without ${seen}: ${(await page.locator("main").innerText()).slice(0, 600)}`);
+    });
+    await sound(page, from);
+  }
+  // More holds the five secondary places and nothing else, and each has a way back.
+  await page.goto(P);
+  await page.getByRole("button", { name: /^More/ }).click();
+  const items = (await page.getByRole("menuitem").allInnerTexts()).map((text) => text.trim().split("\n")[0]);
+  expect(items).toEqual(["Watches", "Sources & coverage", "Activity & receipts", "Playbook", "Help"]);
+  expect(await receipts()).toEqual([]);
+  expect(j.problems).toEqual([]);
+}, 200_000);
+
+it("offers each person only what they may do", async () => {
+  await addMember(j.t, owner.as, owner.companyId, "office-views", "office");
+  await addMember(j.t, owner.as, owner.companyId, "manager-views", "manager");
+  const open = async (person: string) => {
+    const { page, context } = await j.open(person, { viewport: { width: 1280, height: 860 } });
+    await page.goto(P);
+    await page.getByRole("button", { name: /Linden Dental Studio/ }).first().click({ timeout: 20_000 });
+    const panel = page.getByTestId("record-panel");
+    await panel.getByText("7712 Alder Lane, Bethesda, MD 20814").waitFor();
+    return { page, panel, context };
+  };
+  // Office staff read everything here, and save, pay and hand over nothing.
+  const office = await open("office-views");
+  expect(await office.panel.getByRole("button", { name: /Save|Find contact|Set aside/ }).count()).toBe(0);
+  await office.page.goto(`${P}/conversations`);
+  await office.page.getByRole("list", { name: "Replies" }).getByRole("button", { name: /Lark Medical Group/ }).click();
+  await office.panel.getByText(/What would weekly cleaning/).first().waitFor();
+  expect(await office.panel.getByRole("button", { name: /Hand to Sales/ }).count()).toBe(0);
+  await office.context.close();
+  // A manager saves. The first paid step is the Owner's, and the manager is told why.
+  const manager = await open("manager-views");
+  await manager.panel.getByRole("button", { name: "Save to Accounts, free" }).click();
+  await manager.panel.getByText(/The Owner makes Prospector’s first paid lookup|The Owner makes Prospector's first paid lookup/).waitFor();
+  expect(await manager.panel.getByRole("button", { name: /Find contact/ }).count()).toBe(0);
+  await manager.context.close();
+  expect(await receipts()).toEqual([]);
+  expect(j.problems).toEqual([]);
+}, 120_000);
+
+it("with Prospector's own credits on, shows one price, where the credits are from and what became of them", async () => {
+  vi.stubEnv("PROSPECTOR_WALLET", owner.companyId);
+  const { page } = await j.open("owner-a", { viewport: { width: 1280, height: 860 } });
+  await page.goto(P);
+  await page.getByRole("button", { name: /Linden Dental Studio/ }).first().click({ timeout: 20_000 });
+  const panel = page.getByTestId("record-panel");
+  await panel.getByRole("button", { name: "Save to Accounts, free" }).click();
+  await panel.getByRole("button", { name: /Find contact\s*up to 12 credits/ }).click();
+  const ask = page.getByRole("dialog", { name: /Find a contact/ });
+  await ask.getByText("500 Prospector credits left. If nobody is found, or their address is no good, nothing is charged.", { exact: false }).waitFor();
+  await ask.getByRole("button", { name: "Find contact for up to 12 credits" }).click();
+  await ask.waitFor({ state: "detached" });
+  for (let i = 0; i < 4; i += 1) await drainScheduled(j.t);
+  await panel.getByText(/Found Pat Lee, and the address is verified. 12 credits used./).waitFor({ timeout: 30_000 });
+  await page.getByTestId("prospector-credits").click();
+  const credits = page.getByRole("dialog", { name: "Prospector credits" });
+  await credits.getByText("488 left.").waitFor();
+  await credits.getByText("With your plan").waitFor();
+  await credits.getByText("Contact found and checked").waitFor();
+  expect(await credits.getByText("Address checked").count()).toBe(0);
+  await scan(page, "the credits");
+  await sound(page, "the credits");
+  await shot(page, "views-wallet", false);
+  expect(await credits.getByRole("button", { name: /buy|top up/i }).count()).toBe(0);
   expect(j.problems).toEqual([]);
 }, 120_000);

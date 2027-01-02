@@ -109,7 +109,7 @@ function Discover() {
               </Button>
             </div>
             <ViewTabs label="Which businesses" value={show} views={SHOWS} onChange={(next) => set({ show: next === "all" ? null : next })} />
-            {first === undefined ? <RowsWaiting label="Loading businesses" /> : first.empty ? <Empty empty={first.empty} onClearFilters={clear} onClearSearch={() => setSearch("")} onSeeAll={() => (set({ show: null }), setSearch(""))} onImport={() => setDialog("import")} /> : <Rows key={key} args={args} first={first} openId={openId} onOpen={open} />}
+            {first === undefined ? <RowsWaiting label="Loading businesses" /> : first.empty ? <WhyEmpty empty={first.empty} onClearFilters={clear} onClearSearch={() => setSearch("")} onSeeAll={() => (set({ show: null }), setSearch(""))} onImport={() => setDialog("import")} /> : <Rows key={key} args={args} first={first} openId={openId} onOpen={open} />}
           </div>
         }
       />
@@ -158,18 +158,23 @@ function Hero({ area }: { area: Answer["area"] | null }) {
 
 /** The pages of one list, each kept live. The next is asked for by pressing, or by itself when a page had nothing that fits. */
 function Rows({ args, first, openId, onOpen }: { args: Record<string, unknown>; first: Answer; openId: string | null; onOpen: (id: string) => void }) {
-  const [cursors, setCursors] = useState<string[]>([]);
+  const [pressed, setPressed] = useState<string[]>([]);
+  // A page can read a lot of the map and find nothing that fits. Then the next one is asked for by itself, a bounded number of times, rather than by a
+  // press that shows nothing.
+  const cursors = !first.rows.length && first.cursor && !pressed.includes(first.cursor) ? [first.cursor, ...pressed] : pressed;
+  const add = useCallback((cursor: string, most = Infinity) => setPressed((all) => (all.includes(cursor) || all.length >= most ? all : [...all, cursor])), []);
   const [shown, setShown] = useState<Record<string, { rows: number; cursor: string | null }>>({});
-  const report = useCallback((cursor: string, state: { rows: number; cursor: string | null }) => setShown((all) => (all[cursor]?.rows === state.rows && all[cursor]?.cursor === state.cursor ? all : { ...all, [cursor]: state })), []);
+  const report = useCallback(
+    (cursor: string, state: { rows: number; cursor: string | null }) => {
+      setShown((all) => (all[cursor]?.rows === state.rows && all[cursor]?.cursor === state.cursor ? all : { ...all, [cursor]: state }));
+      if (!state.rows && state.cursor) add(state.cursor, 12);
+    },
+    [add],
+  );
   const last = cursors.length ? shown[cursors.at(-1)!] : { rows: first.rows.length, cursor: first.cursor };
   const total = first.rows.length + cursors.reduce((sum, cursor) => sum + (shown[cursor]?.rows ?? 0), 0);
   const loading = cursors.length > 0 && !last;
   const next = last?.cursor ?? null;
-  const add = useCallback((cursor: string) => setCursors((all) => (all.includes(cursor) ? all : [...all, cursor])), []);
-  // A page read a lot of the map and found nothing that fits: go on, a bounded number of times, rather than ask for a press that shows nothing.
-  useEffect(() => {
-    if (last && last.rows === 0 && next && cursors.length < 12) add(next);
-  }, [last, next, cursors.length, add]);
   return (
     <div className="grid gap-3">
       <p role="status" className="sr-only">
@@ -248,7 +253,7 @@ export function BusinessRow({ row, open, onOpen }: { row: Row; open: boolean; on
 }
 
 type EmptyAnswer = NonNullable<Answer["empty"]>;
-function Empty({ empty, onClearFilters, onClearSearch, onSeeAll, onImport }: { empty: EmptyAnswer; onClearFilters: () => void; onClearSearch: () => void; onSeeAll: () => void; onImport: () => void }) {
+function WhyEmpty({ empty, onClearFilters, onClearSearch, onSeeAll, onImport }: { empty: EmptyAnswer; onClearFilters: () => void; onClearSearch: () => void; onSeeAll: () => void; onImport: () => void }) {
   const { role } = useCompany();
   const { watches } = useShell();
   const manage = canManage(role);

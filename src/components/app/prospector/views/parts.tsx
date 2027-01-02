@@ -7,6 +7,7 @@
 import { useMutation } from "convex/react";
 import { useId, useState, type ReactNode } from "react";
 
+import { EmptyState } from "@/components/app/agentic/empty";
 import { FormError, useRun } from "@/components/app/form";
 import { useCompany } from "@/components/app/company";
 import { Modal } from "@/components/app/modal";
@@ -87,10 +88,8 @@ export function RowsWaiting({ label }: { label: string }) {
 /** Nothing here: why, and what to do about it. */
 export function Nothing({ title, words, children }: { title: string; words: string; children?: ReactNode }) {
   return (
-    <div data-testid="nothing-here" className="grid justify-items-center gap-1.5 rounded-3xl white-box px-5 py-10 text-center">
-      <p className="text-base font-semibold text-strong">{title}</p>
-      <p className="max-w-md text-sm text-pretty text-muted-foreground">{words}</p>
-      {children ? <div className="mt-3 flex flex-wrap justify-center gap-2">{children}</div> : null}
+    <div data-testid="nothing-here">
+      <EmptyState title={title} detail={words} action={children} className="rounded-3xl py-10" />
     </div>
   );
 }
@@ -109,7 +108,7 @@ export function Facts({ rows }: { rows: { label: string; value: ReactNode | null
   );
 }
 
-export type Price = { credits: number; parts: { words: string; credits: number }[]; remaining: number; cap: number; starts: boolean };
+export type Price = { credits: number; parts: { words: string; credits: number }[]; cap: number; left: string; together: boolean; starts: boolean };
 export const upTo = (credits: number) => `up to ${credits} credit${credits === 1 ? "" : "s"}`;
 
 /**

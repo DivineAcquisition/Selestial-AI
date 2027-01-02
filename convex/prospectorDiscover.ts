@@ -73,7 +73,7 @@ export const record = companyQuery({
     open(ctx.company);
     const organizationId = ctx.db.normalizeId("prospectorOrganizations", args.id);
     if (organizationId) return (await ctx.db.get(organizationId))?.companyId === ctx.companyId ? { type: "account" as const, organizationId } : null;
-    const placeId = isOn("directory", ctx.companyId) && !isStopped("directory") ? ctx.db.normalizeId("directoryPlaces", args.id) : null;
+    const placeId = isOn("directory", ctx.companyId) && !isStopped("directory", ctx.companyId) ? ctx.db.normalizeId("directoryPlaces", args.id) : null;
     if (placeId) return placeRecord(ctx, ctx.company, placeId, Date.now());
     const found = await opportunityRecord(ctx, ctx.company, args.id, Date.now());
     return found ? { type: "opportunity" as const } : null;
@@ -235,7 +235,7 @@ export const sources = companyQuery({
     const runs = (await ctx.db.query("prospectorRuns").withIndex("by_company_queued", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(60)).filter((run) => run.trace).slice(0, 5);
     return {
       directory: { ...(await coverageOf(ctx, ctx.company, area)), notice: NOTICE },
-      bids: { state: !isOn("bids", ctx.companyId) ? ("off" as const) : isStopped("bids") ? ("stopped" as const) : samStatus().state === "available" ? ("on" as const) : ("waiting" as const), words: samStatus().words, last: bids ? { at: bids.finishedAt ?? bids.startedAt, ok: bids.state === "done", kept: bids.kept, problem: bids.problem ?? null } : null },
+      bids: { state: !isOn("bids", ctx.companyId) ? ("off" as const) : isStopped("bids", ctx.companyId) ? ("stopped" as const) : samStatus().state === "available" ? ("on" as const) : ("waiting" as const), words: samStatus().words, last: bids ? { at: bids.finishedAt ?? bids.startedAt, ok: bids.state === "done", kept: bids.kept, problem: bids.problem ?? null } : null },
       contacts: (await providerViews(ctx, ctx.companyId, settings?.sources ?? null)).map((view) => ({ key: view.provider, name: view.name, state: view.state, stateWords: view.enabled ? view.stateWords : "Turned off", words: view.words, usable: view.usable })),
       searches: runs.map((run) => ({
         id: run._id,

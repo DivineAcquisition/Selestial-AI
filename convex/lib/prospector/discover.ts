@@ -265,7 +265,7 @@ async function own(ctx: Ctx, companyId: Id<"companies">, area: CoverageConfig, d
 export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, args: DiscoverArgs, now: number) {
   const settings = await settingsOf(ctx, company._id);
   const area = prospectingArea(company, { excludedPostalCodes: settings?.excludedPostalCodes ?? [] });
-  const on = isOn("directory", company._id) && !isStopped("directory");
+  const on = isOn("directory", company._id) && !isStopped("directory", company._id);
   const view = args.view ?? "all";
   const search = clean(args.search);
   const custom = settings?.customSegments ?? [];
@@ -375,7 +375,7 @@ export async function coverageOf(ctx: Ctx, company: Pick<Doc<"companies">, "_id"
     businesses += Object.values(row.counts).reduce((sum, n) => sum + n, 0);
     if (!oldest || row.loadedAt < oldest.at) oldest = { at: row.loadedAt, release: row.release };
   }
-  const state = !isOn("directory", company._id) ? ("off" as const) : isStopped("directory") ? ("stopped" as const) : !keys.length ? ("no_area" as const) : !loaded ? ("none" as const) : loaded < keys.length ? ("part" as const) : ("all" as const);
+  const state = !isOn("directory", company._id) ? ("off" as const) : isStopped("directory", company._id) ? ("stopped" as const) : !keys.length ? ("no_area" as const) : !loaded ? ("none" as const) : loaded < keys.length ? ("part" as const) : ("all" as const);
   return { state, loaded, parts: keys.length, /** In the squares that were loaded, whose corners can reach past the area. */ businesses, oldest };
 }
 

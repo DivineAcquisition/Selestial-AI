@@ -327,6 +327,10 @@ the code has a safe default.
 | `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` | Jobber OAuth app | Secret for the secret | Prod |
 | `ICLOSED_API_KEY`, `ICLOSED_WEBHOOK_SECRET` | Selestial's own call bookings (iClosed) | Secret | Prod only |
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Prospector's data source (Hunter). No paid call until `HUNTER_PLATFORM_USE=approved`; Key health reads the free account endpoint for plan and credits left | Secret (the key) | Prod only |
+| `PROSPECTOR_VIEWS`, `PROSPECTOR_DIRECTORY`, `PROSPECTOR_BIDS`, `PROSPECTOR_WALLET` | Prospector's five views, its business directory, public bids and its proposed credits: `on`, or company ids separated by commas. Unset: off. The wallet can't open where billing is live (`docs/prospector/08-five-views.md`) | Config | Off everywhere |
+| `PROSPECTOR_STOP` | Stops parts of Prospector at once: `all`, or any of `directory, bids, searches, lookups, watches, outreach`. Replies and opt-outs go on | Config | Optional |
+| `SAM_GOV_API_KEY`, `SAM_GOV_USE` | Public cleaning contracts from SAM.gov. Nothing is read until `SAM_GOV_USE=approved`, which waits on checking its fields against the real service | Secret (the key) | Not set up |
+| `DIRECTORY_CONVEX_URL`, `DIRECTORY_CONVEX_DEPLOY_KEY` | Only for the person loading the business directory, on their own machine (`scripts/directory/load.mjs`). Never on a deployment | Secret (the key) | Not on a deployment |
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
 | `RELEASE_EMAILS`, `RELEASE_EMAIL_FROM` | Product news from HQ (docs/releases/00-runbook.md): whether it may really send (unset: never), and its own address, with no fallback | Config | Prod only |

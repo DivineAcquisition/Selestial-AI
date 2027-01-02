@@ -76,7 +76,7 @@ export type CanLook = { ok: true; credits: number; settings: Doc<"prospectorSett
 
 /** Whether a watch can look now, or what stops it, in words. */
 export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number, kind?: WatchKind): Promise<CanLook> {
-  if (isStopped("watches")) return { ok: false, reason: STOP_WORDS.watches };
+  if (isStopped("watches", company._id)) return { ok: false, reason: STOP_WORDS.watches };
   const settings = await settingsOf(ctx, company._id);
   const state = agentState(company, settings);
   if (!state.ok) return { ok: false, reason: state.reason };

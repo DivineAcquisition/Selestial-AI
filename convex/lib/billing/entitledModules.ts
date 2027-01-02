@@ -94,4 +94,5 @@ export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {
   prospectorPublic: "A prospect's answer from the link in an email already sent: its purpose, expiry and revocation checks (salesLink builders). It files into Sales; it starts no Prospector work.",
   prospectorSend: "Background sending, held by Prospector's own state.",
   prospectorWork: "Background work, held by Prospector's own state.",
+  prospectorWallet: "Internal only: credits coming in, ending and being added up. Nothing a company can call; the work that uses them is held by openExecution.",
 };

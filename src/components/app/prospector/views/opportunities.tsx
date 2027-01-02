@@ -92,7 +92,7 @@ function Opportunities() {
           {answer === undefined ? (
             <RowsWaiting label="Loading opportunities" />
           ) : answer.empty ? (
-            <Empty empty={answer.empty} onSeeAll={() => (set("kind", null), set("show", null), setSearch(""))} onClearSearch={() => setSearch("")} onWatches={watches} />
+            <WhyEmpty empty={answer.empty} onSeeAll={() => (set("kind", null), set("show", null), setSearch(""))} onClearSearch={() => setSearch("")} onWatches={watches} />
           ) : (
             <>
               <p role="status" className="sr-only">
@@ -127,7 +127,7 @@ function Opportunities() {
   );
 }
 
-function Empty({ empty, onSeeAll, onClearSearch, onWatches }: { empty: NonNullable<Answer["empty"]>; onSeeAll: () => void; onClearSearch: () => void; onWatches: () => void }) {
+function WhyEmpty({ empty, onSeeAll, onClearSearch, onWatches }: { empty: NonNullable<Answer["empty"]>; onSeeAll: () => void; onClearSearch: () => void; onWatches: () => void }) {
   const REMEDY: Record<NonNullable<Answer["empty"]>["remedies"][number], ReactNode> = {
     clear_search: <Button variant="primary" className="min-h-11" onClick={onClearSearch}>Clear the search</Button>,
     see_all: <Button variant="outline" className="min-h-11" onClick={onSeeAll}>See everything current</Button>,

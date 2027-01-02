@@ -85,9 +85,16 @@ describe("the directory's own rules", () => {
     expect(isOn("views", a, { PROSPECTOR_VIEWS: "on" })).toBe(true);
     expect(isOn("views", a, { PROSPECTOR_VIEWS: "company-b, company-a" })).toBe(true);
     expect(isOn("views", a, { PROSPECTOR_VIEWS: "company-ab" })).toBe(false);
-    expect(isStopped("lookups", { PROSPECTOR_STOP: "bids, lookups" })).toBe(true);
-    expect(isStopped("outreach", { PROSPECTOR_STOP: "bids, lookups" })).toBe(false);
-    expect(isStopped("outreach", { PROSPECTOR_STOP: "all" })).toBe(true);
+    expect(isStopped("lookups", null, { PROSPECTOR_STOP: "bids, lookups" })).toBe(true);
+    expect(isStopped("outreach", null, { PROSPECTOR_STOP: "bids, lookups" })).toBe(false);
+    expect(isStopped("outreach", null, { PROSPECTOR_STOP: "all" })).toBe(true);
+    // One company alone: nobody else is stopped, and a shared job goes on.
+    const [one, other] = ["c1", "c2"] as Id<"companies">[];
+    expect(isStopped("lookups", one!, { PROSPECTOR_STOP: "bids, lookups:c1" })).toBe(true);
+    expect(isStopped("lookups", other!, { PROSPECTOR_STOP: "bids, lookups:c1" })).toBe(false);
+    expect(isStopped("outreach", one!, { PROSPECTOR_STOP: "all:c1" })).toBe(true);
+    expect(isStopped("outreach", other!, { PROSPECTOR_STOP: "all:c1" })).toBe(false);
+    expect(isStopped("bids", null, { PROSPECTOR_STOP: "all:c1" })).toBe(false);
   });
 });
 

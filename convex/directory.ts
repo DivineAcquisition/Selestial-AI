@@ -219,7 +219,7 @@ export const noteNotices = internalMutation({
 export const refreshNotices = internalAction({
   args: {},
   handler: async (ctx): Promise<{ ran: boolean; kept: number }> => {
-    if (!onForSomeone("bids") || isStopped("bids")) return { ran: false, kept: 0 };
+    if (!onForSomeone("bids") || isStopped("bids", null)) return { ran: false, kept: 0 };
     const at = Date.now();
     const answer = await readSam(at);
     if (answer.kind === "failure") {

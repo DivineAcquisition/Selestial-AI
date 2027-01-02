@@ -71,7 +71,7 @@ describe("the wallet's ledger", () => {
   const balance = () => t.run(async (ctx) => balanceOf(ctx, (await ctx.db.get(companyId))!, Date.now()));
   const ask = (key: string, product: Product = "find_and_verify", scope = key) => t.run(async (ctx) => reserve(ctx, { company: (await ctx.db.get(companyId))!, key, product, scope, now: Date.now() }));
   const end = (held: Reserved, used: boolean) => t.run((ctx) => settle(ctx, (held as Extract<Reserved, { ok: true }>).hold._id, used, Date.now()));
-  const use = async (key: string, product: Product = "find_and_verify") => {
+  const spend = async (key: string, product: Product = "find_and_verify") => {
     const held = await ask(key, product);
     expect(held.ok, key).toBe(true);
     await end(held, true);
@@ -84,7 +84,7 @@ describe("the wallet's ledger", () => {
 
   it("500 credits, ten new verified contacts: 380. Ten repeats and ten misses after that: still 380", async () => {
     expect(await balance()).toMatchObject({ available: 500, held: 0, included: 500, purchased: 0, endsAt: NOW + 20 * DAY });
-    for (let i = 0; i < 10; i += 1) await use(`lookup-${i}`);
+    for (let i = 0; i < 10; i += 1) await spend(`lookup-${i}`);
     expect(await balance()).toMatchObject({ available: 380, held: 0 });
     for (let i = 0; i < 10; i += 1) {
       const again = await ask(`lookup-${i}`);
@@ -102,16 +102,16 @@ describe("the wallet's ledger", () => {
   /** A company with ten of its month's credits left and five it bought, reached the long way: by using the rest. */
   async function tenAndFive() {
     await pack();
-    for (let i = 0; i < 40; i += 1) await use(`a-${i}`);
-    await use("a-rest-1", "enrich_basic"); // 483 of the month's 500.
-    for (let i = 0; i < 42; i += 1) await use(`b-${i}`); // The other 17 of the month, and 487 of the pack.
-    for (let i = 0; i < 4; i += 1) await use(`c-${i}`, "verify_address"); // 495 of the pack.
+    for (let i = 0; i < 40; i += 1) await spend(`a-${i}`);
+    await spend("a-rest-1", "enrich_basic"); // 483 of the month's 500.
+    for (let i = 0; i < 42; i += 1) await spend(`b-${i}`); // The other 17 of the month, and 487 of the pack.
+    for (let i = 0; i < 4; i += 1) await spend(`c-${i}`, "verify_address"); // 495 of the pack.
     expect(await balance()).toMatchObject({ available: 5, included: 0, purchased: 5 });
     at(NOW + 20 * DAY + 1000);
     billing.renew(companyId, 30 * DAY);
     await sync();
-    for (let i = 0; i < 40; i += 1) await use(`d-${i}`);
-    for (let i = 0; i < 5; i += 1) await use(`e-${i}`, "verify_address");
+    for (let i = 0; i < 40; i += 1) await spend(`d-${i}`);
+    for (let i = 0; i < 5; i += 1) await spend(`e-${i}`, "verify_address");
     expect(await balance()).toMatchObject({ available: 15, included: 10, purchased: 5 });
   }
 
@@ -124,7 +124,7 @@ describe("the wallet's ledger", () => {
     await end(failed, false);
     await end(failed, true);
     expect(await balance()).toMatchObject({ available: 15, held: 0, included: 10, purchased: 5 });
-    await use("works");
+    await spend("works");
     expect(await balance()).toMatchObject({ available: 3, held: 0, included: 0, purchased: 3 });
   });
 
@@ -161,7 +161,7 @@ describe("the wallet's ledger", () => {
     billing.seed(companyId, { plan: "operate", grant: 1000, periodEnd: NOW + 7 * DAY, trialEndsAt: NOW + 7 * DAY });
     await sync();
     expect(await balance()).toMatchObject({ available: 50, trial: true, endsAt: NOW + 7 * DAY });
-    for (let i = 0; i < 4; i += 1) await use(`trial-${i}`);
+    for (let i = 0; i < 4; i += 1) await spend(`trial-${i}`);
     expect(await ask("trial-4")).toMatchObject({ ok: false, code: "credits", available: 2, reason: "This needs 12 Prospector credits, and 2 are left. Nothing was started." });
     // Cancelled, and back for another trial: what is left is what was left.
     billing.seed(companyId, { plan: null });
@@ -174,7 +174,7 @@ describe("the wallet's ledger", () => {
     at(NOW + 15 * DAY);
     billing.seed(companyId, { trialEndsAt: null, periodEnd: NOW + 45 * DAY });
     await sync();
-    await use("paid-1");
+    await spend("paid-1");
     expect(await balance()).toMatchObject({ available: 488, included: 488, trial: false });
     expect(await t.run((ctx) => reconcile(ctx, companyId))).toMatchObject({ ok: true, totals: { granted: 550, used: 60, ended: 2, available: 488 } });
     companyId = paying;
@@ -199,29 +199,29 @@ describe("the wallet's ledger", () => {
       await end(fails, false);
       // Neither touched the new month: one was used from the old one, the other went back to it and ended there.
       expect(await balance()).toMatchObject({ included: 500, purchased: 500, held: 0 });
-      await use("next");
+      await spend("next");
       expect(await balance()).toMatchObject({ included: 488, purchased: 500 });
       expect(await t.run((ctx) => reconcile(ctx, companyId))).toMatchObject({ totals: { granted: 1000, purchased: 500, used: 24, ended: 488 } });
     });
 
     it("gives one month once, however often and whenever billing says it renewed", async () => {
-      await use("first");
+      await spend("first");
       // The renewal is heard an hour early, heard again, and heard late.
       at(NOW + 20 * DAY - 60 * 60 * 1000);
       billing.renew(companyId, 30 * DAY);
       await sync();
-      await use("early");
+      await spend("early");
       await sync();
-      await use("again");
+      await spend("again");
       at(NOW + 21 * DAY);
       await sync();
-      await use("late");
+      await spend("late");
       expect(await balance()).toMatchObject({ available: 500 - 36, endsAt: NOW + 50 * DAY });
       expect((await entries()).filter((row) => row.kind === "grant")).toHaveLength(2);
     });
 
     it("gives nothing until the renewal is known, and nothing while its payment is failing", async () => {
-      await use("first");
+      await spend("first");
       at(NOW + 21 * DAY);
       expect(await ask("waits")).toMatchObject({ ok: false, available: 0, reason: expect.stringMatching(/once billing confirms the renewal/) });
       billing.seed(companyId, { periodEnd: NOW + 50 * DAY, pastDue: true });
@@ -229,29 +229,29 @@ describe("the wallet's ledger", () => {
       expect(await ask("waits-2")).toMatchObject({ ok: false, reason: expect.stringMatching(/once the plan's payment goes through/) });
       billing.seed(companyId, { pastDue: false });
       await sync();
-      await use("goes");
+      await spend("goes");
       expect(await balance()).toMatchObject({ available: 488 });
     });
 
     it("moves with the billing date, and a moved date is never another month", async () => {
-      await use("first");
+      await spend("first");
       at(NOW + 5 * DAY);
       billing.seed(companyId, { periodEnd: NOW + 35 * DAY });
       await sync();
-      await use("second");
+      await spend("second");
       expect(await balance()).toMatchObject({ available: 476, endsAt: NOW + 35 * DAY });
       at(NOW + 21 * DAY);
-      await use("third");
+      await spend("third");
       expect(await balance()).toMatchObject({ available: 464 });
       billing.seed(companyId, { periodEnd: NOW + 30 * DAY });
       await sync();
-      await use("fourth");
+      await spend("fourth");
       expect(await balance()).toMatchObject({ available: 452, endsAt: NOW + 30 * DAY });
       expect((await entries()).filter((row) => row.kind === "grant")).toHaveLength(1);
     });
 
     it("writes off what ended on its day, once, with nobody asking for anything", async () => {
-      await use("first");
+      await spend("first");
       at(NOW + 21 * DAY);
       expect(await t.mutation(internal.prospectorWallet.endLapsed, {})).toEqual({ ended: 1 });
       expect(await t.mutation(internal.prospectorWallet.endLapsed, {})).toEqual({ ended: 0 });
@@ -296,7 +296,7 @@ describe("the wallet's ledger", () => {
       expect(await pack({ paymentId: "pay_early", eventId: "p1" })).toMatchObject({ state: "refunded", granted: 0 });
       await pack();
       // All of the month's and 100 of the pack's are used, and 12 more are set aside.
-      for (let i = 0; i < 50; i += 1) await use(`u-${i}`);
+      for (let i = 0; i < 50; i += 1) await spend(`u-${i}`);
       const under = await ask("under-way");
       expect(await balance()).toMatchObject({ available: 388, purchased: 388, held: 12 });
       vi.stubEnv("PROSPECTOR_WALLET", "");
@@ -379,7 +379,7 @@ describe("the wallet's ledger", () => {
   });
 
   it("finds a balance that was changed by hand", async () => {
-    await use("one");
+    await spend("one");
     const [lot] = await t.run((ctx) => ctx.db.query("prospectorLots").collect());
     await t.run((ctx) => ctx.db.patch((lot as Doc<"prospectorLots">)._id, { remaining: 489 }));
     expect(await t.query(internal.prospectorWallet.reconcile, { companyId })).toMatchObject({ ok: false, problems: [expect.stringMatching(/says 489 are left and its entries add up to 488/)] });

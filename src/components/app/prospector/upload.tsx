@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { csvCell, download } from "@/components/app/migration/context";
 import { FileSpreadsheet, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { parseCsv } from "@/lib/app/csv";
@@ -77,11 +78,18 @@ export function rowsOf(table: string[][]): { rows: Row[]; problem: string | null
   return { rows, problem: rows.length ? null : "The file has a header but no rows." };
 }
 
+/** The rows that were left out, as they were in the file, each with why: put them right and upload them again. Row 1 is the header. */
+export function skippedCsv(rows: readonly Row[], skipped: readonly { row: number; reason: string }[]): string {
+  const left = skipped.flatMap(({ row, reason }) => (rows[row - 2] ? [{ row: rows[row - 2]!, reason }] : []));
+  const used = COLUMNS.filter(({ key }) => left.some(({ row }) => row[key]));
+  return [[...used.map(({ guesses }) => guesses[0]!.replace(/^./, (letter) => letter.toUpperCase())), "Why it was left out"], ...left.map(({ row, reason }) => [...used.map(({ key }) => row[key] ?? ""), reason])].map((cells) => cells.map(csvCell).join(",")).join("\n");
+}
+
 type Preview = { rows: number; kept: number; duplicates: number; skipped: { row: number; reason: string }[]; preview?: { name: string; domain: string | null; email: string | null; city: string | null }[] };
 
 /** `campaignId`: the list is offered in that campaign for choosing. Uploading chooses nobody and emails nobody. */
 export function UploadList({ canManage, campaignId }: { canManage: boolean; campaignId?: Id<"prospectorCampaigns"> }) {
-  const { companyId } = useCompany();
+  const { companyId, prospectorViews } = useCompany();
   const importRows = useMutation(api.prospectorImports.importRows);
   const { busy, error, run, setError } = useRun();
   const [file, setFile] = useState<{ name: string; key: string; rows: Row[] } | null>(null);
@@ -157,6 +165,11 @@ export function UploadList({ canManage, campaignId }: { canManage: boolean; camp
                   </li>
                 ))}
               </ul>
+              {prospectorViews ? (
+                <Button size="sm" variant="outline" className="mt-2" onClick={() => download("left-out.csv", skippedCsv(file.rows, preview.skipped))}>
+                  Download these rows
+                </Button>
+              ) : null}
             </details>
           ) : null}
           <div className="flex flex-wrap gap-2">

@@ -236,7 +236,7 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
     await setStep(ctx, run, "find", "done", `${run.counts.found} found`);
     return { kind: "continue" };
   }
-  if (isStopped("searches")) {
+  if (isStopped("searches", run.companyId)) {
     await ctx.db.patch(run._id, { discoveredAt: now });
     await setStep(ctx, (await ctx.db.get(run._id))!, "find", "done", STOP_WORDS.searches);
     return { kind: "continue" };
@@ -757,7 +757,7 @@ export const openPaid = internalMutation({
     const company = run ? await ctx.db.get(run.companyId) : null;
     const settings = run ? await settingsOf(ctx, run.companyId) : null;
     if (!run || !company || !settings) return { ok: false, reason: "Prospector is no longer set up." };
-    if (isStopped("lookups")) return { ok: false, reason: STOP_WORDS.lookups };
+    if (isStopped("lookups", run.companyId)) return { ok: false, reason: STOP_WORDS.lookups };
     // A search the Owner authorized with a credit ceiling stops at it, as at the monthly limit.
     if (run.creditCeiling !== undefined) {
       const receipts = await ctx.db

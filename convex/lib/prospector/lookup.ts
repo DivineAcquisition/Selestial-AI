@@ -68,7 +68,7 @@ export async function quoteFor(ctx: Ctx, company: Doc<"companies">, org: Org, ro
   if (!settings || (starts && role !== "owner")) return no("setup", "The Owner makes Prospector's first paid lookup, because it sets how many credits a month it may use.");
   const state = agentState(company, starts ? { status: "active" } : settings);
   if (!state.ok) return no("setup", state.reason);
-  if (isStopped("lookups")) return no("setup", STOP_WORDS.lookups);
+  if (isStopped("lookups", company._id)) return no("setup", STOP_WORDS.lookups);
   const authority = await authorityFor(ctx, company._id, "prospector.find_contacts", now);
   if (authority.kind !== "level" || authority.level === "off") return no("setup", "Finding contacts is off for Prospector in Agent Controls.", { label: "Open Agent Controls", href: "/app/settings/agents?agent=prospector" });
 

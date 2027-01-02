@@ -159,7 +159,7 @@ const ORDER: Record<Evidence, number> = { open_bid: 0, check_deadline: 1, signal
 export async function listOpportunities(ctx: QueryCtx, company: Doc<"companies">, args: { view?: OpportunityView; show?: OpportunityShow; search?: string }, now: number) {
   const settings = await settingsOf(ctx, company._id);
   const area = prospectingArea(company, { excludedPostalCodes: settings?.excludedPostalCodes ?? [] });
-  const feed = !isOn("bids", company._id) ? ("off" as const) : isStopped("bids") ? ("stopped" as const) : ("on" as const);
+  const feed = !isOn("bids", company._id) ? ("off" as const) : isStopped("bids", company._id) ? ("stopped" as const) : ("on" as const);
   const show = args.show ?? "current";
   const rows: { row: OpportunityRow; inside: boolean | null }[] = [];
   const notices: NoticeDoc[] = [];

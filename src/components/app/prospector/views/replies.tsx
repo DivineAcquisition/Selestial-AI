@@ -13,6 +13,7 @@ import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -54,6 +55,7 @@ function Replies() {
   const cut: Cut = asked in CUTS ? (asked as Cut) : "all";
   const { openId, open, close } = useOpenRecord({ legacy: "account" });
   const markRead = useMutation(api.prospectorDiscover.markRead);
+  const quietly = useQuietly();
   const answer = useStableQuery(api.prospectorAccounts.conversations, { companyId, include: "people" });
   const all = answer?.started ? answer.rows : [];
   const rows = all.filter(CUTS[cut]);
@@ -65,8 +67,8 @@ function Replies() {
   };
   const unread = all.some((row) => row.organizationId === openId && row.unread);
   useEffect(() => {
-    if (openId && unread && canManage(role)) void markRead({ companyId, organizationId: openId as Id<"prospectorOrganizations"> }).catch(() => {});
-  }, [openId, unread, role, markRead, companyId]);
+    if (openId && unread && canManage(role)) quietly(markRead({ companyId, organizationId: openId as Id<"prospectorOrganizations"> }), "prospector.reply.read");
+  }, [openId, unread, role, markRead, companyId, quietly]);
   return (
     <RecordBeside
       openId={openId}
