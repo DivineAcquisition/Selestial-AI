@@ -265,6 +265,9 @@ jobs:
       - name: Build the site with no backend and no keys
         if: steps.scope.outputs.run == 'true'
         run: npm run build
+        env:
+          # With one optional tool set up the cookie notice asks for a choice, as it does live. It loads only once allowed.
+          NEXT_PUBLIC_VERCEL_ANALYTICS: "1"
       - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
@@ -276,6 +279,7 @@ jobs:
           npx next start -p 3210 > next.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/ > /dev/null && break; sleep 1; done
           SMOKE_BASE=http://localhost:3210 node tests/e2e/smoke.mjs || { tail -50 next.log; exit 1; }
+          PW_CHROMIUM=/usr/bin/google-chrome SMOKE_BASE=http://localhost:3210 node tests/e2e/cookie-notice.mjs || { tail -50 next.log; exit 1; }
 
   interactions:
     name: Interactions in a browser

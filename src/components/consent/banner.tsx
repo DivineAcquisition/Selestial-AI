@@ -11,9 +11,12 @@ import { Switch } from "@/components/ui/selection";
 
 const button = "inline-flex h-11 items-center justify-center rounded-xl border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 const quiet = cn(button, "glass-button text-[#211a35]");
-/** In the page flow under the header, so the notice never covers a call to action, the open menu, or the demo player. */
-const banner = "relative mx-auto w-full max-w-3xl px-3 pt-3 text-[#211a35]";
-const card = "glass-card rounded-2xl p-4 shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5";
+/**
+ * At the bottom of the screen and over the page, so nothing moves when it appears: in the page's flow it pushed the page
+ * down as people reached for a button. Short on a phone, where it would otherwise cover the first button, and under the
+ * header and its open menu (z-40 and up).
+ */
+const banner = "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-3xl glass-card rounded-2xl p-3.5 text-[#211a35] shadow-[0_24px_60px_-24px_rgba(33,26,53,0.45)] sm:p-5";
 const close = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f3f8] focus-visible:outline-2 focus-visible:outline-[#6838ef]";
 
 /**
@@ -50,65 +53,67 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
     <>
       {showBanner && !asking ? (
         <section role="region" aria-label="Cookie notice" className={banner}>
-          <div className={card}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-semibold">Cookies on this site</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  We use only essential cookies, which keep the site working and secure. No analytics or advertising cookies run here. If we ever add them, we&apos;ll ask you first.{" "}
-                  <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
-                    Cookie details
-                  </a>
-                </p>
-              </div>
-              <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
-                <button type="button" className={quiet} onClick={openPreferences}>
-                  Preferences
-                </button>
-                <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={acknowledgeNotice}>
-                  OK
-                </button>
-              </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold">Cookies on this site</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                We use only essential cookies, which keep the site working and secure. No analytics or advertising cookies run here. If we ever add them, we&apos;ll ask you first.{" "}
+                <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+                  Cookie details
+                </a>
+              </p>
+            </div>
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+              <button type="button" className={quiet} onClick={openPreferences}>
+                Preferences
+              </button>
+              <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={acknowledgeNotice}>
+                OK
+              </button>
             </div>
           </div>
         </section>
       ) : null}
       {showBanner && asking ? (
         <section role="region" aria-label="Cookie choices" className={banner}>
-          <div className={card}>
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-semibold">Your choice on cookies</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  Essential cookies keep this site working. With your permission we also use analytics{configured.some((tool) => tool.category === "advertising") ? " and advertising" : ""} tools. Nothing optional runs until you choose.{" "}
-                  <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
-                    Cookies and tracking
-                  </a>
-                </p>
-                {snap.gpc ? <p className="mt-1 text-xs text-[#3f1d9e]">Your browser sent a Global Privacy Control signal. We treat it as opting out: advertising stays off.</p> : null}
-              </div>
-              <button type="button" onClick={closeWithoutChoosing} className={close}>
-                <X className="size-4" aria-hidden />
-                <span className="sr-only">Close without choosing. Optional cookies stay off.</span>
-              </button>
-            </div>
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
-              <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={() => save(true, true)}>
-                Accept optional
-              </button>
-              <button type="button" className={quiet} onClick={() => save(false, false)}>
-                Reject optional
-              </button>
-              <button type="button" className={quiet} onClick={openPreferences}>
-                Manage preferences
-              </button>
-            </div>
-            {failed ? (
-              <p role="alert" className="mt-2 text-xs text-red-700">
-                This browser did not let us save your choice. Optional cookies stay off.
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold">Your choice on cookies</h2>
+              <p className="mt-1 text-[13px] leading-snug text-muted-foreground sm:text-sm sm:leading-relaxed">
+                Essential cookies keep this site working. With your permission we also use analytics{configured.some((tool) => tool.category === "advertising") ? " and advertising" : ""} tools. Nothing optional runs until you choose.{" "}
+                <a href="/cookies" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+                  Cookies and tracking
+                </a>
+                <span className="sm:hidden">
+                  {" · "}
+                  <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" onClick={openPreferences}>
+                    Manage preferences
+                  </button>
+                </span>
               </p>
-            ) : null}
+              {snap.gpc ? <p className="mt-1 text-xs text-[#3f1d9e]">Your browser sent a Global Privacy Control signal. We treat it as opting out: advertising stays off.</p> : null}
+            </div>
+            <button type="button" onClick={closeWithoutChoosing} className={close}>
+              <X className="size-4" aria-hidden />
+              <span className="sr-only">Close without choosing. Optional cookies stay off.</span>
+            </button>
           </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:grid-cols-3">
+            <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={() => save(true, true)}>
+              Accept optional
+            </button>
+            <button type="button" className={quiet} onClick={() => save(false, false)}>
+              Reject optional
+            </button>
+            <button type="button" className={cn(quiet, "max-sm:hidden")} onClick={openPreferences}>
+              Manage preferences
+            </button>
+          </div>
+          {failed ? (
+            <p role="alert" className="mt-2 text-xs text-red-700">
+              This browser did not let us save your choice. Optional cookies stay off.
+            </p>
+          ) : null}
         </section>
       ) : null}
       {open ? <Preferences tools={tools} onClose={() => setOpen(false)} onSave={save} failed={failed} /> : null}
