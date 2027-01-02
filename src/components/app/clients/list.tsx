@@ -118,6 +118,13 @@ export function rowSays(row: Row, now: number, timezone: string): { say: string;
   const crew = row.nextVisit.staffing;
   return { say: `${visitWhen(row.nextVisit.startsAt, now, timezone)}${crew && crew.open > 0 ? `. ${crew.accepted ? "Still filling the crew" : "No cleaner yet"}` : ""}`, needs: false };
 }
+/** The service they have and how often, from their plan, else from the visits on their record. */
+export function rowDeal(row: Row): string {
+  const plan = row.plans.find((p) => p.state !== "setup") ?? row.plans[0];
+  const often = plan ? (plan.kind === "standing" ? "as needed" : plan.cadence ? CADENCE_LABELS[plan.cadence].toLowerCase() : null) : null;
+  const service = row.services[0] ?? row.nextVisit?.service ?? row.lastVisit?.service;
+  return [service, often].filter(Boolean).join(", ") || "Nothing booked yet";
+}
 /** What they have with you: the service and how often, or how many places. */
 export function rowService(row: Row): string {
   const plan = row.plans.find((p) => p.state !== "setup") ?? row.plans[0];
@@ -148,17 +155,24 @@ export function SearchBox({ value, onChange, className }: { value: string; onCha
   );
 }
 
+/** What is narrowing the list besides its view, each with what takes it off. */
+export function narrowings(state: DirectoryState, overview: Overview | undefined): { key: string; label: string; clear: Partial<DirectoryState> }[] {
+  const chips: { key: string; label: string; clear: Partial<DirectoryState> }[] = [];
+  if (state.view === "residential_recurring") chips.push({ key: "view", label: "Homes with a plan", clear: { view: "residential" } });
+  if (state.view === "residential_one_time") chips.push({ key: "view", label: "Homes, one visit at a time", clear: { view: "residential" } });
+  if (state.view === "office") chips.push({ key: "view", label: "Offices only", clear: { view: "commercial" } });
+  if (state.rel && state.rel !== "current") chips.push({ key: "rel", label: RELATIONSHIPS.find((r) => r.id === state.rel)?.label ?? state.rel, clear: { rel: undefined } });
+  if (state.owner) chips.push({ key: "owner", label: state.owner === "none" ? "Nobody looks after them" : `Looked after by ${overview?.owners.find((o) => o.id === state.owner)?.name ?? "a team member"}`, clear: { owner: undefined } });
+  if (state.attention) chips.push({ key: "attention", label: ATTENTION[state.attention as Attention]?.label ?? "Needs attention", clear: { attention: undefined } });
+  if (state.sort) chips.push({ key: "sort", label: SORTS.find((s) => s.id === state.sort)?.label ?? "Sorted", clear: { sort: undefined } });
+  if (state.q) chips.push({ key: "q", label: `“${state.q}”`, clear: { q: undefined } });
+  return chips;
+}
+export const NOTHING_NARROWED: Partial<DirectoryState> = { view: undefined, rel: undefined, owner: undefined, attention: undefined, sort: undefined, q: undefined };
+
 /** What is narrowing the list, each with a press to take it off. */
 export function Narrowed({ state, overview, onClear }: { state: DirectoryState; overview: Overview | undefined; onClear: (next: Partial<DirectoryState>) => void }) {
-  const chips: { label: string; clear: Partial<DirectoryState> }[] = [];
-  if (state.view === "residential_recurring") chips.push({ label: "Homes with a plan", clear: { view: "residential" } });
-  if (state.view === "residential_one_time") chips.push({ label: "Homes, one visit at a time", clear: { view: "residential" } });
-  if (state.view === "office") chips.push({ label: "Offices only", clear: { view: "commercial" } });
-  if (state.rel && state.rel !== "current") chips.push({ label: RELATIONSHIPS.find((r) => r.id === state.rel)?.label ?? state.rel, clear: { rel: undefined } });
-  if (state.owner) chips.push({ label: state.owner === "none" ? "Nobody looks after them" : `Looked after by ${overview?.owners.find((o) => o.id === state.owner)?.name ?? "a team member"}`, clear: { owner: undefined } });
-  if (state.attention) chips.push({ label: ATTENTION[state.attention as Attention]?.label ?? "Needs attention", clear: { attention: undefined } });
-  if (state.sort) chips.push({ label: SORTS.find((s) => s.id === state.sort)?.label ?? "Sorted", clear: { sort: undefined } });
-  if (state.q) chips.push({ label: `“${state.q}”`, clear: { q: undefined } });
+  const chips = narrowings(state, overview);
   if (!chips.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label="Narrowed to" role="group">
@@ -170,7 +184,7 @@ export function Narrowed({ state, overview, onClear }: { state: DirectoryState; 
         </button>
       ))}
       {chips.length > 1 ? (
-        <button type="button" onClick={() => onClear({ view: undefined, rel: undefined, owner: undefined, attention: undefined, sort: undefined, q: undefined })} className={cn(linkText, "px-2")}>
+        <button type="button" onClick={() => onClear(NOTHING_NARROWED)} className={cn(linkText, "px-2")}>
           Take all off
         </button>
       ) : null}
@@ -181,13 +195,13 @@ export function Narrowed({ state, overview, onClear }: { state: DirectoryState; 
 const pick = (on: boolean) => cn("flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm", WHITE, FOCUS, on && TRACE);
 
 /** Every way to narrow the list, in one panel. */
-export function NarrowIt({ open, onClose, state, overview, onApply }: { open: boolean; onClose: () => void; state: DirectoryState; overview: Overview | undefined; onApply: (next: Partial<DirectoryState>) => void }) {
+export function NarrowIt({ open, onClose, state, overview, onApply, title = "Narrow it" }: { open: boolean; onClose: () => void; state: DirectoryState; overview: Overview | undefined; onApply: (next: Partial<DirectoryState>) => void; title?: string }) {
   const view = state.view === NEED_VIEW ? "all" : viewOf(state);
   const show = view === "prospects" ? "prospects" : view === "archived" ? "archived" : "clients";
   const residential = view.startsWith("residential");
   const attention = overview?.attention.filter((item) => item.count > 0) ?? [];
   return (
-    <Side open={open} onClose={onClose} title="Narrow it" lead="What you pick stays in the page’s address, so you can keep or share it.">
+    <Side open={open} onClose={onClose} title={title} lead="What you pick stays in the page’s address, so you can keep or share it.">
       <div className="grid gap-6">
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-semibold text-strong">Who</legend>

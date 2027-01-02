@@ -10,7 +10,7 @@ import { useContext, type ReactNode } from "react";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { BIG, FOCUS, PRESS, TRACE, WHITE, Who } from "@/components/app/agreements/look";
 import { AgentAvatar } from "@/components/app/agent";
-import { FIGURE } from "@/components/app/glass";
+import { FIGURE, VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { CalendarIcon, ChatIcon, ChevronLeft, CircleDollarSign, FilesIcon, HomeLineIcon, IdCardIcon, Mail, MoreHorizontal, Phone, Plus, RepeatIcon, Sparkles, type LucideIcon } from "@/components/icons";
 import { clientPath, propertyPath, type TabId } from "@/lib/app/clients";
@@ -89,7 +89,7 @@ export type PillItem<T extends string> = { id: T; label: string; count?: string 
 /** A few ways to look at the same list. On a phone they slide sideways. */
 export function Pills<T extends string>({ label, items, at, onPick, className }: { label: string; items: readonly PillItem<T>[]; at: T | null; onPick: (id: T) => void; className?: string }) {
   return (
-    <div role="tablist" aria-label={label} className={cn("flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-[#ece9f6] p-1 [scrollbar-width:none] dark:bg-white/8", className)}>
+    <div role="tablist" aria-label={label} className={cn(VIEW_TRAY, className)}>
       {items.map((item) => (
         <OpenButton
           key={item.id}
@@ -97,7 +97,7 @@ export function Pills<T extends string>({ label, items, at, onPick, className }:
           aria-selected={item.id === at}
           title={item.hint}
           onClick={() => onPick(item.id)}
-          className={cn("inline-flex min-h-8.5 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium tracking-[-0.01em] pointer-coarse:min-h-10", FOCUS, "focus-visible:-outline-offset-2", item.id === at ? "bg-white text-strong shadow-[0_1px_3px_rgb(33_26_53/.18)] dark:bg-white/18" : "text-[#5b5470] hover:text-strong dark:text-muted-foreground")}
+          className={viewPill(item.id === at)}
         >
           {item.label}
           {item.count !== undefined ? <span className="ml-1.5 text-xs font-normal tabular-nums">{item.count}</span> : null}
@@ -113,7 +113,7 @@ export const MoreMenu = ({ label, actions }: { label: string; actions: MenuActio
 
 const mainContact = (profile: Profile) => profile.contacts.find((row) => row.roles.includes("primary")) ?? null;
 /** Call, text and email, each only when there is a number or an address for it. */
-export function Reach({ profile, email = true }: { profile: Profile; email?: boolean }) {
+export function Reach({ profile, all }: { profile: Profile; /** There is room for all three however narrow it is. Otherwise email waits for a wider page. */ all?: boolean }) {
   const primary = mainContact(profile);
   const phone = primary?.phone ?? profile.phone;
   const address = primary?.email ?? profile.email;
@@ -132,7 +132,7 @@ export function Reach({ profile, email = true }: { profile: Profile; email?: boo
         </Link>
       ) : null}
       {address ? (
-        <Link href={write("email")} aria-label={say("Email", address)} title={`Email ${address}`} className={cn(ROUND, email ? "hidden @xl/main:grid" : "", !phone && "grid")}>
+        <Link href={write("email")} aria-label={say("Email", address)} title={`Email ${address}`} className={cn(ROUND, all ? "" : "hidden @xl/main:grid", !phone && "grid")}>
           <Mail className="size-4.5" aria-hidden />
         </Link>
       ) : null}

@@ -54,8 +54,10 @@ const PARTS: TabId[] = ["overview", "services", "conversations", "documents", "b
 describe("the front of Clients", () => {
   it("leads with who needs someone, says why, and puts them first", () => {
     const html = draw(<ClientsScreen />);
-    expect(headline(html)).toBe("5 need you.");
+    // The heading names the page and never changes. How many wait is on the view that shows them.
+    expect(headline(html)).toBe("Clients");
     const words = text(html);
+    expect(words).toMatch(/Need you 5/);
     expect(words.indexOf("One cleaner short")).toBeLessThan(words.indexOf("The lobby bin was missed on Friday"));
     expect(words.indexOf("Call back about the quote")).toBeLessThan(words.indexOf("Acme Offices"));
     // Dana Lee's visit has no cleaner yet, and Dispatch has it in hand: said on the row, never counted.
@@ -65,10 +67,11 @@ describe("the front of Clients", () => {
   });
 
   it("answers a search exactly, and says so when nobody matches", () => {
-    expect(text(draw(<ClientsScreen />, { query: "q=okafor" }))).toMatch(/The Okafors .* 1 on the list/);
+    expect(text(draw(<ClientsScreen />, { query: "q=okafor" }))).toMatch(/The Okafors .* 1 client(?! of)/);
     expect(text(draw(<ClientsScreen />, { query: "q=zzz" }))).toContain("Nobody matches");
     expect(text(draw(<ClientsScreen />, { params: "clients=none" }))).toContain("No clients yet");
-    expect(headline(draw(<ClientsScreen />, { params: "clients=clear" }))).toBe("Nobody is waiting on you.");
+    // Nobody waiting: there is no view for it, rather than one that says 0.
+    expect(text(draw(<ClientsScreen />, { params: "clients=clear" }))).not.toContain("Need you");
   });
 
   it("keeps people who aren't clients yet out of the count of clients", () => {

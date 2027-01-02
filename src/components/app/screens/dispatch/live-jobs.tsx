@@ -5,10 +5,11 @@
  * (api.fieldOps.day). The day, the filters, the view and the selected visit live in the address, so switching
  * views keeps the visit open and a link opens the same screen.
  *
- * A selected visit slides over the page from the right (./live/inspector.tsx) with the page faded behind it, so the map
- * is as big with a visit open as without. On a phone it comes from the bottom. Previous and Next move through the list
- * without closing it. Nothing opens one but a person or a link, and no update changes which it is. There is one sheet,
- * for the visit and for the map's list where that has no room of its own, so there is never a dialog over a dialog.
+ * It is laid out as every list of records is (../../records/list.tsx). A selected visit (./live/inspector.tsx) stands at the
+ * right of the map, the board or the list where the page has room for both; the map gives up the list beside it, not its size.
+ * Where there is no room it slides over the page, and on a phone it comes from the bottom. Previous and Next move through the
+ * list without closing it. Nothing opens one but a person or a link, and no update changes which it is. There is one sheet, for
+ * the visit and for the map's list where that has no room of its own, so there is never a dialog over a dialog.
  * Without a map (no key, a refused key, an outage) the list carries on: a map problem blocks nothing.
  */
 import { useMutation, useQuery } from "convex/react";
@@ -19,11 +20,19 @@ import { flushSync } from "react-dom";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { DETAIL_PARAM } from "@/components/app/detail-panel";
-import { FormError, TextInput, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { Side } from "@/components/app/agreements/look";
+import { LayoutToggle, NoMatches } from "@/components/app/agentic/list-toolbar";
+import { EmptyState } from "@/components/app/agentic";
+import { Modal } from "@/components/app/modal";
+import { RecordSplitView, useRoom } from "@/components/app/records/inspector";
+import { RecordBox, RecordCount, RecordFilters, RecordHeading, RecordRow, RecordRows, RecordSearch, RecordStatus, RecordTools, RecordViews } from "@/components/app/records/list";
+import { NewVisitForm } from "@/components/app/screens/forms";
 import { useNow } from "@/components/app/use-now";
+import { Plus } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addLocalDays, clock, dayName, localDate, localDayStart, zonedInstant } from "@/lib/app/format";
@@ -38,15 +47,19 @@ import { OwnerChip, QualityBadge } from "./live/drawer";
 import type { Row, Tab } from "./live/glance";
 import { VisitInspector, type InspectorHandle, type Position } from "./live/inspector";
 import {
-  activeFilterCount,
   boardColumns,
+  dayViewOf,
+  dayViews,
   EXECUTION_WORDS,
+  extraFilters,
   inViewOrder,
   NO_FILTERS,
   placeIn,
+  QUALITY_LOOK,
   QUALITY_OPTIONS,
   readParams,
-  STATUS_OPTIONS,
+  searchVisits,
+  STAGES,
   SUMMARY_DEFS,
   VIEWS,
   visible,
@@ -56,14 +69,15 @@ import {
 } from "./live/logic";
 import { DEFAULT_LAYERS, Legend, ShapeIcon, useMaps, useMediaQuery, VisitMap, type Camera, type Layers } from "./live/map";
 import { shapeOf, SHAPE_WORDS } from "./live/logic";
-import { arrivalLabel, Filter, Incomplete } from "./shared";
+import { arrivalLabel, Incomplete } from "./shared";
 
 type Day = FunctionReturnType<typeof api.fieldOps.day>;
 type Visit = Day["visits"][number];
 
 const TEAM_COLORS = ["#5126c7", "#0f766e", "#b45309", "#be185d", "#1d4ed8", "#4d7c0f", "#9f1239", "#334155"];
 
-/** How wide the open visit is, in pixels, where it comes from the right. */
+const LIVE = "/app/agents/dispatch/live-jobs";
+/** How wide the open visit is, in pixels, where it comes over the page from the right. */
 const PANEL = 480;
 
 export function LiveJobsScreen() {
@@ -92,16 +106,21 @@ function LiveJobs() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("visit");
   const [asking, setAsking] = useState<{ then: () => void } | null>(null);
+  // Words typed to find a visit are a person's name or an address, so they stay on the page and never go into its address.
+  const [find, setFind] = useState("");
+  const [filtering, setFiltering] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { room, marker } = useRoom();
   const drafts = useDrafts();
   const inspector = useRef<InspectorHandle>(null);
   const list = useRef<HTMLElement>(null);
 
   const go = useCallback(
-    (next: Parameters<typeof writeParams>[1]) => {
+    (next: Parameters<typeof writeParams>[1], step: "push" | "replace" = "replace") => {
       const to = writeParams(new URLSearchParams(query), next).toString();
       startTransition(() => {
         ask(to);
-        router.replace(to ? `${pathname}?${to}` : pathname, { scroll: false });
+        router[step](to ? `${pathname}?${to}` : pathname, { scroll: false });
       });
     },
     [ask, query, pathname, router],
@@ -116,9 +135,13 @@ function LiveJobs() {
   const sms = readiness?.operations.find((operation) => operation.key === "sms");
 
   const teams = useMemo(() => (data?.filters.teams ?? []).map((t, i) => ({ id: t.id as string, name: t.name, cleanerIds: t.cleanerIds as string[], color: TEAM_COLORS[i % TEAM_COLORS.length]! })), [data?.filters.teams]);
-  const shown = useMemo(() => (data ? visible(data.visits, state.filters, teams) : []), [data, state.filters, teams]);
+  const shown = useMemo(() => (data ? searchVisits(visible(data.visits, state.filters, teams), find) : []), [data, state.filters, teams, find]);
+  const views = useMemo(() => dayViews(data?.visits ?? [], state.filters, teams), [data, state.filters, teams]);
+  const all = views.find((one) => one.id === "all")!.count;
   const unmapped = shown.filter((v) => !v.field.point);
   const selected = state.selected as Id<"jobs"> | null;
+  /** The open visit stands beside the page. Otherwise it comes over it, once it is known there is no room. */
+  const inline = Boolean(selected) && room === true;
   const teamOf = (visit: { crew: { cleanerId: string }[] }) => teams.find((t) => visit.crew.some((m) => t.cleanerIds.includes(m.cleanerId))) ?? null;
   const clockOf = (at: number) => clock(at, timezone);
   const mapReady = maps.state === "ready";
@@ -150,7 +173,8 @@ function LiveJobs() {
         opened.current = document.activeElement as HTMLElement | null;
         setTab("visit");
       }
-      go({ selected: jobId });
+      // Opening one adds a step to go back from. Moving to another, and closing, don't pile more on.
+      go({ selected: jobId }, selected ? "replace" : "push");
     });
   };
   const close = () => leave(() => go({ selected: null }));
@@ -165,12 +189,16 @@ function LiveJobs() {
     return target;
   }, []);
 
+  const focusIn = useCallback(() => inspector.current?.focus(), []);
+
   // The open visit's row stays in sight in the list, moving the list and never the page.
   useEffect(() => {
     if (selected) showIn(list.current, list.current?.querySelector(`[data-visit="${CSS.escape(selected)}"]`));
   }, [selected, place?.index]);
 
   const setFilters = (filters: Filters) => go({ filters });
+  const clear = () => (setFind(""), setFilters(NO_FILTERS));
+  const narrowed = Boolean(find.trim()) || extraFilters(state.filters) > 0 || dayViewOf(state.filters) !== "all";
   /** Another day is another set of visits, so the open one is closed with it. "Show that day" on a visit keeps it. */
   const setDay = (day: string | null) => {
     const next = day && now && day === localDate(now, timezone) ? null : day;
@@ -189,7 +217,7 @@ function LiveJobs() {
             place.index >= 0
               ? null
               : hidden
-                ? { words: "Outside current filters.", back: hidden.cancelled ? { label: "Show cancelled visits", go: () => setFilters({ ...NO_FILTERS, status: "cancelled" }) } : { label: "Clear filters", go: () => setFilters(NO_FILTERS) } }
+                ? { words: "Outside current filters.", back: hidden.cancelled ? { label: "Show cancelled visits", go: () => setFilters({ ...NO_FILTERS, status: "cancelled" }) } : { label: "Clear filters", go: clear } }
                 : { words: "Not in the list shown.", back: null },
         }
       : null;
@@ -233,149 +261,194 @@ function LiveJobs() {
               }
             : null
         }
-        dialog
+        dialog={!inline}
       />
     </DraftsProvider>
   );
 
-  return (
+  const warn = "rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong";
+  const day = state.day ? `on ${dayName(from, timezone)}` : "today";
+  const listBeside = beside && !inline;
+  const chips = chipsOf(state.filters, data, setFilters);
+
+  const map = (
     <>
-      <PageHeader title="Live Jobs" lead="The day’s visits on a map, a board and a list, from the same records. Each visit shows its assignment, progress, Quality and the next step with who owns it. Location is a property’s address, never anyone’s position." />
+      {maps.state === "unavailable" ? (
+        <p role="status" className="mb-3 rounded-xl border border-border bg-muted px-3 py-2 text-sm">
+          {UNAVAILABLE_WORDS[maps.why]} Every visit is in the list below. {manager ? UNAVAILABLE_FIX[maps.why] : ""}
+        </p>
+      ) : null}
+      <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", listBeside && "min-h-[36rem] grid-cols-[auto_minmax(0,1fr)]")}>
+        {listBeside ? (
+          listOpen ? (
+            <aside ref={list} aria-label="Visits" className={"relative grid max-h-[calc(100dvh-var(--app-chrome-height)-2rem)] w-72 content-start gap-2 overflow-y-auto p-1"}>
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">
+                  {shown.length} {shown.length === 1 ? "visit" : "visits"}
+                  {data ? ` · as of ${clock(data.asOf, timezone)}` : ""}
+                </p>
+                <Button variant="ghost" size="xs" onClick={() => setListOpen(false)} aria-expanded>
+                  Hide list
+                </Button>
+              </div>
+              {sideList}
+            </aside>
+          ) : (
+            <Button variant="outline" size="xs" className="self-start" onClick={() => setListOpen(true)} aria-expanded={false}>
+              Show list ({shown.length})
+            </Button>
+          )
+        ) : null}
 
-      {/* Toolbar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <DayPicker day={dayKey} isToday={!state.day || from === today} timezone={timezone} from={from} onDay={setDay} />
-        <div role="tablist" aria-label="View" className={trayGroup}>
-          {VIEWS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={view === option.id}
-              onClick={() => go({ view: option.id })}
-              className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
+        {mapReady && data ? (
+          <div className="grid content-start gap-2">
+            <VisitMap
+              maps={maps.maps}
+              visits={shown}
+              selected={selected}
+              onSelect={openVisit}
+              covered={inline ? 0 : fromRight ? PANEL : null}
+              layers={layers}
+              coverage={data.coverage}
+              teamOf={teamOf}
+              clockOf={clockOf}
+              fitKey={dayKey}
+              camera={camera}
+              className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl border border-border bg-muted"
             >
-              {option.label}
-            </button>
-          ))}
-        </div>
+              <LayerControls layers={layers} onChange={setLayers} />
+              {!beside ? (
+                <div className="pointer-events-auto">
+                  <Button variant="outline" size="xs" data-open-list onClick={() => setSheetOpen(true)}>
+                    List ({shown.length})
+                  </Button>
+                </div>
+              ) : null}
+            </VisitMap>
+            <Legend quality={layers.quality} />
+            {layers.coverage ? <p className="text-xs text-muted-foreground">Service coverage: {data.coverage.words}{data.coverage.excludedCount ? ` ${data.coverage.excludedCount} excluded ZIP codes are not drawn.` : ""}</p> : null}
+            {layers.teams ? (
+              <ul aria-label="Teams" className="flex flex-wrap gap-2 text-xs">
+                {teams.length === 0 ? <li className="text-muted-foreground">No permanent teams are set up. Markers show no team.</li> : null}
+                {teams.map((t) => (
+                  <li key={t.id} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden className="size-3 rounded-sm" style={{ background: t.color }} />
+                    {t.name}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : maps.state === "loading" ? (
+          <Skeleton className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl" aria-label="Loading the map" />
+        ) : (
+          <div className="grid content-start gap-2">{listBeside && listOpen ? <p className="text-sm text-muted-foreground">The list on the left has every visit.</p> : sideList}</div>
+        )}
       </div>
-      <FiltersBar filters={state.filters} onChange={setFilters} data={data} attentionCount={data?.summary.needsAttention ?? 0} />
+    </>
+  );
 
-      {data ? <Summary summary={data.summary} attention={state.filters.attention} onAttention={() => setFilters({ ...state.filters, attention: !state.filters.attention })} /> : null}
-
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @6xl/main:gap-5">
+      <RecordHeading
+        path={LIVE}
+        action={
+          <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+            <Plus aria-hidden /> New visit
+          </Button>
+        }
+      />
       {sms && sms.state !== "ready" ? (
-        <p role="status" className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+        <p role="status" className={warn}>
           Texting is not ready, so reminders and check-in texts do not reach cleaners: {sms.blockers.map((blocker) => blocker.words).join(" ")} Call them, and record what they tell you here.
         </p>
       ) : null}
-      {data?.dispatchPaused ? <p className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Dispatch is paused: open places are not offered on their own.</p> : null}
-      {data?.qualityPaused ? <p className="mb-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Quality is paused: submitted visits wait unreviewed, and none of them counts as passed.</p> : null}
-      {data?.truncated ? (
-        <div className="mb-3">
-          <Incomplete what="visits" shown={data.visits.length} total={data.total} />
-        </div>
-      ) : null}
+      {data?.dispatchPaused ? <p className={warn}>Dispatch is paused: open places are not offered on their own.</p> : null}
+      {data?.qualityPaused ? <p className={warn}>Quality is paused: submitted visits wait unreviewed, and none of them counts as passed.</p> : null}
+      {data?.truncated ? <Incomplete what="visits" shown={data.visits.length} total={data.total} /> : null}
 
-      {data === undefined ? (
-        <Skeleton className="h-[28rem] rounded-2xl" />
-      ) : data.visits.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">No visits are scheduled {state.day ? `on ${dayName(from, timezone)}` : "today"}.</p>
-        </Panel>
-      ) : view === "map" ? (
-        <>
-          {maps.state === "unavailable" ? (
-            <p role="status" className="mb-3 rounded-xl border border-border bg-muted px-3 py-2 text-sm">
-              {UNAVAILABLE_WORDS[maps.why]} Every visit is in the list below. {manager ? UNAVAILABLE_FIX[maps.why] : ""}
-            </p>
-          ) : null}
-          <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", beside && "min-h-[36rem] grid-cols-[auto_minmax(0,1fr)]")}>
-            {beside ? (
-              listOpen ? (
-                <aside ref={list} aria-label="Visits" className={"relative grid max-h-[calc(100dvh-var(--app-chrome-height)-2rem)] w-72 content-start gap-2 overflow-y-auto p-1"}>
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-muted-foreground">
-                      {shown.length} {shown.length === 1 ? "visit" : "visits"}
-                      {` · as of ${clock(data.asOf, timezone)}`}
-                    </p>
-                    <Button variant="ghost" size="xs" onClick={() => setListOpen(false)} aria-expanded>
-                      Hide list
-                    </Button>
-                  </div>
-                  {sideList}
-                </aside>
-              ) : (
-                <Button variant="outline" size="xs" className="self-start" onClick={() => setListOpen(true)} aria-expanded={false}>
-                  Show list ({shown.length})
-                </Button>
-              )
-            ) : null}
+      <RecordViews
+        label="Visits to show"
+        views={data ? views : views.map(({ id, label, hint }) => ({ id, label, hint }))}
+        at={dayViewOf(state.filters)}
+        onPick={(id) => setFilters({ ...state.filters, attention: id === "attention", status: id === "all" || id === "attention" ? "all" : id })}
+      />
 
-            {mapReady ? (
-              <div className="grid content-start gap-2">
-                <VisitMap
-                  maps={maps.maps}
-                  visits={shown}
-                  selected={selected}
-                  onSelect={openVisit}
-                  covered={fromRight ? PANEL : null}
-                  layers={layers}
-                  coverage={data.coverage}
-                  teamOf={teamOf}
-                  clockOf={clockOf}
-                  fitKey={dayKey}
-                  camera={camera}
-                  className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl border border-border bg-muted"
-                >
-                  <LayerControls layers={layers} onChange={setLayers} />
-                  {!beside ? (
-                    <div className="pointer-events-auto">
-                      <Button variant="outline" size="xs" data-open-list onClick={() => setSheetOpen(true)}>
-                        List ({shown.length})
-                      </Button>
-                    </div>
-                  ) : null}
-                </VisitMap>
-                <Legend quality={layers.quality} />
-                {layers.coverage ? <p className="text-xs text-muted-foreground">Service coverage: {data.coverage.words}{data.coverage.excludedCount ? ` ${data.coverage.excludedCount} excluded ZIP codes are not drawn.` : ""}</p> : null}
-                {layers.teams ? (
-                  <ul aria-label="Teams" className="flex flex-wrap gap-2 text-xs">
-                    {teams.length === 0 ? <li className="text-muted-foreground">No permanent teams are set up. Markers show no team.</li> : null}
-                    {teams.map((t) => (
-                      <li key={t.id} className="inline-flex items-center gap-1.5">
-                        <span aria-hidden className="size-3 rounded-sm" style={{ background: t.color }} />
-                        {t.name}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+      <RecordSplitView
+        openId={selected}
+        label="Visit"
+        back="Live Jobs"
+        onClose={close}
+        room={room}
+        marker={marker}
+        bare
+        sheet={false}
+        returnTo={back}
+        focusIn={focusIn}
+        list={
+          <>
+            <RecordBox
+              label="Visits of the day"
+              className={view === "list" ? undefined : "mb-4"}
+              tools={
+                <>
+                  <RecordTools search={<RecordSearch label="Search jobs" placeholder="Client, address or cleaner" value={find} onChange={setFind} />} filters={extraFilters(state.filters)} onFilters={() => setFiltering(true)}>
+                    <DayPicker day={dayKey} isToday={!state.day || from === today} timezone={timezone} from={from} onDay={setDay} />
+                    <LayoutToggle label="Layout" value={view} options={VIEWS} onChange={(next) => go({ view: next })} />
+                  </RecordTools>
+                  <RecordFilters on={chips} onClear={clear} />
+                </>
+              }
+            >
+              {data === undefined ? (
+                <div className="p-4 pt-0">
+                  <Skeleton className="h-96 rounded-2xl" />
+                </div>
+              ) : data.visits.length === 0 ? (
+                <div className="border-t border-[rgb(33_26_53/.08)] p-4 dark:border-white/10">
+                  <EmptyState title={`No visits are scheduled ${day}.`} detail="Choose another day, or add a visit to this one." />
+                </div>
+              ) : shown.length === 0 ? (
+                <div className="border-t border-[rgb(33_26_53/.08)] p-4 dark:border-white/10">
+                  <NoMatches onClear={clear} />
+                </div>
+              ) : view === "list" ? (
+                <RecordRows label="Visits" columns={["Client", "Arrival", "Next", "Status"]}>
+                  {shown.map((visit) => (
+                    <VisitRow key={visit.jobId} visit={visit} on={visit.jobId === selected} onOpen={() => openVisit(visit.jobId)} timezone={timezone} />
+                  ))}
+                </RecordRows>
+              ) : null}
+              <RecordCount slim={view !== "list" && shown.length > 0} action={data ? <span>As of {clock(data.asOf, timezone)}</span> : null}>{data ? (narrowed ? `${shown.length} of ${all} ${all === 1 ? "job" : "jobs"}` : `${shown.length} ${shown.length === 1 ? "job" : "jobs"}`) : ""}</RecordCount>
+            </RecordBox>
+            {!data || data.visits.length === 0 ? null : view === "map" ? map : view === "board" ? shown.length ? <BoardView visits={shown} card={card} /> : null : null}
+            {data && view !== "map" && unmapped.length ? (
+              <div className="mt-4">
+                <AddressAttention visits={unmapped} manager={manager} />
               </div>
-            ) : maps.state === "loading" ? (
-              <Skeleton className="h-[calc(100dvh-var(--app-chrome-height)-2rem)] min-h-[26rem] rounded-2xl" aria-label="Loading the map" />
-            ) : (
-              <div className="grid content-start gap-2">{beside && listOpen ? <p className="text-sm text-muted-foreground">The list on the left has every visit.</p> : sideList}</div>
-            )}
+            ) : null}
+          </>
+        }
+      >
+        {selected && inline ? (
+          <div data-visit-panel="" className="h-full">
+            {visitPanel(selected)}
           </div>
-        </>
-      ) : (
-        <>
-          {view === "board" ? <BoardView visits={shown} card={card} /> : <ListView visits={shown} card={card} />}
-          <div className="mt-4">
-            <AddressAttention visits={unmapped} manager={manager} />
-          </div>
-        </>
-      )}
+        ) : null}
+      </RecordSplitView>
 
-      <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        The map shows where properties are, never where people are: there is no tracking. A check-in position, when the phone gives one, is recorded once on the time record and is never proof of the work. Quality reviews every submitted visit; a review that is blocked or failed stays unreviewed until it runs or a person reviews it.
-      </p>
+      <div className="grid max-w-3xl gap-2 text-xs leading-relaxed text-muted-foreground">
+        <Counted />
+        <p>
+          The map shows where properties are, never where people are: there is no tracking. A check-in position, when the phone gives one, is recorded once on the time record and is never proof of the work. Quality reviews every submitted visit; a review that is blocked or failed stays unreviewed until it runs or a person reviews it.
+        </p>
+      </div>
 
       <OneSheet
         side={fromRight ? "right" : "bottom"}
-        visit={selected}
+        visit={room === false ? selected : null}
         aside={recordOpen}
-        list={sheetOpen && !beside && view === "map" && mapReady}
+        list={sheetOpen && !beside && !inline && view === "map" && mapReady}
         title={`${shown.length} ${shown.length === 1 ? "visit" : "visits"}`}
         inspector={inspector}
         back={back}
@@ -383,7 +456,11 @@ function LiveJobs() {
         renderVisit={visitPanel}
         renderList={() => sideList}
       />
-    </>
+      <FiltersPanel open={filtering} onClose={() => setFiltering(false)} filters={state.filters} onChange={setFilters} data={data} shown={shown.length} />
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add a visit" description="A visit is a promise to the customer. It is staffed only when every cleaner it needs has accepted.">
+        <NewVisitForm onDone={() => setAdding(false)} />
+      </Modal>
+    </div>
   );
 }
 
@@ -471,7 +548,8 @@ function OneSheet({ side, visit, list, aside, title, inspector, back, onClose, r
 function DayPicker({ day, isToday, from, timezone, onDay }: { day: string; isToday: boolean; from: number; timezone: string; onDay: (day: string | null) => void }) {
   const step = (days: number) => onDay(localDate(addLocalDays(from, days, timezone), timezone));
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    // On a narrow page its pieces wrap with the tools beside it, so the day and the layout share a line.
+    <div className="contents @2xl/records:flex @2xl/records:flex-wrap @2xl/records:items-center @2xl/records:gap-2">
       <div className={trayGroup}>
         <button type="button" onClick={() => step(-1)} className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500" aria-label="Previous day">
           ‹
@@ -489,69 +567,60 @@ function DayPicker({ day, isToday, from, timezone, onDay }: { day: string; isTod
   );
 }
 
-function FiltersBar({ filters, onChange, data, attentionCount }: { filters: Filters; onChange: (f: Filters) => void; data: Day | undefined; attentionCount: number }) {
-  const count = activeFilterCount(filters);
+const nameOf = (rows: readonly { id: string; label?: string; name?: string }[] | undefined, id: string, fallback: string) => {
+  const row = rows?.find((entry) => entry.id === id);
+  return row?.label ?? row?.name ?? fallback;
+};
+
+/** What narrows the day besides its view, each with a press to take it off. */
+function chipsOf(filters: Filters, data: Day | undefined, set: (filters: Filters) => void): { label: string; clear: () => void }[] {
+  return [
+    ...(filters.area !== "all" ? [{ label: nameOf(data?.filters.areas, filters.area, "One area"), clear: () => set({ ...filters, area: "all" }) }] : []),
+    ...(filters.team !== "all" ? [{ label: nameOf(data?.filters.teams, filters.team, "One team"), clear: () => set({ ...filters, team: "all" }) }] : []),
+    ...(filters.service !== "all" ? [{ label: filters.service, clear: () => set({ ...filters, service: "all" }) }] : []),
+    ...(filters.quality !== "all" ? [{ label: `Quality: ${nameOf(QUALITY_OPTIONS, filters.quality, filters.quality).toLowerCase()}`, clear: () => set({ ...filters, quality: "all" }) }] : []),
+    // Both can be on from an older link. The view says the status, so the other is said here.
+    ...(filters.attention && filters.status !== "all" ? [{ label: "Needs attention", clear: () => set({ ...filters, attention: false }) }] : []),
+  ];
+}
+
+function FiltersPanel({ open, onClose, filters, onChange, data, shown }: { open: boolean; onClose: () => void; filters: Filters; onChange: (filters: Filters) => void; data: Day | undefined; shown: number }) {
+  const fields: { key: "area" | "team" | "service" | "quality"; label: string; options: { value: string; label: string }[] }[] = [
+    { key: "area", label: "Area", options: [{ value: "all", label: "Every area" }, ...(data?.filters.areas ?? []).map((a) => ({ value: a.id as string, label: `${a.label} (${a.count})` }))] },
+    { key: "team", label: "Team", options: [{ value: "all", label: "Every team" }, ...(data?.filters.teams ?? []).map((t) => ({ value: t.id as string, label: t.name }))] },
+    { key: "service", label: "Service", options: [{ value: "all", label: "Every service" }, ...(data?.filters.serviceTypes ?? []).map((s) => ({ value: s, label: s }))] },
+    { key: "quality", label: "Quality", options: QUALITY_OPTIONS.map((q) => ({ value: q.id, label: q.label })) },
+  ];
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <button
-        type="button"
-        aria-pressed={filters.attention}
-        onClick={() => onChange({ ...filters, attention: !filters.attention })}
-        className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", filters.attention ? "border-brand-500 bg-brand-500/10 text-strong" : "border-border text-muted-foreground hover:text-strong")}
-      >
-        <ShapeIcon shape="diamond" size={14} />
-        Needs attention
-        <span className="tabular-nums">{attentionCount}</span>
-      </button>
-      <Filter label="Area" value={filters.area} onChange={(area) => onChange({ ...filters, area: area || "all" })} options={[{ id: "all", label: "Every area" }, ...(data?.filters.areas ?? []).map((a) => ({ id: a.id, label: `${a.label} (${a.count})` }))]} />
-      <Filter label="Team" value={filters.team} onChange={(team) => onChange({ ...filters, team: team || "all" })} options={[{ id: "all", label: "Every team" }, ...(data?.filters.teams ?? []).map((t) => ({ id: t.id, label: t.name }))]} />
-      <Filter label="Service" value={filters.service} onChange={(service) => onChange({ ...filters, service: service || "all" })} options={[{ id: "all", label: "Every service" }, ...(data?.filters.serviceTypes ?? []).map((s) => ({ id: s, label: s }))]} />
-      <Filter label="Status" value={filters.status} onChange={(status) => onChange({ ...filters, status: status || "all" })} options={STATUS_OPTIONS} />
-      <Filter label="Quality" value={filters.quality} onChange={(quality) => onChange({ ...filters, quality: quality || "all" })} options={QUALITY_OPTIONS} />
-      {count > 0 ? (
-        <Button variant="ghost" size="xs" onClick={() => onChange(NO_FILTERS)}>
-          Clear {count} {count === 1 ? "filter" : "filters"}
+    <Side open={open} onClose={onClose} title="Filters" lead="What you pick stays in the page’s address, so you can keep or share it.">
+      <div className="grid gap-5">
+        {fields.map((field) => (
+          <Field key={field.key} label={field.label}>
+            <Select value={filters[field.key]} onValueChange={(next) => onChange({ ...filters, [field.key]: next || "all" })} options={field.options} searchable="auto" />
+          </Field>
+        ))}
+        <Button variant="primary" size="lg" onClick={onClose}>
+          Show {shown}
         </Button>
-      ) : null}
-    </div>
+      </div>
+    </Side>
   );
 }
 
-function Summary({ summary, attention, onAttention }: { summary: Day["summary"]; attention: boolean; onAttention: () => void }) {
+/** What each count means, for whoever asks. */
+function Counted() {
   return (
-    <div className="mb-3 grid gap-1.5">
-      <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {SUMMARY_DEFS.map((d) => {
-          const value = summary[d.key];
-          const inner = (
-            <>
-              <dt className="text-2xs text-muted-foreground">{d.label}</dt>
-              <dd className="text-lg font-semibold text-strong tabular-nums">{value}</dd>
-            </>
-          );
-          return d.key === "needsAttention" ? (
-            <button key={d.key} type="button" onClick={onAttention} aria-pressed={attention} title={d.def} className={cn("rounded-xl white-box px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500", attention ? "border-brand-500 bg-brand-500/10" : value ? "border-brand-500/35" : "")}>
-              {inner}
-            </button>
-          ) : (
-            <div key={d.key} title={d.def} className="rounded-xl white-box px-3 py-2">
-              {inner}
-            </div>
-          );
-        })}
-      </dl>
-      <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none hover:text-strong">What these count</summary>
-        <ul className="mt-1 grid gap-0.5">
-          {SUMMARY_DEFS.map((d) => (
-            <li key={d.key}>
-              <span className="font-medium text-strong">{d.label}:</span> {d.def}
-            </li>
-          ))}
-          <li>A visit can be in several at once, so they are never added up.</li>
-        </ul>
-      </details>
-    </div>
+    <details>
+      <summary className="cursor-pointer select-none hover:text-strong">What these count</summary>
+      <ul className="mt-1 grid gap-0.5">
+        {SUMMARY_DEFS.map((d) => (
+          <li key={d.key}>
+            <span className="font-medium text-strong">{d.label}:</span> {d.def}
+          </li>
+        ))}
+        <li>A visit can be in several at once, so they are never added up.</li>
+      </ul>
+    </details>
   );
 }
 
@@ -588,6 +657,59 @@ function LayerControls({ layers, onChange }: { layers: Layers; onChange: (l: Lay
 
 const GLOW = "border-brand-500 ring-2 ring-brand-500/30 shadow-[0_0_0_5px_rgb(104_56_239/0.08),0_12px_28px_-16px_rgb(104_56_239/0.55)]";
 
+/** One visit on one line. Why it needs a person is under the client; the rest is on the visit. */
+function VisitRow({ visit, on, onOpen, timezone }: { visit: Visit; on: boolean; onOpen: () => void; timezone: string }) {
+  const f = visit.field;
+  const at = clock(visit.startsAt, timezone);
+  const window = visit.arrivalEndsAt > visit.startsAt ? `${at} to ${clock(visit.arrivalEndsAt, timezone)}` : at;
+  const crew = visit.crew.length ? visit.crew.map((c) => c.name).join(", ") : visit.cancelled ? "" : "Nobody yet";
+  const places = visit.requiredCrew > 1 || !visit.crew.length ? `, ${visit.acceptedCrew} of ${visit.requiredCrew}` : "";
+  const label = visit.cancelled ? "Cancelled" : (STAGES.find((stage) => stage.id === f.stage)?.label ?? EXECUTION_WORDS[f.dims.execution]);
+  const tone = visit.cancelled ? "quiet" : f.attention.length ? "yours" : f.stage === "completed" ? "done" : f.stage === "unconfirmed" ? "quiet" : "going";
+  return (
+    <RecordRow
+      id={visit.jobId}
+      marks={{ "data-visit": visit.jobId }}
+      name={visit.customer ?? "Unknown customer"}
+      detail={`${visit.serviceType} · ${f.street ?? f.propertyLabel ?? "No address"}`}
+      brief={`${window} · ${crew}${places}`}
+      note={f.attention.length ? `${f.attention[0]!.words}${f.attention.length > 1 ? ` (+${f.attention.length - 1})` : ""}` : null}
+      cells={[
+        {
+          label: "Arrival and cleaner",
+          value: (
+            <>
+              <span className="block tabular-nums">{window}</span>
+              <span className="block text-muted-foreground">
+                {crew}
+                {places}
+              </span>
+            </>
+          ),
+        },
+        {
+          label: "Next",
+          value: f.next ? (
+            <span className="grid justify-items-start gap-1">
+              <OwnerChip owner={f.next.owner} />
+              <span className="line-clamp-2">{f.next.words}</span>
+            </span>
+          ) : null,
+        },
+      ]}
+      status={
+        <span className="grid gap-1">
+          <RecordStatus tone={tone} label={label} title={SHAPE_WORDS[shapeOf(visit)]} />
+          {/* Until a visit is submitted Quality has nothing to say about it. */}
+          {f.dims.quality.state === "not_submitted" ? null : <span className="text-xs text-muted-foreground">Quality: {QUALITY_LOOK[f.dims.quality.state].label.toLowerCase()}</span>}
+        </span>
+      }
+      on={on}
+      onOpen={onOpen}
+    />
+  );
+}
+
 /** One visit. The whole card opens it. */
 function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit; selected: boolean; onSelect: () => void; timezone: string; team: { name: string; color: string } | null }) {
   const f = visit.field;
@@ -597,6 +719,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
     <button
       type="button"
       data-visit={visit.jobId}
+      data-record={visit.jobId}
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
@@ -674,11 +797,6 @@ function BoardView({ visits, card }: { visits: Visit[]; card: (v: Visit) => Reac
       ))}
     </div>
   );
-}
-
-function ListView({ visits, card }: { visits: Visit[]; card: (v: Visit) => ReactNode }) {
-  if (visits.length === 0) return <p className="text-sm text-muted-foreground">No visits match these filters.</p>;
-  return <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-2">{visits.map((v) => <li key={v.jobId}>{card(v)}</li>)}</ul>;
 }
 
 /** Visits whose property is not on the map, each with why, so none is silently missing from it. */

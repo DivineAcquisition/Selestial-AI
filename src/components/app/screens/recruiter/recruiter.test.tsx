@@ -354,23 +354,23 @@ describe("Recruiter's screens", () => {
     for (const text of ["Waiting on a decision", "Reader:", "resend", "claude"]) expect(page, text).not.toContain(text);
   });
 
-  it("lists everyone under a sentence of what is being shown, and says so when nobody is there", () => {
+  it("lists everyone under views with their counts, and says so when nobody is there", () => {
     fill();
     search = "";
     const page = html(<ApplicantsScreen />);
     keep("everyone", page);
-    for (const text of ["6 are open.", "any role", "any step", "anywhere", "anyone", "Maria Lopez", "Dana Cole", "Add applicants", "Show as a board", "Decisions", "Offers", "New cleaners"]) expect(page, text).toContain(text);
+    for (const text of ["6 applicants", ">All<", "Needs you", "Search applicants by name or role", "Filters", "Maria Lopez", "Dana Cole", "Add applicants", "Board", "More for applicants"]) expect(page, text).toContain(text);
     const kept = data["applications:list"];
     data["applications:list"] = [];
     const none = html(<ApplicantsScreen />);
-    expect(none).toContain("Nobody yet.");
     expect(none).toContain("No applications yet.");
+    expect(none).toContain("0 applicants");
     data["applications:list"] = kept;
-    // A link that arrives already narrowed shows only them, and the sentence says how.
+    // A link that arrives already narrowed shows only them, and the count says out of how many.
     search = "who=you";
     const yours = html(<ApplicantsScreen />);
     search = "";
-    expect(yours).toMatch(/\d of 6 fits?\./);
+    expect(yours).toMatch(/\d of 6 applicants/);
     expect(yours).toContain("Dana Cole");
     expect(yours).not.toContain("Sam Ortiz");
   });
@@ -679,7 +679,7 @@ describe("Recruiter's application forms and board", () => {
     const page = html(<ApplicantsScreen />);
     keep("applicants-board", page);
     search = "";
-    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search by name", "Show as a list"]) expect(page, text).toContain(text);
+    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search applicants by name or role", "List"]) expect(page, text).toContain(text);
   });
 
   it("from the board, an applicant opens on a page of their own, and the way back is the board", () => {
@@ -753,7 +753,7 @@ describe("applicants over everyone, once the searchable list is whole", () => {
       found("a3", "Nia Cole"),
     ]);
     const page = html(<ApplicantsScreen />);
-    for (const words of ["Dana Reyes", "80% to 100%", "79.6%", "3 are open.", "Works in East"]) expect(page, words).toContain(words);
+    for (const words of ["Dana Reyes", "80% to 100%", "79.6%", "3 applicants", "Works in East"]) expect(page, words).toContain(words);
     const nia = page.slice(page.lastIndexOf('data-testid="found-row"'));
     expect(nia).toContain("Nia Cole");
     expect(nia).not.toMatch(/\d%|Not screened|role match/);
@@ -764,7 +764,10 @@ describe("applicants over everyone, once the searchable list is whole", () => {
     show([], { matched: 0, unresolved: 4 });
     const page = html(<ApplicantsScreen />);
     expect(page).toContain("4 more can’t be told");
-    expect(page.replace(/<[^>]+>/g, "")).toMatch(/who can work Sat and Sun, 10.*3.*and wants 3 or more/i);
+    const chips = page.slice(page.indexOf('data-testid="list-toolbar"')).replace(/<[^>]+>/g, " ");
+    expect(chips).toMatch(/Can work both Saturday and Sunday, 10.*3/i);
+    expect(chips).toMatch(/At least 3 jobs a week/i);
+    expect(chips).toContain("Clear filters");
     expect(page).toContain("couldn’t be read (stage)");
     search = "";
   });

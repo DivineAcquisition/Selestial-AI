@@ -22,6 +22,8 @@ vi.mock("convex/react", () => ({
   },
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+// Whether there is room beside a list is measured in a browser. Here there is.
+vi.mock("@/components/app/records/inspector", async (original) => ({ ...(await original<typeof import("@/components/app/records/inspector")>()), useRoom: () => ({ room: true, marker: null }) }));
 vi.mock("@/components/app/use-now", () => ({ useNow: () => NOW }));
 
 const { ClientsScreen } = await import("./clients/directory");

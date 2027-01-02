@@ -102,10 +102,12 @@ describe("the shared list toolbar", () => {
 });
 
 describe("Clients", () => {
-  it("has the search first, then the way to narrow it, then the views, and one press for a new client", () => {
+  it("has one press for a new client, then the views, then the search with Filters to its right", () => {
     answers = { "clients:directory": [], "clients:needYou": { total: 0, rows: [] } };
     const html = page(<ClientsScreen />);
-    inOrder(html, 'aria-label="Search clients"', 'aria-label="Narrow it"', 'aria-label="Client views"');
+    const at = ['aria-label="New client"', 'aria-label="Client views"', 'aria-label="Search clients"', ">Filters"].map((mark) => html.indexOf(mark));
+    expect(at.every((index) => index > -1), String(at)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html.match(/href="\/app\/clients\/new"/g)?.length).toBeGreaterThan(0);
     expect(html).toContain('aria-label="New client"');
   });

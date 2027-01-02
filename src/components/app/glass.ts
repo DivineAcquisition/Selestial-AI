@@ -44,3 +44,8 @@ export const SQUARES = [
   "bg-[linear-gradient(145deg,#7d5cf0,#3d1aa8)]",
   "bg-[linear-gradient(145deg,#8a72ea,#5438b8)]",
 ] as const;
+
+/** A few ways to look at the same list: a lavender tray, with the one in use a white pill. On a phone it slides sideways. */
+export const VIEW_TRAY = "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-[#ece9f6] p-1 [scrollbar-width:none] dark:bg-white/8";
+export const viewPill = (on: boolean) =>
+  `inline-flex min-h-8.5 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium tracking-[-0.01em] whitespace-nowrap pointer-coarse:min-h-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${on ? "bg-white text-strong shadow-[0_1px_3px_rgb(33_26_53/.18)] dark:bg-white/18" : "text-[#5b5470] hover:text-strong dark:text-muted-foreground"}`;
