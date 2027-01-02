@@ -31,6 +31,10 @@ describe("the GoHighLevel chat widget", () => {
     }
   });
 
+  it("knows the home page by the name Vercel refreshes it under, so its HTML never hides the chat", () => {
+    expect(ghlChatOnPage("/index")).toBe(true);
+  });
+
   it("stays off the workspace, sign-in, the partner portal, docs, updates, and a customer's pages", () => {
     for (const path of ["/app", "/app/inbox", "/work", "/staff", "/sales", "/login", "/signup", "/partners/dashboard", "/dashboard", "/using-selestial", "/updates", "/b/acme/book", "/c/portal/token", "/apply/acme", "/docs-export"]) {
       expect(ghlChatOnPage(path), path).toBe(false);
