@@ -8,6 +8,7 @@
  * gets two tasks, two proposals or two offers from it. It never throws for an ordinary state, because
  * it runs inside the mutation that changed the job.
  */
+import { markJob } from "../recurring/project";
 import { briefScope } from "../booking/summary";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -330,6 +331,7 @@ function unresolvedWords(job: Doc<"jobs">, assignments: Doc<"assignments">[], ex
  * it partially staffed and the work goes on.
  */
 export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<CoverState> {
+  await markJob(ctx, jobId);
   const job = await ctx.db.get(jobId);
   if (!job) return "gone";
   const own = await ctx.db.get(job.companyId);

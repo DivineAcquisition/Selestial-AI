@@ -95,6 +95,15 @@ export const BY = {
   personnelRequests: ["cleanerId"],
   planHolds: ["cleanerId"],
   planVisits: ["planId"],
+  recurringPlanIndex: ["propertyId"],
+  recurringIssues: ["propertyId"],
+  recurringDrafts: ["propertyId", "customerId"],
+  memberships: ["propertyId"],
+  membershipLots: ["customerId"],
+  membershipEntries: ["customerId"],
+  planLinks: ["propertyId"],
+  planAsks: ["customerId"],
+  moneyDifferences: ["invoiceId", "customerId"],
   portalGrants: ["customerId"],
   portalLinks: ["cleanerId"],
   portalRequests: ["propertyId"],
@@ -233,7 +242,7 @@ export const READABLE = [
   "incidents", "internalCompanyMarks", "invitations", "limitSelections", "lockdownCompanies", "mailboxConnections", "marketingConnections",
   "marketingPublishConnections", "marketingSetups", "mediaAllowances", "memberHours", "members", "messagingTopUps", "planLimitExemptions",
   "prospectorSettings", "qualityConnections", "quickbooksConnections", "quickbooksRecords", "quoConnections", "recruiterSetups", "squareConnections", "ssoConnections", "stripeAccounts",
-  "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
+  "recurringOperations", "subcontractors", "supportGrants", "suppressions", "teamSetups", "waitlistEntries", "walkthroughSchedules",
 ] as const;
 
 export const WHOLE = [
@@ -245,6 +254,7 @@ export const WHOLE = [
   "knowledgeSources", "knowledgeVersions", "noticeSettings", "noticeTemplates", "objectiveSettings", "onboardingConfigs", "payReleaseSettings", "performanceGoals", "permissions",
   "pricingProfiles", "requirementDefinitions", "serviceChanges", "serviceDraftEdits", "serviceDrafts", "serviceVersions", "services", "supplyItems",
   "textingPages", "textingSetups", "valueAssumptions", "workflowDrafts", "workflowRevisions",
+  "membershipOffers", "membershipVersions", "recurringControls",
 ] as const;
 
 export const HIDDEN_WHOLE = [
@@ -284,5 +294,6 @@ export const HIDDEN = [
   "salesBatches", "screenings", "securityEvents", "serviceImports", "setupWork", "situations", "sourceMessages", "squareOAuthStates", "stripeSignIns",
   "standingGrantUses", "supportAssistantStats", "supportAudit", "supportChecks", "supportEvents", "supportFixes", "supportNotes", "supportSessions",
   "textingEvidence", "textingExceptions", "textingNotes", "textingRecommendations", "textingRequests", "textingSubmissions", "trustRequests",
+  "moneyChecks", "recurringCounts", "recurringDirty", "recurringMoneyDays",
   "tutorialEvents", "tutorialReports", "webhookDeliveries", "webhookEvents", "websitePages", "websiteReads", "workflowTestRuns", "workflowTests",
 ] as const;

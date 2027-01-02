@@ -11,8 +11,9 @@ import { siteOrigin } from "../dispatch/links";
 /** "care" is Retention's: feedback, an issue, a remedy, a confirmation or a plan (convex/lib/retention/links.ts). */
 /** "quality" is Quality's: a request for an account, an answer or evidence (convex/lib/quality/requests.ts). */
 /** "facility" is a commercial client contact's portal, for the sites they were given (convex/lib/commercial/portal.ts). */
+/** "plan" is a client's own page for one recurring plan (convex/planLinks.ts). */
 /** "prospect" opens a Prospector email's walkthrough or quote page; "prospect_booking" is the requester's own manage link. */
-export type LinkKind = "proposal" | "sign" | "assess" | "quote" | "care" | "quality" | "prospect" | "prospect_booking" | "facility";
+export type LinkKind = "proposal" | "sign" | "assess" | "quote" | "care" | "quality" | "prospect" | "prospect_booking" | "facility" | "plan";
 
 const encoder = new TextEncoder();
 
@@ -64,7 +65,7 @@ export async function publicIdFor(kind: LinkKind, token: string): Promise<string
   return same(token.slice(dot + 1), await sign(kind, publicId, key)) ? publicId : null;
 }
 
-const PATHS: Record<LinkKind, string> = { proposal: "/c/proposal/", facility: "/c/facility/", sign: "/c/sign/", assess: "/c/assess/", quote: "/c/quote/", care: "/c/care/", quality: "/c/quality/", prospect: "/c/visit/", prospect_booking: "/c/visit/manage/" };
+const PATHS: Record<LinkKind, string> = { proposal: "/c/proposal/", facility: "/c/facility/", sign: "/c/sign/", assess: "/c/assess/", quote: "/c/quote/", care: "/c/care/", quality: "/c/quality/", prospect: "/c/visit/", prospect_booking: "/c/visit/manage/", plan: "/c/plan/" };
 
 export function linkUrl(kind: LinkKind, token: string): string {
   return `${siteOrigin()}${PATHS[kind]}${token}`;

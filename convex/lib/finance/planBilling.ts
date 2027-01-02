@@ -14,6 +14,7 @@ import { emptyTotals, liveInvoiceForJob, paidByFee, recompute } from "./ledger";
 import { cleanLines } from "./money";
 import { newPublicId } from "./payLinks";
 import type { InvoiceLine } from "./schema";
+import { markService } from "../recurring/project";
 import { dueAfterDays, invoiceNumber, settingsOf, settingsRow } from "./settings";
 
 const SYSTEM = { kind: "system" } as const;
@@ -83,6 +84,7 @@ export async function billMonth(ctx: MutationCtx, planId: Id<"servicePlans">, to
   const next = nextMonth(from, billing.anchorDay ?? Number(from.slice(8)));
   const over = plan.state === "ended" || (plan.endsOn !== undefined && from >= plan.endsOn);
   await ctx.db.patch(planId, { billing: { ...billing, nextOn: over ? undefined : next }, updatedAt: Date.now() });
+  await markService(ctx, plan);
   const paused = plan.state === "paused" || (plan.pausedFrom !== undefined && from >= plan.pausedFrom && (plan.pausedUntil === undefined || from < plan.pausedUntil));
   if (over || paused || plan.state === "setup" || plan.migration?.held) return null;
   const service = await ctx.db.get(plan.serviceId);

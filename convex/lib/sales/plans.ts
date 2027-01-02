@@ -35,6 +35,7 @@ import { moveSold, soldAlready } from "../jobs/visits";
 import { createVisit } from "./visits";
 import { checkinDeadline, mergedDetails } from "../properties/requirements";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
+import { markJob, markSales } from "../recurring/project";
 
 export const HORIZON_DAYS = 56;
 const MAX_PER_RUN = 40;
@@ -264,6 +265,7 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
       });
       await recordOwed(ctx, plan, scope, date, jobId, actor);
       await ctx.db.insert("planVisits", { companyId: plan.companyId, planId: plan._id, date, state: "scheduled", version: version.version, first, jobId, createdAt: now, updatedAt: now });
+      await markJob(ctx, jobId);
     }
     made += 1;
     through = date;
@@ -272,6 +274,7 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
   const finished = made < MAX_PER_RUN;
   const generatedThrough = finished ? until : through;
   await ctx.db.patch(plan._id, { ...(plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {}), generatedThrough, updatedAt: Date.now() });
+  await markSales(ctx, plan);
   return made;
 }
 
@@ -386,6 +389,7 @@ export async function replaceFrom(ctx: MutationCtx, plan: Doc<"recurringPlans">,
   // A pause until resumed may still be ahead of the visits just replaced: the days before it are made again.
   const ahead = plan.status === "paused" && plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {};
   await ctx.db.patch(plan._id, { ...ahead, generatedThrough, updatedAt: Date.now() });
+  await markSales(ctx, plan);
   return replaced;
 }
 

@@ -482,6 +482,20 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "bookings", index: "by_company_created" },
   { table: "recurringPlans", index: "by_company_status" },
   { table: "planVisits", index: "by_company_state" },
+  // Recurring (convex/lib/recurring/schema.ts): what needed a person, its switches, memberships and their benefits, clients' plan pages and money checks.
+  { table: "recurringIssues", index: "by_company_status" },
+  { table: "recurringControls", index: "by_company_control" },
+  { table: "recurringOperations", index: "by_company_kind" },
+  { table: "recurringDrafts", index: "by_company_status" },
+  { table: "membershipOffers", index: "by_company_status" },
+  { table: "membershipVersions", index: "by_company_offer" },
+  { table: "memberships", index: "by_company_state" },
+  { table: "membershipLots", index: "by_company_customer" },
+  { table: "membershipEntries", index: "by_company_customer" },
+  { table: "planLinks", index: "by_company_customer", omit: ["publicId", "code"], why: "Half of a client's private link, and a one-time code." },
+  { table: "planAsks", index: "by_company_state" },
+  { table: "moneyChecks", index: "by_company_started" },
+  { table: "moneyDifferences", index: "by_company_status" },
   { table: "proposals", index: "by_company_updated", omit: ["publicId"], why: "Half of a proposal link." },
   { table: "assessments", index: "by_company_status", omit: ["publicId"], why: "Half of an assessment link." },
   { table: "walkthroughSchedules", index: "by_company" },
@@ -611,6 +625,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  recurringPlanIndex: "Recurring's list, worked out from the plans, visits and invoices that are exported.",
+  recurringCounts: "Totals of that list.",
+  recurringDirty: "Which rows of that list are about to be worked out again.",
+  recurringMoneyDays: "What recurring clients paid each day, added up from the payments and refunds that are exported.",
   applicationSearch: "A copy of applications kept only to search them, rebuilt from the records that are exported.",
   applicationSearchState: "How far that search copy has been built.",
   achLanes: "Which bank transfer step is running right now: an internal lock, not a record of anything paid.",

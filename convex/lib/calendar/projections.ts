@@ -40,7 +40,7 @@ export function projectSalesPlan(plan: Doc<"recurringPlans">, versions: Doc<"rec
   if (start > until) return [];
   const dates = new Set<string>();
   for (const version of versions) {
-    for (const date of cadenceDates(version.cadence as Cadence, version.effectiveFrom, later(start, version.effectiveFrom), until, 400)) {
+    for (const date of cadenceDates(version.cadence as Cadence, version.anchorDate ?? version.effectiveFrom, later(start, version.effectiveFrom), until, 400)) {
       if (versionFor(versions, date)?._id === version._id) dates.add(date);
     }
   }

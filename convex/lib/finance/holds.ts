@@ -31,6 +31,7 @@ import { currentStripeAccount } from "./stripeState";
 import { cardOf, PROVIDER_NAME, stillReached, withCard, type HoldAccount, type HoldProvider } from "./holdAccount";
 import { SQUARE_CARD_SCOPES } from "./square";
 import { readySquareConnection } from "./squareState";
+import { markJob } from "../recurring/project";
 
 /** What follows a payment that arrived: the booking, other open payments, tasks (financeStripe.paymentSettled). Given, so this file never loads function modules. */
 export type Settle = (ctx: MutationCtx, before: Doc<"payments">, status: "succeeded") => Promise<void>;
@@ -785,6 +786,7 @@ export async function permissionStopped(ctx: MutationCtx, authorization: Doc<"pa
 
 /** The visit was moved, cancelled or finished. */
 export async function visitChanged(ctx: MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<void> {
+  await markJob(ctx, job._id);
   const hold = await holdForJob(ctx, job);
   if (hold && hold.state !== "captured") await look(ctx, hold._id);
 }

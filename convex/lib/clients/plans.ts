@@ -20,6 +20,7 @@ import type { Schedule } from "../services/spec";
 import { publishedSpec } from "../services/store";
 import { liveTaskByKey, openTask } from "../taskState";
 import { refreshClient } from "./directory";
+import { markService } from "../recurring/project";
 import type { Pause } from "./pauses";
 
 /** How far ahead a running plan keeps its visits booked. */
@@ -128,6 +129,7 @@ export async function rememberCancelledDay(ctx: MutationCtx, job: Doc<"jobs">): 
   const plan = await ctx.db.get(job.planId);
   if (!plan || plan.skipped.includes(job.planDate)) return;
   await ctx.db.patch(plan._id, { skipped: [...plan.skipped, job.planDate].sort(), revision: plan.revision + 1, updatedAt: Date.now() });
+  await markService(ctx, plan);
 }
 
 /**
@@ -203,6 +205,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
     }
   }
   await ctx.db.patch(plan._id, { ...(plan.pausedFrom && !plan.pausedUntil ? pausedNow({ bookedThrough: through }, { from: plan.pausedFrom }) : {}), bookedThrough: through, updatedAt: Date.now() });
+  await markService(ctx, plan);
   if (problems.length) {
     const key = `plan.booking:${plan._id}`;
     if (!(await liveTaskByKey(ctx, plan.companyId, key))) {
@@ -219,7 +222,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
       });
     }
   }
-  if (booked) await recordEvent(ctx, { companyId: plan.companyId, type: "plan.visits_booked", actor, subject: { table: "customers", id: plan.customerId }, data: { visits: booked } });
+  if (booked) await recordEvent(ctx, { companyId: plan.companyId, type: "plan.visits_booked", actor, subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, visits: booked } });
   await refreshClient(ctx, plan.customerId);
   return { booked, problems };
 }

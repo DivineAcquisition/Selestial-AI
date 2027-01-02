@@ -318,4 +318,8 @@ crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, in
 crons.interval("ai ceiling: find sends that never reported back", { minutes: 5 }, internal.aiBudget.sweep, {});
 crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC: 37 }, internal.aiBudget.daily, {});
 
+// Recurring (docs/recurring/00-architecture.md): a list worked out from the plans. These do nothing until RECURRING_WORKSPACE is on.
+crons.interval("recurring: look again at plans time has changed", { minutes: 10 }, internal.recurringSweep.sweep, {});
+crons.interval("recurring: go on with work that stopped part way", { minutes: 15 }, internal.recurringSweep.resume, {});
+
 export default crons;

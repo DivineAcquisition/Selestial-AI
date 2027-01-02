@@ -1534,6 +1534,8 @@ import type * as recruiterPossible from "../recruiterPossible.js";
 import type * as recruiterRoles from "../recruiterRoles.js";
 import type * as recruiterSetup from "../recruiterSetup.js";
 import type * as recruiterTools from "../recruiterTools.js";
+import type * as recurring from "../recurring.js";
+import type * as recurringSweep from "../recurringSweep.js";
 import type * as rehearsal from "../rehearsal.js";
 import type * as releaseFeed from "../releaseFeed.js";
 import type * as releaseWorker from "../releaseWorker.js";
@@ -3167,6 +3169,8 @@ declare const fullApi: ApiFromModules<{
   recruiterRoles: typeof recruiterRoles;
   recruiterSetup: typeof recruiterSetup;
   recruiterTools: typeof recruiterTools;
+  recurring: typeof recurring;
+  recurringSweep: typeof recurringSweep;
   rehearsal: typeof rehearsal;
   releaseFeed: typeof releaseFeed;
   releaseWorker: typeof releaseWorker;

@@ -36,6 +36,7 @@ import { quoteInputValidator } from "./lib/services/schema";
 import { scheduleValidator, type Schedule } from "./lib/services/spec";
 import { publishedSpec } from "./lib/services/store";
 import { optionalText } from "./lib/text";
+import { markService } from "./lib/recurring/project";
 
 type Ctx = QueryCtx & MemberAccess;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -197,9 +198,10 @@ export const create = managerMutation({
       createdAt: now,
       updatedAt: now,
     });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: args.kind === "standing" ? "plan.standing_set_up" : args.start ? "plan.started" : "plan.set_up", actor: byMember(ctx), subject: { table: "customers", id: customer._id }, data: { service: priced.service.name, cadence: args.cadence ?? "none" } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: args.kind === "standing" ? "plan.standing_set_up" : args.start ? "plan.started" : "plan.set_up", actor: byMember(ctx), subject: { table: "customers", id: customer._id }, data: { planId, service: priced.service.name, cadence: args.cadence ?? "none" } });
     const result = args.start ? await bookAhead(ctx, (await ctx.db.get(planId))!, byMember(ctx)) : { booked: 0, problems: [] };
     await refreshClient(ctx, customer._id);
+    await markService(ctx, { _id: planId, companyId: ctx.companyId });
     return { planId, ...result };
   },
 });
@@ -223,7 +225,8 @@ export const start = managerMutation({
     // the next one was up to a month away: the visits until then belonged to no month and could not be invoiced either.
     const billing = plan.billing?.kind === "monthly" ? { billing: { ...plan.billing, nextOn: startsOn, anchorDay: dayOfMonth(startsOn) } } : {};
     await ctx.db.patch(plan._id, { state: "active", startsOn, ...billing, revision: plan.revision + 1, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.started", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.started", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id } });
+    await markService(ctx, plan);
     return bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
   },
 });
@@ -325,7 +328,8 @@ export const skipVisit = managerMutation({
     if (job.status !== "scheduled") throw userError("Only a visit that has not started can be skipped.");
     await cancelVisit(ctx, job, optionalText(args.reason, "The reason", 300) ?? "Skipped (this visit only).", byMember(ctx), true);
     await ctx.db.patch(plan._id, { skipped: [...new Set([...plan.skipped, job.planDate])].sort(), revision: plan.revision + 1, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.visit_skipped", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { day: job.planDate } });
+    await markService(ctx, plan);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.visit_skipped", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, day: job.planDate } });
     return { customerNotice: await tellClient(ctx, plan, { kind: "skip", date: await knownStart(ctx, job) }, args.client, job.startsAt) };
   },
 });
@@ -347,7 +351,8 @@ export const pause = managerMutation({
     const gone = await cancelShown(ctx, plan, args.from, args.until, args.shown, optionalText(args.reason, "The reason", 300) ?? "The plan is paused.", true);
     const cancelled = gone.length;
     await ctx.db.patch(plan._id, { ...pausedNow(plan, joined.pause), revision: plan.revision + 1, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.paused", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, until: args.until ?? "until resumed", cancelled } });
+    await markService(ctx, plan);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.paused", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, from: args.from, until: args.until ?? "until resumed", cancelled } });
     await refreshClient(ctx, plan.customerId);
     return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "pause", from: at(args.from, plan.startTime, ctx), until: args.until ? at(args.until, plan.startTime, ctx) : null, dates: await knownStarts(ctx, gone) }, args.client, gone[0]?.startsAt ?? null) };
   },
@@ -362,7 +367,8 @@ export const resume = managerMutation({
     if (plan.state !== "paused" && !plan.pausedFrom) throw userError("This plan is not paused.");
     // Booking starts again from today. Days the pause cancelled keep their skipped visits, so they are not booked again.
     await ctx.db.patch(plan._id, { state: "active", pausedFrom: undefined, pausedUntil: undefined, bookedThrough: undefined, revision: plan.revision + 1, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.resumed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId } });
+    await markService(ctx, plan);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.resumed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id } });
     const result = await bookAhead(ctx, (await ctx.db.get(plan._id))!, byMember(ctx));
     const next = (await upcomingPlanVisits(ctx, (await ctx.db.get(plan._id))!, dayOf(Date.now(), ctx.company.timezone)))[0];
     return { ...result, customerNotice: await tellClient(ctx, plan, { kind: "resume", from: next?.startsAt ?? Date.now(), again: null }, args.client, next?.startsAt ?? null) };
@@ -382,7 +388,8 @@ export const end = managerMutation({
     const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, `The plan ended: ${reason}`, false);
     const cancelled = gone.length;
     await ctx.db.patch(plan._id, { state: "ended", endsOn: args.from, revision: plan.revision + 1, updatedAt: Date.now() });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.ended", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled, reason } });
+    await markService(ctx, plan);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.ended", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, from: args.from, cancelled, reason } });
     await refreshClient(ctx, plan.customerId);
     return { cancelled, customerNotice: await tellClient(ctx, plan, { kind: "end", from: at(args.from, plan.startTime, ctx), lastDay: null, dates: await knownStarts(ctx, gone) }, args.client, gone[0]?.startsAt ?? null) };
   },
@@ -424,7 +431,7 @@ export const changeSeries = managerMutation({
       revision: plan.revision + 1,
       updatedAt: Date.now(),
     });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.series_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { from: args.from, cancelled } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.series_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, from: args.from, cancelled } });
     const changed = (await ctx.db.get(plan._id))!;
     // On its own day at the new time, or on the first days of a series that starts again.
     const days = restarts ? seriesDays(changed, args.from, addDays(args.from, 90)) : [];

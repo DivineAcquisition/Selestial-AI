@@ -328,6 +328,8 @@ export const salesTables = {
     /** Monthly consolidated billing: the last calendar month (YYYY-MM) a draft invoice was made for. */
     billedThrough: v.optional(v.string()),
     endedReason: v.optional(v.string()),
+    /** Counts what people changed. The sweep moves `updatedAt`, so that can't say whether a person's page is out of date. */
+    changes: v.optional(v.number()),
     createdBy: v.optional(v.id("members")),
     createdAt: v.number(),
     updatedAt: v.number(),

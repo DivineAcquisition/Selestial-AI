@@ -52,6 +52,7 @@ import { salesSettingsValidator } from "./lib/sales/agentSchema";
 import { quoteRuleValidator } from "./lib/sales/quoteRule";
 import { salesTables } from "./lib/sales/schema";
 import { commercialTables } from "./lib/commercial/schema";
+import { recurringTables } from "./lib/recurring/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
@@ -1044,6 +1045,8 @@ export default defineSchema({
     /** The service plan that booked this visit, and the day of the series it is. */
     planId: v.optional(v.id("servicePlans")),
     planDate: v.optional(v.string()),
+    /** The recurring plan it belongs to, of either kind, so a day's recurring visits are read without asking each one (lib/recurring/project.ts). */
+    recurring: v.optional(v.object({ on: v.literal(true), ref: v.string() })),
     /**
      * One of several visits a customer bought at once on a booking page: the booking, which visit of how many, and the
      * one invoice that bills them all. Its price is its share of that invoice (lib/booking/purchase.ts).
@@ -1075,6 +1078,7 @@ export default defineSchema({
     .index("by_company_customer_start", ["companyId", "customerId", "startsAt"])
     .index("by_company_property_start", ["companyId", "propertyId", "startsAt"])
     .index("by_company_plan", ["companyId", "planId", "startsAt"])
+    .index("by_company_recurring_start", ["companyId", "recurring.on", "startsAt"])
     .index("by_status_start", ["status", "startsAt"]),
 
   assignments: defineTable({
@@ -1854,6 +1858,7 @@ export default defineSchema({
   // ── Sales: the booking and proposal workspace and what it commits the company to (convex/lib/sales) ─
   ...salesTables,
   ...commercialTables,
+  ...recurringTables,
   ...notifyTables,
   ...emailBrandingTables,
   ...setupTables,

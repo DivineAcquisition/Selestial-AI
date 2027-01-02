@@ -466,6 +466,8 @@ export const financeTables = {
     servicePlan: v.optional(v.object({ planId: v.id("servicePlans"), month: v.optional(v.object({ from: v.string(), through: v.string() })) })),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
+    /** The recurring plan it is for, of either kind, so Recurring reads its own invoices without reading every one (lib/recurring/project.ts). */
+    recurring: v.optional(v.object({ on: v.literal(true), ref: v.string() })),
     /** A fixed monthly fee: the contract and calendar month it bills (convex/lib/commercial/feeDrafts.ts). It lists no visits. */
     contractFee: v.optional(v.object({ contractId: v.id("serviceContracts"), period: v.string(), feeVersion: v.number(), /** Which site each line bills, and the amount the fee came to when it was drafted. */ lines: v.array(v.object({ lineId: v.string(), siteKey: v.optional(v.string()), cents: v.number() })) })),
     createdAt: v.number(),
@@ -481,7 +483,8 @@ export const financeTables = {
     .index("by_company_due", ["companyId", "status", "dueAt"])
     .index("by_status_due", ["status", "dueAt"])
     .index("by_publicId", ["publicId"])
-    .index("by_company_service_plan", ["companyId", "servicePlan.planId", "createdAt"]),
+    .index("by_company_service_plan", ["companyId", "servicePlan.planId", "createdAt"])
+    .index("by_company_recurring_status", ["companyId", "recurring.on", "status", "createdAt"]),
 
   /**
    * Money a customer paid, or started to pay. A card payment is created when the customer starts paying

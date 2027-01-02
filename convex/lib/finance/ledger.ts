@@ -9,6 +9,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { keptCents } from "./invoiceState";
 import { totalsFor } from "./money";
 import type { InvoiceTotals } from "./schema";
+import { markInvoice } from "../recurring/project";
 
 /** Refunds that took money back out: done by Stripe, or recorded by the Owner. */
 export const REFUND_COUNTS: readonly Doc<"refunds">["status"][] = ["succeeded", "recorded"];
@@ -111,6 +112,7 @@ export async function recompute(ctx: MutationCtx, invoiceId: Id<"invoices">): Pr
   // Everything a customer paid for an online booking went back before there was a visit: the booking is over.
   if (invoice.bookingSessionId && !invoice.jobId && totals.refundedCents > invoice.totals.refundedCents && totals.paidCents - totals.refundedCents <= 0)
     await ctx.scheduler.runAfter(0, internal.bookingOps.refunded, { sessionId: invoice.bookingSessionId });
+  await markInvoice(ctx, invoiceId);
   return (await ctx.db.get(invoiceId))!;
 }
 
