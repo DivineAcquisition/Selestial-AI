@@ -15,7 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { phoneKeyOf } from "../compliance/recipients";
+import { customersAtEmail, customersAtPhone, normalAddress, phoneKeyOf, scannedContacts } from "../compliance/recipients";
 import { recordEvent, type Actor } from "../events";
 import type { ClientView, Relationship } from "./schema";
 
@@ -219,24 +219,15 @@ export async function possibleDuplicates(ctx: QueryCtx, companyId: Id<"companies
       if (customer) note(customer, "Same name");
     }
   }
-  if (email || phone.length === 10) {
-    for (const status of ["active", "archived"] as const) {
-      const rows = await ctx.db
-        .query("customers")
-        .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
-        .take(5000);
-      for (const customer of rows) {
-        if (email && customer.email?.toLowerCase() === email) note(customer, "Same email");
-        else if (phone.length === 10 && digits(customer.phone) === phone) note(customer, "Same phone");
-      }
-    }
-    const contacts = await ctx.db.query("clientContacts").withIndex("by_company_customer", (q) => q.eq("companyId", companyId)).take(5000);
-    for (const contact of contacts) {
-      const sameEmail = email && contact.email?.toLowerCase() === email;
-      const samePhone = phone.length === 10 && digits(contact.phone) === phone;
-      if (!sameEmail && !samePhone) continue;
-      const customer = await ctx.db.get(contact.customerId);
-      if (customer) note(customer, sameEmail ? `Same email as ${contact.name}` : `Same phone as ${contact.name}`);
+  // By index at any size of company, and the contacts read once in a call however many rows a file has (recipients.ts).
+  const at = { email: normalAddress("email", email), sms: normalAddress("sms", input.phone) };
+  if (at.email) for (const customer of await customersAtEmail(ctx, companyId, at.email)) note(customer, "Same email");
+  if (at.sms) for (const customer of await customersAtPhone(ctx, companyId, at.sms)) note(customer, "Same phone");
+  for (const channel of ["email", "sms"] as const) {
+    for (const id of at[channel] ? ((await scannedContacts(ctx, companyId))[channel].get(at[channel]) ?? []) : []) {
+      const contact = await ctx.db.get(id as Id<"clientContacts">);
+      const customer = contact ? await ctx.db.get(contact.customerId) : null;
+      if (customer) note(customer, `Same ${channel === "email" ? "email" : "phone"} as ${contact!.name}`);
     }
   }
   return [...found.values()].slice(0, 5);

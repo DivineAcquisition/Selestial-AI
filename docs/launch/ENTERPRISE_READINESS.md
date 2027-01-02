@@ -12,6 +12,7 @@ The bar: **a cleaning company can sign up, set itself up, run its work and get o
 | The five defects in the audit | Repaired, each with tests that failed before. See [Defects](#defects). |
 | The same mistakes elsewhere | Looked for in every agent, every job that can be lost and every list that stops. What was found is repaired and listed under [Defects](#defects). |
 | A company running its work on made-up data | Holds for five simulated companies, with things going wrong. See [Simulated companies](#simulated-companies). |
+| What agents know of a client's past (HighLevel, imported notes) | Built and tested on made-up companies, not deployed. See [what agents know from before](../intelligence/context-and-history.md). |
 | Assisted pilot | **Not ready** until the actions under "Actions that need you" in [readiness.md](readiness.md) are done. None of them is code. |
 | Open public signup | **Not ready.** No outside service has been tried live: a real payment, text, mailbox or trial. |
 
@@ -71,6 +72,7 @@ Code that exists, a type check or a build is never the reason for a state.
 | Prospector | **Partially verified** | `docs/prospector/02-architecture.md`, `convex/prospector*.ts` | Find, qualify, write, unsubscribe, sending limits | `convex/prospector*.test.ts` | Selestial's own staff tool: hidden from customers until released |
 | Agents working together | **Partially verified** | `docs/agents/collaboration.md`, `convex/agents/collab/` | Ask, wait, answer, cancel, pause, a worker that dies | `convex/agents/collab*.test.ts`, `tests/backend/collaboration.mjs`. See [Real backend](#on-a-real-backend) | More than about 20 people asking in one second on a machine this size |
 | Knowledge | **Partially verified** | `docs/knowledge/00-architecture.md`, `convex/knowledge*.ts`. Google Drive, a model | Upload, Drive, website, test question, approve, 1,000 archived entries, a reading that dies | `convex/knowledge*.test.ts`, `lostChecks.test.ts`, `volumeCliffs.test.ts` | A real Drive; a real model's answers |
+| A client's past, for the agents | **Partially verified** | [context-and-history.md](../intelligence/context-and-history.md), `convex/intelligence/clientContext.ts`, `convex/highlevelRecords.ts`, `convex/importedFindings.ts`. HighLevel | 30 situations, from a first connection to a short "let's do it", a shared number, a repeated file and a reading that stops part way | `convex/contextScenarios*.test.ts`, `convex/lib/imports/noteFacts.test.ts`, `tests/context/scale.mjs` | A real HighLevel sub-account; real companies' notes |
 
 ### Underneath
 
@@ -139,6 +141,10 @@ because its 47 passes all started in the same moment.
 visits, nor drive times past 1,000. After 500 cleaners had left, pay setup listed nobody. Knowledge in use was hidden behind 1,000
 archived entries, and an open role behind closed ones. See [capacity.md](capacity.md).
 
+**HighLevel history that could stop for good.** For each new contact in a page of 100 messages, the company's people were read again. With
+about 320 clients or more that could be more than one call may read, and the reading would have failed each time it was tried. Found by
+running it at volume on a real backend. People are read once a call now (`convex/contextScenarios.test.ts`).
+
 **Files and money.** Files in a deleted agent chat were never deleted. Writing help could be charged for an answer that came too late.
 
 ## Simulated companies
@@ -202,6 +208,9 @@ The one-second limit is met on this machine because each function takes 0.1 to 0
 filled the machine, `calm` got 16 of 20: three agents' steps gave up after 24 seconds of tries, and their work waited for the
 15-minute cleanup. Since then a step that gives up says so within a minute: work an event started goes on five minutes later, and a person can ask again at once. How often that happens on Convex's own service isn't known; its dashboard's count of failed functions would show it.
 
+`tests/context/scale.mjs` does the same for HighLevel's history and imported notes, up to 50,000 clients and 100,000 messages: the figures
+are in [context-and-history.md](../intelligence/context-and-history.md#at-volume).
+
 ## Checked by someone else
 
 Two separate reviewers, each with its own copy and told to find fault, went through the finished work.
@@ -230,6 +239,16 @@ On this code, with `main` of January 2 (`e196494c`) merged in:
 | Type check and lint | No errors |
 | Backup and restore at full size | Came back whole, 497 tables, none different. A small one failed twice because the source was still being added to while it was counted; the drill allows for that now ([runbook](../operations/05-recovery-runbook.md)) |
 
+With [what agents know from before](../intelligence/context-and-history.md) added, later on January 2, 2027, on a branch that isn't merged:
+
+| What | Result |
+|---|---|
+| The whole suite (`npm test`) | With `main` of `625730c0` merged in: 11,517 tests passed, 30 skipped, and 1 failed, because the new page had no row in `docs/ux/route-coverage.csv`. It has one now, and that test passes |
+| Presses and keyboard in a real browser (`tests/interaction/run.mjs`) | 179 of 179 |
+| Volume on a real backend (`tests/context/scale.mjs`) | Four sizes up to 50,000 clients and 100,000 messages, no faults |
+| Type check and lint | No errors |
+| Signed-in journeys, booking, and the backup drill | Not run again for this change |
+
 The skipped tests are run by hand: they ask a paid model, need real samples or a company's data that is kept outside Git, or only measure.
 
 ## What remains
@@ -257,6 +276,8 @@ read once and not used, and the signed-in backend journeys ran in CI only.
 
 ### Known limits
 
+- HighLevel's custom fields aren't read, and its history is read 30 days back unless the Owner chooses 90 days or a year.
+- What a note says is read with fixed English wording. What the rules don't understand stays on the client as it was written.
 - Texts a company sends from the Quo app itself aren't stored, so an agent doesn't know of them.
 - Care keeps the first 400 to 800 characters of an entry. `read_opportunity` cuts at 1,500 characters without saying so.
 - An agent chat shows up to 240 messages and Company Chat 600. Agents are given the last 14, Company Chat the last 40.

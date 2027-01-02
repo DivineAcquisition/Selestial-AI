@@ -24,6 +24,8 @@ import { onTriage } from "./lib/clientCare/triage";
 import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
+import { refreshForWork } from "./highlevelSync";
+import { leaningOf, saidBefore } from "./lib/clients/leaning";
 import { applyReading, joinNext } from "./lib/clientCare/intake";
 import { careModel } from "./lib/clientCare/model";
 import { checkedReading, readByRule, type Reading } from "./lib/clientCare/read";
@@ -99,7 +101,10 @@ export const begin = internalMutation({
       else if (!opened.ok) billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
-    return { text: message.readText ?? message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
+    const text = message.readText ?? message.text;
+    const client = executionId && leaningOf(text) ? await ctx.db.get(message.customerId) : null;
+    const before = client ? (await saidBefore(ctx, client, { text, at: message.receivedAt }, "customer-care")).lines.map((line) => ({ from: line.from, text: line.text })) : [];
+    return { text, before, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
   },
 });
 
@@ -156,6 +161,8 @@ export const read = internalAction({
   args: { runId: v.id("careRuns") },
   handler: async (ctx, args) => {
     try {
+      // While HighLevel's history is still loading, this client's own conversation is read first.
+      await refreshForWork(ctx, { careRunId: args.runId });
       const started = await ctx.runMutation(internal.clientCareWork.begin, { runId: args.runId });
       if (!started) return null;
       const notes: string[] = [];
@@ -172,7 +179,7 @@ export const read = internalAction({
       let reading: Reading | null = null;
       let read = false;
       try {
-        reading = await model.read({ text: started.text, now: started.receivedAt, timezone: started.timezone });
+        reading = await model.read({ text: started.text, now: started.receivedAt, timezone: started.timezone, ...(started.before.length ? { before: started.before } : {}) });
         read = model.name !== "rules" && reading.reader !== "rules";
       } catch {
         notes.push("The AI reader did not answer, so the company's rules read the message.");

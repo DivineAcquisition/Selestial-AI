@@ -15,7 +15,13 @@ import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
 import { claudeKey } from "../ai/claude";
 
-export type ReadInput = { text: string; now: number; timezone: string };
+export type ReadInput = {
+  text: string;
+  now: number;
+  timezone: string;
+  /** The last few things said before it, for a message that leans on them ("Friday instead"). Context only: a request is still read from the message's own words. */
+  before?: { from: "client" | "us"; text: string }[];
+};
 
 export interface CareModel {
   name: string;

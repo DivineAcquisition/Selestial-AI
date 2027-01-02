@@ -85,6 +85,8 @@ const KNOWN: Record<string, string> = {
   highlevel: "check",
   highlevelContacts: "lookup",
   highlevelMirror: "loadChoices run",
+  // Every sync ends by starting it again, and a lease left behind by a run that died lapses in five minutes.
+  highlevelRecords: "run",
   highlevelSend: "reconcile",
   highlevelSync: "importHistory sync",
   hiringOffers: "sendEnvelope",

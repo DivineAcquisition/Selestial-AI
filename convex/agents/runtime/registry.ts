@@ -81,7 +81,7 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
   lentCache.clear();
 }
 
-function ownTools(agent: Agent): AgentTool[] {
+export function ownTools(agent: Agent): AgentTool[] {
   // submit_assessment_section: any agent working on an assessment objective hands in its section (lib/objectives/research.ts).
   return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...COLLAB_TOOLS, ...MEMORY_TOOLS, SUBMIT_SECTION, READ_RESEARCH];
 }

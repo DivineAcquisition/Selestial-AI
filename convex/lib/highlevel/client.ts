@@ -328,6 +328,11 @@ function kindOf(raw: Record<string, unknown>): HighLevelMessage["kind"] {
 
 const plain = (html: string) => html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").trim();
 
+/** A time HighLevel gives with its zone, or as milliseconds. Nothing when it can't be read. */
+const moment = (value: unknown): { at?: number } => {
+  const at = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+  return Number.isFinite(at) ? { at } : {};
+};
 const filled = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
 /** The bare address in "Pat Lee <pat@example.com>", and the first of a list. */
 const mailAddress = (value: unknown): string | undefined => {
@@ -403,7 +408,14 @@ export interface HighLevelApi {
   /** The call's transcription, or [] when there is none (yet). */
   transcription(locationId: string, messageId: string): Promise<HighLevelSentence[]>;
   /** A contact's phone numbers and email addresses, to match a customer on evidence. */
-  contact(contactId: string): Promise<{ phones: string[]; emails: string[]; name?: string } | null>;
+  contact(contactId: string): Promise<{ phones: string[]; emails: string[]; name?: string; tags?: string[] } | null>;
+  // ── A client's other records, read as context (convex/highlevelRecords.ts) ──
+  /** GET /contacts/{id}/notes, newest first. */
+  notes(contactId: string): Promise<HighLevelNote[]>;
+  /** GET /opportunities/search by contact, across every pipeline, most recently changed first. */
+  opportunitiesOf(locationId: string, contactId: string): Promise<HighLevelDeal[]>;
+  /** GET /contacts/{id}/appointments. `at` is the moment when HighLevel names one, else `local` is its wall-clock time in the sub-account's zone. */
+  appointmentsOf(contactId: string): Promise<HighLevelBooking[]>;
   /** The sub-account itself: confirms the token really opens this location, and gives the Owner its name. */
   location(locationId: string): Promise<{ id: string; name: string; timezone?: string; phone?: string } | null>;
   /**
@@ -449,6 +461,9 @@ export interface HighLevelApi {
   updateAppointment(id: string, fields: HighLevelAppointment): Promise<HighLevelWrite>;
 }
 
+export type HighLevelNote = { id: string; body: string; at?: number };
+export type HighLevelDeal = { id: string; name: string; status?: string; pipelineId?: string; stageId?: string; value?: number; at?: number };
+export type HighLevelBooking = { id: string; title: string; status?: string; calendarId?: string; at?: number; local?: string };
 export type HighLevelEmail = { subject: string; html: string; text: string; emailTo: string; replyMessageId?: string };
 export type HighLevelNumber = { number: string; name?: string; main: boolean };
 export type HighLevelPipeline = { id: string; name: string; stages: { id: string; name: string }[] };
@@ -578,11 +593,45 @@ export function highLevelClient(accessToken: string, version: string | null, fet
         const c = data.contact ?? {};
         const phones = [c.phone, ...(Array.isArray(c.additionalPhones) ? c.additionalPhones.map((p) => (p as Record<string, unknown>)?.phone ?? p) : [])].filter((p): p is string => typeof p === "string" && p.length > 0);
         const emails = [c.email, ...(Array.isArray(c.additionalEmails) ? c.additionalEmails.map((e) => (e as Record<string, unknown>)?.email ?? e) : [])].filter((e): e is string => typeof e === "string" && e.includes("@"));
-        return { phones, emails, ...(typeof c.name === "string" ? { name: c.name } : {}) };
+        return { phones, emails, ...(typeof c.name === "string" ? { name: c.name } : {}), tags: (Array.isArray(c.tags) ? c.tags : []).filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0).slice(0, 50) };
       } catch (error) {
         if (error instanceof HighLevelError && error.kind === "not_found") return null;
         throw error;
       }
+    },
+    async notes(contactId) {
+      const data = (await get(`/contacts/${encodeURIComponent(contactId)}/notes`)) as { notes?: Record<string, unknown>[] };
+      return (Array.isArray(data.notes) ? data.notes : [])
+        .filter((n) => typeof n?.id === "string" && typeof (n.bodyText ?? n.body) === "string")
+        .map((n) => ({ id: String(n.id), body: (typeof n.bodyText === "string" && n.bodyText.trim() ? n.bodyText : plain(String(n.body))).trim().slice(0, 5000), ...moment(n.dateAdded) }))
+        .filter((n) => n.body)
+        .sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+    },
+    async opportunitiesOf(locationId, contactId) {
+      const data = (await get(`/opportunities/search?location_id=${encodeURIComponent(locationId)}&contact_id=${encodeURIComponent(contactId)}&limit=20`)) as { opportunities?: Record<string, unknown>[] };
+      return (data.opportunities ?? [])
+        .filter((o) => typeof o.id === "string")
+        .map((o) => ({
+          id: String(o.id),
+          name: typeof o.name === "string" ? o.name.slice(0, 200) : "Opportunity",
+          ...(typeof o.status === "string" ? { status: o.status.slice(0, 40) } : {}),
+          ...(typeof o.pipelineId === "string" ? { pipelineId: o.pipelineId } : {}),
+          ...(typeof o.pipelineStageId === "string" ? { stageId: o.pipelineStageId } : {}),
+          ...(typeof o.monetaryValue === "number" && o.monetaryValue > 0 ? { value: o.monetaryValue } : {}),
+          ...moment(o.updatedAt ?? o.createdAt),
+        }));
+    },
+    async appointmentsOf(contactId) {
+      const data = (await get(`/contacts/${encodeURIComponent(contactId)}/appointments`)) as { events?: Record<string, unknown>[] };
+      return (data.events ?? [])
+        .filter((e) => typeof e.id === "string")
+        .map((e) => {
+          const status = filled(e.appointmentStatus) ?? filled(e.status);
+          const start = filled(e.startTime);
+          // "2021-07-16 11:00:00" names no zone: it is the sub-account's own clock, never read as UTC.
+          const local = start ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/.exec(start) : null;
+          return { id: String(e.id), title: (filled(e.title) ?? "Appointment").slice(0, 200), ...(status ? { status: status.slice(0, 40) } : {}), ...(typeof e.calendarId === "string" ? { calendarId: e.calendarId } : {}), ...(local ? { local: `${local[1]}T${local[2]}` } : moment(start)) };
+        });
     },
     async location(locationId) {
       try {

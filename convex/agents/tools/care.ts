@@ -135,7 +135,7 @@ export const CARE_TOOLS: AgentTool[] = [
       const customer = await ctx.db.get(request.customerId);
       // Newest first on the record, and read in the order it happened.
       const entries = (await entriesOf(ctx, request)).slice(0, 20).reverse();
-      const saidLately = customer ? conversationForAi(await clientConversation(ctx, customer, { owner: false }), (at) => whenWords(at, ctx.company.timezone)) : null;
+      const saidLately = customer ? conversationForAi(await clientConversation(ctx, customer, { owner: false, agent: ctx.run.agent }), (at) => whenWords(at, ctx.company.timezone)) : null;
       const visits = customer ? await visitsInScope(ctx, customer, request.authority, ctx.now) : [];
       return {
         ok: true,

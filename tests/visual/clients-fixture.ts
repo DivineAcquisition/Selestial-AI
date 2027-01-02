@@ -23,6 +23,22 @@ const kept = <T>(ask: (args: Args) => T) => {
 const NONE = { total: 0, rows: [] };
 const EMPTY = { all: 0, residential: 0, residential_recurring: 0, residential_one_time: 0, commercial: 0, office: 0, str: 0, prospects: 0, archived: 0 };
 
+/** What a company's old notes seem to say (convex/importedFindings.ts), made up in the shapes that file answers in. */
+const DAY = 86_400_000;
+const found = (id: string, kind: string, label: string, says: string, evidence: string, more: object = {}) => ({ id, kind, label, says, evidence, from: "clients.csv", writtenAt: null, state: "suggested", corrected: false, care: null, ...more });
+const FOUND = [
+  found("f1", "cleaner", "Cleaner", "Prefers Maria", "Weekly, prefers Maria, never mornings."),
+  found("f2", "frequency", "How often", "Every week", "Weekly, prefers Maria, never mornings."),
+  found("f3", "commitment", "Promised", "10% off the next clean", "We promised 10% off her next clean after the broken vase.", { from: "A HighLevel note", writtenAt: all.now - 90 * DAY, care: "Confirming records the promise. It gives no discount or credit by itself." }),
+  found("f4", "old_price", "Old price", "$140", "Pays $140.", { state: "confirmed", care: "What they paid before. Today's price still comes from your services." }),
+];
+const IN_HIGHLEVEL = [
+  { id: "r1", kind: "note", text: "We promised 10% off her next clean after the broken vase.", place: null, status: null, startsAt: null, at: all.now - 90 * DAY },
+  { id: "r2", kind: "tag", text: "vip", place: null, status: null, startsAt: null, at: null },
+  { id: "r3", kind: "opportunity", text: "Spring deep clean", place: "Quote sent", status: "open", startsAt: null, at: all.now - 30 * DAY },
+  { id: "r4", kind: "appointment", text: "Walkthrough", place: "Estimates", status: "confirmed", startsAt: all.now + 6 * DAY, at: null },
+];
+
 export function clientAnswers(role: string, params: URLSearchParams): Record<string, unknown> {
   const none = params.get("clients") === "none";
   const clear = params.get("clients") === "clear";
@@ -78,6 +94,11 @@ export function clientAnswers(role: string, params: URLSearchParams): Record<str
     "agentCollab:forRecord": [],
     "branches:of": null,
     "migration:clientHistory": [],
+    "importedFindings:forClient": params.get("notes") === "1" ? { findings: FOUND, highLevel: { gap: "HighLevel's earlier conversations are still being read, so some of what was said before isn't included yet.", records: IN_HIGHLEVEL } } : { findings: [], highLevel: null },
+    "importedFindings:review": kept((args) => {
+      const rows = none ? [] : FOUND.slice(0, 3).filter((row) => !args.kind || row.kind === args.kind).map((row, i) => ({ ...row, customerId: clientIds[i ? "hannah" : "okafors"] ?? clientIds.hannah, customerName: i ? "Hannah Morales" : "The Okafors" }));
+      return { total: none ? 0 : 3, more: false, counts: none ? [] : FOUND.slice(0, 3).map((row) => ({ kind: row.kind, label: row.label, count: 1 })), rows };
+    }),
     "migration:clientBalances": null,
     "migrationImports:forClient": [],
   };

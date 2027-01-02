@@ -256,7 +256,7 @@ export const setupTables = {
     failed: v.number(),
     by: v.id("members"),
     createdAt: v.number(),
-  }).index("by_company_key", ["companyId", "importKey"]),
+  }).index("by_company", ["companyId"]).index("by_company_key", ["companyId", "importKey"]),
 
   /** Which client a record in another system became, so importing it again finds it instead of adding it twice. */
   importedRecords: defineTable({

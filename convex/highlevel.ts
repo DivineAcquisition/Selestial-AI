@@ -21,7 +21,8 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installedLocations, installUrlFor, locationTokenFrom, refreshTokens, type HighLevelApp, type HighLevelTokens } from "./lib/highlevel/client";
-import { DEFAULT_SETUP, HIGHLEVEL_AGENTS, HISTORY_CHOICES, UNKNOWN_CAPABILITIES, type HighLevelCapabilities } from "./lib/highlevel/schema";
+import { readinessFor } from "./lib/highlevel/readiness";
+import { DEFAULT_SETUP, HIGHLEVEL_AGENTS, HISTORY_CHOICES, HISTORY_DAYS, UNKNOWN_CAPABILITIES, type HighLevelCapabilities } from "./lib/highlevel/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { highlevelNumber, newTextRoute, pinToOwnNumber, quoConnectionOf } from "./lib/quo/route";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
@@ -34,7 +35,6 @@ const STATE_LIFE = 15 * MINUTE;
 const REFRESH_LEASE = 30_000;
 const SYSTEM = { kind: "system" as const };
 
-export const HISTORY_DAYS = 30;
 /**
  * How many granted scopes are kept. An app can be granted many more than Selestial uses (one production install
  * had more than 60), and cutting the list short dropped scopes that capabilities depend on, such as opportunities.
@@ -726,18 +726,23 @@ export const recheck = ownerMutation({
 // ── Setup: saved as the Owner goes ───────────────────────────────────────────────────────────────
 
 export const saveSetup = ownerMutation({
-  args: { opportunities: v.boolean(), appointments: v.boolean(), history: literals(HISTORY_CHOICES), agents: v.array(literals(HIGHLEVEL_AGENTS)) },
+  args: { opportunities: v.boolean(), appointments: v.boolean(), history: literals(HISTORY_CHOICES), agents: v.array(literals(HIGHLEVEL_AGENTS)), /** Read clients' HighLevel notes, tags and the rest. Left as it is when not given. */ records: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const connection = await liveConnection(ctx, ctx.companyId);
     if (!connection) throw userError("Connect HighLevel first.");
     const agents = HIGHLEVEL_AGENTS.filter((a) => args.agents.includes(a));
     // History can only be chosen before activation: once reading has begun, the window is what it was.
     const history = connection.setup.activatedAt ? connection.setup.history : args.history;
-    const setup = { ...connection.setup, opportunities: args.opportunities, appointments: args.appointments, history, agents };
+    const setup = { ...connection.setup, opportunities: args.opportunities, appointments: args.appointments, history, agents, records: args.records ?? connection.setup.records };
     const capabilities = { ...connection.capabilities, opportunities: optional(args.opportunities, connection.scopes, "opportunities"), appointments: optional(args.appointments, connection.scopes, "calendars") };
     await ctx.db.patch(connection._id, { setup, capabilities });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.setup_saved", actor: byMember(ctx), subject: { table: "highlevelConnections", id: connection._id }, data: { agents: agents.join(","), history, opportunities: args.opportunities, appointments: args.appointments } });
-    if (connection.setup.activatedAt) await mirrorToQuality(ctx, connection._id);
+    if (connection.setup.activatedAt) {
+      await mirrorToQuality(ctx, connection._id);
+      const wider = setup.records && (!connection.setup.records || (setup.opportunities && !connection.setup.opportunities) || (setup.appointments && !connection.setup.appointments));
+      if (wider) await ctx.scheduler.runAfter(0, internal.highlevelRecords.readAll, { connectionId: connection._id });
+    }
+    if (!setup.records && connection.setup.records) await ctx.scheduler.runAfter(0, internal.highlevelRecords.forgetAll, { connectionId: connection._id });
     return null;
   },
 });
@@ -752,11 +757,37 @@ export const activate = ownerMutation({
     if (!connection.setup.agents.length) throw userError("Choose at least one agent to use HighLevel.");
     if (connection.setup.activatedAt) return null;
     const now = Date.now();
-    const readFrom = connection.setup.history === "30_days" ? now - HISTORY_DAYS * DAY : now;
-    await ctx.db.patch(connection._id, { setup: { ...connection.setup, activatedAt: now }, readFrom, syncCursor: now, ...(connection.setup.history === "30_days" ? { history: { state: "running" as const, read: 0, startedAt: now } } : {}) });
+    const reads = connection.setup.history !== "none";
+    const readFrom = now - HISTORY_DAYS[connection.setup.history] * DAY;
+    await ctx.db.patch(connection._id, { setup: { ...connection.setup, activatedAt: now }, readFrom, syncCursor: now, ...(reads ? { history: { state: "running" as const, read: 0, startedAt: now } } : {}) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.activated", actor: byMember(ctx), subject: { table: "highlevelConnections", id: connection._id }, data: { agents: connection.setup.agents.join(","), history: connection.setup.history } });
     await mirrorToQuality(ctx, connection._id);
-    if (connection.setup.history === "30_days") await ctx.scheduler.runAfter(0, internal.highlevelSync.importHistory, { connectionId: connection._id });
+    if (reads) await ctx.scheduler.runAfter(0, internal.highlevelSync.importHistory, { connectionId: connection._id });
+    return null;
+  },
+});
+
+/**
+ * Reads further back than before, after HighLevel is already on. Only the days not read yet are asked for, and like all
+ * history it is context: no agent answers, books or charges anything because of it.
+ */
+export const readFurther = ownerMutation({
+  args: { history: literals(HISTORY_CHOICES) },
+  handler: async (ctx, args) => {
+    const connection = await liveConnection(ctx, ctx.companyId);
+    if (!connection || connection.setup.activatedAt === undefined) throw userError("Turn HighLevel on first.");
+    if (connection.status === "reconnect_required") throw userError("Reconnect HighLevel first.");
+    if (connection.history && connection.history.state !== "done") throw userError("Selestial is still reading the history you chose. Ask for more once that is done.");
+    const from = connection.setup.activatedAt - HISTORY_DAYS[args.history] * DAY;
+    if (from >= connection.readFrom) throw userError("Selestial has already read that far back.");
+    const now = Date.now();
+    await ctx.db.patch(connection._id, {
+      setup: { ...connection.setup, history: args.history },
+      readFrom: from,
+      history: { state: "running", read: connection.history?.read ?? 0, startedAt: now, cursor: from, until: connection.readFrom },
+    });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.history_extended", actor: byMember(ctx), subject: { table: "highlevelConnections", id: connection._id }, data: { history: args.history } });
+    await ctx.scheduler.runAfter(0, internal.highlevelSync.importHistory, { connectionId: connection._id });
     return null;
   },
 });
@@ -895,12 +926,16 @@ export const overview = companyQuery({
     const agents = HIGHLEVEL_AGENTS.map((agent) => ({ agent, ...AGENT_TODAY[agent] }));
     if (!connection) return { available, canManage, agents, connection: null };
     const review = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "review")).take(100);
+    const readiness = await readinessFor(ctx, connection, review.length);
     return {
       available,
       canManage,
       agents,
       connection: {
         status: connection.status,
+        /** Access, reading and agents, told apart (lib/highlevel/readiness.ts). */
+        readiness,
+        recordsProblem: connection.setup.records ? (connection.recordsRun?.problem ?? null) : null,
         problem: connection.problem ?? null,
         /** "Check again" can work: Selestial still holds an authorization to try. */
         canRecheck: await holdsAccess(ctx, connection),

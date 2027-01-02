@@ -39,6 +39,8 @@ import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { NewClientScreen } from "@/components/app/clients/add-client";
+import { ImportedNotesScreen } from "@/components/app/clients/imported-notes";
+import { HighLevelSetupScreen } from "@/components/app/screens/highlevel-setup";
 import { EveryoneScreen } from "@/components/app/clients/everyone";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
 import type { TabId } from "@/lib/app/clients";
@@ -133,6 +135,7 @@ import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScree
 import { buildingAnswers, buildingCalls, buildingIds } from "./buildings-fixture";
 import { serviceAnswers, serviceCalls, ServicesApp, softLinks } from "./services-fixture";
 import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
+import { highLevelAnswers } from "./highlevel-fixture";
 import { foundAnswers, liveAnswers } from "./records-fixture";
 import { townMap } from "../journey/mocks/town-map";
 import { LiveJobsScreen } from "@/components/app/screens/dispatch/live-jobs";
@@ -494,6 +497,8 @@ function AgentArtScreen() {
 
 // Clients, as the test backend answered them (./clients-fixture.ts).
 if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answers!, clientAnswers(role, params));
+// HighLevel's page (./highlevel-fixture.ts).
+if (screen === "highlevel") Object.assign((window as HarnessWindow).__answers!, highLevelAnswers(params));
 // A day of visits, and applicants a company screens by rules (./records-fixture.ts).
 if (screen === "live-jobs") {
   Object.assign((window as HarnessWindow).__answers!, liveAnswers(params));
@@ -717,6 +722,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "buildings-contracts": () => <ContractsScreen />,
   "building": () => <ClientProfileScreen customerId={buildingIds.customerId} tab="properties" propertyId={buildingPlace} />,
   "client-new": () => <NewClientScreen />,
+  "client-notes": () => <ImportedNotesScreen />,
+  highlevel: () => <HighLevelSetupScreen />,
   // One client: `who` whose page, `part` which part of it (services, conversations, documents, billing, properties, details).
   "client-profile": () => {
     const who = clientIds[params.get("who") ?? "hannah"];

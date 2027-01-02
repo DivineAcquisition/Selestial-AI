@@ -1,6 +1,6 @@
 /** What an agent's own tool, or a Company Chat tool, answers about a test company's records: the words its model would read. */
 import type { Doc, Id } from "../convex/_generated/dataModel";
-import { AGENT_TOOLS } from "../convex/agents/runtime/registry";
+import { ownTools } from "../convex/agents/runtime/registry";
 import type { ToolCtx } from "../convex/agents/runtime/tool";
 import { ALL_TOOLS } from "../convex/lib/chat/tools";
 import type { Agent } from "../convex/lib/statuses";
@@ -13,8 +13,8 @@ export type Json = Record<string, any>; // eslint-disable-line @typescript-eslin
 export async function agentReads(s: Setup, agent: Agent, name: string, input: Record<string, unknown>): Promise<Json> {
   return s.t.run(async (ctx) => {
     const company = (await ctx.db.get(s.companyId))!;
-    const tool = AGENT_TOOLS[agent].find((row) => row.name === name)!;
-    const answer = await tool.execute({ ...ctx, company, run: { companyId: s.companyId, entityKey: "test:1" } as Doc<"agentRuns">, idempotencyKey: "k", now: Date.now() } as unknown as ToolCtx, input);
+    const tool = ownTools(agent).find((row) => row.name === name)!;
+    const answer = await tool.execute({ ...ctx, company, run: { companyId: s.companyId, agent, entityKey: "test:1" } as Doc<"agentRuns">, idempotencyKey: "k", now: Date.now() } as unknown as ToolCtx, input);
     if (!answer.ok) throw new Error(answer.why);
     return answer.result as Json;
   });

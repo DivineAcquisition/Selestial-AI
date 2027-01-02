@@ -328,6 +328,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "highlevelConnections", index: "by_company" },
   { table: "highlevelMessages", index: "by_company_occurred" },
   { table: "highlevelContacts", index: "by_company_state" },
+  { table: "highlevelRecords", index: "by_company_customer" },
   // The agent runtime (convex/agents/runtime/schema.ts): each run, every step it took, its settings, usage and memory.
   { table: "agentRuns", index: "by_company_created", omit: ["transcript"], why: "The model's working copy of the conversation; every step it took is exported in agentRunSteps." },
   { table: "agentRunSteps", index: "by_company_key" },
@@ -598,6 +599,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "migrationLinks", index: "by_company_source_kind_external" },
   { table: "importedHistory", index: "by_company_customer_day" },
   { table: "openingBalances", index: "by_company_customer" },
+  { table: "importedFindings", index: "by_company_customer" },
   { table: "migrationSourceReports", index: "by_company" },
   // Developer access (convex/lib/developer/schema.ts).
   { table: "developerAccess", index: "by_company" },

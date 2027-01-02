@@ -10,6 +10,7 @@ import Link from "next/link";
 
 import { CheckCircle2, Download, Minus, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -127,6 +128,14 @@ export function VerifyStep() {
               </li>
             ))}
           </ul>
+        </Section>
+      ) : null}
+
+      {report.notesToCheck ? (
+        <Section title="What your notes say" lead={`Selestial read the notes in your files and found ${plural(report.notesToCheck, "thing")} to check: how often, who they prefer, a past complaint, something promised. Your agents know they aren't confirmed.`}>
+          <Link href="/app/clients/imported-notes" className={buttonClasses({ variant: "outline", size: "sm" })}>
+            Check what your notes say
+          </Link>
         </Section>
       ) : null}
 

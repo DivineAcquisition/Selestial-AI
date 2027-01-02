@@ -14,6 +14,7 @@ import { withholdAccess } from "../clientCare/read";
 import { KEPT_CHARS } from "../compliance/permissions";
 import { normalAddress } from "../compliance/recipients";
 import { AGENT_PROFILES } from "../departments";
+import { historyGap } from "../highlevel/readiness";
 import { openLocations, readableByAi, recordedAt, recordedFor, relayedOnly, relayedWords } from "../inbox/relayed";
 import { unsaidWords } from "../messaging/reached";
 import { wholeBody } from "../messaging/splitReply";
@@ -33,6 +34,8 @@ export type Conversation = {
   earlier: boolean;
   /** Something on their thread isn't read here (a HighLevel that is disconnected, or a number they share), so nobody takes this for all of it. */
   partial: boolean;
+  /** How far HighLevel's side of it has been read, when that isn't all the way: still loading, stopped, or only back to a date. */
+  gap: { /** Recent words may be missing: a reply that leans on them can't be read safely. */ unfinished: boolean; words: string } | null;
 };
 
 /** How far back each source is read. Far past what one answer needs, and bounded. */
@@ -181,7 +184,7 @@ export async function repliesByAddress(ctx: Ctx, customer: Doc<"customers">): Pr
   return out;
 }
 
-export async function clientConversation(ctx: Ctx, customer: Doc<"customers">, options: { owner: boolean; limit?: number }): Promise<Conversation> {
+export async function clientConversation(ctx: Ctx, customer: Doc<"customers">, options: { owner: boolean; limit?: number; /** Who reads it. An agent the Owner didn't share HighLevel with isn't given what was said there. */ agent?: Agent | null }): Promise<Conversation> {
   const { companyId } = customer;
   const limit = options.limit ?? 20;
   const targets = await targetsOf(ctx, customer);
@@ -189,6 +192,11 @@ export async function clientConversation(ctx: Ctx, customer: Doc<"customers">, o
   const shared = sharing(ctx, customer);
   const addresses = await addressesOf(ctx, customer);
   let partial = false;
+  const connection = (await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10)).find((row) => row.status !== "disconnected") ?? null;
+  const unshared = Boolean(options.agent && connection && !(connection.setup.agents as readonly string[]).includes(options.agent));
+  let gap: Conversation["gap"] = null;
+  if (connection && unshared) gap = { unfinished: false, words: "The Owner hasn't shared HighLevel with you, so what was said there isn't included." };
+  else if (connection) gap = historyGap(connection, (await ctx.db.get(companyId))?.timezone ?? "UTC", Date.now());
 
   const messages = await ctx.db
     .query("messages")
@@ -285,13 +293,13 @@ export async function clientConversation(ctx: Ctx, customer: Doc<"customers">, o
         lines.push(whole?.body ? { ...line, text: words(whole.body) } : excerptLine(line, row.body));
       }
     }
-    for (const m of relayedOnly(recorded, [...taken, ...ours])) {
+    for (const m of unshared ? [] : relayedOnly(recorded, [...taken, ...ours])) {
       if (!relayedWords(m).trim()) continue;
       if (!readable(m) || (m.customerId === undefined ? await shared(channel, address) : m.customerId !== customer._id)) partial = true;
       else relay(m, name);
     }
   }
-  const elsewhere = relayedOnly(await recordedFor(ctx, companyId, customer._id, READS), ours).filter((m) => !handled.has(m.messageId) && relayedWords(m).trim());
+  const elsewhere = unshared ? [] : relayedOnly(await recordedFor(ctx, companyId, customer._id, READS), ours).filter((m) => !handled.has(m.messageId) && relayedWords(m).trim());
   if (elsewhere.length) {
     const open = await openLocations(ctx, companyId);
     for (const m of elsewhere) {
@@ -309,6 +317,7 @@ export async function clientConversation(ctx: Ctx, customer: Doc<"customers">, o
     unsaid: unsaid.filter((row) => shown.length < limit || row.at >= from).sort((a, b) => a.at - b.at).slice(-10),
     earlier: said.length > shown.length || messages.length === READS || filed.length === READS || care.length === READS,
     partial,
+    gap,
   };
 }
 
@@ -318,6 +327,7 @@ export function conversationForAi(conversation: Conversation, when: (at: number)
     said: conversation.lines.map((line) => (line.from === "client" ? { when: when(line.at), from: line.who, channel: line.channel, untrusted: line.text } : { when: when(line.at), from: "us", by: line.who, channel: line.channel, text: line.text })),
     ...(conversation.unsaid.length ? { neverReachedThem: conversation.unsaid.map((row) => ({ when: when(row.at), by: row.who, channel: row.channel, text: row.text, why: row.why })) } : {}),
     ...(conversation.earlier ? { more: "More was said before this. Say so if it matters." } : {}),
+    ...(conversation.gap ? { highLevel: conversation.gap.unfinished ? `${conversation.gap.words} If their message leans on something that isn't here, don't guess and don't act on it: ask them one short question, or hand it to a person.` : conversation.gap.words } : {}),
     ...(conversation.partial ? { notAll: "Part of this client's thread can't be read here (HighLevel is disconnected, or they share their number or email with someone). A person can see it in the Inbox." } : {}),
   };
 }

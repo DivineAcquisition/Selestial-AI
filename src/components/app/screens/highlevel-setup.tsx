@@ -265,6 +265,13 @@ function ChooseLocation({ claim }: { claim: string }) {
   );
 }
 
+const READY = { connected: "secondary", reading_history: "info", matching_records: "info", ready: "success", partial_access: "warning", needs_review: "warning", interrupted: "error" } as const;
+const LONGER = [
+  { value: "30_days", days: 30, label: "30 days" },
+  { value: "90_days", days: 90, label: "90 days" },
+  { value: "1_year", days: 365, label: "a year" },
+] as const;
+
 function Connected({ view, connection, onReconnect, busy: connecting, error: connectError }: { view: Overview; connection: Connection; onReconnect: () => void; busy: boolean; error: string | null }) {
   const { companyId } = useCompany();
   const save = useMutation(api.highlevel.saveSetup);
@@ -279,8 +286,12 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
   const status = STATUS[connection.status];
   const checked = connection.status === "connected";
 
-  const change = (patch: Partial<Pick<typeof setup, "opportunities" | "appointments" | "history" | "agents">>) =>
-    void run(() => save({ companyId, opportunities: patch.opportunities ?? setup.opportunities, appointments: patch.appointments ?? setup.appointments, history: patch.history ?? setup.history, agents: patch.agents ?? setup.agents }));
+  const further = useMutation(api.highlevel.readFurther);
+  const ready = connection.readiness;
+  const longer = LONGER.filter((row) => row.days > (LONGER.find((one) => one.value === setup.history)?.days ?? 0));
+
+  const change = (patch: Partial<Pick<typeof setup, "opportunities" | "appointments" | "history" | "agents" | "records">>) =>
+    void run(() => save({ companyId, opportunities: patch.opportunities ?? setup.opportunities, appointments: patch.appointments ?? setup.appointments, history: patch.history ?? setup.history, records: patch.records ?? setup.records ?? false, agents: patch.agents ?? setup.agents }));
 
   const caps = connection.capabilities;
   const capabilities: { label: string; state: Capability; note: string }[] = [
@@ -343,6 +354,21 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
         </div>
       </Panel>
 
+      <Panel title="Is it ready for your agents?" action={<Badge variant={READY[ready.status]}>{ready.label}</Badge>}>
+        <div className="grid gap-3 text-sm">
+          <p className="text-strong">{ready.words}</p>
+          <dl className="grid gap-2">
+            {([["Access", ready.authorization.words], ["Reading", ready.synchronization.words], ["Your agents", ready.agents.words]] as const).map(([name, words]) => (
+              <div key={name} className="grid gap-0.5 sm:grid-cols-[8rem_1fr]">
+                <dt className="font-medium text-strong">{name}</dt>
+                <dd className="text-muted-foreground">{words}</dd>
+              </div>
+            ))}
+          </dl>
+          {connection.recordsProblem ? <p className="text-xs text-muted-foreground">Clients&apos; notes: {connection.recordsProblem}</p> : null}
+        </div>
+      </Panel>
+
       <Panel title="What Selestial can read">
         <ul className="grid gap-2 text-sm">
           {capabilities.map((c) => (
@@ -361,16 +387,27 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
 
       <Panel title="Optional records">
         <div className="grid gap-2 text-sm">
-          <p className="text-muted-foreground">Texts, emails, call transcriptions and their contacts are always read. These two are only used if you choose them.</p>
-          <label className="flex items-center gap-2">
-            <Checkbox checked={setup.opportunities} disabled={!can || busy} onCheckedChange={(checked) => change({ opportunities: checked })} />
-            <span className="text-strong">Opportunities</span>
-            <span className="text-xs text-muted-foreground">so Sales keeps your HighLevel pipeline in step. Needs Sales allowed below.</span>
+          <p className="text-muted-foreground">Texts, emails, call transcriptions and their contacts are always read. These are only used if you choose them.</p>
+          <label className="flex items-start gap-2">
+            <Checkbox checked={setup.records === true} disabled={!can || busy} onCheckedChange={(checked) => change({ records: checked })} />
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Notes and tags about your clients</span>
+              <span className="text-xs text-muted-foreground">so agents know what your team wrote down. To read only: a tag is never permission to message someone. Custom fields aren&apos;t read.</span>
+            </span>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex items-start gap-2">
+            <Checkbox checked={setup.opportunities} disabled={!can || busy} onCheckedChange={(checked) => change({ opportunities: checked })} />
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Opportunities</span>
+              <span className="text-xs text-muted-foreground">so Sales keeps your HighLevel pipeline in step. Needs Sales allowed below.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2">
             <Checkbox checked={setup.appointments} disabled={!can || busy} onCheckedChange={(checked) => change({ appointments: checked })} />
-            <span className="text-strong">Appointments</span>
-            <span className="text-xs text-muted-foreground">Upcoming visits shown on a HighLevel calendar. Selestial&apos;s schedule stays the truth: changes made only in HighLevel aren&apos;t read back. Needs Dispatch allowed below.</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Appointments</span>
+              <span className="text-xs text-muted-foreground">Upcoming visits shown on a HighLevel calendar. Selestial&apos;s schedule stays the truth: changes made only in HighLevel aren&apos;t read back. Needs Dispatch allowed below.</span>
+            </span>
           </label>
         </div>
       </Panel>
@@ -388,6 +425,8 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
           disabled={!can || busy || active}
           options={[
             { value: "30_days", label: "The last 30 days, as context", description: "Agents can see recent conversations. Nothing from before you turn it on creates a task, a case or a message." },
+            { value: "90_days", label: "The last 90 days, as context", description: "The same, further back. Takes longer to read." },
+            { value: "1_year", label: "The last year, as context", description: "For clients who come back once or twice a year. A busy sub-account can take a few hours to read." },
             { value: "none", label: "Only from now on", description: "Nothing from before you turn it on is read." },
           ]}
         />
@@ -395,6 +434,16 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
           <p className="mt-2 text-xs text-muted-foreground">
             {connection.history ? (connection.history.state === "done" ? `History read: ${connection.history.read} messages, as context only.` : connection.history.state === "failed" ? "History couldn't be read. New messages are still read." : `Reading history… ${connection.history.read} messages so far.`) : "Chosen when it was turned on; it can't be changed now."}
           </p>
+        ) : null}
+        {active && can && longer.length && (!connection.history || connection.history.state === "done") && connection.status !== "reconnect_required" ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {longer.map((row) => (
+              <Button key={row.value} variant="outline" size="sm" loading={busy} onClick={() => void run(() => further({ companyId, history: row.value }))}>
+                Read back {row.label}
+              </Button>
+            ))}
+            <span className="text-xs text-muted-foreground">As context only. Nobody is messaged about anything old.</span>
+          </div>
         ) : null}
       </Panel>
 
@@ -407,7 +456,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
                   <Checkbox checked={on} disabled={!can || busy} onCheckedChange={(checked) => change({ agents: checked ? [...setup.agents, line.agent] : setup.agents.filter((a: Agent) => a !== line.agent) })} />
                   {line.name}
-                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm">Answers texts and emails; missed calls go to a person</Badge> : line.today === "texts" ? <Badge variant="success" size="sm">Answers texts; emails and missed calls go to a person</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
+                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm" className="h-auto min-w-0 shrink whitespace-normal text-left">Answers texts and emails; missed calls go to a person</Badge> : line.today === "texts" ? <Badge variant="success" size="sm" className="h-auto min-w-0 shrink whitespace-normal text-left">Answers texts; emails and missed calls go to a person</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
                 </label>
                 <p className="mt-1 text-xs text-muted-foreground">{line.gets}</p>
               </li>

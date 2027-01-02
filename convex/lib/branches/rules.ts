@@ -71,6 +71,8 @@ export const BY = {
   followUps: ["cleanerId"],
   highlevelContacts: ["customerId", "cleanerId"],
   highlevelMessages: ["customerId", "cleanerId"],
+  highlevelRecords: ["customerId"],
+  importedFindings: ["customerId"],
   importedHistory: ["propertyId", "customerId"],
   importedRecords: ["customerId"],
   inboundMessages: ["customerId", "contactId"],

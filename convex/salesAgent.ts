@@ -24,12 +24,14 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
+import { refreshForWork } from "./highlevelSync";
 import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { recordEvent } from "./lib/events";
 import { routeAction } from "./lib/sales/actions";
 import { advance, wantsWork } from "./lib/sales/agent";
 import { openFollowUps, stopFollowUps } from "./lib/sales/agentFollowUps";
+import { leaningOf, saidBefore } from "./lib/clients/leaning";
 import { currentQuote, isOpen, load, setNext, SYSTEM, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
 import { salesHold } from "./lib/quo/route";
 import { expireDue } from "./lib/sales/agentQuotes";
@@ -130,7 +132,8 @@ export const begin = internalMutation({
       const latest = opportunity.agent.asked.reduce((max, row) => Math.max(max, row.at), 0);
       const open = opportunity.agent.asked.filter((row) => row.at === latest && !row.key.startsWith("booking:"));
       const held = await currentQuote(ctx, opportunity);
-      read = { text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent" || (opportunity.agent.stage === "deferred" && held?.status === "sent" && held.expiresAt > Date.now()), now: message.at };
+      const before = customer && salesModel().name !== "rules" && leaningOf(words) ? (await saidBefore(ctx, customer, { text: words, at: message.at }, "sales")).lines.map((line) => ({ from: line.from, text: line.text })) : [];
+      read = { ...(before.length ? { before } : {}), text: words, requirements: requirementsAcross(await publishedCatalog(ctx, company._id), opportunity), lastAsked: open.length === 1 ? open[0].key : null, askedRooms: open.length === 2 && open.every((row) => row.key === "bedrooms" || row.key === "bathrooms"), quoteOut: opportunity.agent.stage === "quote_sent" || (opportunity.agent.stage === "deferred" && held?.status === "sent" && held.expiresAt > Date.now()), now: message.at };
     }
     // An AI reading is one billable unit. It is opened here and held in the action; without a hold, the rules read.
     let executionId: Id<"aiExecutions"> | null = null;
@@ -246,6 +249,8 @@ export const run = internalAction({
   args: { runId: v.id("salesRuns"), messageId: v.optional(v.id("salesMessages")), followUpId: v.optional(v.id("salesFollowUps")) },
   handler: async (ctx, args) => {
     try {
+      // While HighLevel's history is still loading, this customer's own conversation is read first.
+      if (args.messageId) await refreshForWork(ctx, { salesRunId: args.runId });
       const started = await ctx.runMutation(internal.salesAgent.begin, { runId: args.runId, messageId: args.messageId });
       if (!started) return null;
       const notes: string[] = [];

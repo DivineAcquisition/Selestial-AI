@@ -386,6 +386,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("highlevelMessages", "Texts, emails and call details read from HighLevel, with HighLevel's transcriptions."),
   del("highlevelMirrors", "What Selestial last wrote into HighLevel (ids and fingerprints). The copies in HighLevel are the company's, in its own account."),
   del("highlevelContacts", "Which HighLevel contact is which customer, applicant or cleaner."),
+  del("highlevelRecords", "Clients' notes, tags, opportunities and appointments as read from HighLevel. The originals are the company's, in its own account."),
   del("highlevelLocationChoices", "One-hour records of an agency install's sub-accounts waiting for an Owner to choose one. No tokens."),
   // Bringing a business to Selestial (convex/migration.ts): working import data, with the uploaded files.
   del("migrations", "Imports from a previous system: the working record of what was brought in."),
@@ -394,6 +395,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("migrationRuns", "Each import run and its counts."),
   del("migrationLinks", "Which record each imported row became, kept for undo."),
   del("importedHistory", "Past visits imported from a previous system, for reference only; they were never invoiced here."),
+  del("importedFindings", "What imported notes seemed to say about a client, and what the team decided about each."),
   del("migrationSourceReports", "A source export's migration report."),
   keep("openingBalances", "Amounts customers already owed when the company moved to Selestial: part of the record of money owed. Notes are removed.", { personal: ["notes"], counsel: true }),
   // Agent Controls (convex/lib/controls): settings and their history.

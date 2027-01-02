@@ -92,6 +92,7 @@ import { testTagValidator } from "./lib/workflows/testTag";
 import { intelligenceTables } from "./intelligence/schema";
 import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
+import { findingsTables } from "./lib/imports/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionTables, storedRetentionValidator } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
@@ -1824,6 +1825,7 @@ export default defineSchema({
   ...learningTables,
   ...agentChatTables,
   ...migrationTables,
+  ...findingsTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,
   ...clientsTables,

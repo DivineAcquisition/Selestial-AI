@@ -8,6 +8,7 @@
  *  - an imported price on a plan is proposed as the property's own price, for the Owner to approve;
  *  - no permission to text or email anyone is created. A documented opt-out is kept as an opt-out.
  */
+import { keepFindings } from "../imports/findings";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
@@ -230,6 +231,13 @@ async function keepRowOptOuts(ctx: WriteCtx, values: Record<string, string>, mig
   await keepOptOuts(ctx, values, migration, actor, email, phone);
 }
 
+const FROM: Record<string, string> = { jobber: "Jobber", housecall_pro: "Housecall Pro", instant_shine: "Your old system", csv: "Your imported file" };
+
+/** What a row's notes seem to say about the client, kept as suggestions for a person. The notes stay on the record as they came. */
+async function readNotes(ctx: WriteCtx, migration: Doc<"migrations">, customerId: Id<"customers">, note: string | undefined, writtenAt?: number) {
+  await keepFindings(ctx, { companyId: ctx.companyId, customerId, note, source: "migration", from: FROM[linkSource(migration)] ?? "Your old system", migrationId: migration._id, now: Date.now(), ...(writtenAt !== undefined ? { writtenAt } : {}) });
+}
+
 // ── Customers ────────────────────────────────────────────────────────────────────────────────────────
 
 async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string, actor: Actor): Promise<Outcome> {
@@ -246,6 +254,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", account._id)).take(100)).find((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
     if (known) return { outcome: "linked", table: "properties", id: known._id, reason: `Already an address of ${account.name}` };
     const id = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: account._id, address, kind: kinds(category).property, ...(values.notes ? { crewNotes: values.notes.slice(0, 2000) } : {}), status: "active", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
+    await readNotes(ctx, migration, account._id, values.notes);
     await refreshClient(ctx, account._id);
     return { outcome: "created", table: "properties", id, reason: `Added to ${account.name}` };
   }
@@ -282,6 +291,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
       }
     }
     await keepOptOuts(ctx, values, migration, actor, email, phone);
+    if (fields.includes("notes")) await readNotes(ctx, migration, existing._id, values.notes);
     await refreshClient(ctx, existing._id);
     return { outcome: "updated", table: "customers", id: existing._id, reason: `Updated ${fields.join(", ")}.` };
   }
@@ -320,6 +330,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
   }
   // The older client import finds these too, so the two never make a second copy.
   if (values.externalId?.trim()) await ctx.db.insert("importedRecords", { companyId: ctx.companyId, source: linkSource(migration), externalId: values.externalId.trim().slice(0, 120), customerId, createdAt: now });
+  await readNotes(ctx, migration, customerId, values.notes);
   await refreshClient(ctx, customerId);
   return { outcome: "created", table: "customers", id: customerId };
 }
@@ -345,7 +356,7 @@ async function madeHere(ctx: WriteCtx, row: Doc<"migrationRows">, property: Doc<
   return false;
 }
 
-async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: string): Promise<Outcome> {
+async function writeProperty(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string): Promise<Outcome> {
   const values = effective(row);
   if (choice === "keep_existing") {
     const existing = await ownProperty(ctx, target(row, "properties"));
@@ -387,10 +398,12 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
         ...(given.details ? { details: { ...given.details, ...known.details } } : {}),
       });
       if (contact && !known.siteContactId) await addSiteContact(ctx, customer._id, known._id, contact);
+      await readNotes(ctx, migration, customer._id, values.crewNotes);
       await refreshClient(ctx, customer._id);
       return { outcome: "linked", table: "properties", id: known._id, reason: `The same address as another row of your files, added once to ${customer.name}.` };
     }
   }
+  await readNotes(ctx, migration, customer._id, values.crewNotes);
   const id = await ctx.db.insert("properties", {
     companyId: ctx.companyId,
     customerId: customer._id,
@@ -641,6 +654,7 @@ async function writeHistory(ctx: WriteCtx, migration: Doc<"migrations">, row: Do
     rowId: row._id,
     createdAt: Date.now(),
   });
+  await readNotes(ctx, migration, customer._id, values.notes, Date.parse(`${day}T12:00:00Z`));
   return { outcome: "created", table: "importedHistory", id, reason: "Kept as read-only history on the client." };
 }
 
@@ -699,7 +713,7 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
       row.kind === "customers"
         ? await writeCustomer(ctx, migration, row, choice, actor)
         : row.kind === "properties"
-          ? await writeProperty(ctx, row, choice)
+          ? await writeProperty(ctx, migration, row, choice)
           : row.kind === "cleaners"
             ? await writeCleaner(ctx, migration, row, choice, actor)
             : row.kind === "recurring"
