@@ -4,7 +4,7 @@
 
 | Layer | Who | What |
 |---|---|---|
-| `RECURRING_WORKSPACE` | Selestial, per deployment. Anything but `on` is off | The menu, every page and every row Recurring keeps |
+| `RECURRING_WORKSPACE` | Selestial, per deployment. `on`: everyone. `chosen`: companies opened one by one (`recurringSweep:open`). Anything else: nobody | The menu, every page and every row Recurring keeps |
 | Switches in Recurring › Settings | The Owner, per company, each with a reason | One thing each |
 
 | Switch | Before anyone touches it | Off means |
@@ -36,7 +36,7 @@ the same report. Nobody's billing changes because of it, and no old balance is c
 
 | Name | Where | What |
 |---|---|---|
-| `RECURRING_WORKSPACE` | Convex | `on` turns Recurring on for the deployment |
+| `RECURRING_WORKSPACE` | Convex | `on`, `chosen` or unset |
 | `ACTION_LINK_SECRET` | Convex, already set | Signs clients' private pages |
 
 `BOOKING_AUTOMATIC_CHARGES` and every other live gate are as they were. Nothing here reads or changes them.

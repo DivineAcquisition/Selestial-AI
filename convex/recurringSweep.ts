@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { recordEvent } from "./lib/events";
 import { recurringOn } from "./lib/recurring/controls";
 import { markInvoice, markJob, refreshPlan } from "./lib/recurring/project";
 import { publishedSpec } from "./lib/services/store";
@@ -87,7 +88,7 @@ export const rebuild = internalMutation({
 
 /** `now` is when the work began, so every page of it reads the same range. */
 async function pageOf(ctx: MutationCtx, companyId: Id<"companies">, stage: Stage, cursor: string | null, now: number, plans = PAGE): Promise<{ refs: string[]; count: number; isDone: boolean; cursor: string }> {
-  const opts = { cursor, numItems: stage === "service" || stage === "sales" ? plans : PAGE };
+  const opts = { cursor, numItems: stage === "service" || stage === "sales" ? plans : stage === "jobs" ? 120 : PAGE };
   if (stage === "service") {
     const page = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", companyId)).paginate(opts);
     return { refs: page.page.map((row) => serviceRef(row._id)), count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
@@ -103,7 +104,7 @@ async function pageOf(ctx: MutationCtx, companyId: Id<"companies">, stage: Stage
     return { refs: [], count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
   }
   if (stage === "invoices") {
-    const page = await ctx.db.query("invoices").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").paginate({ cursor, numItems: 25 });
+    const page = await ctx.db.query("invoices").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").paginate(opts);
     for (const row of page.page) if (!row.recurring) await markInvoice(ctx, row._id, false);
     return { refs: [], count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
   }
@@ -240,5 +241,21 @@ export const startRebuild = internalMutation({
     const operationId = await ctx.db.insert("recurringOperations", { companyId: args.companyId, key: `rebuild:${now}`, kind: "rebuild", state: "running", stage: STAGES[0], done: 0, problems: [], by: { kind: "system" }, startedAt: now, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.recurringSweep.rebuild, { operationId });
     return { operationId, already: false };
+  },
+});
+
+/**
+ * Opens Recurring for one company, or closes it, where `RECURRING_WORKSPACE` is "chosen" (docs/recurring/13-rollout.md). Nothing is
+ * kept or shown for a company it isn't open for. Opening it books, bills and charges nothing.
+ */
+export const open = internalMutation({
+  args: { companyId: v.id("companies"), on: v.boolean(), reason: v.string() },
+  handler: async (ctx, args) => {
+    if (!(await ctx.db.get(args.companyId))) return { changed: false };
+    const last = (await ctx.db.query("recurringControls").withIndex("by_company_control", (q) => q.eq("companyId", args.companyId).eq("control", "visible")).order("desc").take(50)).find((row) => row.by.kind === "system");
+    if ((last?.on ?? false) === args.on) return { changed: false };
+    await ctx.db.insert("recurringControls", { companyId: args.companyId, control: "visible", on: args.on, reason: args.reason.slice(0, 300), by: { kind: "system" }, at: Date.now() });
+    await recordEvent(ctx, { companyId: args.companyId, type: "recurring.control_changed", actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { control: "visible", on: args.on, reason: args.reason.slice(0, 300) } });
+    return { changed: true };
   },
 });

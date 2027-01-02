@@ -112,6 +112,35 @@ describe("A pause still ahead", () => {
   });
 });
 
+describe("Opened for one company at a time", () => {
+  it("keeps and shows nothing for a company it isn't open for, and the Owner can't open it", async () => {
+    process.env.RECURRING_WORKSPACE = "chosen";
+    const s = await shop();
+    const planId = await clientsPlan(s, await client(s));
+    await settle(s.t);
+    const kept = () => s.t.run(async (ctx) => [(await ctx.db.query("recurringPlanIndex").collect()).length, (await ctx.db.query("recurringDirty").collect()).length, (await ctx.db.query("jobs").collect()).filter((job) => job.recurring).length]);
+    expect(await kept()).toEqual([0, 0, 0]);
+    expect((await s.as.query(api.recurring.access, { companyId: s.companyId })).on).toBe(false);
+    expect(await refusal(s.as.mutation(api.recurringControls.set, { companyId: s.companyId, control: "visible", on: true, reason: "Me too" }))).toMatch(/isn't on for this company/);
+    expect(await refusal(s.as.query(api.recurring.plan, { companyId: s.companyId, ref: `service:${planId}` }))).toBeTruthy();
+    // Opened by Selestial: theirs, and nobody else's.
+    const beta = await shop(s.t, "owner-b", "Beta Cleaning");
+    expect(await s.t.mutation(internal.recurringSweep.open, { companyId: s.companyId, on: true, reason: "Pilot" })).toEqual({ changed: true });
+    expect(await s.t.mutation(internal.recurringSweep.open, { companyId: s.companyId, on: true, reason: "Pilot" })).toEqual({ changed: false });
+    await prepared(s);
+    expect(await listed(s)).toHaveLength(1);
+    expect((await beta.as.query(api.recurring.access, { companyId: beta.companyId })).on).toBe(false);
+    // The Owner hides it and shows it again. Closed by Selestial, it stays closed.
+    const turn = (on: boolean) => s.as.mutation(api.recurringControls.set, { companyId: s.companyId, control: "visible", on, reason: "Trying" });
+    await turn(false);
+    expect((await s.as.query(api.recurring.access, { companyId: s.companyId })).on).toBe(false);
+    await turn(true);
+    expect((await s.as.query(api.recurring.access, { companyId: s.companyId })).on).toBe(true);
+    await s.t.mutation(internal.recurringSweep.open, { companyId: s.companyId, on: false, reason: "Pilot over" });
+    expect(await refusal(turn(true))).toMatch(/isn't on for this company/);
+  });
+});
+
 describe("It changes nothing", () => {
   it("writes nothing at all while it is off, and nothing but its own rows when the list is made", async () => {
     delete process.env.RECURRING_WORKSPACE;

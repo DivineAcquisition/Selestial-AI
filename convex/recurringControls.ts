@@ -7,7 +7,7 @@ import { v } from "convex/values";
 import { companyQuery, ownerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { BEFORE_ANYONE_CHOSE, CONTROL_WORDS, controlOn, latest, recurringOn } from "./lib/recurring/controls";
+import { BEFORE_ANYONE_CHOSE, CONTROL_WORDS, controlOn, latest, openedFor, recurringOn } from "./lib/recurring/controls";
 import { CONTROLS, controlValidator } from "./lib/recurring/schema";
 import { isOwner } from "./lib/roles";
 import { notYetComparable } from "./lib/recurring/recovery";
@@ -36,7 +36,7 @@ export const set = ownerMutation({
   whileLocked: true,
   args: { control: controlValidator, on: v.boolean(), reason: v.string() },
   handler: async (ctx, args) => {
-    if (!recurringOn()) throw userError("Recurring isn't on for this company.", "not_allowed");
+    if (!(await openedFor(ctx, ctx.companyId))) throw userError("Recurring isn't on for this company.", "not_allowed");
     const reason = text(args.reason, "The reason", 300);
     if ((await controlOn(ctx, ctx.companyId, args.control)) === args.on) return { changed: false };
     // After a restore the bank may know of payments this copy never saw. Charging again before they are recorded could take the

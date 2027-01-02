@@ -14,7 +14,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { recordEvent } from "./lib/events";
 import { listHolds } from "./lib/finance/stripe";
 import { controlOn } from "./lib/recurring/controls";
-import type { Unmatched } from "./lib/recurring/recovery";
+import { notYetComparable, type Unmatched } from "./lib/recurring/recovery";
 
 /** Turns charging saved cards off for every company, a page at a time. Run again, it changes nothing more. */
 export const stopCharging = internalMutation({
@@ -29,6 +29,19 @@ export const stopCharging = internalMutation({
       stopped += 1;
     }
     return { stopped, cursor: page.isDone ? null : page.continueCursor, done: page.isDone };
+  },
+});
+
+/** Lets a company charge again that doesn't have Recurring to do it from. Refused until its bank's list and these records agree. */
+export const allowCharging = internalMutation({
+  args: { companyId: v.id("companies"), reason: v.string() },
+  handler: async (ctx, args): Promise<{ on: boolean; why: string | null }> => {
+    if (await controlOn(ctx, args.companyId, "collect")) return { on: true, why: null };
+    const why = await notYetComparable(ctx, args.companyId);
+    if (why) return { on: false, why };
+    await ctx.db.insert("recurringControls", { companyId: args.companyId, control: "collect", on: true, reason: args.reason.slice(0, 300), by: { kind: "system" }, at: Date.now() });
+    await recordEvent(ctx, { companyId: args.companyId, type: "recurring.control_changed", actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { control: "collect", on: true, reason: args.reason.slice(0, 300) } });
+    return { on: true, why: null };
   },
 });
 

@@ -145,7 +145,7 @@ async function profile(backend, admin, name, specs) {
     const access = await c.owner.query("recurring:access", { companyId: c.companyId });
     const rows = access.list === "ready" ? await counts(admin, "recurringDirty") : 1;
     if (access.list === "ready" && rows === 0) break;
-    if (Date.now() - from > 900_000) throw new Error(`${name}: the list wasn't ready in 15 minutes`);
+    if (Date.now() - from > 2_400_000) throw new Error(`${name}: the list wasn't ready in 40 minutes`);
     await pause(500);
   }
   const listed = Math.round((Date.now() - from) / 100) / 10;

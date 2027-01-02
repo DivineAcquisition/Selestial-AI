@@ -15,7 +15,24 @@ import type { Control } from "./schema";
 
 type Ctx = QueryCtx | MutationCtx;
 
-export const recurringOn = (): boolean => process.env.RECURRING_WORKSPACE?.trim() === "on";
+/** "on": every company. "chosen": only the companies Selestial opened it for (recurringSweep.open). Anything else: nobody. */
+const mode = (): "on" | "chosen" | "off" => {
+  const set = process.env.RECURRING_WORKSPACE?.trim();
+  return set === "on" || set === "chosen" ? set : "off";
+};
+export const recurringOn = (): boolean => mode() !== "off";
+
+/** Whether Selestial opened it for this company. Always, where it is on for everyone. */
+export async function openedFor(ctx: Ctx, companyId: Id<"companies">): Promise<boolean> {
+  if (mode() !== "chosen") return mode() === "on";
+  const rows = await ctx.db
+    .query("recurringControls")
+    .withIndex("by_company_control", (q) => q.eq("companyId", companyId).eq("control", "visible"))
+    .order("desc")
+    .take(50);
+  // The Owner can hide it and show it again. Only Selestial opens it the first time, and closes it.
+  return rows.find((row) => row.by.kind === "system")?.on ?? false;
+}
 
 /**
  * How each switch stands before anyone touches it. What the app already did (booking visits ahead, making invoices,
@@ -54,7 +71,14 @@ export async function latest(ctx: Ctx, companyId: Id<"companies">, control: Cont
 /** Whether this company's switch is on. With Recurring off for the deployment, what existed before it still runs. */
 export async function controlOn(ctx: Ctx, companyId: Id<"companies">, control: Control): Promise<boolean> {
   const stands = BEFORE_ANYONE_CHOSE[control];
-  if (!recurringOn()) return stands && control !== "visible" && control !== "create";
+  // Not theirs: what existed before it still runs, as where it is off for everyone.
+  if (!(await openedFor(ctx, companyId))) {
+    // But Selestial's own stop on charging holds for every company there is: after a restore it is what keeps a card from being
+    // charged twice, whether or not the company has ever seen Recurring (convex/recurringRecovery.ts).
+    const stop = control === "collect" ? await latest(ctx, companyId, control) : null;
+    if (stop?.by.kind === "system") return stop.on;
+    return stands && control !== "visible" && control !== "create";
+  }
   return (await latest(ctx, companyId, control))?.on ?? stands;
 }
 

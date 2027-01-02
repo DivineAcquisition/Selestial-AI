@@ -38,7 +38,7 @@ Neither was replaced. Each keeps its own scheduler, its own rules and its own wr
 4. **Nothing is read into a plan.** How often it comes, a stored card, a deposit or the word "monthly" never mean a card may be
    charged. Only the client's own permission does.
 5. **Booked is not expected.** A booked visit is a record. A later day is worked out, says "Expected", and is never shown to a client.
-6. **Off means off.** Without `RECURRING_WORKSPACE=on` no hook writes a row and no page opens.
+6. **Off means off.** Without `RECURRING_WORKSPACE`, or for a company it isn't open for, no hook writes a row and no page opens.
 
 ## Following a change
 

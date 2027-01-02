@@ -17,7 +17,7 @@ import { invoiceState } from "../finance/invoiceState";
 import { addDays, cadenceDates, weekdayOf, type Cadence } from "../sales/cadence";
 import { todayIn, versionFor, versionsOf } from "../sales/plans";
 import { businessSettingsOf } from "../settings/business";
-import { recurringOn } from "./controls";
+import { openedFor, recurringOn } from "./controls";
 import { ANSWER_BY, BENEFITS_DAYS, detect, issueKey, STAFF_BY, type Facts } from "./issues";
 import { loadAny, salesRef, serviceRef, termsOf, type PlanRef, type Terms } from "./sources";
 import { startOfDate } from "../time";
@@ -33,7 +33,7 @@ const shardOf = (ref: string) => [...ref].reduce((sum, letter) => (sum * 31 + le
 // ── Saying something changed ────────────────────────────────────────────────────────────────────────
 
 export async function markPlan(ctx: MutationCtx, companyId: Id<"companies">, ref: PlanRef): Promise<void> {
-  if (!recurringOn()) return;
+  if (!recurringOn() || !(await openedFor(ctx, companyId))) return;
   const waiting = await ctx.db
     .query("recurringDirty")
     .withIndex("by_ref", (q) => q.eq("ref", ref))
@@ -70,7 +70,7 @@ export async function refOfJob(ctx: Ctx, job: Pick<Doc<"jobs">, "_id" | "company
 export async function markJob(ctx: MutationCtx, jobId: Id<"jobs">, andPlan = true): Promise<void> {
   if (!recurringOn()) return;
   const job = await ctx.db.get(jobId);
-  const of = job ? await refOfJob(ctx, job) : null;
+  const of = job && (await openedFor(ctx, job.companyId)) ? await refOfJob(ctx, job) : null;
   if (!job || !of) return;
   if (job.recurring?.ref !== of.ref) await ctx.db.patch(job._id, { recurring: { on: true, ref: of.ref } });
   if (andPlan) await markPlan(ctx, job.companyId, of.ref);
@@ -95,7 +95,7 @@ export async function refOfInvoice(ctx: Ctx, invoice: Doc<"invoices">): Promise<
 export async function markInvoice(ctx: MutationCtx, invoiceId: Id<"invoices">, andPlan = true): Promise<void> {
   if (!recurringOn()) return;
   const invoice = await ctx.db.get(invoiceId);
-  const ref = invoice ? await refOfInvoice(ctx, invoice) : null;
+  const ref = invoice && (await openedFor(ctx, invoice.companyId)) ? await refOfInvoice(ctx, invoice) : null;
   if (!invoice || !ref) return;
   if (invoice.recurring?.ref !== ref) await ctx.db.patch(invoice._id, { recurring: { on: true, ref } });
   if (andPlan) await markPlan(ctx, invoice.companyId, ref);

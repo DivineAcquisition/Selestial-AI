@@ -74,6 +74,7 @@ and closing it again would charge the card again. **So these steps come before `
 4. Release. The office closes those visits again; each gets its bill, and no card is charged.
 5. The Owner records each payment on its bill in Revenue as *Other*, with the bank's id (`pi_…`) as its reference.
 6. Compare again. When `unmatched` is empty and `unread` is 0, the Owner can switch charging on. Before that the switch refuses.
+   For a company without Recurring, `recurringRecovery:allowCharging '{"companyId":"<id>","reason":"…"}'` does it, and refuses the same way.
 7. *Check now* in Billing for a few companies.
 
 `convex/recurringRestore.test.ts` follows these steps, and shows that without them the card is charged twice.

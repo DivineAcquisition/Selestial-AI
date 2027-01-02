@@ -129,3 +129,24 @@ it("says a bank it couldn't read was not read, and leaves the switch's own answe
   const op = (await t.run((ctx) => ctx.db.query("recurringOperations").collect())).find((row) => row.kind === "bank_compare")!;
   expect(op.state).toBe("failed");
 });
+
+it("holds for a company that has never had Recurring, and is lifted for it only once the two lists agree", async () => {
+  const made = await enrolled();
+  const { t, c } = made;
+  vi.stubEnv("RECURRING_WORKSPACE", "off");
+  const first = (await visits(t, c))[0]!;
+  await t.mutation(internal.recurringRecovery.stopCharging, { reason: "Restored" });
+  vi.setSystemTime(first.startsAt + 3 * 3_600_000);
+  await finish(t, c, first._id);
+  await soon(t, 20);
+  expect(taken()).toEqual([5_000]);
+  expect(await t.mutation(internal.recurringRecovery.allowCharging, { companyId: c.companyId, reason: "In a hurry" })).toMatchObject({ on: false });
+  await t.action(internal.recurringRecovery.compare, { companyId: c.companyId, since: Date.now() - 30 * DAY });
+  expect(await t.mutation(internal.recurringRecovery.allowCharging, { companyId: c.companyId, reason: "The lists agree" })).toMatchObject({ on: true });
+  for (let i = 0; i < 4; i += 1) {
+    vi.advanceTimersByTime(3_700_000);
+    await t.mutation(internal.financeAutopay.sweep, { before: Date.now() + DAY });
+    await soon(t);
+  }
+  expect(taken()).toEqual([5_000, 19_900]);
+});
