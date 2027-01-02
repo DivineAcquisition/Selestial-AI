@@ -42,12 +42,13 @@ async function stripOf(ctx: QueryCtx, company: Doc<"companies">, settings: Doc<"
   return null;
 }
 
-export async function shellOf(ctx: QueryCtx, company: Doc<"companies">, now: number) {
+/** `whole`: this person sees the whole company, so also what it has left to spend. */
+export async function shellOf(ctx: QueryCtx, company: Doc<"companies">, now: number, whole: boolean) {
   const settings = await settingsOf(ctx, company._id);
   const replies = await repliesPage(ctx, company._id, { limit: 20 });
   const rows = replies.started ? replies.rows : [];
   const waiting = rows.filter((row) => row.unread || row.waitingForYou || row.needsReview);
-  const spend = settings ? await spendOf(ctx, company, settings.limits.monthlyCreditCap, now) : null;
+  const spend = settings && whole ? await spendOf(ctx, company, settings.limits.monthlyCreditCap, now) : null;
   const opportunities = await listOpportunities(ctx, company, {}, now);
   return {
     started: settings !== null,

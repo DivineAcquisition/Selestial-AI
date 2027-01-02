@@ -129,6 +129,8 @@ const KNOWN: Record<string, string> = {
   platformSms: "deliverNotice",
   prospectBrief: "generate",
   prospectSync: "refreshSetup run",
+  // A business it never placed says so beside the price of its first paid step, and a batch places it before spending anything else on it.
+  prospectorImports: "placeRows",
   prospectorInbox: "sync",
   prospectorSend: "deliver",
   prospectorTouches: "locate",

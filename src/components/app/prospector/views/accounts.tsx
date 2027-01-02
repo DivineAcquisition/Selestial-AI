@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 
 import { ListSearch, useListSearch } from "@/components/app/agentic/list-toolbar";
 import { useOpenRecord } from "@/components/app/agentic/record-split";
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { RecordBeside } from "@/components/app/records/beside";
 import { useInSight } from "@/components/app/records/in-sight";
@@ -30,7 +30,7 @@ import { VisitList, VisitOne } from "../visits";
 import { OpenRecord } from "./business";
 import { ImportDialog } from "./discover";
 import { OPPORTUNITIES_PATH, ViewsFrame } from "./frame";
-import { Evidence, LIST, ListRow, Nothing, RowsWaiting } from "./parts";
+import { Evidence, LIST, ListRow, Nothing, RowsWaiting, useManages } from "./parts";
 
 type Answer = Extract<FunctionReturnType<typeof api.prospectorDiscover.accounts>, { started: true }>;
 /** How many are listed before someone asks for more, and how many more each time. */
@@ -86,7 +86,8 @@ export function AccountsView() {
 }
 
 function Accounts({ cut }: { cut: Cut }) {
-  const { companyId, role } = useCompany();
+  const { companyId } = useCompany();
+  const manages = useManages();
   const [search, setSearch] = useListSearch();
   const term = useDebounced(search.trim(), 250);
   const { openId, open, close } = useOpenRecord({ legacy: "account" });
@@ -110,7 +111,7 @@ function Accounts({ cut }: { cut: Cut }) {
       {read ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ListSearch label="Search accounts" placeholder="Name, website or city" value={search} onChange={setSearch} className="sm:max-w-none" />
-          {canManage(role) ? (
+          {manages ? (
             <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={() => setImporting(true)}>
               <Upload aria-hidden /> Import a list
             </Button>
@@ -182,11 +183,11 @@ function Rows({ rows, more, cut, onMore, openId, onOpen }: { rows: Answer["rows"
             open={row.id === openId}
             segment={row.kind}
             title={row.name}
-            detail={row.nextAction ?? [row.contact?.name, row.target].filter(Boolean).join(", ")}
+            detail={row.nextAction ?? ([row.contact?.name, row.target].filter(Boolean).join(", ") || (row.stage === "new" ? "Find who buys cleaning." : undefined))}
             place={[row.place, row.lastContactedAt && now ? `written to ${ago(row.lastContactedAt, now, timezone)}` : null].filter(Boolean).join(" · ")}
             badge={
               <span className="flex flex-wrap items-center gap-1.5">
-                <StageBadge stage={row.stage} words={row.stage === "new" ? "Saved" : row.stageWords} />
+                <StageBadge stage={row.stage} words={row.stage === "new" ? (row.saved ? "Saved" : "New") : row.stageWords} />
                 {row.paused ? <Evidence tone="check">Paused</Evidence> : null}
               </span>
             }

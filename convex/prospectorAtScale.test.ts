@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { drainScheduled, start, type T } from "../tests/harness";
+import { addMember, drainScheduled, start, type T } from "../tests/harness";
 import { cleaner, load, places, record, samRow, type Cleaner } from "../tests/directoryHarness";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -211,6 +211,30 @@ describe("a company with a lot of everything", () => {
     expect(await t.run((ctx) => isCustomer(ctx, c.companyId, { name: "Harbor", nameKey: "harbor", domain: "gmail.com" }))).toBe(false);
   });
 
+  it("tells each person only what is theirs, and offers only what the server lets them do", async () => {
+    clock();
+    vi.stubEnv("PROSPECTOR_WALLET", "on");
+    await accounts(3, () => ({ savedAt: NOW }));
+    const team = async (subject: string, change: Partial<Doc<"members">>) => {
+      const as = await addMember(t, c.as, c.companyId, subject, "manager");
+      await t.run(async (ctx) => {
+        const row = (await ctx.db.query("members").collect()).find((one) => one.userId === subject)!;
+        await ctx.db.patch(row._id, change);
+      });
+      return as;
+    };
+    const see = async (as: Cleaner["as"]) => ({ shell: await as.query(api.prospectorDiscover.shell, { companyId: c.companyId }), wallet: await as.query(api.prospectorDiscover.wallet, { companyId: c.companyId }), accounts: (await as.query(api.prospectorDiscover.accounts, { companyId: c.companyId })) as { rows: unknown[] }, campaigns: await as.query(api.prospectorDiscover.campaigns, { companyId: c.companyId }) });
+    expect(await see(await team("whole", {}))).toMatchObject({ shell: { canManage: true, credits: expect.anything() }, accounts: { rows: [{}, {}, {}] }, campaigns: { canManage: true } });
+    // Kept to some branches: nothing of the whole company's, its balance included, and no made-up balance in its place.
+    const limited = await team("limited", { scope: { branchIds: [], propertyIds: [] } });
+    expect(await see(limited)).toMatchObject({ shell: { canManage: false, credits: null }, wallet: null, accounts: { rows: [] }, campaigns: { canManage: false } });
+    // Given an area that isn't day-to-day work: they may look, and aren't offered what would be refused.
+    const books = await team("books", { areas: ["finance"] });
+    expect(await see(books)).toMatchObject({ shell: { canManage: false, credits: expect.anything() }, accounts: { rows: [{}, {}, {}] }, campaigns: { canManage: false } });
+    const [organizationId] = await t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).map((row) => row._id));
+    for (const as of [limited, books]) await expect(as.mutation(api.prospectorDiscover.setSaved, { companyId: c.companyId, organizationId: organizationId!, saved: false })).rejects.toThrow();
+  });
+
   it("pages receipts without losing one, when many were made in the same moment", async () => {
     clock();
     await t.run(async (ctx) => {
@@ -225,6 +249,47 @@ describe("a company with a lot of everything", () => {
     } while (cursor);
     expect(new Set(ids).size).toBe(95);
     expect(ids).toHaveLength(95);
+  });
+
+  it("places an uploaded list on the map, so a business outside the area is refused before any price", async () => {
+    clock();
+    const asked: string[] = [];
+    const zips: Record<string, [number, number]> = { "78701": [30.27, -97.74], "75201": [32.79, -96.8], "78664": [30.51, -97.65] };
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.hostname === "tigerweb.geo.census.gov") {
+        const zip = /'(\d{5})'/.exec(url.searchParams.get("where") ?? "")![1]!;
+        asked.push(zip);
+        const at = zips[zip];
+        return new Response(JSON.stringify({ features: at ? [{ attributes: { INTPTLAT: `+${at[0]}`, INTPTLON: String(at[1]) } }] : [] }));
+      }
+      if (url.hostname === "geocoding.geo.census.gov") {
+        asked.push(url.searchParams.get("address")!);
+        return new Response(JSON.stringify({ result: { addressMatches: [{ matchedAddress: "x", coordinates: { x: -97.6, y: 30.6 } }] } }));
+      }
+      return new Response("", { status: 599 });
+    });
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.get(c.companyId))!;
+      // Round Rock's ZIP code is 17.6 miles out: too near the edge of eighteen to tell without the street.
+      await ctx.db.patch(c.companyId, { businessSettings: { ...row.businessSettings!, serviceAreas: [], radii: [{ id: "a", label: "Austin", lat: 30.267, lng: -97.743, miles: 18 }] } });
+    });
+    const rows = [["Near", "78701"], ["Near too", "78701"], ["Far", "75201"], ["Edge", "78664"], ["Nowhere", "00001"]].map(([name, postalCode]) => ({ name: name!, website: `${name!.toLowerCase().replace(" ", "-")}.example`, street: "1 Main St", city: "Austin", state: "TX", postalCode: postalCode! }));
+    await c.as.mutation(api.prospectorImports.importRows, { companyId: c.companyId, key: "map", fileName: "map.csv", rows, dryRun: false });
+    await drainScheduled(t);
+    vi.unstubAllGlobals();
+    // Each ZIP code once, and one street address: nothing else about the list leaves.
+    expect(asked.sort()).toEqual(["00001", "1 Main St, Austin, TX 78664", "75201", "78664", "78701"]);
+    const quote = async (name: string) => {
+      const id = await t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.name === name)!._id);
+      return (await c.as.query(api.prospectorDiscover.next, { companyId: c.companyId, organizationId: id }))!.quote!;
+    };
+    vi.stubEnv("HUNTER_API_KEY", "fixture");
+    vi.stubEnv("HUNTER_PLATFORM_USE", "approved");
+    expect(await quote("Near")).toMatchObject({ ok: true, check: null });
+    expect(await quote("Far")).toMatchObject({ ok: false, code: "blocked", reason: expect.stringContaining("beyond your 18-mile area") });
+    expect(await quote("Edge")).toMatchObject({ ok: false, reason: expect.stringContaining("beyond your 18-mile area") });
+    expect(await quote("Nowhere")).toMatchObject({ ok: true, check: expect.stringContaining("can’t tell") });
   });
 
   it("gives back every row a list left out, not the first two hundred", async () => {

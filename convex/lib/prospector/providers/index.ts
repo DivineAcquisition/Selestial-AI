@@ -37,8 +37,10 @@ export const PROVIDER_INFO: Record<Provider, { name: string; capabilities: Capab
   data_axle: { name: "Data Axle", capabilities: ["discovery"] },
 };
 
-/** How long a problem a call ran into (an outage, a quota reached) is remembered before the source is tried again. */
-export const OUTAGE_MS = 6 * 60 * 60 * 1000;
+/** How long a problem a call ran into is remembered before the source is tried again: an allowance used up or a key refused, or an outage, which usually passes. */
+const SETTLED_MS = 6 * 60 * 60 * 1000;
+const OUTAGE_MS = 10 * 60 * 1000;
+const stillHolds = (row: Doc<"prospectorProviders">, now: number) => row.updatedAt > now - (row.state === "temporarily_unavailable" ? OUTAGE_MS : SETTLED_MS);
 
 export async function connectionOf(ctx: Ctx, companyId: Id<"companies">, provider: Provider): Promise<Doc<"prospectorProviders"> | null> {
   return ctx.db
@@ -52,8 +54,7 @@ export async function providerViews(ctx: Ctx, companyId: Id<"companies">, source
   // Hunter: the platform's state, then anything this company's work learned (a quota reached, an outage).
   const hunter = hunterStatus();
   const hunterRow = await connectionOf(ctx, companyId, "hunter");
-  const now = Date.now();
-  const hunterLive = hunter.state === "available" && hunterRow && hunterRow.state !== "available" && hunterRow.state !== "connected" && hunterRow.updatedAt > now - OUTAGE_MS ? { state: hunterRow.state, words: hunterRow.problem ?? hunter.words } : hunter;
+  const hunterLive = learned(hunter, hunterRow);
   out.push({ provider: "hunter", ...PROVIDER_INFO.hunter, state: hunterLive.state, stateWords: PROVIDER_STATE_WORDS[hunterLive.state], words: hunterLive.words, enabled: sources?.hunter ?? true, usable: hunterLive.state === "available" && (sources?.hunter ?? true) });
 
   const dataAxle = learned(dataAxleStatus(), await connectionOf(ctx, companyId, "data_axle"));
@@ -65,12 +66,18 @@ export async function providerViews(ctx: Ctx, companyId: Id<"companies">, source
 /** A platform source's own state, then anything this company's recent work learned about it (a quota reached, an outage). */
 function learned(platform: { state: ProviderState; words: string }, row: Doc<"prospectorProviders"> | null): { state: ProviderState; words: string } {
   if (platform.state !== "available" || !row || row.state === "available" || row.state === "connected") return platform;
-  return row.updatedAt > Date.now() - OUTAGE_MS ? { state: row.state, words: row.problem ?? platform.words } : platform;
+  return stillHolds(row, Date.now()) ? { state: row.state, words: row.problem ?? platform.words } : platform;
 }
 
 /** The usable sources for one capability, in the order they are tried. */
 export function sourcesFor(views: readonly ProviderView[], capability: Capability): ProviderView[] {
   return views.filter((view) => view.usable && view.capabilities.includes(capability));
+}
+
+/** What a failed call says about the source. An answer that was only about what was asked (one odd website) says nothing about it, and stops nothing else. */
+export async function noteFailure(ctx: MutationCtx, companyId: Id<"companies">, provider: Provider, failure: { state: ProviderState; words: string; retry: boolean }): Promise<void> {
+  if (failure.state === "temporarily_unavailable" && !failure.retry) return;
+  await noteProviderState(ctx, companyId, provider, failure.state, failure.words);
 }
 
 /** Records what a call learned about a source's state for this company, so the screens say it and work waits. */

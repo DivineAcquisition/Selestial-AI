@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 
 import { ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { useOpenRecord } from "@/components/app/agentic/record-split";
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { RecordBeside } from "@/components/app/records/beside";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { OpenRecord } from "./business";
 import { ViewsFrame } from "./frame";
-import { Evidence, LIST, ListRow, Nothing, RowsWaiting } from "./parts";
+import { Evidence, LIST, ListRow, Nothing, RowsWaiting, useManages } from "./parts";
 
 type Reply = Extract<FunctionReturnType<typeof api.prospectorDiscover.replies>, { started: true }>["rows"][number];
 /** Threads listed before someone asks for more. Whatever waits for a person is always among them, however old. */
@@ -51,7 +51,8 @@ export function RepliesView() {
 }
 
 function Replies() {
-  const { companyId, role, timezone } = useCompany();
+  const { companyId, timezone } = useCompany();
+  const manages = useManages();
   const now = useNow();
   const params = useSearchParams();
   const asked = params.get("show") ?? "all";
@@ -71,8 +72,8 @@ function Replies() {
   };
   const unread = all.some((row) => row.organizationId === openId && row.unread);
   useEffect(() => {
-    if (openId && unread && canManage(role)) quietly(markRead({ companyId, organizationId: openId as Id<"prospectorOrganizations"> }), "prospector.reply.read");
-  }, [openId, unread, role, markRead, companyId, quietly]);
+    if (openId && unread && manages) quietly(markRead({ companyId, organizationId: openId as Id<"prospectorOrganizations"> }), "prospector.reply.read");
+  }, [openId, unread, manages, markRead, companyId, quietly]);
   return (
     <RecordBeside
       openId={openId}

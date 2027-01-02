@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 
 import { ListSearch, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { useOpenRecord } from "@/components/app/agentic/record-split";
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { RecordBeside } from "@/components/app/records/beside";
@@ -30,7 +30,7 @@ import { ACCOUNTS_PATH, plural, PROSPECTOR_PATH } from "../shared";
 import { UploadList } from "../upload";
 import { OpenRecord } from "./business";
 import { SOURCES_PATH, useShell, ViewsFrame } from "./frame";
-import { Evidence, LIST, ListRow, Nothing, RowsWaiting, SaveButton } from "./parts";
+import { Evidence, LIST, ListRow, Nothing, RowsWaiting, SaveButton, useManages } from "./parts";
 
 type Answer = FunctionReturnType<typeof api.prospectorDiscover.businesses>;
 type Row = Answer["rows"][number];
@@ -218,7 +218,8 @@ function Page({ args, cursor, openId, onOpen, report }: { args: Record<string, u
 }
 
 export function BusinessRow({ row, open, onOpen }: { row: Row; open: boolean; onOpen: () => void }) {
-  const { companyId, role } = useCompany();
+  const { companyId } = useCompany();
+  const manages = useManages();
   const save = useMutation(api.prospectorDiscover.save);
   const add = useMutation(api.prospectorWatches.add);
   const setSaved = useMutation(api.prospectorDiscover.setSaved);
@@ -241,7 +242,7 @@ export function BusinessRow({ row, open, onOpen }: { row: Row; open: boolean; on
         place={[row.place, row.miles !== null ? `${row.miles} mi` : null].filter(Boolean).join(" · ")}
         badge={row.signal ? <Evidence>{row.signal.label}</Evidence> : worked ? <Evidence tone="quiet">{worked}</Evidence> : row.contact === "verified" ? <Evidence tone="quiet">Contact ready</Evidence> : null}
         onOpen={onOpen}
-        end={canManage(role) ? <SaveButton name={row.name} saved={row.saved} busy={busy} onPress={press} /> : null}
+        end={manages ? <SaveButton name={row.name} saved={row.saved} busy={busy} onPress={press} /> : null}
       />
       {error ? (
         <li className="px-5 py-2">
@@ -256,7 +257,7 @@ type EmptyAnswer = NonNullable<Answer["empty"]>;
 function WhyEmpty({ empty, onClearFilters, onClearSearch, onSeeAll, onImport }: { empty: EmptyAnswer; onClearFilters: () => void; onClearSearch: () => void; onSeeAll: () => void; onImport: () => void }) {
   const { role } = useCompany();
   const { watches } = useShell();
-  const manage = canManage(role);
+  const manage = useManages();
   const REMEDY: Record<EmptyAnswer["remedies"][number], ReactNode> = {
     clear_filters: <Button variant="primary" className="min-h-11" onClick={onClearFilters}>Clear filters</Button>,
     clear_search: <Button variant="primary" className="min-h-11" onClick={onClearSearch}>Clear the search</Button>,
@@ -308,7 +309,8 @@ function FilterForm({ filters, distance, onApply }: { filters: Filters; distance
 
 /** Every way to look for more: the free ones first, and the one that uses credits last, with who agrees to its price. */
 function NewSearch({ onFilter, onImport, onFocusName }: { onFilter: () => void; onImport: () => void; onFocusName: () => void }) {
-  const { companyId, role } = useCompany();
+  const { companyId } = useCompany();
+  const manages = useManages();
   const router = useRouter();
   const create = useMutation(api.prospectorCampaigns.create);
   const { busy, error, run } = useRun();
@@ -328,12 +330,12 @@ function NewSearch({ onFilter, onImport, onFocusName }: { onFilter: () => void; 
         <button type="button" className={line} onClick={onFocusName}>
           {words("By name", "Free")} <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </button>
-        {canManage(role) ? (
+        {manages ? (
           <button type="button" className={line} onClick={onImport}>
             {words("From your own list", "Free. A spreadsheet of businesses")} <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </button>
         ) : null}
-        {canManage(role) ? (
+        {manages ? (
           <button type="button" disabled={busy} className={line} onClick={() => void run(async () => router.push(`${PROSPECTOR_PATH}/campaigns/${await create({ companyId, source: "find" })}?step=who`))}>
             {words("Have Prospector search the web and its data source", "Uses credits. The Owner sees the most it can use, and agrees to it, before it starts")} <ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </button>
@@ -345,10 +347,10 @@ function NewSearch({ onFilter, onImport, onFocusName }: { onFilter: () => void; 
 }
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { role } = useCompany();
+  const manages = useManages();
   return (
     <Modal open={open} onClose={onClose} title="Import a list">
-      <UploadList canManage={canManage(role)} />
+      <UploadList canManage={manages} />
     </Modal>
   );
 }

@@ -53,6 +53,7 @@ const PAGES: Record<string, string> = {
   "convex/lib/growth/unsubscribe.ts": "Growth's plain letter",
   "convex/lib/google/drive.ts": "reads files; not email",
   "convex/lib/presenter/prospectorDemo.ts": "the presenter demo's fictional clinic websites for Prospector to read; not email",
+  "convex/lib/presenter/prospectorSandbox.ts": "the sandbox's invented websites for Prospector to read; not email",
   "convex/lib/messaging/email.ts": "a bare text letter, used only when a caller passes no HTML; the claim always does",
   "convex/lib/support/attachments.ts": "recognises HTML files; not email",
 };

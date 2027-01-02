@@ -40,7 +40,7 @@ export const AGAIN_AFTER_DAYS = 30;
 const LIVE: ReadonlySet<Run["status"]> = new Set(["queued", "running", "blocked"]);
 
 export type Quote =
-  | { ok: true; /** The most it can use. */ credits: number; parts: { words: string; credits: number }[]; remaining: number; cap: number; /** What is left, in words. */ left: string; /** One price for finding and checking, charged only when the address is good. */ together: boolean; /** The Owner's first paid step: confirming it also sets Prospector up, with this much a month at most. */ starts: boolean }
+  | { ok: true; /** The most it can use. */ credits: number; parts: { words: string; credits: number }[]; remaining: number; cap: number; /** What is left, in words. */ left: string; /** One price for finding and checking, charged only when the address is good. */ together: boolean; /** The Owner's first paid step: confirming it also sets Prospector up, with this much a month at most. */ starts: boolean; /** Something to check before agreeing. */ check: string | null }
   | { ok: false; code: "have_it" | "busy" | "owned" | "blocked" | "setup" | "no_way" | "limit" | "recent"; reason: string; fix?: { label: string; href: string } };
 
 const usable = (contacts: readonly Doc<"prospectorContacts">[]) => contacts.filter((c) => c.email && (c.state === "candidate" || c.state === "active"));
@@ -99,7 +99,7 @@ export async function quoteFor(ctx: Ctx, company: Doc<"companies">, org: Org, ro
   const left = spend.wallet ? `${spend.wallet.available.toLocaleString()} Prospector credit${spend.wallet.available === 1 ? "" : "s"} left` : `${spend.remaining.toLocaleString()} of ${spend.cap.toLocaleString()} credits are left this month`;
   if (spend.wallet && spend.wallet.available < credits) return no("limit", [`This can use up to ${credits} Prospector credits, and ${spend.wallet.available} ${spend.wallet.available === 1 ? "is" : "are"} left.`, spend.wallet.why].filter(Boolean).join(" "));
   if (spend.remaining < credits) return no("limit", `This can use up to ${credits} credits, and ${spend.remaining} of Prospector's ${spend.cap} are left this month.`, { label: "Change the limit", href: `${PATH}/playbook` });
-  return { ok: true, credits, parts, remaining: spend.remaining, cap: spend.cap, left, together, starts };
+  return { ok: true, credits, parts, remaining: spend.remaining, cap: spend.cap, left, together, starts, check: fit.verdict === "unknown" ? "We can’t tell from its address whether this business is in your service area. Check that first: Prospector works inside your area." : null };
 }
 
 /**
@@ -184,4 +184,12 @@ export async function lookupResult(ctx: Ctx, run: Run): Promise<string> {
   if (good) return `Found ${good.name ?? good.email}, and the address is verified. ${cost}`;
   if (receipts.some((row) => row.status === "pending")) return "The source's answer was lost on the way. It isn't asked again by itself, and what was set aside is given back.";
   return usable(contacts).length ? `An address was found, but it can't be written to. ${cost}` : `Nobody was found to write to. ${cost}`;
+}
+
+/** Why a lookup stopped, for the person who asked: what it cost, and that it is theirs to ask again. A batch waits and goes on by itself; this doesn't. */
+export async function lookupStopped(ctx: Ctx, run: Run, reason: string): Promise<string> {
+  const receipts = await ctx.db.query("prospectorReceipts").withIndex("by_run", (q) => q.eq("runId", run._id)).take(20);
+  const used = receipts.reduce((sum, row) => sum + row.credits, 0);
+  const why = (/^.+?[.!?](?=\s|$)/.exec(reason.trim())?.[0] ?? reason.trim()).slice(0, 180);
+  return `${why} ${used ? `${used} credit${used === 1 ? "" : "s"} used.` : "No credits used."} You can look again later.`;
 }

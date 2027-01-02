@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, ExternalLink, Loader2 } from "@/components/icons";
 import { useNow } from "@/components/app/use-now";
@@ -26,7 +26,7 @@ import { AccountBody } from "../account";
 import { BuildingThumb } from "../look";
 import { dateLabel, PROSPECTOR_PATH, safeLink } from "../shared";
 import { OpportunityRecord } from "./opportunity";
-import { Evidence, Facts, FindContact, SaveButton, upTo } from "./parts";
+import { Evidence, Facts, FindContact, SaveButton, upTo, useManages } from "./parts";
 
 type Opened = NonNullable<FunctionReturnType<typeof api.prospectorDiscover.record>>;
 type Place = Extract<Opened, { type: "place" }>;
@@ -75,7 +75,8 @@ export function NextBox({ title, children }: { title: string; children?: ReactNo
 }
 
 function PlaceRecord({ place }: { place: Place }) {
-  const { companyId, role, timezone } = useCompany();
+  const { companyId, timezone } = useCompany();
+  const manages = useManages();
   const save = useMutation(api.prospectorDiscover.save);
   const { busy, error, run } = useRun();
   const website = safeLink(place.website);
@@ -105,7 +106,7 @@ function PlaceRecord({ place }: { place: Place }) {
         <NextBox title={place.standing.words}>
           <p className="text-sm text-muted-foreground">So Prospector leaves it out of its work.</p>
         </NextBox>
-      ) : canManage(role) ? (
+      ) : manages ? (
         <NextBox title="Keep it, and decide what to do with it">
           <Button variant="primary" size="lg" loading={busy} className="min-h-11 w-full justify-center" onClick={() => void run(() => save({ companyId, placeId: place.id }))}>
             Save to Accounts, free
@@ -163,7 +164,8 @@ const focusFirst = (node: HTMLElement | null) => node?.focus();
 
 /** What they wrote, and the one thing to do about it. Handing them over says what it does before it does it. */
 function Reply({ next, reply }: { next: Next; reply: NonNullable<Next["reply"]> }) {
-  const { companyId, role, timezone } = useCompany();
+  const { companyId, timezone } = useCompany();
+  const manages = useManages();
   const now = useNow();
   const handToSales = useMutation(api.prospectorAccounts.handToSales);
   const { busy, error, run } = useRun();
@@ -175,7 +177,7 @@ function Reply({ next, reply }: { next: Next; reply: NonNullable<Next["reply"]> 
         {reply.more ? "…" : ""}”
       </blockquote>
       {reply.readAs ? <p className="text-xs text-muted-foreground">Read as: {reply.readAs}</p> : null}
-      {canManage(role) ? (
+      {manages ? (
         asked ? (
           <div role="group" aria-label="Confirm" tabIndex={-1} ref={focusFirst} className="grid gap-2 outline-none">
             <p className="text-sm text-foreground">Prospector stops writing here, and Sales gets the thread, the research and what is known and still open.</p>
@@ -200,12 +202,12 @@ function Reply({ next, reply }: { next: Next; reply: NonNullable<Next["reply"]> 
 }
 
 function NextAction({ next }: { next: Next }) {
-  const { companyId, role } = useCompany();
+  const { companyId } = useCompany();
   const router = useRouter();
   const draft = useMutation(api.prospectorDiscover.draftFor);
   const cancel = useMutation(api.prospectorDiscover.cancelFind);
   const { busy, error, run } = useRun();
-  const manage = canManage(role);
+  const manage = useManages();
   const step = next.next;
   const big = "min-h-11 w-full justify-center";
   if (step.do === "wait")
@@ -274,7 +276,8 @@ export function AccountRecord({ organizationId }: { organizationId: Id<"prospect
 }
 
 function Step({ next }: { next: Next }) {
-  const { companyId, role } = useCompany();
+  const { companyId } = useCompany();
+  const manages = useManages();
   const setSaved = useMutation(api.prospectorDiscover.setSaved);
   const setAside = useMutation(api.prospectorDiscover.setAside);
   const takeUp = useMutation(api.prospectorDiscover.takeUp);
@@ -286,7 +289,7 @@ function Step({ next }: { next: Next }) {
       {aside ? null : <NextAction next={next} />}
       {/* What the last lookup found and cost, whatever there is to do next. */}
       {next.lookup ? <Lookup lookup={next.lookup} /> : null}
-      {canManage(role) ? (
+      {manages ? (
         <div className="flex items-center justify-between gap-2">
           <SaveButton words name={next.name} saved={next.saved} busy={busy} onPress={() => void run(() => setSaved({ companyId, organizationId, saved: !next.saved }))} />
           {next.owner === "prospector" && next.stage !== "do_not_contact" ? (

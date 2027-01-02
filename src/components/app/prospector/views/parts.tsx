@@ -9,10 +9,10 @@ import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/app/agentic/empty";
 import { FormError, useRun } from "@/components/app/form";
-import { useCompany } from "@/components/app/company";
+import { mayManageWhole, useCompany } from "@/components/app/company";
 import { Modal } from "@/components/app/modal";
 import { OpenButton } from "@/components/app/open-button";
-import { Bookmark, Check, ChevronRight } from "@/components/icons";
+import { AlertTriangle, Bookmark, Check, ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,11 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { BuildingThumb } from "../look";
 
 export const LIST = "divide-y divide-border overflow-hidden rounded-3xl white-box";
+
+/** Whether this person may change Prospector's work: an Owner or manager of the whole company who does day-to-day work. Convex decides again. */
+export function useManages(): boolean {
+  return mayManageWhole(useCompany());
+}
 
 /** What kind of evidence there is, in words first: an open bid is the only green one, a day to check the only one that asks. */
 export function Evidence({ tone = "signal", children }: { tone?: "bid" | "signal" | "check" | "quiet"; children: ReactNode }) {
@@ -108,7 +113,7 @@ export function Facts({ rows }: { rows: { label: string; value: ReactNode | null
   );
 }
 
-export type Price = { credits: number; parts: { words: string; credits: number }[]; cap: number; left: string; together: boolean; starts: boolean };
+export type Price = { credits: number; parts: { words: string; credits: number }[]; cap: number; left: string; together: boolean; starts: boolean; check: string | null };
 export const upTo = (credits: number) => `up to ${credits} credit${credits === 1 ? "" : "s"}`;
 
 /**
@@ -155,6 +160,12 @@ function Agree({ organizationId, price, onDone }: { organizationId: Id<"prospect
       <p className="text-sm text-muted-foreground">
         {price.left}. {price.together ? "If nobody is found, or their address is no good, nothing is charged." : "If nobody is found, or their address can’t be checked, that step isn’t charged."} Nobody is written to.
       </p>
+      {price.check ? (
+        <p className="flex items-start gap-2 rounded-2xl bg-amber-500/10 px-4 py-3 text-sm text-strong">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <span>{price.check}</span>
+        </p>
+      ) : null}
       {price.starts ? (
         <p className="flex items-start gap-2 rounded-2xl bg-brand-500/[.07] px-4 py-3 text-sm text-strong dark:bg-brand-500/20">
           <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />

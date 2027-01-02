@@ -41,6 +41,8 @@ async function plan(ctx: ToolCtx, value: unknown) {
   const now = Date.now();
   const ready: { org: Doc<"prospectorOrganizations">; credits: number }[] = [];
   const left: string[] = [];
+  /** Priced, and can't be placed on the map: said beside the price. */
+  const unplaced: string[] = [];
   let remaining = Infinity;
   let cap = 0;
   let words = "";
@@ -56,9 +58,12 @@ async function plan(ctx: ToolCtx, value: unknown) {
     // Priced together: what the ones before it can use is set against what is left.
     const used = ready.reduce((sum, row) => sum + row.credits, 0);
     if (used + quote.credits > remaining) left.push(`${org.name}: the ${remaining} credits left don't reach this far.`);
-    else ready.push({ org, credits: quote.credits });
+    else {
+      ready.push({ org, credits: quote.credits });
+      if (quote.check) unplaced.push(org.name);
+    }
   }
-  return { orgs, ready, left, words, cap, starts, most: ready.reduce((sum, row) => sum + row.credits, 0) };
+  return { orgs, ready, left, unplaced, words, cap, starts, most: ready.reduce((sum, row) => sum + row.credits, 0) };
 }
 
 export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
@@ -153,7 +158,7 @@ export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
     input: { type: "object", properties: { accountIds: { type: "array", items: { type: "string", max: 64 }, maxItems: AT_ONCE, description: "The accounts' ids." } } },
     preview: async (ctx, args) => {
       if (!on(ctx)) return OFF;
-      const { orgs, ready, left, words, cap, starts, most } = await plan(ctx, args.accountIds);
+      const { orgs, ready, left, unplaced, words, cap, starts, most } = await plan(ctx, args.accountIds);
       if (!orgs.length) return refused("None of those is one of this company's accounts. Save a business first with prospector_save_business.");
       if (!ready.length) return refused(left.join(" "));
       return {
@@ -163,6 +168,7 @@ export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
           lines: [
             `Looked up: ${ready.map((row) => `${row.org.name} (up to ${row.credits})`).join(", ")}.`,
             ...(left.length ? [`Left out: ${left.join(" ")}`] : []),
+            ...(unplaced.length ? [`Check first: we can't tell from the address whether ${unplaced.join(", ")} ${unplaced.length === 1 ? "is" : "are"} in your service area.`] : []),
             `${words}. A step that finds nothing isn't charged.`,
             ...(starts ? [`This is Prospector's first paid step, so it also turns Prospector on with a limit of ${cap.toLocaleString()} credits a month.`] : []),
             "Nobody is written to.",

@@ -9,6 +9,7 @@
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
+import { memberMayChange } from "./lib/areas";
 import { entitledBuilders } from "./lib/builders";
 import { NOTICE } from "./lib/directory/overture";
 import { samStatus } from "./lib/directory/samGov";
@@ -25,6 +26,7 @@ import { campaignRows, shellOf } from "./lib/prospector/shell";
 import { balanceOf } from "./lib/prospector/wallet/ledger";
 import { USEFUL, type Product } from "./lib/prospector/wallet/policy";
 import { accountsPage, markRepliesReadAs, repliesPage, VIEWS, type View } from "./lib/prospector/workspace";
+import type { Role } from "./lib/roles";
 import { literals } from "./lib/statuses";
 import { chooseAs, createCampaignAs } from "./prospectorCampaigns";
 
@@ -35,13 +37,16 @@ function open(company: Doc<"companies">): void {
   if (!isOn("views", company._id)) throw userError("This part of Prospector isn't on for your company yet.", "not_allowed");
 }
 
+/** Whether this person may change Prospector's work, as `managerMutation` decides it: what the screens offer. */
+const manages = (ctx: { role: Role; member: Doc<"members"> }) => (ctx.role === "owner" || ctx.role === "manager") && !ctx.member.scope && memberMayChange(ctx.member, ctx.role, undefined);
+
 // ── The frame ─────────────────────────────────────────────────────────────────────────────────────────
 
 export const shell = companyQuery({
   args: {},
   handler: async (ctx) => {
     open(ctx.company);
-    return { ...(await shellOf(ctx, ctx.company, Date.now())), isOwner: ctx.role === "owner", canManage: ctx.role === "owner" || ctx.role === "manager" };
+    return { ...(await shellOf(ctx, ctx.company, Date.now(), ctx.member.scope === undefined)), isOwner: ctx.role === "owner", canManage: manages(ctx) };
   },
 });
 
@@ -206,7 +211,7 @@ export const campaigns = companyQuery({
   args: {},
   handler: async (ctx) => {
     open(ctx.company);
-    return { rows: await campaignRows(ctx, ctx.companyId, Date.now()), isOwner: ctx.role === "owner", canManage: ctx.role === "owner" || ctx.role === "manager" };
+    return { rows: await campaignRows(ctx, ctx.companyId, Date.now()), isOwner: ctx.role === "owner", canManage: manages(ctx) };
   },
 });
 
@@ -285,7 +290,8 @@ export const wallet = companyQuery({
   args: {},
   handler: async (ctx) => {
     open(ctx.company);
-    if (!isOn("wallet", ctx.companyId)) return null;
+    // The balance is the whole company's, which someone limited to some branches isn't shown.
+    if (!isOn("wallet", ctx.companyId) || ctx.member.scope) return null;
     // Each kind by its own index: a busy month's work never pushes out the day its credits came in.
     const kinds = Object.keys(ENTRY_WORDS) as (keyof typeof ENTRY_WORDS)[];
     const entries = (await Promise.all(kinds.map((kind) => ctx.db.query("prospectorWalletEntries").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", kind)).order("desc").take(12)))).flat();

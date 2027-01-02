@@ -40,3 +40,6 @@ export const mayMoney = (company: Pick<Company, "role" | "areas" | "limited">, c
 export const mayChangeWork = (company: Pick<Company, "role" | "areas">) => memberMayChange({ areas: company.areas }, company.role, undefined);
 
 export const canManage = (role: Role) => role === "owner" || role === "manager";
+
+/** An Owner or manager whose areas and branches let them change work that is the whole company's. */
+export const mayManageWhole = (company: Pick<Company, "role" | "areas" | "limited">) => canManage(company.role) && mayChangeWork(company) && !company.limited;

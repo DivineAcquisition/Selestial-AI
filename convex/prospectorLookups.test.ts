@@ -120,16 +120,42 @@ describe("finding a contact", () => {
     fx.hunterDown = 503;
     await press(c, org);
     await settle();
-    expect((await next(c, org))!.lookup).toMatchObject({ state: "failed", charged: 0, held: 0 });
+    // It doesn't go on by itself, so it doesn't say it will.
+    expect((await next(c, org))!.lookup).toMatchObject({ state: "failed", charged: 0, held: 0, words: "Hunter isn't answering right now. No credits used. You can look again later." });
     expect(await spend(c)).toMatchObject({ used: 0, reserved: 0 });
     // While the outage is fresh the button says so, rather than taking a press that can't work.
     expect((await next(c, org))!.quote).toMatchObject({ ok: false, code: "setup" });
     fx.hunterDown = undefined;
-    vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
+    vi.setSystemTime(Date.now() + 11 * 60 * 1000);
     await press(c, org, "later");
     await settle();
     expect((await next(c, org))!.lookup).toMatchObject({ state: "done", charged: 3 });
     expect(await spend(c)).toMatchObject({ used: 3, reserved: 0 });
+  });
+
+  it("waits for an allowance that is used up, and never lets one odd website stop the others", async () => {
+    const { c, org } = await saved();
+    // Hunter can't answer for this one website. That says nothing about the rest.
+    fx.hunterDown = 400;
+    await press(c, org);
+    await settle();
+    expect((await next(c, org))!.lookup).toMatchObject({ charged: 0, held: 0 });
+    const other = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(org))!;
+      void _id, _creationTime;
+      return ctx.db.insert("prospectorOrganizations", { ...row, name: "Alder Dental", nameKey: "alder dental", domain: "alder.example", website: "https://alder.example", placeId: undefined, stage: "new", doneStep: undefined });
+    });
+    expect((await next(c, other))!.quote).toMatchObject({ ok: true });
+    // An allowance that is used up is the same for every business, and ten minutes don't bring it back.
+    fx.hunterDown = 429;
+    await press(c, other, "press-2");
+    await settle();
+    expect((await next(c, other))!.lookup).toMatchObject({ state: "failed", charged: 0, held: 0 });
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+    expect((await next(c, org))!.quote).toMatchObject({ ok: false });
+    vi.setSystemTime(Date.now() + 6 * 60 * 60 * 1000);
+    expect((await next(c, other))!.quote).toMatchObject({ ok: true });
+    expect(await spend(c)).toMatchObject({ used: 0, reserved: 0 });
   });
 
   it("finishes what was under way when the views are switched off, and it is all still there when they come back", async () => {

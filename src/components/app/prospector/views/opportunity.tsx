@@ -4,7 +4,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useEffect } from "react";
 
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Check, ExternalLink, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,10 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { dateLabel, safeLink } from "../shared";
 import { AccountRecord, NextBox } from "./business";
 import { deadlineWords, toneOf } from "./deadline";
-import { Evidence, Facts } from "./parts";
+import { Evidence, Facts, useManages } from "./parts";
 
 export function OpportunityRecord({ id }: { id: string }) {
-  const { companyId, role, timezone } = useCompany();
+  const { companyId, timezone } = useCompany();
   const record = useQuery(api.prospectorDiscover.opportunity, { companyId, id });
   const mark = useMutation(api.prospectorDiscover.markNotice);
   const add = useMutation(api.prospectorWatches.add);
@@ -27,7 +27,7 @@ export function OpportunityRecord({ id }: { id: string }) {
   const reopen = useMutation(api.prospectorDiscover.reopenSpotted);
   const { busy, error, run } = useRun();
   const quietly = useQuietly();
-  const manage = canManage(role);
+  const manage = useManages();
   // Opened by someone who can act on it: what changed has been seen.
   const unseen = manage && record?.type === "notice" && record.tracked && record.changed !== null;
   useEffect(() => {

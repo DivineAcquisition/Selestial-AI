@@ -16,14 +16,18 @@
 import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalAction, internalMutation, type QueryCtx } from "./_generated/server";
 import { aboutNumber } from "./lib/aboutNumber";
 import { entitledBuilders } from "./lib/builders";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOptOut } from "./lib/migration/rules";
+import { evaluateCoverage } from "./lib/coverage";
+import { geocodeUS, locateZip } from "./lib/geocode";
 import { requireWorkspace } from "./lib/prospector/access";
+import { businessSettingsOf, coverageConfig, prospectingArea } from "./lib/prospector/area";
 import { openWorkspace } from "./lib/prospector/business";
 import { roleFromTitle, splitName } from "./lib/prospector/contacts";
 import { domainOf, knownRecords, nameKeyOf, WEBMAIL } from "./lib/prospector/fit";
@@ -178,6 +182,7 @@ export const importRows = managerMutation({
 
     const importId = await ctx.db.insert("prospectorImports", { companyId: ctx.companyId, key, fileName: clean(args.fileName, 160) ?? "list.csv", rows: summary.rows, kept: summary.kept, duplicates, skipped: summary.skipped, ...(target ? { target } : {}), importedBy: ctx.member._id, createdAt: now });
     const source = { kind: "upload" as const, importId, at: now };
+    const toPlace: { id: Id<"prospectorOrganizations">; postalCode: string }[] = [];
     for (const row of keep) {
       const orgId: Id<"prospectorOrganizations"> = await ctx.db.insert("prospectorOrganizations", {
         companyId: ctx.companyId,
@@ -195,6 +200,7 @@ export const importRows = managerMutation({
         createdAt: now,
         updatedAt: now,
       });
+      if (row.address.postalCode) toPlace.push({ id: orgId, postalCode: row.address.postalCode });
       if (!row.listedEmail && row.contactName && row.domain && splitName(row.contactName)) {
         // A person named on the list without an address: their address is looked up by name at the business's
         // domain (Hunter's Email Finder) during research, and verified like any other before anything is sent.
@@ -239,8 +245,85 @@ export const importRows = managerMutation({
       const campaign = await ctx.db.get(args.campaignId);
       if (campaign && campaign.companyId === ctx.companyId && campaign.status !== "archived") await ctx.db.patch(campaign._id, { importIds: [...campaign.importIds, importId].slice(-20), source: "upload", step: "which", updatedAt: now });
     }
-    // A batch waiting for businesses to research goes on now.
-    await wakeBlocked(ctx, ctx.companyId);
+    // A circle on the map can't be told from a ZIP code alone, so the list is placed first: nothing is spent on a business outside the area.
+    const placing = toPlace.length > 0 && coverageConfig(businessSettingsOf(ctx.company)).radii.length > 0;
+    if (placing) await ctx.scheduler.runAfter(0, internal.prospectorImports.placeRows, { companyId: ctx.companyId, rows: toPlace });
+    // A batch waiting for businesses to research goes on now, or as soon as they are placed.
+    else await wakeBlocked(ctx, ctx.companyId);
     return { importId, ...summary, already: false };
+  },
+});
+
+// ── Placing a list on the map ─────────────────────────────────────────────────────────────────────────
+
+const rowsValidator = v.array(v.object({ id: v.id("prospectorOrganizations"), postalCode: v.string() }));
+/** This close to the edge of a circle (less for a small one), the middle of a ZIP code doesn't say which side a business is on. */
+const EDGE_MILES = 5;
+const EXACT = 200;
+
+/**
+ * Finds roughly where an uploaded list's businesses are, from the US Census Bureau's free service. Only ZIP codes are sent, and for a business near the
+ * edge of a circle its street address. One it can't place stays as it was, and is never treated as inside.
+ */
+export const placeRows = internalAction({
+  args: { companyId: v.id("companies"), rows: rowsValidator },
+  handler: async (ctx, args) => {
+    const byZip = new Map<string, Id<"prospectorOrganizations">[]>();
+    for (const row of args.rows) byZip.set(row.postalCode.slice(0, 5), [...(byZip.get(row.postalCode.slice(0, 5)) ?? []), row.id]);
+    const zips = [...byZip.keys()];
+    let exact = 0;
+    for (let i = 0; i < zips.length; i += 8) {
+      const found = await Promise.all(zips.slice(i, i + 8).map(async (zip) => ({ zip, at: await locateZip(zip) })));
+      for (const { zip, at } of found) {
+        const ids = byZip.get(zip)!;
+        for (let n = 0; at && n < ids.length; n += 100) {
+          const near = await ctx.runMutation(internal.prospectorImports.placed, { companyId: args.companyId, ids: ids.slice(n, n + 100), ...at, exact: false });
+          for (let k = 0; k < near.length && exact < EXACT; k += 8) {
+            const some = near.slice(k, k + 8);
+            exact += some.length;
+            await Promise.all(
+              some.map(async (row) => {
+                const spot = await geocodeUS(row.address);
+                if (spot) await ctx.runMutation(internal.prospectorImports.placed, { companyId: args.companyId, ids: [row.id], lat: spot.lat, lng: spot.lng, exact: true });
+              }),
+            );
+          }
+        }
+      }
+    }
+    await ctx.runMutation(internal.prospectorImports.placedAll, { companyId: args.companyId });
+    return null;
+  },
+});
+
+/** Writes down where some businesses are. Gives back those too near the edge of the area to tell, with the address to ask about. */
+export const placed = internalMutation({
+  args: { companyId: v.id("companies"), ids: v.array(v.id("prospectorOrganizations")), lat: v.number(), lng: v.number(), exact: v.boolean() },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    const settings = company ? await settingsOf(ctx, company._id) : null;
+    const near: { id: Id<"prospectorOrganizations">; address: { line1: string; city: string; region: string; postalCode: string } }[] = [];
+    if (!company || !settings) return near;
+    const area = prospectingArea(company, settings);
+    for (const id of args.ids) {
+      const org = await ctx.db.get(id);
+      if (!org || org.companyId !== company._id || !org.address || org.address.lat !== undefined) continue;
+      const spot = evaluateCoverage(area, { postalCode: org.address.postalCode ?? "", lat: args.lat, lng: args.lng });
+      if (!args.exact && "miles" in spot && Math.abs(spot.miles - spot.limit) < Math.min(EDGE_MILES, spot.limit * 0.4)) {
+        const { line1, city, state, postalCode } = org.address;
+        if (line1) near.push({ id, address: { line1, city: city ?? "", region: state ?? "", postalCode: postalCode ?? "" } });
+        continue;
+      }
+      await ctx.db.patch(id, { address: { ...org.address, lat: args.lat, lng: args.lng } });
+    }
+    return near;
+  },
+});
+
+export const placedAll = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    await wakeBlocked(ctx, args.companyId);
+    return null;
   },
 });

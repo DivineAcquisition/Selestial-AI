@@ -64,6 +64,9 @@ function Section({ title, hint, says, open = false, children }: { title: string;
   );
 }
 
+/** How it got here, for what isn't the name of a source. */
+const FOUND: Partial<Record<string, string>> = { upload: "From your uploaded list", website: "From its own website", manual: "Added by your team", referral: "Named in a reply" };
+
 const CONFIDENCE: Record<string, string> = { high: "High confidence", medium: "Medium confidence", low: "Low confidence" };
 
 export function AccountBody({ organizationId, step }: { organizationId: Id<"prospectorOrganizations">; /** The next step, where the page around this one works it out (views/business.tsx), in place of the record's own line. */ step?: ReactNode }) {
@@ -90,7 +93,7 @@ export function AccountBody({ organizationId, step }: { organizationId: Id<"pros
     );
   }
   const website = safeLink(record.website);
-  const place = [record.address?.line1, record.address?.city, record.address?.state, record.address?.postalCode].filter(Boolean).join(", ");
+  const place = [record.address?.line1, record.address?.city, [record.address?.state, record.address?.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
   return (
     <div className="grid gap-4 p-5 pb-10">
@@ -115,7 +118,7 @@ export function AccountBody({ organizationId, step }: { organizationId: Id<"pros
               </a>
             ) : null}
             {record.phone ? <span>{phoneWords(record.phone)}</span> : null}
-            <span>Found through {record.source}</span>
+            <span>{FOUND[record.sourceKind] ?? `Found through ${record.source}`}</span>
           </p>
         </div>
       </header>

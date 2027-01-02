@@ -104,7 +104,7 @@ export async function readinessOf(
   if (!area) add("discovery", "needs_setup", "Set your service area first. Prospector only looks for businesses inside it.", "manager", { label: "Set your service area", href: withReturn("/app/settings/business", input.back) });
   else if (finders.length) add("discovery", "ready", `Prospector searches ${finders.map((v) => v.name).join(" and ")} for businesses in your service area. Finding businesses costs no credits.`, "nobody");
   else if (discoveryViews.every((v) => !v.enabled)) add("discovery", "needs_setup", "Every data source is turned off in Prospector's Playbook.", "owner", { label: "Turn a source on", href: withReturn("/app/agents/prospector/playbook", input.back) });
-  else if (discoveryViews.some((v) => v.enabled && (v.state === "temporarily_unavailable" || v.state === "quota_exhausted"))) add("discovery", "limited", "Selestial's data source isn't answering right now. Prospector tries again within six hours; you can import your own list meanwhile.", "selestial", { label: "Import my list", href: `${campaignPath}?step=who&source=upload` });
+  else if (discoveryViews.some((v) => v.enabled && (v.state === "temporarily_unavailable" || v.state === "quota_exhausted"))) add("discovery", "limited", "Selestial's data source isn't answering right now. Prospector tries again by itself; you can import your own list meanwhile.", "selestial", { label: "Import my list", href: `${campaignPath}?step=who&source=upload` });
   else add("discovery", "waiting_on_selestial", "Finding businesses automatically is waiting for Selestial's data provider approval. You can import your own list today.", "selestial", { label: "Import my list", href: `${campaignPath}?step=who&source=upload` });
 
   // ── Verification ──

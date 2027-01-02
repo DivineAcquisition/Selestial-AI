@@ -37,11 +37,11 @@ import { activeRateCard, priceOf } from "./lib/billing/rateCards";
 import { approvalCurrent, judge, prepareCampaignEmail } from "./lib/prospector/campaigns";
 import { dataAxleDiscover } from "./lib/prospector/providers/dataAxle";
 import { hunterDiscover, hunterDomainSearch, hunterEmailFinder, hunterEnrichCompany, hunterPersonEnrich, hunterVerify } from "./lib/prospector/providers/hunter";
-import { noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
+import { noteFailure, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
 import { providerFetch } from "./lib/prospector/providers/transport";
 import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FinderAnswer, FoundCompany, FoundPerson, PeopleAnswer, PersonAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
-import { lookupResult } from "./lib/prospector/lookup";
+import { lookupResult, lookupStopped } from "./lib/prospector/lookup";
 import { isStopped, STOP_WORDS } from "./lib/prospector/release";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
 import { monthOf, settingsOf } from "./lib/prospector/settings";
@@ -801,9 +801,9 @@ export const releasePaid = internalMutation({
 });
 
 export const noteProvider = internalMutation({
-  args: { companyId: v.id("companies"), provider: providerValidator, state: providerStateValidator, problem: v.optional(v.string()) },
+  args: { companyId: v.id("companies"), provider: providerValidator, state: providerStateValidator, problem: v.string(), retry: v.boolean() },
   handler: async (ctx, args) => {
-    await noteProviderState(ctx, args.companyId, args.provider, args.state, args.problem);
+    await noteFailure(ctx, args.companyId, args.provider, { state: args.state, words: args.problem, retry: args.retry });
     return null;
   },
 });
@@ -825,7 +825,7 @@ export const applyEnrich = internalMutation({
     }
     if (answer.kind === "failure") {
       if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
-      await noteProviderState(ctx, run.companyId, args.provider, answer.state, answer.words);
+      await noteFailure(ctx, run.companyId, args.provider, answer);
       await ctx.db.patch(org._id, { enrichAttempts: attempts, updatedAt: now });
       return answer.retry ? { block: answer.words } : {};
     }
@@ -978,7 +978,7 @@ export const applyContacts = internalMutation({
       else await settleCharge(ctx, args.receiptId, { done: false, note: people?.kind === "failure" ? people.words : "Not looked up." });
     }
     if (people?.kind === "failure" && args.provider) {
-      await noteProviderState(ctx, run.companyId, args.provider, people.state, people.words);
+      await noteFailure(ctx, run.companyId, args.provider, people);
       if (people.retry) block = people.words;
     }
 
@@ -1030,7 +1030,7 @@ export const applyFound = internalMutation({
     const answer = args.answer as FinderAnswer;
     if (answer.kind === "failure") {
       await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
-      await noteProviderState(ctx, run.companyId, "hunter", answer.state, answer.words);
+      await noteFailure(ctx, run.companyId, "hunter", answer);
       // A passing problem is tried again when the batch goes on; anything else is not asked again.
       if (answer.retry) return { found: false, block: answer.words };
       await ctx.db.patch(contact._id, { lookedUpAt: now, updatedAt: now });
@@ -1090,7 +1090,7 @@ export const applyPerson = internalMutation({
     const answer = args.answer as PersonAnswer;
     if (answer.kind === "failure") {
       await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
-      await noteProviderState(ctx, run.companyId, "hunter", answer.state, answer.words);
+      await noteFailure(ctx, run.companyId, "hunter", answer);
       if (answer.retry) return { found: false, block: answer.words };
       await ctx.db.patch(contact._id, { enrichedAt: now, updatedAt: now });
       return { found: false };
@@ -1133,7 +1133,7 @@ export const applyVerify = internalMutation({
     }
     if (answer.kind === "failure") {
       if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
-      await noteProviderState(ctx, run.companyId, "hunter", answer.state, answer.words);
+      await noteFailure(ctx, run.companyId, "hunter", answer);
       await ctx.db.patch(org._id, { doneStep: "verify", nextAction: `The address couldn't be verified yet: ${answer.words}`.slice(0, 200), updatedAt: now });
       return answer.retry ? { block: answer.words } : {};
     }
@@ -1179,8 +1179,9 @@ export const blockRun = internalMutation({
     // A person is waiting for this one: it ends and says why, rather than trying again behind their back. They can press again.
     if (run.kind === "lookup") {
       if (step) await setStep(ctx, run, step.key, "failed", args.reason.slice(0, 160));
-      await finishRun(ctx, run._id, { status: "failed", result: args.reason });
-      if (run.organizationId) await ctx.db.patch(run.organizationId, { nextAction: args.reason.slice(0, 200), updatedAt: Date.now() });
+      const words = await lookupStopped(ctx, run, args.reason);
+      await finishRun(ctx, run._id, { status: "failed", result: words });
+      if (run.organizationId) await ctx.db.patch(run.organizationId, { nextAction: words.slice(0, 200), updatedAt: Date.now() });
       return null;
     }
     if (step) await setStep(ctx, run, step.key, "blocked", args.reason.slice(0, 160));
@@ -1235,7 +1236,7 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
         break;
       }
       lastFailure = answer;
-      await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider, state: answer.state, problem: answer.words });
+      await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider, state: answer.state, problem: answer.words, retry: answer.retry });
     }
   }
   if (!batches.length && lastFailure?.retry) return lastFailure.words;
@@ -1319,7 +1320,7 @@ async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
         if (people.kind === "failure") {
           // Released as failed: nothing was charged, and the next try at this lookup opens it again.
           await ctx.runMutation(internal.prospectorWork.releasePaid, { receiptId: opened.receiptId, note: people.words });
-          await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "hunter", state: people.state, problem: people.words });
+          await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "hunter", state: people.state, problem: people.words, retry: people.retry });
           // A passing reason: tried again later, not given up on.
           if (people.retry) deferred = true;
         } else receiptId = opened.receiptId;
