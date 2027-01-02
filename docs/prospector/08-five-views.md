@@ -49,9 +49,13 @@ addresses; finding those is still Hunter's, and still paid.
   Sources & coverage. Google Places was not used: its terms don't allow keeping what it returns.
 - **Freshness.** Overture publishes monthly. Nothing refreshes it by itself: run `load` after a release. Coverage and its date are in Sources & coverage.
 
-**SAM.gov** (`convex/lib/directory/samGov.ts`): federal cleaning contracts, read once a day when on. Its documentation could not be opened
-from here, so the request and its fields are **unverified**, and it stays closed until `SAM_GOV_USE=approved` is set by someone who checked them
-against the real service.
+**SAM.gov** (`convex/lib/directory/samGov.ts`): federal cleaning contracts, read once a day when on. The request, its limits, the fields and the
+answers' codes follow [GSA's published documentation](https://open.gsa.gov/api/get-opportunities-public-api/), read on January 2, 2027. It has never
+been called: there is no key. Three things that page doesn't settle have to be seen in one real answer before anyone sets `SAM_GOV_USE=approved`:
+
+1. how a deadline is written. None of its examples has one. Without a time zone, a bid is shown as "Check the deadline" and never as open;
+2. whether a notice's own page opens without signing in. The page says it may not for some, which would make "Open the official notice" a dead end;
+3. how many requests a day the key gets. Two a day are needed, and up to six.
 
 ### Why a search could come back empty
 
@@ -130,8 +134,8 @@ keep their own copy of the name and address, and lose the link back.
 | # | What | How much it matters | State |
 | --- | --- | --- | --- |
 | D1 | **A campaign search stops at about half the credits its Owner authorized.** The ceiling counts each finished step twice: what was set aside and what was charged. Authorized 20, it stopped at 10. It is in the live product and was there before this work | High: searches look thin for no reason a customer can see | **Left as it is**, because fixing it makes live searches spend more. One line in `convex/prospectorWork.ts` (`openPaid`). Right for single lookups and the wallet |
-| D2 | SAM.gov's request and fields are unverified | High for bids, none for the rest | Closed until checked |
-| D3 | How the wallet behaves when many write one company's row at once was tested only on the in-memory database, which runs one at a time | Medium, and only for the wallet | Needs a run on a real Convex backend |
+| D2 | SAM.gov has never been called. Its documentation was followed, and leaves three things open (above) | High for bids, none for the rest | Closed until one real answer was seen |
+| D3 | Many writing one company's wallet at once wait for each other. 600 together were all answered, and right, in 36 seconds on a small machine; one alone takes 60 ms | Low: a company's work runs one step at a time. Right in every round | By design: one row is what makes the last credits impossible to take twice |
 | D4 | Discover sorts each page by distance, not the whole list, so a later page can hold something slightly nearer | Low. The page says "roughly nearest first" | By design: sorting everything would read the whole area on each page |
 | D5 | The directory lists places within 50 miles. A wider area is reached by searching by name | Low. Discover says so | By design |
 | D6 | The sidebar says "Conversations" and the tab says "Replies" | Low | One word, for whoever decides the release |

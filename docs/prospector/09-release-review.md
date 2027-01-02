@@ -13,12 +13,12 @@ stand-in. The one thing read from outside was Overture's public release files, t
 | --- | --- | --- |
 | Five views, old links, roles, Chat | **READY FOR REVIEW** | Firefox, Safari and a real phone: see "Not run" |
 | Single contact lookup at today's prices | **READY FOR REVIEW** | The same, and a real Hunter answer |
-| Business directory | **READY FOR REVIEW** in a test workspace | A load into a real backend |
+| Business directory | **READY FOR REVIEW** | The owner's yes, and a first load into a test workspace |
 | Everything off: no change for anyone | **READY FOR REVIEW** | Nothing |
-| Public bids from SAM.gov | **BLOCKED** | Its fields were never checked against the real service, and there is no key |
-| The wallet's ledger | **BLOCKED** | Many writing at once on a real Convex backend, and approved prices |
+| Public bids from SAM.gov | **BLOCKED** | A key, and one real answer. It follows the published documentation, which leaves three things open |
+| The wallet's ledger | **READY FOR REVIEW**, switched off | Nothing in the ledger. Its prices aren't approved, and it can't open where billing is live |
 | Buying packs | **BLOCKED** | No product, no price and no signed event to connect; the owner's decision |
-| Release to everyone | **BLOCKED** | All of the above, a phone in someone's hand, and a load test on a staging backend |
+| Release to everyone | **BLOCKED** | The above, a phone in someone's hand, other browsers, and a load test on a staging backend |
 
 ## What ran
 
@@ -28,7 +28,7 @@ stand-ins. Nothing here is from staging or production.
 | Check | Result |
 | --- | --- |
 | Before any change: Prospector's suites and the brief's two tests | 231 passed |
-| The whole suite, on the final code (`npx vitest run`) | 1,132 files and 11,516 tests passed, none failed, 30 skipped |
+| The whole suite (`npx vitest run`) | 1,132 files and 11,516 tests passed, none failed, 30 skipped. Only the SAM.gov correction came after it, and Prospector's own 246 were run again on that |
 | Every browser journey in the repository (`npm run test:journeys`) | 34 files, 150 tests, all passed. Run before the last change to the reply panel, whose own journeys were run again after it |
 | The five views' own journeys (`tests/journey/prospector-views.journey.ts`) | 10 passed: nine sizes from 320 to 1920, one of them a phone on its side, keyboard, back and forward, a reload in the middle, a copied link, each role, every old address, the switch off, the wallet |
 | Accessibility (axe, WCAG 2.1 A and AA), by day and by night | No faults on the six pages, an open business, a price and the filters. The credits were checked by day |
@@ -44,12 +44,26 @@ stand-ins. Nothing here is from staging or production.
   Every receipt, count and wallet added up. Nothing was sent.
 - A page took 19 ms at the middle and 40 ms at the 95th percentile. That is the test database on this machine, not what a customer would wait.
 
+**On a real Convex engine.** The same image CI uses, twice, on this machine alone and thrown away after. The whole schema, every index and every
+function were accepted. The one thing added was a small module to reach the ledger and the directory from a script; it isn't in the repository.
+
+| Check | Result |
+| --- | --- |
+| 600 writers for one company's 500 credits at once (and 12, 60 and 180) | 41 set aside, 492 in all, 8 stay, every time. Each settled three times at once: right, and the ledger added up |
+| 28,047 real businesses in Maryland, through the real load | 12 seconds. Loaded again: nothing doubled |
+| Every page for 12 miles around Rockville | 20,021 businesses in 521 pages, none twice, the same number as counted straight from the file. A page took 92 ms at the middle, 111 ms at the 95th percentile |
+| The heaviest questions: 50 miles, rare kinds, names nobody has | 211 ms at most, against Convex's one-second limit |
+| 50 people at once for a minute, in the brief's mix | 1,748 calls, no errors, 125 ms at the middle and 495 ms at the 95th percentile for a page. Every balance right |
+| 100 at once for three minutes | Past what this 4-core machine can run: 95 of 6,854 calls went over the one-second limit. Nothing was lost: what was unsettled stayed set aside |
+| A snapshot restored into an empty backend | 2 minutes 53 seconds for 33,409 records. All 69 companies' books the same, and Discover the same in the same order |
+
+So 50 at once is the most that was seen to work, and only here. Selestial's own backend is larger and was not touched.
+
 ## Not run
 
 - **Firefox and Safari.** Only Chromium is installed here.
 - **A real phone**, a screen reader used by a person, and 200% zoom by hand. Phone sizes and touch were emulated.
-- **A real Convex backend.** Its image is on a host this environment can't reach. So the wallet under many writers at once, the real indexes, a directory load
-  through the real API, and the brief's hour-long load with 100 live sessions have not been seen.
+- **Staging, and the brief's hour-long run** with 100 live sessions. The real engine was tried on one small machine, for minutes.
 - **Any live provider**: Hunter, SAM.gov, Gmail, Autumn, Stripe.
 - 30 tests in the repository skip themselves here, as they do without keys. None is Prospector's.
 
@@ -120,5 +134,5 @@ before card fees, support and everything else. Nobody has measured that cost. Wh
 
 1. **Fix D1?** Campaign searches stop at half of what was authorized. Fixing it finds more and spends more.
 2. **A test workspace**: which company, and who loads its area.
-3. **Bids**: someone with a SAM.gov key checks the fields.
+3. **Bids**: a free SAM.gov key, and one real answer read against the three open points.
 4. **The wallet**: whether to have one at all, its prices, its packs, what a trial gets, whether repeating searches move to it, and what becomes of today's Prospector limit.
