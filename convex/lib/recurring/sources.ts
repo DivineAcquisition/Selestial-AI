@@ -94,7 +94,9 @@ export async function serviceTerms(ctx: Ctx, plan: Doc<"servicePlans">, timezone
   const today = todayIn(timezone);
   const service = await ctx.db.get(plan.serviceId);
   const pause = plan.pausedFrom ? standingPause({ from: plan.pausedFrom, ...(plan.pausedUntil ? { until: plan.pausedUntil } : {}) }, today) : null;
-  const pausedToday = plan.state === "paused" || (plan.state === "active" && pause !== null && pause.from <= today);
+  // Paused from its day, not from the day somebody asked: until then its visits still come. The plan's own word only says that
+  // booking ahead has reached the pause.
+  const pausedToday = pause ? pause.from <= today : plan.state === "paused";
   const ended = plan.state === "ended" && (plan.endsOn === undefined || plan.endsOn <= today);
   const state: PlanState = ended ? "ended" : plan.state === "setup" ? "pending" : pausedToday ? "paused" : plan.startsOn > today && !plan.migration?.held ? "pending" : "running";
   // Without an agreement about billing it is billed by hand, as it always was. Nothing else about the plan changes that.
@@ -163,7 +165,7 @@ export async function salesTerms(ctx: Ctx, plan: Doc<"recurringPlans">): Promise
   const cadence = (current?.cadence ?? null) as Cadence | null;
   const spec = current ? await ctx.db.get(current.versionId) : null;
   const pause = standingPause(pauseOf(plan), today);
-  const pausedToday = plan.status === "paused" || (plan.status === "active" && pause !== null && pause.from <= today);
+  const pausedToday = pause ? pause.from <= today : plan.status === "paused";
   const ended = plan.status === "ended" || (plan.endDate !== undefined && plan.endDate < today);
   const state: PlanState = ended ? "ended" : plan.status === "pending" ? "pending" : pausedToday ? "paused" : plan.startDate > today ? "pending" : "running";
   const basis: Basis = plan.billing === "per_visit" ? "per_visit" : plan.billing === "monthly_consolidated" ? "month_of_visits" : "contract_fee";

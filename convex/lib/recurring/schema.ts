@@ -226,7 +226,7 @@ export const recurringTables = {
     companyId: v.id("companies"),
     /** Chosen by whoever asked, so asking twice is one operation. */
     key: v.string(),
-    kind: v.union(v.literal("rebuild"), v.literal("money_check"), v.literal("dry_run")),
+    kind: v.union(v.literal("rebuild"), v.literal("money_check"), v.literal("dry_run"), v.literal("bank_compare")),
     state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")),
     cursor: v.optional(v.string()),
     stage: v.string(),

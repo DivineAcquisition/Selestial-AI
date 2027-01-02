@@ -587,6 +587,8 @@ export const financeTables = {
     .index("by_company_succeeded", ["companyId", "succeededAt"])
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_intent", ["stripe.paymentIntentId"])
+    /** A payment written down by hand under the bank's own id for it, after a restore (convex/recurringRecovery.ts). */
+    .index("by_company_reference", ["companyId", "manual.reference"])
     .index("by_square_order", ["square.orderId"])
     .index("by_square_payment", ["square.paymentId"])
     .index("by_status_updated", ["status", "updatedAt"])

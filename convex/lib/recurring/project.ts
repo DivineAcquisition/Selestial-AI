@@ -20,6 +20,7 @@ import { businessSettingsOf } from "../settings/business";
 import { recurringOn } from "./controls";
 import { ANSWER_BY, BENEFITS_DAYS, detect, issueKey, STAFF_BY, type Facts } from "./issues";
 import { loadAny, salesRef, serviceRef, termsOf, type PlanRef, type Terms } from "./sources";
+import { startOfDate } from "../time";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 3_600_000;
@@ -419,7 +420,7 @@ export async function refreshPlan(ctx: MutationCtx, ref: string): Promise<"writt
     ...(issues.top ? { topIssue: issues.top } : {}),
     attention: issues.open + issues.money > 0,
     shard: before?.shard ?? shardOf(ref),
-    checkAt: nextLook(next, now),
+    checkAt: nextLook(next, now, startOfDate(addDays(today, 1), terms.timezone)),
     projectedAt: now,
   };
   if (before) await ctx.db.replace(before._id, row);
@@ -428,9 +429,9 @@ export async function refreshPlan(ctx: MutationCtx, ref: string): Promise<"writt
   return "written";
 }
 
-/** When time alone could change what the row says: a visit comes within three days, starts or is over, or a day passes. */
-function nextLook(next: Doc<"jobs"> | null, now: number): number {
-  const moments = [now + 20 * HOUR];
+/** When time alone could change what the row says: a visit comes within three days, starts or is over, or a day begins. */
+function nextLook(next: Doc<"jobs"> | null, now: number, tomorrow: number): number {
+  const moments = [tomorrow];
   if (next) moments.push(next.startsAt - STAFF_BY, next.startsAt - DAY, next.startsAt + 1, next.endsAt + 12 * HOUR);
   return Math.max(now + 15 * 60_000, Math.min(...moments.filter((at) => at > now)));
 }

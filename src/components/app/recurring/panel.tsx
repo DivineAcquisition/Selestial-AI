@@ -107,7 +107,7 @@ export function PlanPanel({ planRef, access, onClose }: { planRef: string; acces
           ) : null}
           {plan.pause || plan.state === "paused" ? (
             <Button variant="primary" size="sm" className="pointer-coarse:h-11" onClick={() => setAsked({ kind: "resume" })}>
-              Start it again
+              {plan.state === "paused" ? "Start it again" : "Take off the pause"}
             </Button>
           ) : null}
           {plan.next ? (
@@ -178,6 +178,12 @@ function Agreed({ plan, access }: { plan: Plan; access: Access }) {
           From {calendarDate(plan.startsOn)}
           {plan.lastDay ? ` to ${calendarDate(plan.lastDay)}` : ""}
         </Line>
+        {plan.pause && plan.state !== "ended" ? (
+          <Line label="Paused">
+            From {calendarDate(plan.pause.from)}
+            {plan.pause.until ? `, back ${calendarDate(plan.pause.until)}` : " until you start it again"}
+          </Line>
+        ) : null}
         {plan.preferred.length ? <Line label="Usually">{plan.preferred.join(", ")}</Line> : null}
         {plan.contract ? <Line label="Contract">{plan.contract.title}</Line> : null}
         <Line label="Agreement">

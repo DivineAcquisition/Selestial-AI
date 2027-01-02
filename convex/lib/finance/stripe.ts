@@ -416,6 +416,8 @@ export type RawPaymentIntent = {
   status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "requires_capture" | "canceled" | "succeeded";
   amount: number;
   amount_received?: number;
+  /** Seconds. */
+  created?: number;
   /** On a manual capture: what can still be taken. */
   amount_capturable?: number;
   currency?: string;

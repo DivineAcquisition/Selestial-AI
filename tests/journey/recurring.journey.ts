@@ -145,10 +145,10 @@ it("says what a pause does, pauses it, and says a stale one is stale", async () 
   await dialog.getByText("The plan is paused.").waitFor();
   await dialog.getByRole("button", { name: "Done" }).click();
   await quiet(page);
-  await panel.getByRole("button", { name: "Start it again" }).waitFor();
+  await panel.getByRole("button", { name: /Start it again|Take off the pause/ }).waitFor();
   const left = await j.t.run(async (ctx) => (await ctx.db.query("jobs").collect()).filter((job) => job.planId === planId && job.status === "scheduled" && (job.planDate ?? "") > day(1)));
   expect(left).toEqual([]);
-  await panel.getByRole("button", { name: "Start it again" }).click();
+  await panel.getByRole("button", { name: /Start it again|Take off the pause/ }).click();
   await dialog.getByRole("button", { name: "Start the plan again" }).click();
   await dialog.getByText("The plan is running again.").waitFor();
   await context.close();

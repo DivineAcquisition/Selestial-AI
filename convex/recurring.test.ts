@@ -87,6 +87,31 @@ describe("One list for two kinds of plan", () => {
   });
 });
 
+describe("A pause still ahead", () => {
+  it.each(["service", "sales"] as const)("leaves a %s plan running until its day, then pauses it, and says both by itself", async (source) => {
+    const s = await shop();
+    const where = await client(s);
+    const ref = source === "service" ? `service:${await clientsPlan(s, where)}` : `sales:${await salesPlan(s, where)}`;
+    await settle(s.t);
+    await prepared(s);
+    vi.setSystemTime(Date.UTC(2027, 2, 3, 15));
+    const look = await s.as.query(api.recurringChanges.preview, { companyId: s.companyId, ref, change: { kind: "pause", from: "2027-03-20" } });
+    const id = ref.split(":")[1] as never;
+    if (source === "service") await s.as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId: id, expectedRevision: look.count!, from: "2027-03-20", shown: look.visits.map((one) => one.jobId) });
+    else await s.as.mutation(api.plans.pause, { companyId: s.companyId, planId: id, from: "2027-03-20", reason: "Away" });
+    await settle(s.t);
+    const state = async () => (await row(s, ref))!;
+    expect(await state()).toMatchObject({ state: "running", pausedFrom: "2027-03-20" });
+    expect((await state()).nextAt).toBeTruthy();
+    expect((await s.as.query(api.recurring.issues, { companyId: s.companyId })).rows.map((one) => one.code)).not.toContain("booking_behind");
+    // The night it begins, with nothing but the sweep: 10 past midnight in Chicago.
+    vi.setSystemTime(Date.UTC(2027, 2, 20, 5, 10));
+    await s.t.mutation(internal.recurringSweep.sweep, {});
+    await settle(s.t);
+    expect(await state()).toMatchObject({ state: "paused" });
+  });
+});
+
 describe("It changes nothing", () => {
   it("writes nothing at all while it is off, and nothing but its own rows when the list is made", async () => {
     delete process.env.RECURRING_WORKSPACE;

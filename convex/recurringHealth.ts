@@ -49,6 +49,10 @@ export const overview = staffQuery({
     const differences = await ctx.db.query("moneyDifferences").withIndex("by_status", (q) => q.eq("status", "open")).take(CAP);
     const stuckChecks = await ctx.db.query("moneyChecks").withIndex("by_state_updated", (q) => q.eq("state", "running").lt("updatedAt", now - 30 * MINUTE)).take(CAP);
     const stuckWork = await ctx.db.query("recurringOperations").withIndex("by_state_updated", (q) => q.eq("state", "running").lt("updatedAt", now - 30 * MINUTE)).take(CAP);
+    const compares = await ctx.db.query("recurringOperations").withIndex("by_state_updated", (q) => q.eq("state", "done").gt("updatedAt", now - 30 * DAY)).order("desc").take(CAP);
+    const newest = new Map<Id<"companies">, Doc<"recurringOperations">>();
+    for (const op of compares) if (op.kind === "bank_compare" && !newest.has(op.companyId)) newest.set(op.companyId, op);
+    const atBank = [...newest.values()].flatMap((op) => (JSON.parse(op.result ?? "[]") as unknown[]).map(() => ({ companyId: op.companyId })));
     const yesterday = new Date(now - 2 * DAY).toISOString().slice(0, 10);
     const members = await ctx.db.query("memberships").withIndex("by_next_period", (q) => q.eq("state", "active").gt("nextPeriodOn", "").lt("nextPeriodOn", yesterday)).take(CAP);
     const book = "docs/recurring/09-runbook.md";
@@ -58,6 +62,7 @@ export const overview = staffQuery({
       signals: [
         await signal({ id: "unknown", name: "Charges the bank hasn't confirmed", limit: "Any for an hour", who: "On-call engineer", act: "Nothing else can take that money meanwhile. Ask the provider about each one, and stop charging for the company if more appear.", runbook: `${book}#a-charge-nobody-can-confirm` }, unknown, first(unknown), true),
         await signal({ id: "differences", name: "Bills that don't agree with their payments", limit: "Any", who: "On-call engineer, then the company's Owner", act: "Switch off charging for the company, then work out each bill on its own.", runbook: `${book}#a-bill-that-doesnt-agree` }, differences, first(differences), true),
+        await signal({ id: "unmatched", name: "Payments at the bank with nothing recorded here", limit: "Any, after a restore", who: "On-call engineer, with the company's Owner", act: "Charging stays off for the company. Record each one on its bill, then compare again.", runbook: `${book}#after-a-restore` }, atBank, null, true),
         await signal({ id: "uncovered", name: "Running plans with nothing booked", limit: "Any for 12 hours", who: "Support", act: "Run booking again for the company. If a plan still books nothing, its own task says why.", runbook: `${book}#nothing-is-booked` }, uncovered, first(uncovered)),
         await signal({ id: "booking", name: "Plans booked less far ahead than they should be", limit: "More than 3 days behind", who: "On-call engineer", act: "See whether the daily booking step ran, then run it again.", runbook: `${book}#booking-is-behind` }, booking, first(booking)),
         await signal({ id: "failed", name: "Refused charges nobody has settled", limit: "Any for 3 days", who: "Support", act: "Remind the Owner. Selestial never tries a refused card again by itself.", runbook: `${book}#a-refused-charge` }, failed, first(failed)),

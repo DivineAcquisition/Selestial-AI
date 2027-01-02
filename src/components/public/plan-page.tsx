@@ -225,6 +225,15 @@ function Inside({ data, token, asking, setAsking, sent, onSent }: { data: Open; 
               </dd>
             </div>
           ) : null}
+          {plan.pause ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Paused</dt>
+              <dd className="text-right font-medium">
+                From {day(plan.pause.from)}
+                {plan.pause.until ? `, back ${day(plan.pause.until)}` : ""}
+              </dd>
+            </div>
+          ) : null}
           {plan.lastDay ? (
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Last day</dt>

@@ -1528,6 +1528,7 @@ import type * as recurringControls from "../recurringControls.js";
 import type * as recurringEnroll from "../recurringEnroll.js";
 import type * as recurringHealth from "../recurringHealth.js";
 import type * as recurringMoney from "../recurringMoney.js";
+import type * as recurringRecovery from "../recurringRecovery.js";
 import type * as recurringSweep from "../recurringSweep.js";
 import type * as rehearsal from "../rehearsal.js";
 import type * as releaseFeed from "../releaseFeed.js";
@@ -3156,6 +3157,7 @@ declare const fullApi: ApiFromModules<{
   recurringEnroll: typeof recurringEnroll;
   recurringHealth: typeof recurringHealth;
   recurringMoney: typeof recurringMoney;
+  recurringRecovery: typeof recurringRecovery;
   recurringSweep: typeof recurringSweep;
   rehearsal: typeof rehearsal;
   releaseFeed: typeof releaseFeed;
