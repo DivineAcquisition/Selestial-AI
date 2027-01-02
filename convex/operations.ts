@@ -49,7 +49,8 @@ export const tick = internalMutation({
       if (row && now - row.lastStartedAt < detector.everyMinutes * MINUTE - 30 * 1000) continue;
       if (row) await ctx.db.patch(row._id, { lastStartedAt: now });
       else await ctx.db.insert("monitorChecks", { check: detector.check, lastStartedAt: now });
-      await ctx.scheduler.runAfter(0, internal.operations.runCheck, { check: detector.check });
+      // One after another: a dozen started in the same moment on a busy backend run out of the second each has.
+      await ctx.scheduler.runAfter(started * 250, internal.operations.runCheck, { check: detector.check });
       started += 1;
     }
     return started;

@@ -110,7 +110,7 @@ describe("cards", () => {
 });
 
 describe("AI writing help", () => {
-  const input = (over: Partial<AssistInput> = {}): AssistInput => ({ kind: "suggest", company: "Alpha Cleaning", writer: "Sam", firstName: "Ana", lines: [{ from: "customer", text: "Can you come Friday? Last time it was $140." }], draft: null, ...over });
+  const input = (over: Partial<AssistInput> = {}): AssistInput => ({ kind: "suggest", company: "Alpha Cleaning", writer: "Sam", firstName: "Ana", lines: [{ from: "customer", text: "Can you come Friday? Last time it was $140." }], unsaid: [], draft: null, ...over });
 
   it("never brings in a price, link or address that isn't already in the conversation", () => {
     expect(checkAssist("Friday works! Same as last time, $140.", input())).toBeNull();

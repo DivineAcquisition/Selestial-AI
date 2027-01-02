@@ -32,13 +32,13 @@ import { correctionsOf, invalidateCorrections, proposeCorrection, syncCorrection
 import { assembleEvidence, type Viewer } from "./lib/quality/evidence";
 import { blameIn, findingsOf, reviewFinding } from "./lib/quality/findings";
 import { signedQualityFileUrl } from "./lib/quality/fileLinks";
-import { submitImprovement, visitsDoneSince } from "./lib/quality/improvements";
+import { findingsSince, submitImprovement, visitsDoneSince } from "./lib/quality/improvements";
 import { highLevelApp } from "./lib/highlevel/client";
 import { quoConnectionOf } from "./lib/quo/route";
 import { PASS_MINIMUM, PASS_WINDOW_DAYS, passRates, passWords } from "./lib/quality/score";
 import { prepareRequest, recipientName, resumeRequests, routeRequest, TAKEN_OVER, wordingProblem } from "./lib/quality/requests";
 import { agentState } from "./lib/quality/runs";
-import { CASE_CLOSURES, CASE_STAGES, FINDING_CATEGORIES, qualitySettingsValidator, requirementValidator, remedyPolicyValidator, STANDARD_LEVELS, STANDARD_TEMPLATES, type CaseStage } from "./lib/quality/schema";
+import { CASE_CLOSURES, CASE_STAGES, CORRECTION_STATES, FINDING_CATEGORIES, qualitySettingsValidator, requirementValidator, remedyPolicyValidator, REVIEW_STATUSES, STANDARD_LEVELS, STANDARD_TEMPLATES, type CaseStage } from "./lib/quality/schema";
 import { checkedQualitySettings, qualitySettings } from "./lib/quality/settings";
 import { checkedRequirements, publishStandard, resolveStandard, standardKey, TEMPLATES, versionsOf } from "./lib/quality/standards";
 import { reviewVisit } from "./lib/quality/workflow";
@@ -807,9 +807,15 @@ export const insights = companyQuery({
     const days = args.days && [30, 90].includes(args.days) ? args.days : 90;
     const since = Date.now() - days * DAY;
     const casesInWindow = (await ctx.db.query("qualityCases").withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gte("createdAt", since)).take(1000)).filter((c) => !c.historical && maySee(c, { role: ctx.role, memberId: ctx.member._id }));
-    const findings = (await ctx.db.query("qualityFindings").withIndex("by_company_category", (q) => q.eq("companyId", ctx.companyId)).take(3000)).filter((f) => f.state === "reviewed" && (f.reviewedAt ?? 0) >= since);
+    const findings = await findingsSince(ctx, ctx.companyId, since);
     const completed = await visitsDoneSince(ctx, ctx.companyId, since);
-    const reviewsIn = (await ctx.db.query("qualityReviews").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(3000)).filter((r) => r.createdAt >= since && r.status !== "superseded" && !r.historical);
+    // The newest of each status: taken in one go they come by status and oldest first, so a busy company's last ninety days were the part left out.
+    const reviewsIn: Doc<"qualityReviews">[] = [];
+    for (const status of REVIEW_STATUSES) {
+      if (status === "superseded") continue;
+      const rows = await ctx.db.query("qualityReviews").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("updatedAt", since)).order("desc").take(1500);
+      reviewsIn.push(...rows.filter((r) => r.createdAt >= since && !r.historical));
+    }
     const reviewed = new Set(reviewsIn.map((r) => r.jobId as string));
     const fullyDocumented = reviewsIn.filter((r) => r.completeness.missing === 0 && r.completeness.contradictory === 0).length;
     const patterns = new Map<string, { category: string; area: string | null; cases: Set<string>; properties: Set<string> }>();
@@ -824,7 +830,11 @@ export const insights = companyQuery({
         patterns.set(key, g);
       }
     }
-    const corrections = (await ctx.db.query("qualityCorrections").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId)).take(1000)).filter((c) => c.createdAt >= since);
+    const corrections: Doc<"qualityCorrections">[] = [];
+    for (const state of CORRECTION_STATES) {
+      const rows = await ctx.db.query("qualityCorrections").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state).gte("updatedAt", since)).order("desc").take(300);
+      corrections.push(...rows.filter((c) => c.createdAt >= since));
+    }
     const firstAction = median(casesInWindow.filter((c) => c.firstActionAt).map((c) => c.firstActionAt! - c.createdAt));
     const toVerify = median(corrections.filter((c) => c.verification).map((c) => c.verification!.at - c.createdAt));
     const repeats = [...patterns.values()].filter((g) => g.properties.size > 0 && g.cases.size > g.properties.size);

@@ -208,7 +208,8 @@ export const supportRequestTables = {
     .index("by_request", ["requestId"])
     .index("by_company_at", ["companyId", "at"])
     .index("by_message_at", ["messageId", "at"])
-    .index("by_delete_after", ["deletedAt", "deleteAfter"]),
+    .index("by_delete_after", ["deletedAt", "deleteAfter"])
+    .index("by_state_at", ["state", "at"]),
 
   supportAudit: defineTable({
     requestId: v.id("supportRequests"),

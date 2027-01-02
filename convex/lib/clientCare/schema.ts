@@ -4,7 +4,7 @@
  * the conversation: the messages stay in the shared Inbox records (`inboundMessages`, `messages`).
  *
  *   careRequests  one actionable need, its state, who holds it, what it waits for and what is promised
- *   careMessages  a client's message as Care read it (up to 1,000 characters, access details withheld)
+ *   careMessages  a client's message as Care read it (up to 4,000 characters, access details withheld)
  *   careEntries   a request's history: what was received, found, done, decided and promised
  *   careSteps     one action Care prepared or carried out, with its idempotency key, its authority, the
  *                 stamp of the facts it was prepared on, and which of its parts succeeded
@@ -281,7 +281,7 @@ export const clientCareTables = {
     from: v.string(),
     /** The provider's id for this message, so the same delivery is read once. */
     providerKey: v.string(),
-    /** Up to 1,000 characters of the client's own words, with access codes withheld. */
+    /** Up to 4,000 characters of the client's own words, with access codes withheld. */
     text: v.string(),
     /** With the texts sent just before it, which waited to be read together (lib/messaging/replyPace.ts). Absent: `text` alone. */
     readText: v.optional(v.string()),

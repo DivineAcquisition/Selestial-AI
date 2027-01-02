@@ -25,7 +25,7 @@ import { agentMayAct } from "./lib/billing/access";
 import { connectorFor, MailboxAuthError, type MailboxConnector } from "./lib/recruiter/mailbox";
 import { unseal } from "./lib/recruiter/secrets";
 import { hiringModel, type HiringModel } from "./lib/recruiter/model";
-import { finishExecution, openExecution } from "./lib/billing/executions";
+import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { classificationValidator, contactEvidenceValidator, sourceValidator, type Classification, type Source } from "./lib/recruiter/schema";
 import { DAY, HOUR } from "./lib/recruiter/settings";
@@ -36,7 +36,11 @@ import { resumeWaiting } from "./lib/inbox/events";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 
-const LEASE = 3 * 60 * 1000;
+/**
+ * Longer than an action may run at all (ten minutes), so a second run never starts beside one still reading: a full run is
+ * 200 messages, and the two would ask the AI about the same email. A run that crashes lets go when this lapses.
+ */
+const LEASE = 11 * 60 * 1000;
 
 const PAGE = 25;
 const MAX_PAGES = 8;
@@ -407,8 +411,8 @@ export const openReading = internalMutation({
     const connection = await ctx.db.get(args.connectionId);
     const company = connection ? await ctx.db.get(connection.companyId) : null;
     if (!connection || !company) return null;
-    const opened = await openExecution(ctx, { company, key: `hiring-read:${connection._id}:${args.messageId.slice(0, 200)}`, agent: "recruiter", task: "hiring_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "mailboxConnections", id: connection._id }, link: { label: "Hiring inbox", path: "/app/agents/recruiter/playbook" } });
-    return opened.ok && !opened.repeated ? opened.executionId : null;
+    const opened = await openRetry(ctx, { company, key: `hiring-read:${connection._id}:${args.messageId.slice(0, 200)}`, agent: "recruiter", task: "hiring_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "mailboxConnections", id: connection._id }, link: { label: "Hiring inbox", path: "/app/agents/recruiter/playbook" } });
+    return opened.ok && !opened.done ? opened.executionId : null;
   },
 });
 

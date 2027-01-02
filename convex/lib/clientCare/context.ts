@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { normalAddress } from "../compliance/recipients";
+import { customersAtEmail, customersAtPhone, normalAddress } from "../compliance/recipients";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { clock, dayName } from "../time";
 import { localParts } from "../availability";
@@ -20,16 +20,12 @@ const DAY = 24 * HOUR;
 export async function writersAt(ctx: Ctx, companyId: Id<"companies">, channel: "sms" | "email", address: string): Promise<{ customer: Doc<"customers">; authority: Authority }[]> {
   const out: { customer: Doc<"customers">; authority: Authority }[] = [];
   const seen = new Set<string>();
-  const customers = await ctx.db
-    .query("customers")
-    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "active"))
-    .take(2000);
+  // Found by the phone key or the email index, so a client is known at any size of company.
+  const customers = channel === "sms" ? await customersAtPhone(ctx, companyId, address) : await customersAtEmail(ctx, companyId, address);
   for (const row of customers) {
-    const own = channel === "sms" ? normalAddress("sms", row.phone) : normalAddress("email", row.email);
-    if (own && own === address) {
-      seen.add(row._id);
-      out.push({ customer: row, authority: { as: "client", name: row.name, roles: ["primary", "billing", "signer", "site"], propertyIds: [] } });
-    }
+    if (row.status !== "active") continue;
+    seen.add(row._id);
+    out.push({ customer: row, authority: { as: "client", name: row.name, roles: ["primary", "billing", "signer", "site"], propertyIds: [] } });
   }
   const contacts = await ctx.db
     .query("clientContacts")

@@ -9,10 +9,11 @@ what between agents are in `00-architecture.md`. What was tested, and how, is in
 
 | Not the same | How the product keeps them apart |
 | --- | --- |
-| A complaint and a finding | A report opens or joins a case. Findings start as **suggested**, from the company's rules or the AI reader, and count only once a person confirms or revises them. |
+| A complaint and a finding | A report opens or joins a case. When Quality had already opened the case from the visit's own records, the case, its title and its task become about what the person said; the earlier findings stay as evidence. |
+| What counts as a finding | Findings start as **suggested**, from the company's rules or the AI reader, and count only once a person confirms or revises them. |
 | A complete record and good service | Every review summary ends: "A complete record is not proof of how the service looked; it is what was documented." Insights label documentation coverage as documentation. |
 | A photo and the whole room | Photos are counted against the standard, never read as proof. A reader finding that concludes "no issue" from photos alone is dropped. |
-| Missing information and a failure | A missing item is "Waiting on evidence". A gap in the evidence says *why*: not found, no access, not connected, still processing, stale, needs association, or restricted. A phone platform that is not connected says it is not connected, never "no calls". |
+| Missing information and a failure | A missing item is "Waiting on evidence". A gap in the evidence says *why*: not found, no access, not connected, still processing, stale, needs association, restricted, or that more is on record than is shown. A phone platform that is not connected says it is not connected, never "no calls". |
 | A correction done and a customer satisfied | Each correction has two separate states: Quality's verification of the work, and the customer's answer through Retention. A case whose work is verified waits in **Verifying** until Retention has the customer's answer. |
 | A recommendation and a policy | Quality proposes improvements. Only the Owner adopts one, and adopting a standard change creates a draft the Owner still publishes. |
 | Queued and delivered | Requests show prepared, awaiting approval, sent, answered, unanswered, satisfied or cancelled. A text counts as sent only when the sender confirms it. |

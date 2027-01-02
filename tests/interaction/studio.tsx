@@ -129,7 +129,7 @@ function sync() {
   }
   const chat = chats.find((one) => one.running) ?? chats.at(-1);
   answers["workflowStudio:madeIn"] = chat?.workflowId ?? null;
-  answers["chat:thread"] = chat ? { conversation: { id: chat.id }, modelKey: "m", run: { status: chat.running ? "running" : "completed", stopping: false, error: null, canRetry: false }, messages: chat.messages, steps: {}, artifacts: {}, agreements: {} } : undefined;
+  answers["chat:thread"] = chat ? { conversation: { conversationId: chat.id }, modelKey: "m", run: { status: chat.running ? "running" : "completed", stopping: false, error: null, canRetry: false }, messages: chat.messages, steps: {}, artifacts: {}, agreements: {} } : undefined;
 }
 
 /** Made-up records that went through a published workflow, counted by the server's own code. */

@@ -17,6 +17,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { clientsAtPhone } from "./lib/clients/conversations";
 import { recipientsAt } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -202,13 +203,16 @@ export async function memberReply(ctx: MutationCtx & { member: Doc<"members">; c
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(clientKey)) throw userError("Something went wrong preparing that message. Reload and try again.");
   const people = await recipientsAt(ctx, ctx.companyId, "sms", row.address);
   const recipient = people.length === 1 ? { kind: people[0].kind, id: people[0].id } : undefined;
+  // Filed under the client it is to, or the client whose contact it is, unless the number could be someone else's too.
+  const clients = people.every((person) => person.kind === "customer") ? await clientsAtPhone(ctx, ctx.companyId, row.address) : [];
+  const client = clients.length === 1 ? { customerId: clients[0].customerId, ...(clients[0].contact ? { contactId: clients[0].contact._id } : {}) } : undefined;
   if (row.owner.kind !== "member" || row.owner.memberId !== ctx.member._id) {
     await ctx.db.patch(row._id, { owner: { kind: "member", memberId: ctx.member._id }, ownerReason: `${ctx.member.name} replied from the Inbox.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
     await holdClients(ctx, row.address, true);
   }
   // Answering a conversation brings it back from Done or Snoozed.
   if (row.doneAt !== undefined || row.snoozedUntil !== undefined) await ctx.db.patch(row._id, { doneAt: undefined, doneBy: undefined, snoozedUntil: undefined, snoozedAt: undefined, snoozedBy: undefined });
-  return queueMemberReply(ctx, { companyId: ctx.companyId, to: row.address, memberId: ctx.member._id, body, dedupeKey: `inbox:${row._id}:${clientKey}`, ...(recipient ? { recipient } : {}) });
+  return queueMemberReply(ctx, { companyId: ctx.companyId, to: row.address, memberId: ctx.member._id, body, dedupeKey: `inbox:${row._id}:${clientKey}`, ...(recipient ? { recipient } : {}), ...(client ? { client } : {}) });
 }
 
 /** A person takes the conversation: agents don't write in it until it is returned. */

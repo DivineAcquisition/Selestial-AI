@@ -204,13 +204,31 @@ function scopeIn(text: string): PreferenceScope | undefined {
   return undefined;
 }
 
-/** Access details withheld: digits after a code word, and the rest of a sentence that says where a key is. */
+/** A ZIP code, a promo code and the like are not a way in, and Sales needs them. */
+const OTHER_CODE = "(?<!\\b(?:zip|postal|post|area|promo|promotional|coupon|discount|referral|gift|voucher|color|colour)[ -]?)";
+const WAY_IN = "gate|door|garage|alarm|access|entry|lock ?box|key ?pad|key ?code";
+const SECRET = "code|combo|combination|pin|password";
+const CODES = [
+  // "gate code is 4471#", "code 4471", "password changed to Blue22"
+  new RegExp(`${OTHER_CODE}\\b((?:${WAY_IN})?\\s?(?:${SECRET})(?:\\s(?:is|was|changed|to|now|=|:)|:|=)*\\s?)([#*]?[A-Za-z]*\\d[\\w#*-]*)`, "gi"),
+  // "the code for the side gate is 4471", "the pin to get in: 4471"
+  new RegExp(`${OTHER_CODE}\\b((?:${SECRET})\\b[^.!?\\n\\d]{1,40}?(?:\\s(?:is|was|now)|:|=)\\s?)([#*]?\\d[\\w#*-]{2,})`, "gi"),
+  // "Alarm: 9920", "gate is 4471#". A size or a price is not one.
+  new RegExp(`\\b((?:${WAY_IN})(?:\\s(?:is|was|now)|:|=|\\s?#)\\s?)([#*]?\\d{4,}[#*]?)(?![\\w,.]*\\d)(?!\\s?(?:sq|square|feet|foot|ft|dollars?|bucks|[ap]\\.?m))`, "gi"),
+  // "lockbox 4411"
+  /\b((?:lock ?box|key ?pad)\s)([#*]?\d{3,}[\w#*-]*)/gi,
+];
+
+/** Access details withheld: digits after a code word, or after the door, gate or alarm itself, and the rest of a sentence that says where a key is. */
 export function withholdAccess(text: string): { text: string; withheld: boolean } {
   let withheld = false;
-  let out = text.replace(/\b((?:gate|door|garage|alarm|access|entry|lock ?box|lockbox|key ?pad|keypad|key ?code)?\s?(?:code|combo|combination|pin|password)(?:\s(?:is|was|changed|to|now|=|:))*\s?)([#*]?[A-Za-z]*\d[\w#*-]*)/gi, (_, lead: string) => {
-    withheld = true;
-    return `${lead}[withheld]`;
-  });
+  let out = text;
+  for (const pattern of CODES) {
+    out = out.replace(pattern, (_, lead: string) => {
+      withheld = true;
+      return `${lead}[withheld]`;
+    });
+  }
   out = out.replace(/\b((?:the |a |spare |hidden )?key (?:is under|is in|is behind|is now|will be|is|under|in|behind))([^.!?\n]*)/gi, (_, lead: string) => {
     withheld = true;
     return `${lead} [withheld]`;

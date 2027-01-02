@@ -19,13 +19,14 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
+import { currentCleaners } from "./lib/cleaners/current";
 import { readOnce } from "./lib/readOnce";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured, statementToken, statementUrl } from "./lib/finance/statementLinks";
 import { paymentStage } from "./lib/finance/paymentStage";
-import { jobCrew, liveAdjustments, owedOn, payMethodWords, payUsedFor, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
+import { jobCrew, liveAdjustments, owedOn, paidSince, paymentsGoing, payMethodWords, payUsedFor, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import { canSendTo, queueCleanerStatement } from "./lib/finance/cleanerOutbox";
 import { allow } from "./lib/rateLimit";
 
@@ -147,16 +148,13 @@ export const overview = ownerQuery({
     const approved = byStatus.get("approved") ?? [];
     const started = byStatus.get("payment_started") ?? [];
     // Payments, not jobs: a tip paid on its own leaves its job paid, and is still on its way.
-    const going = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "started")).take(500);
+    const going = await paymentsGoing(ctx, ctx.companyId);
     const lateTips = [...started, ...(byStatus.get("paid") ?? [])].reduce((s, e) => s + owedOn(e).lateTipCents, 0);
     // A day is not always 24 hours: the month starts at its first local midnight (platform review P4-016).
     const monthStart = startOfLocalDate(`${localDateKey(Date.now(), tz).slice(0, 8)}01`, tz);
-    const confirmed = await ctx.db
-      .query("teamPayments")
-      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", monthStart - 31 * DAY))
-      .take(500);
+    const { payments: confirmed, complete: paidThisMonthComplete } = await paidSince(ctx, ctx.companyId, monthStart);
     // One that came back after it was confirmed is owed again, so it isn't paid.
-    const paidThisMonth = confirmed.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= monthStart);
+    const paidThisMonth = confirmed.filter((p) => p.provider?.state !== "returned");
     // Who is owed what, approved and not yet paid.
     const owedBy = new Map<string, { cleanerId: Id<"cleaners">; cleaner: string; cents: number; count: number }>();
     for (const e of [...approved, ...started, ...(byStatus.get("paid") ?? [])]) {
@@ -172,7 +170,7 @@ export const overview = ownerQuery({
     const cleaners = await ctx.db
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
-      .take(200);
+      .take(1000);
     return {
       rows,
       counts: { review: review.length, approved: approved.length, started: started.length, paid: (byStatus.get("paid") ?? []).length, all: review.length + approved.length + started.length + (byStatus.get("paid") ?? []).length },
@@ -186,6 +184,8 @@ export const overview = ownerQuery({
         paidThisMonthCents: paidThisMonth.reduce((s, p) => s + p.amountCents, 0),
         /** How many people those payments went to. */
         paidThisMonthPeople: new Set(paidThisMonth.map((p) => p.cleanerId)).size,
+        /** False when there were more payments than one page adds up, so these are the newest of them. */
+        paidThisMonthComplete,
       },
       owed: [...owedBy.values()].sort((a, b) => b.cents - a.cents),
       // Workers supplied by a subcontractor company carry no pay terms of their own, so they aren't "missing" pay.
@@ -712,10 +712,7 @@ export const saveTiers = ownerMutation({
       return { id, name, shareBps: bps };
     });
     // A tier removed while cleaners are on it is archived, so their past and current pay still reads.
-    const cleaners = await ctx.db
-      .query("cleaners")
-      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
-      .take(500);
+    const cleaners = await currentCleaners(ctx, ctx.companyId);
     const removed = current.filter((c) => !kept.some((k) => k.id === c.id));
     const inUse = removed.filter((tier) => cleaners.some((c) => c.pay?.kind === "tier" && c.pay.tierId === tier.id));
     if (inUse.length) throw userError(`Move the cleaners on ${inUse.map((t) => t.name).join(", ")} to another tier before removing ${inUse.length === 1 ? "it" : "them"}.`);

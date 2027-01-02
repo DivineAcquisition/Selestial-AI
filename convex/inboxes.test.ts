@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeGoogle } from "../tests/fakeGoogle";
-import { company, refusal } from "../tests/harness";
+import { company, loseJob, refusal, sweepAfter } from "../tests/harness";
 import { confirmGmail, flush, HOUR, indeedApplication, MONDAY_10AM, recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -238,6 +238,29 @@ describe("disconnecting", () => {
     // The waiting invitation went through Selestial's shared sender instead, once.
     expect(mockEmails.filter((m) => m.to === MARIA && m.result === "accepted")).toHaveLength(1);
     expect((await notices(s)).map((n) => n.notice?.facts?.kind)).toContain("inbox_disconnected");
+  });
+
+  it("says what to do at Google when the step that ends its access is lost, instead of \"Being ended\" for good", async () => {
+    const s = await setup();
+    const { connectionId } = await connectShared(s, ["hiring"]);
+    await s.as.mutation(api.inboxes.disconnect, { companyId: s.companyId, connectionId });
+    await loseJob(s.t, "inboxes:revokeGrant");
+    const grant = async () => (await s.as.query(api.inboxes.list, { companyId: s.companyId })).inboxes.find((row) => row.id === connectionId)!.grant;
+    // Google may still be asked again by itself for a day and a half.
+    await sweepAfter(s.t, 36 * 60 * 60_000);
+    expect(await grant()).toBeNull();
+    await sweepAfter(s.t, 24 * 60 * 60_000);
+    expect(await grant()).toBe("revoke_failed");
+    await sweepAfter(s.t, 24 * 60 * 60_000);
+    const told = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "mailbox.revoke_failed"));
+    expect(told).toHaveLength(1);
+  });
+
+  it("says so at once when no authorization was left to end", async () => {
+    const s = await setup();
+    const { connectionId } = await connectShared(s, ["hiring"]);
+    await s.t.run(async (ctx) => { for (const row of await ctx.db.query("mailboxCredentials").collect()) await ctx.db.delete(row._id); });
+    expect(await s.as.mutation(api.inboxes.disconnect, { companyId: s.companyId, connectionId })).toEqual({ grant: "revoke_failed" });
   });
 
   it("keeps Google's grant when the company's Google connection uses the same account, and says so", async () => {

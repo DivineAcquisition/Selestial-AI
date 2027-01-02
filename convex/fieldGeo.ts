@@ -20,12 +20,17 @@ const DAY = 24 * 60 * 60 * 1000;
 /** At most this many lookups per run, so a large company is located over several runs. */
 const PER_RUN = 25;
 
-/** Properties of visits from yesterday to a week ahead that have no location for their current address. */
-async function dueProperties(ctx: QueryCtx, now: number): Promise<Id<"properties">[]> {
-  const jobs = await ctx.db
+/**
+ * Properties of visits from yesterday to a week ahead that have no location for their current address, from one page of
+ * every company's visits. The first 1,000 used to be the only ones looked at: with that many visits a day across all
+ * companies, nobody's coming visits were ever located.
+ */
+async function dueProperties(ctx: QueryCtx, now: number, cursor: string | null): Promise<{ ids: Id<"properties">[]; cursor: string | null }> {
+  const page = await ctx.db
     .query("jobs")
     .withIndex("by_status_start", (q) => q.eq("status", "scheduled").gte("startsAt", now - DAY).lte("startsAt", now + 7 * DAY))
-    .take(1000);
+    .paginate({ cursor, numItems: 1000 });
+  const jobs = page.page;
   const seen = new Set<string>();
   const out: Id<"properties">[] = [];
   for (const job of jobs) {
@@ -34,13 +39,9 @@ async function dueProperties(ctx: QueryCtx, now: number): Promise<Id<"properties
     const property = await ctx.db.get(job.propertyId);
     if (property && needsLookup(property, now)) out.push(property._id);
   }
-  return out;
+  // A full answer is looked up first; the next run starts again from the soonest visit.
+  return { ids: out, cursor: page.isDone || out.length >= PER_RUN ? null : page.continueCursor };
 }
-
-export const due = internalQuery({
-  args: { now: v.number() },
-  handler: async (ctx, args): Promise<Id<"properties">[]> => dueProperties(ctx, args.now),
-});
 
 export const addressOf = internalQuery({
   args: { propertyId: v.id("properties") },
@@ -89,9 +90,12 @@ export const locate = internalAction({
 });
 
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<number> => {
-    const ids = await dueProperties(ctx, Date.now());
+  // `now` is the sweep's own moment, kept for its later steps so they read on through the same list.
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const now = args.now ?? Date.now();
+    const { ids, cursor } = await dueProperties(ctx, now, args.cursor ?? null);
+    if (cursor) await ctx.scheduler.runAfter(0, internal.fieldGeo.sweep, { cursor, now });
     if (ids.length) await ctx.scheduler.runAfter(0, internal.fieldGeo.locate, { propertyIds: ids });
     return ids.length;
   },

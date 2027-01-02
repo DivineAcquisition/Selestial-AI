@@ -58,6 +58,9 @@ type Plan = {
   companyId: Id<"companies">;
   purpose: MessagePurpose;
   cleanerId?: Id<"cleaners">;
+  /** The client it is written to, when the address is one client's alone. Without it, nobody reading the client finds the message. */
+  customerId?: Id<"customers">;
+  contactId?: Id<"clientContacts">;
   jobId?: Id<"jobs">;
   assignmentId?: Id<"assignments">;
   link?: Doc<"actionLinks"> | null;
@@ -100,6 +103,8 @@ async function plan(ctx: MutationCtx, input: Plan): Promise<Doc<"messages">> {
     companyId: input.companyId,
     purpose: input.purpose,
     cleanerId: input.cleanerId,
+    customerId: input.customerId,
+    contactId: input.contactId,
     jobId: input.jobId,
     assignmentId: input.assignmentId,
     linkId: input.link?._id,
@@ -201,6 +206,7 @@ export async function queueMissedCallReply(ctx: MutationCtx, input: { companyId:
   return plan(ctx, {
     companyId: input.companyId,
     purpose: "missed_call_reply",
+    ...(input.recipient.kind === "customer" ? { customerId: input.recipient.id as Id<"customers"> } : {}),
     to,
     body: input.body,
     dedupeKey: input.dedupeKey,
@@ -234,13 +240,14 @@ export async function queueOwnerTest(ctx: MutationCtx, input: { companyId: Id<"c
  * the recipient's permission, STOP, sending hours, the company's pause and balance. One per key from the
  * person's browser, so a double click sends once.
  */
-export async function queueMemberReply(ctx: MutationCtx, input: { companyId: Id<"companies">; to: string; memberId: Id<"members">; body: string; dedupeKey: string; recipient?: Recipient }): Promise<Doc<"messages">> {
+export async function queueMemberReply(ctx: MutationCtx, input: { companyId: Id<"companies">; to: string; memberId: Id<"members">; body: string; dedupeKey: string; recipient?: Recipient; client?: { customerId: Id<"customers">; contactId?: Id<"clientContacts"> } }): Promise<Doc<"messages">> {
   const existing = await messageByKey(ctx, input.companyId, input.dedupeKey);
   if (existing) return existing;
   const to = sendablePhone(input.to);
   return plan(ctx, {
     companyId: input.companyId,
     purpose: "conversation_reply",
+    ...input.client,
     to,
     body: input.body,
     dedupeKey: input.dedupeKey,

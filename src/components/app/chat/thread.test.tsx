@@ -49,4 +49,15 @@ describe("a conversation with Selestial AI", () => {
     expect(html).toContain("Selestial AI");
     expect(pushed).toEqual([]);
   });
+
+  it("offers the earlier messages of a long chat, and says when it goes back further than can be shown", () => {
+    const body = () => render(<ConversationBody conversationId="general123" onChoice={() => undefined} hub />, { openPlan: () => undefined } as unknown as Store);
+    const thread = answers["chat:thread"] as object;
+    expect(body()).not.toContain("Show earlier messages");
+    answers["chat:thread"] = { ...thread, earlier: "more" };
+    expect(body()).toContain("Show earlier messages</button>");
+    answers["chat:thread"] = { ...thread, earlier: "older" };
+    expect(body()).toContain("This chat goes further back than is shown here.");
+    answers["chat:thread"] = thread;
+  });
 });

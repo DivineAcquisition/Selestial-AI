@@ -220,7 +220,7 @@ export function RunSummary({ checked, found, next, at, now, timezone, blockedRea
   );
 }
 
-const GAP_WORDS: Record<string, string> = { not_found: "Not found", no_access: "No access", not_connected: "Not connected", processing: "Still processing", stale: "May be stale", needs_association: "Needs review", restricted: "Restricted" };
+const GAP_WORDS: Record<string, string> = { not_found: "Not found", no_access: "No access", not_connected: "Not connected", processing: "Still processing", stale: "May be stale", needs_association: "Needs review", restricted: "Restricted", not_shown: "More on record" };
 
 /** The assembled evidence: what was found, and, kept beside it, what was not found, not accessible, processing or stale. */
 export function EvidenceSections({ sections, now, timezone }: { sections: Section[]; now: number; timezone: string }) {

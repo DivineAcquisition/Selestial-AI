@@ -34,7 +34,8 @@ import { advance, couldAnswer, keepAsIs } from "./workflows";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const KEEP = 1000;
+/** How much of a message is kept and read. An email can raise its second request a long way down. */
+const KEEP = 4000;
 /** A message older than this when it reaches Care is a replay or an import: it is kept for the record and starts nothing. */
 const STALE_AFTER = 2 * DAY;
 const UNDONE = /\b(still|again|not (?:fixed|resolved|done|right)|didn'?t (?:work|fix|help)|same (?:problem|issue)|hasn'?t been)\b/i;

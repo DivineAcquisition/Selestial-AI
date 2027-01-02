@@ -11,6 +11,10 @@ import { AGENT_PROFILES } from "../departments";
 import { coverKey } from "../dispatch/workflow";
 import { staffing } from "../dispatch/crew";
 import { liveTaskByKey } from "../taskState";
+import { liveAssignmentsOf } from "../overview/visits";
+
+/** Two weeks of visits at the largest size Selestial is built for (docs/launch/capacity.md: about 3,100), with room. */
+const SIGNAL_VISITS = 4000;
 
 const DAY = 24 * 60 * 60 * 1000;
 const OPEN_TASK = new Set(["open", "waiting", "needs_decision"]);
@@ -213,16 +217,9 @@ export async function companyAttention(ctx: QueryCtx, companyId: Id<"companies">
   const upcoming = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + 14 * DAY))
-    .take(500);
-  // Asked for together: one visit after another took seconds for a big company.
-  await Promise.all(
-    upcoming.map(async (job) => {
-      const assignments = await ctx.db
-        .query("assignments")
-        .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
-        .take(30);
-      if (staffing(job, assignments).open > 0) out.schedule.add(job.customerId);
-    }),
-  );
+    .take(SIGNAL_VISITS);
+  // Read together: one visit after another took seconds for a big company.
+  const live = await liveAssignmentsOf({ ...ctx, companyId }, upcoming);
+  for (const job of upcoming) if (staffing(job, live.get(job._id) ?? []).open > 0) out.schedule.add(job.customerId);
   return out;
 }

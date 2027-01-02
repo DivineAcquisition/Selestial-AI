@@ -24,6 +24,7 @@ import { payToken, payUrl } from "../finance/payLinks";
 import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyAnswer, type PolicyCode } from "../messaging/policy";
+import { neverWent } from "../messaging/reached";
 import { agentStage, type Opp } from "./agentOpportunity";
 import { linkToken, linkUrl } from "./links";
 import { replyAddressFor } from "./replyAddress";
@@ -295,6 +296,20 @@ export async function salesMessageConfirmed(ctx: MutationCtx, message: Doc<"mess
 }
 
 /**
+ * A message that never went was no answer and no introduction. The opportunity goes back to its last message that did (or
+ * may have), so the conversation shows as unanswered again, and the next message still says who is writing and, on a
+ * first text, how to stop.
+ */
+async function takeBack(ctx: MutationCtx, opportunity: Doc<"salesOpportunities">, message: Doc<"messages">): Promise<void> {
+  if (opportunity.firstResponseAt !== message.queuedAt && opportunity.lastOutboundAt !== message.queuedAt) return;
+  const sent = (await opportunityMessages(ctx, { _id: opportunity._id, companyId: opportunity.companyId })).filter((row) => row._id !== message._id && !neverWent(row)).map((row) => row.queuedAt);
+  await ctx.db.patch(opportunity._id, {
+    ...(opportunity.firstResponseAt === message.queuedAt ? { firstResponseAt: sent.length ? Math.min(...sent) : undefined } : {}),
+    ...(opportunity.lastOutboundAt === message.queuedAt ? { lastOutboundAt: sent.length ? Math.max(...sent) : undefined } : {}),
+  });
+}
+
+/**
  * A message in a Sales conversation did not go, or nobody knows whether it did. The agent's action is
  * marked, reminders stop (a second message to an address that just failed helps nobody), and the
  * opportunity goes to a person with what happened. An unconfirmed send is never repeated by the agent.
@@ -308,6 +323,7 @@ export async function afterSalesMessage(ctx: MutationCtx, message: Doc<"messages
     .first();
   const action = entry?.actionId ? await ctx.db.get(entry.actionId) : null;
   const unknown = message.status === "unconfirmed";
+  if (!unknown) await takeBack(ctx, opportunity, message);
   const why = message.problem ?? (unknown ? "It is not known whether the message went." : "The message was not delivered.");
   if (action && action.status === "sent") await ctx.db.patch(action._id, { status: "failed", result: unknown ? `Unknown. ${why}` : `Not delivered. ${why}`, updatedAt: Date.now() });
   const scheduled = await ctx.db

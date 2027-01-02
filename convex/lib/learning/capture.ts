@@ -64,7 +64,7 @@ export async function captureFollowUp(ctx: QueryCtx, companyId: Id<"companies">,
   const published = live ? await publishedByKey(ctx, companyId, live.visit.serviceKey) : null;
   const version = live ? await ctx.db.get(live.visit.versionId) : null;
 
-  const inbound = (await ctx.db.query("salesMessages").withIndex("by_company_opportunity", (q) => q.eq("companyId", companyId).eq("opportunityId", row._id).lte("at", asOf)).order("desc").take(30)).find((m) => m.direction === "in");
+  const inbound = (await ctx.db.query("salesMessages").withIndex("by_company_opportunity", (q) => q.eq("companyId", companyId).eq("opportunityId", row._id).lte("at", asOf)).order("desc").take(30)).find((m) => m.direction === "in" && m.author.kind === "customer");
   const question = live?.question && live.question.at <= asOf ? live.question : null;
 
   const reader = { kind: "agent" as const, agent: "sales" as const, audience: "external" as const };

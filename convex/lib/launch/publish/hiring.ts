@@ -19,7 +19,8 @@ const SLUG: Record<Line, string> = { residential: "home-cleaner", commercial: "c
 
 /** A role made for this line by a launch, or one the Owner already opened to the public for only this kind of work. */
 async function roleOf(env: Env, line: Line): Promise<Doc<"hiringNeeds"> | null> {
-  const rows = await env.ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", env.ctx.companyId)).take(300);
+  const rows: Doc<"hiringNeeds">[] = [];
+  for (const status of ["open", "paused", "draft"] as const) rows.push(...(await env.ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", env.ctx.companyId).eq("status", status)).take(200)));
   const ours = rows.find((row) => row.launchLine === line && row.status !== "closed");
   if (ours) return ours;
   const other = line === "residential" ? "commercial" : "residential";

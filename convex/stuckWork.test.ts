@@ -39,6 +39,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("looks for one kind of work after another, never all in the same moment, and is done within half a minute", async () => {
+  // On a real backend, 45 of them started together ran out of the second each has, and a lost answer went on saying it was being written.
+  const t = start();
+  await company(t, "owner-s", "Maple Cleaning");
+  await settle(t);
+  await t.mutation(internal.stuckWork.sweep, {});
+  const looks = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "stuckWork:look" && row.state.kind === "pending").map((row) => row.scheduledTime));
+  expect(looks.length).toBeGreaterThan(40);
+  expect(new Set(looks).size).toBe(looks.length);
+  expect(Math.max(...looks) - Date.now()).toBeLessThan(30_000);
+  await settle(t);
+});
+
 async function onPlan(plan: "operate" | "essentials" = "operate") {
   const t = start();
   const owner = await company(t, "owner-s", "Maple Cleaning");

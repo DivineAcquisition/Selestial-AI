@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -356,8 +356,11 @@ describe("Operations incidents", () => {
     const t = start();
     const health = (inMinutes = 0) => t.run((ctx) => selfCheck(ctx, Date.now() + inMinutes * MINUTE));
     const added = (ctx: MutationCtx) => ctx.db.query("monitorChecks").withIndex("by_check", (q) => q.eq("check", "form_verification")).first();
+    // The checks follow one another for a few seconds.
+    vi.useFakeTimers({ now: Date.now() });
     await t.mutation(internal.operations.tick, {});
-    await t.finishAllScheduledFunctions(() => undefined);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
 
     // Just deployed: the tick hasn't met the new check yet.
     await t.run(async (ctx) => ctx.db.delete((await added(ctx))!._id));

@@ -111,7 +111,7 @@ It needs `CONVEX_DEV_URL` and `CONVEX_DEV_DEPLOY_KEY`, and the backend must have
 races. The transactions, conflicts and scheduler are the real ones; the times are one machine's.
 
 ```bash
-env -u CONVEX_DEPLOY_KEY CONVEX_AGENT_MODE=anonymous npx convex dev --once   # then set the settings above, with SANDBOX=on
+env -u CONVEX_DEPLOY_KEY CONVEX_AGENT_MODE=anonymous npx convex dev --once   # then set the settings above, with SANDBOX=on, SANDBOX_DEPLOYMENT=local and LINK_ORIGIN (any .test address)
 node tests/backend/hiring.mjs flow,races --local
 ```
 

@@ -1,6 +1,6 @@
 /**
- * The two services the agents' work calls, answered on this machine under their own names over HTTPS: the model
- * (openrouter.ai) and billing (api.useautumn.com). The backend's container is told to find them here, so the product's own
+ * The services the agents' work calls, answered on this machine under their own names over HTTPS: the model (openrouter.ai,
+ * and api.anthropic.com for the Inbox's writing help) and billing (api.useautumn.com). The backend's container is told to find them here, so the product's own
  * adapters, timeouts, retries and error handling are what runs. Nothing is forwarded to the real services, except the
  * model's calls in the `live` phase, up to a spending limit.
  */
@@ -70,6 +70,8 @@ export function standins(options: { key: string; cert: string; host: string; por
   const faults: Faults = { ...CALM };
   /** Dollars the real model may cost in this run, and what it has. Null: the script answers. */
   const live: { limit: number; spent: number; tokens: number } | null = options.live ? { limit: options.live, spent: 0, tokens: 0 } : null;
+  /** The Inbox's writing help: how long an answer takes, and how many were asked for and given. */
+  const writer = { takes: 1500, asked: 0, answered: 0 };
   const model = { calls: 0, failed: 0, atOnce: 0, most: 0, byAgent: {} as Record<string, number>, refused: {} as Record<string, number>, unread: [] as string[] };
   let ids = 0;
   const server = createServer({ key: readFileSync(options.key), cert: readFileSync(options.cert) }, (request, response) => {
@@ -119,6 +121,13 @@ export function standins(options: { key: string; cert: string; host: string; por
       live.tokens += Number(/"(?:prompt_tokens|input_tokens)":\s*(\d+)/.exec(text)?.[1] ?? 0);
       return { status: out.status, body: text, type: out.headers.get("content-type") ?? undefined };
     }
+    if (host.startsWith("api.anthropic.com") && url.startsWith("/v1/messages")) {
+      writer.asked++;
+      await new Promise((resolve) => setTimeout(resolve, writer.takes));
+      writer.answered++;
+      const said = JSON.stringify({ ok: true, text: "Thanks for writing. We will look into it and get back to you today.", why: "" });
+      return { status: 200, body: JSON.stringify({ id: `msg_${++ids}`, type: "message", role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 200, output_tokens: 40 } }) };
+    }
     if (!host.startsWith("openrouter.ai") || !url.startsWith("/api/v1/chat/completions")) return { status: 404, body: JSON.stringify({ error: { message: `Not stood in for: ${host}${url}` } }) };
     model.calls++;
     model.atOnce++;
@@ -147,6 +156,7 @@ export function standins(options: { key: string; cert: string; host: string; por
     billing,
     faults,
     model,
+    writer,
     live,
     set: (next: Partial<Faults>) => void Object.assign(faults, next),
     start: () => new Promise<void>((resolve) => server.listen(options.port, options.host, resolve)),

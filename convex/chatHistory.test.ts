@@ -179,6 +179,100 @@ describe("one history", () => {
     expect((await as.query(api.agentChat.thread, { companyId, threadId: two.threadId }))!.messages.map((row) => row.text)).toEqual(["Who covers Monday?"]);
   });
 
+  it("says when a long conversation goes further back than is shown, and shows more when asked", async () => {
+    const { t, as, companyId, memberId } = await setup();
+    const threadId = await chat(t, companyId, memberId, "dispatch", "A long one", NOW);
+    const conversationId = await general(t, companyId, memberId, "Longer", NOW);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 300; i += 1) await ctx.db.insert("agentThreadMessages", { companyId, threadId, role: "user", memberId, text: `Message ${i}`, createdAt: NOW + i });
+      for (let i = 0; i < 301; i += 1) await ctx.db.insert("chatMessages", { companyId, conversationId, seq: i, role: "user", status: "complete", text: `Message ${i}`, createdAt: NOW + i });
+    });
+    const agentChat = async (show?: number) => (await as.query(api.agentChat.thread, { companyId, threadId, ...(show ? { show } : {}) }))!;
+    const first = await agentChat();
+    expect([first.messages.length, first.messages[0].text, first.messages.at(-1)!.text, first.earlier]).toEqual([60, "Message 240", "Message 299", "more"]);
+    const more = await agentChat(120);
+    expect([more.messages.length, more.messages[0].text, more.earlier]).toEqual([120, "Message 180", "more"]);
+    // However much is asked for, it stops somewhere, and says so.
+    const most = await agentChat(100_000);
+    expect([most.messages.length, most.earlier]).toEqual([240, "older"]);
+    const company = await as.query(api.chat.thread, { companyId, conversationId });
+    expect([company.messages.length, company.messages[0].text, company.earlier]).toEqual([300, "Message 1", "more"]);
+    const whole = await as.query(api.chat.thread, { companyId, conversationId, show: 600 });
+    expect([whole.messages.length, whole.messages[0].text, whole.earlier]).toEqual([301, "Message 0", null]);
+  });
+
+  it("deletes all of a deleted chat, with the files attached in it, and keeps one another record came to hold", async () => {
+    const { t, as, companyId, memberId } = await setup();
+    const threadId = await chat(t, companyId, memberId, "marketing", "With pictures", NOW);
+    const other = await chat(t, companyId, memberId, "marketing", "Another", NOW);
+    const { sent, kept, others } = await t.run(async (ctx) => {
+      const store = async (words: string) => {
+        const storageId = await ctx.storage.store(new Blob([words], { type: "text/plain" }));
+        await ctx.db.insert("agentChatFiles", { companyId, memberId, storageId, createdAt: NOW });
+        return storageId;
+      };
+      const sent: Id<"_storage">[] = [];
+      for (let i = 0; i < 1_300; i += 1) {
+        const images = i % 100 === 0 ? [await store(`file ${i}`)] : [];
+        sent.push(...images);
+        await ctx.db.insert("agentThreadMessages", { companyId, threadId, role: "user", memberId, text: `Message ${i}`, ...(images.length ? { images } : {}), createdAt: NOW + i });
+      }
+      const kept = sent[3];
+      await ctx.db.insert("mediaAssets", { companyId, kind: "image", origin: "original", storageId: kept, contentType: "image/png", size: 10, label: "Our van", createdAt: NOW });
+      const others = await store("someone else's");
+      await ctx.db.insert("agentThreadMessages", { companyId, threadId: other, role: "user", memberId, text: "Mine stays", images: [others], createdAt: NOW });
+      return { sent, kept, others };
+    });
+    await as.mutation(api.agentChat.remove, { companyId, threadId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const left = await t.run(async (ctx) => {
+      const exists = async (id: Id<"_storage">) => (await ctx.db.system.get(id)) !== null;
+      return {
+        messages: (await ctx.db.query("agentThreadMessages").collect()).map((row) => row.text),
+        claims: (await ctx.db.query("agentChatFiles").collect()).map((row) => row.storageId),
+        files: (await Promise.all(sent.map(async (id) => ((await exists(id)) ? [id] : [])))).flat(),
+        other: await exists(others),
+      };
+    });
+    expect(left).toEqual({ messages: ["Mine stays"], claims: [others], files: [kept], other: true });
+  });
+
+  it("keeps a picture sent in two chats until the last of them is deleted", async () => {
+    const { t, as, companyId, memberId } = await setup();
+    resetMockAgentLLM([{ text: "Seen." }, { text: "Seen again." }]);
+    const picture = (at: number) =>
+      t.run(async (ctx) => {
+        const storageId = await ctx.storage.store(new Blob(["a picture"], { type: "text/plain" }));
+        await ctx.db.insert("agentChatFiles", { companyId, memberId, storageId, createdAt: at });
+        return storageId;
+      });
+    const exists = (id: Id<"_storage">) => t.run(async (ctx) => (await ctx.db.system.get(id)) !== null);
+    const remove = async (threadId: Id<"agentThreads">) => {
+      await as.mutation(api.agentChat.remove, { companyId, threadId });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    };
+    const sent = await picture(Date.now());
+    const first = await as.mutation(api.agentChat.send, { companyId, agent: "marketing", text: "Our van", images: [sent] });
+    const second = await as.mutation(api.agentChat.send, { companyId, agent: "marketing", text: "Our van", images: [sent] });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await remove(first.threadId);
+    expect(await exists(sent)).toBe(true);
+    await remove(second.threadId);
+    expect(await exists(sent)).toBe(false);
+
+    // One sent before its chats were kept with it.
+    const older = await picture(NOW);
+    const one = await chat(t, companyId, memberId, "marketing", "One", NOW);
+    const two = await chat(t, companyId, memberId, "marketing", "Two", NOW);
+    await t.run(async (ctx) => {
+      for (const threadId of [one, two]) await ctx.db.insert("agentThreadMessages", { companyId, threadId, role: "user", memberId, text: "Our van", images: [older], createdAt: NOW + 1 });
+    });
+    await remove(one);
+    expect(await exists(older)).toBe(true);
+    await remove(two);
+    expect(await exists(older)).toBe(false);
+  });
+
   it("keeps the team's updates apart: said to be shared, read by each person on their own, private when answered", async () => {
     const { t, as, companyId } = await setup();
     const manager = await addMember(t, as, companyId, "manager-a", "manager");

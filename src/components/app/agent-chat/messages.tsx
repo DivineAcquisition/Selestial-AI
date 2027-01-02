@@ -13,6 +13,7 @@ import { FileHold } from "@/components/app/file-hold";
 import { useNow } from "@/components/app/use-now";
 import { FileText, MapPin, Paperclip } from "@/components/icons";
 import { Arrivals, Arrive } from "@/components/motion/arrive";
+import { Button } from "@/components/ui/button";
 import { saidAt } from "@/lib/app/chat/history";
 
 import type { Agent } from "../../../../convex/lib/statuses";
@@ -29,6 +30,22 @@ export function Time({ at }: { at: number }) {
     <time dateTime={new Date(at).toISOString()} className="text-xs text-muted-foreground tabular-nums">
       {saidAt(at, now, timezone)}
     </time>
+  );
+}
+
+/** Above a long conversation: the way to what came before, or that it goes further back than a chat shows. */
+export function Earlier({ state, loading, onShow }: { state: "more" | "older" | null | undefined; loading?: boolean; onShow?: () => void }) {
+  if (!state) return null;
+  return (
+    <div className="flex justify-center pt-4">
+      {state === "more" && onShow ? (
+        <Button size="sm" variant="ghost" onClick={onShow} disabled={loading}>
+          {loading ? "Loading…" : "Show earlier messages"}
+        </Button>
+      ) : (
+        <p className="text-sm text-muted-foreground">This chat goes further back than is shown here.</p>
+      )}
+    </div>
   );
 }
 
@@ -111,7 +128,7 @@ const STATUS: Record<string, string> = { queued: "is starting on it.", running: 
 /** The agents' shared work a message belongs to, when it does. */
 const sharedOf = (message: Message): string | null => message.collabId ?? message.run?.collabId ?? null;
 
-export function AgentMessages({ view }: { view: ThreadView }) {
+export function AgentMessages({ view, loading, onEarlier }: { view: ThreadView; /** Earlier messages are on their way. */ loading?: boolean; onEarlier?: () => void }) {
   const last = view.messages.findLast((message) => message.run)?.run;
   // One card for each piece of shared work, under the latest thing said about it: never the same one twice in a chat.
   const latest = new Map(view.messages.flatMap((message) => (sharedOf(message) ? [[sharedOf(message)!, message.id] as const] : [])));
@@ -125,6 +142,7 @@ export function AgentMessages({ view }: { view: ThreadView }) {
   };
   return (
     <Arrivals key={view.id} fresh={view.messages.length === 1 && (last?.status === "queued" || last?.status === "running")}>
+      <Earlier state={view.earlier} loading={loading} onShow={onEarlier} />
       <ol className="grid gap-7 py-6">
         {view.messages.map((message) => (
           <li key={message.id} className="grid gap-7">

@@ -374,6 +374,7 @@ export const Composer = forwardRef<
               <AiMenu
                 available={ai.available}
                 why={ai.why}
+                skips={thread.assistSkips}
                 hasText={body.trim().length > 0}
                 onPick={(kind) => void run(() => assist({ companyId, conversationId, kind, ...(body.trim() ? { draft: body } : {}) }))}
               />
@@ -523,7 +524,7 @@ function SavedReplies({ replies, onPick, onSave, onRemove, canSave, canManage }:
   );
 }
 
-function AiMenu({ available, why, hasText, onPick }: { available: boolean; why: string | null; hasText: boolean; onPick: (kind: (typeof AI_KINDS)[number]["kind"]) => void }) {
+function AiMenu({ available, why, skips, hasText, onPick }: { available: boolean; why: string | null; skips: boolean; hasText: boolean; onPick: (kind: (typeof AI_KINDS)[number]["kind"]) => void }) {
   return (
     <Menu.Root>
       <Menu.Trigger className={cn(trigger, "text-brand-300")} aria-label="Writing help" title="Writing help">
@@ -534,6 +535,7 @@ function AiMenu({ available, why, hasText, onPick }: { available: boolean; why: 
           <Menu.Popup className={popup}>
             <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">Writing help</p>
             {!available ? <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">{why ?? "Writing help isn't available right now."}</p> : null}
+            {available && skips ? <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">It leaves out some HighLevel messages shown here: that HighLevel account isn&apos;t connected now, or they are with another contact on this number.</p> : null}
             {AI_KINDS.map((k) => (
               <Menu.Item key={k.kind} className={item} disabled={!available || (k.needsText && !hasText)} onClick={() => onPick(k.kind)}>
                 <span className="text-strong">{k.label}</span>

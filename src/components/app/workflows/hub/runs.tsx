@@ -6,7 +6,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { EmptyState, ListSearch, NoMatches } from "@/components/app/agentic";
 import { RecordBeside } from "@/components/app/records/beside";
@@ -174,6 +174,9 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
   const { ask, element } = useConfirm();
   const acting = useRun();
   const [said, setSaid] = useState<string | null>(null);
+  /** The step chosen in its path: what happened at it is marked and brought into view. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const happened = useRef<HTMLOListElement>(null);
   if (run === undefined) return <Skeleton className="m-4 h-64 rounded-xl" />;
   const act = (choice: "retry" | "skip" | "hold") => void acting.run(async () => setSaid((await decide({ companyId, runId, choice })).words));
   const end = () =>
@@ -187,6 +190,12 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
     });
   const path = run.definition ? pathOf(run.definition, run.steps.map((step) => ({ stepId: step.stepId ?? null, exit: step.exit }))) : null;
   const { can } = run;
+  const at = (stepId: string) => run.steps.filter((step) => step.stepId === stepId);
+  const pick = (stepId: string) => {
+    setPicked(stepId);
+    const last = at(stepId).at(-1);
+    if (last) happened.current?.querySelector(`[data-entry="${last.id}"]`)?.scrollIntoView({ block: "center" });
+  };
   return (
     <div className="grid gap-5 p-4" data-testid="run-detail">
       <header className="grid gap-1.5">
@@ -242,9 +251,9 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
       ) : null}
       <section aria-label="What happened" className="grid gap-2">
         <h3 className="text-sm font-semibold text-strong">What happened</h3>
-        <ol className="grid gap-3">
+        <ol ref={happened} className="grid gap-3">
           {run.steps.map((step) => (
-            <li key={step.id} className="grid gap-0.5 border-s-2 border-border ps-3 text-sm">
+            <li key={step.id} data-entry={step.id} aria-current={picked !== null && step.stepId === picked ? "step" : undefined} className="grid gap-0.5 border-s-2 border-border ps-3 text-sm aria-[current=step]:border-brand-500 aria-[current=step]:bg-muted">
               <time dateTime={new Date(step.at).toISOString()} className="text-xs text-muted-foreground tabular-nums">
                 {stamp(step.at, timezone)}
               </time>
@@ -273,8 +282,11 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
       {run.definition && path ? (
         <section aria-label="Its path" className="grid gap-1">
           <h3 className="text-sm font-semibold text-strong">Its path through version {run.revision}</h3>
+          <p role="status" className="text-xs text-muted-foreground">
+            {picked === null ? "Choose a step to see what happened there." : at(picked).length ? "What happened there is marked above." : "Nothing is recorded at that step for this one."}
+          </p>
           <div className="-mx-4">
-            <Outline definition={run.definition} selected={null} onSelect={() => undefined} canEdit={false} onAdd={() => undefined} onMove={() => undefined} onCopy={() => undefined} onRemove={() => undefined} marks={NO_MARKS} locked={[]} changed={[]} run={run.endedAt ? { ...path, here: null } : path} className="pb-4" />
+            <Outline definition={run.definition} selected={picked} onSelect={pick} canEdit={false} onAdd={() => undefined} onMove={() => undefined} onCopy={() => undefined} onRemove={() => undefined} marks={NO_MARKS} locked={[]} changed={[]} run={run.endedAt ? { ...path, here: null } : path} className="pb-4" />
           </div>
         </section>
       ) : null}
