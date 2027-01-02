@@ -51,7 +51,7 @@ export const audit = internalQuery({
       if (!row.customerId) { unfiled += 1; continue; }
       if (!names.has(row.customerId)) names.set(row.customerId, (await ctx.db.get(row.customerId) as { name: string } | null)?.name ?? null);
       const whose = /#(\d+)/.exec(row.body ?? row.text ?? row.evidence ?? "")?.[1];
-      if (names.get(row.customerId) !== `Person ${whose}`) wrong += 1;
+      if (names.get(row.customerId) !== `P${String(whose).padStart(6, "0")}`) wrong += 1;
     }
     return { count: page.page.length, wrong, unfiled, kinds: args.table === "importedFindings" ? page.page.map((row: { kind: string }) => row.kind) : [], cursor: page.isDone ? null : page.continueCursor };
   },

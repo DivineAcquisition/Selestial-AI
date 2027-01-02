@@ -25,6 +25,8 @@ const LEASE = 5 * MINUTE;
 const PAGES_PER_SYNC = 5;
 /** The most pages read when every one so far is at the window's first moment (a bulk send stamped all at once). */
 const MAX_PAGES_PER_SYNC = 50;
+/** Messages written in one change. A page of a hundred took half the second a change may run, in a company with 5,000 clients. */
+const MESSAGES_PER_WRITE = 50;
 /** Re-read this far behind the cursor: HighLevel can add a message with a slightly earlier time. Duplicates change nothing. */
 const OVERLAP = 10 * MINUTE;
 /** Transcriptions looked for per sync: a busy day's calls, well inside HighLevel's 100 requests per 10 seconds. */
@@ -145,6 +147,11 @@ export const syncBegin = internalMutation({
   },
 });
 
+/** One page's messages, a part at a time, in order. Stopped between two parts, the next sync reads the page again and adds only what is missing. */
+async function applyPage(ctx: ActionCtx, connectionId: Id<"highlevelConnections">, messages: HighLevelMessage[]) {
+  for (let i = 0; i < messages.length; i += MESSAGES_PER_WRITE) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId, messages: messages.slice(i, i + MESSAGES_PER_WRITE), transcripts: [] });
+}
+
 export const syncApply = internalMutation({
   args: { connectionId: v.id("highlevelConnections"), messages: v.array(messageValidator), transcripts: v.array(v.object({ messageId: v.string(), sentences: v.array(sentenceValidator) })) },
   handler: async (ctx, args) => {
@@ -236,7 +243,7 @@ async function readWindow(ctx: ActionCtx, connectionId: Id<"highlevelConnections
     do {
       const page = await api.exportMessages(locationId, { channel, from: window.from, to: window.to, cursor });
       const usable: HighLevelMessage[] = page.messages.filter((m) => m.kind !== "other" && m.occurredAt >= window.from && m.occurredAt < window.to);
-      if (usable.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId, messages: usable, transcripts: [] });
+      await applyPage(ctx, connectionId, usable);
       read += usable.length;
       for (const m of page.messages) last = Math.max(last, m.occurredAt);
       cursor = page.next ?? undefined;
@@ -380,7 +387,7 @@ export async function refreshConversation(ctx: ActionCtx, companyId: Id<"compani
     for (let page = 0; page < REFRESH_PAGES; page += 1) {
       const got = await api.messages(plan.conversationId, after);
       const usable = got.messages.filter((m) => m.kind !== "other");
-      if (usable.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId: plan.connectionId, messages: usable, transcripts: [] });
+      await applyPage(ctx, plan.connectionId, usable);
       if (!got.next) break;
       after = got.next;
     }

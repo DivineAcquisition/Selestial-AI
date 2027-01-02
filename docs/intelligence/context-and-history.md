@@ -85,3 +85,32 @@ files in `convex/` ending `.test.ts`; without one it is `contextScenarios`.
 | 28 | "What did you learn?" | `28.` |
 | 29 | Nothing acts because of history | `1, 29.`: 14 kinds of record counted before and after |
 | 30 | Interrupted, then taken up | `30.` |
+
+## What it costs
+
+**Reading a past costs no AI.** Conversations, notes, matching and findings are read with fixed rules, so 500 or 25,000 contacts, with
+any number of messages, cost $0.00 of the company's monthly AI limit ($45.00 in practice, $50.00 at most:
+[the monthly AI limit](../economics/11-ai-ceiling.md)).
+
+| What comes in | AI cost of reading it |
+|---|---|
+| 500 contacts | $0.00 |
+| 5,000 contacts | $0.00 |
+| 25,000 contacts | $0.00 |
+| 100,000 messages | $0.00 |
+
+What does cost is an agent's work being told more at its start: at most about 3,200 characters, near 800 tokens (an estimate at 4
+characters a token). At the price the limit uses for the usual model ($2.00 a million tokens read), that is $0.0016 each time it is read.
+
+| An ordinary month on Operate (700 pieces of agent work, as `docs/economics` simulates) | Added |
+|---|---|
+| Read once for each piece of work | $1.12 |
+| Read again at each of 5 turns, with no caching | $5.60 |
+
+Both are worked out, not measured on real use. The monthly limit holds either way: past it, AI stops and history, matching and
+findings go on working. The Owner's questions in Company Chat cost what a question there always does.
+
+HighLevel allows 100 requests in 10 seconds and 200,000 a day for a sub-account. Notes and tags take 2 requests for each client, plus 1
+each for opportunities and appointments. 25,000 matched clients are 100,000 requests: under one day's allowance, but at least three
+hours, and in practice most of a day. 100,000 messages are about 1,000 to 2,000 requests.
+

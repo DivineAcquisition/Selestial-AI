@@ -9,4 +9,6 @@ trap 'rm -rf "$copy"' EXIT
 cp -r "$root/convex" "$root/billing" "$root/package.json" "$root/convex.json" "$root/tsconfig.json" "$copy/"
 ln -s "$root/node_modules" "$copy/node_modules"
 sed 's#"../../convex/#"./#' "$root/tests/context/contextSandbox.ts" > "$copy/convex/contextSandbox.ts"
+# No clockwork: a sweep would find that these made-up connections have no credential and end them part way through the run.
+printf 'import { cronJobs } from "convex/server";\n\nexport default cronJobs();\n' > "$copy/convex/crons.ts"
 cd "$copy" && npx convex deploy --yes --typecheck disable --codegen disable

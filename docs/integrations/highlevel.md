@@ -17,7 +17,7 @@ Status: **phases 2 and 3 built (shared connection, reading, setup page), mocked 
 | Where owners work | **HighLevel stays their inbox.** Selestial shows findings, proposed and completed actions, with a link back to the HighLevel conversation. No second inbox. |
 | Records in the first release | **The Owner picks in setup**: texts, emails and call transcripts with their contacts (always), plus opportunities and appointments (optional). |
 | Agents | **All of them**: Sales, Dispatch, Customer Care, Quality, Retention, Recruiter. The Owner can switch each off. Recruiter only ever receives applicant and hiring communications. |
-| History | **30 days, context only.** Imported history informs agents; it never creates tasks, cases or messages. |
+| History | **30 days, context only.** Imported history informs agents; it never creates tasks, cases or messages. January 2, 2027: an Owner can choose 90 days or a year instead, or read further back later. 30 days stays the default. |
 | Contacts that match nobody | **A text goes to Sales as a new inquiry** (December 30, 2026; until then held for review). Everything else, and a contact matching several records, is held for review: the Owner links or dismisses, and the choice is remembered for that HighLevel contact. |
 | A message sent from HighLevel (person or workflow) | **Agents pause in that conversation until handed back**, and anything queued there is cancelled. Same rule as Quo today (`convex/lib/quo/events.ts`). |
 | HighLevel workflows | **Trust the permission levels.** Selestial cannot see or pause HighLevel workflows; the Owner turns off overlapping ones. Setup says so plainly. |
@@ -122,11 +122,29 @@ From HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and l
   were read on a real sub-account. No agent reply has been seen going out through it yet.
 - **A contact waiting for review is matched again on each new message**, so a client added or imported after the contact
   was first seen is recognised the next time they write.
+- **It is also looked at again after clients are added or imported**, and the other way round: a contact that matched one client goes back
+  to a person when a second client with the same number exists and they write (`rematch`, `contactFor`).
 - **Unconfirmed:**
   - whether HighLevel has stopped sending the retired RSA `X-WH-Signature`;
   - which scope enables appointment webhooks;
   - the transcription response's top-level shape;
   - whether every workflow message carries `source: "workflow"`.
+
+## Notes, tags and readiness (January 2, 2027)
+
+Built and tested against the stand-in only. See [what agents know from before](../intelligence/context-and-history.md).
+
+- **Notes and tags** of matched clients are read when the Owner chooses them, with the opportunities and appointments already chosen
+  (`convex/highlevelRecords.ts`): 25 clients at a time, again each week while they are in touch, and stopped with the connection.
+  Selestial's own notes and tags are left out. They are to read: an appointment there is not a visit, a tag is not permission.
+- **Custom fields aren't read.** Their definitions can't be read with the permissions the app asks for, and a value without its name
+  can't be used safely.
+- **Notices for notes, tags, opportunities and appointments** are handled when the Marketplace app is subscribed to them
+  (`NoteCreate`, `ContactTagUpdate`, `OpportunityUpdate`, `AppointmentUpdate` and the others in `lib/highlevel/records.ts`). Until then the weekly reading finds changes.
+- **"Ready" is counted, never assumed** (`lib/highlevel/readiness.ts`): access, reading and agents are shown apart.
+- **People are looked up once in a call** (`scanned` in `lib/compliance/recipients.ts`). Before, each new contact in a page of 100
+  messages read the company's people again. Found by the volume run: a company with about 320 clients or more could have had a page too
+  large for one call, and its history would have stopped there.
 
 ## Phase 2: what was built
 

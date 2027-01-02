@@ -9,6 +9,8 @@ triggers that start runs. This layer owns what connects the agents: business sit
 agents, decision records, routing runs to a reasoning level, and the check before a run may continue. It calls the
 runtime's exports and never edits its files or tables.
 
+What each agent knows of a client's past, and may never assume, is in [context-and-history.md](context-and-history.md).
+
 ## Status
 
 | Capability | State |

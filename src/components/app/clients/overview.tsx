@@ -84,8 +84,8 @@ export function OverviewTab({ profile }: { profile: Profile }) {
         </div>
       )}
       {needs.length ? <Needs items={needs} customerId={profile.id} most={3} /> : null}
-      <ClientNotes customerId={profile.id} />
       <Doors profile={profile} waiting={latest?.waiting} />
+      <ClientNotes customerId={profile.id} />
       {actions.dialogs}
     </div>
   );
