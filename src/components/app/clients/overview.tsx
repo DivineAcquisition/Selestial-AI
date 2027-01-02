@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import { useDetail } from "@/components/app/detail-panel";
 import { ClientHead, CrewFaces, Day, Doors, FIGURE, Heading, AgentFace, linkText } from "./look";
+import { ClientNotes } from "./imported-notes";
 import { NotYet } from "./not-yet";
 import type { Summary, Visit } from "./parts";
 import { useClientActions, useListHref, type ClientActions, type Profile } from "./profile";
@@ -83,6 +84,7 @@ export function OverviewTab({ profile }: { profile: Profile }) {
         </div>
       )}
       {needs.length ? <Needs items={needs} customerId={profile.id} most={3} /> : null}
+      <ClientNotes customerId={profile.id} />
       <Doors profile={profile} waiting={latest?.waiting} />
       {actions.dialogs}
     </div>

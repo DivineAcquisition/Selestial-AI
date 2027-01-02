@@ -304,6 +304,8 @@ export const historyProgress = internalMutation({
     if (!connection?.history || connection.history.state !== "running") return null;
     const history = { ...connection.history, cursor: args.cursor, read: connection.history.read + args.read, at: Date.now(), ...(args.done || args.failed ? { state: args.failed ? ("failed" as const) : ("done" as const), finishedAt: Date.now() } : {}) };
     await ctx.db.patch(connection._id, { history });
+    // The clients it found have notes and records to read: now, not at the next sweep.
+    if (args.done && readsRecords(connection)) await ctx.scheduler.runAfter(0, internal.highlevelRecords.run, { connectionId: connection._id });
     return null;
   },
 });

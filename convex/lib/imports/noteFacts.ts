@@ -60,7 +60,7 @@ function windowOf(text: string): string | null {
   if (!days.length && !part && !clock) return null;
   // A day by itself is when something happened as often as when they like to be cleaned: it needs a word of wanting, or a habit.
   const wanted = /\b(?:prefers?|preferred|likes?|wants?|only|best|always|usually|every|must be|has to be|needs?|schedule|clean(?:ed|ing|s)? (?:on|every))\b/i.test(text);
-  const habit = days.some((day) => /s$/i.test(day) && day.length > 4);
+  const habit = days.some((day) => /s$/i.test(day) && day.length > 4) || /\b(?:mornings|afternoons|evenings)\b/i.test(text);
   if (!wanted && !habit && !/\bonly\b/i.test(text)) return null;
   if (/\b(?:called|emailed|texted|spoke|left (?:a )?(?:message|voicemail)|complained|paid|cancel+ed)\b/i.test(text)) return null;
   return tidy([NEGATED.test(text) && !/\bno later\b/i.test(text) ? "Not" : "", days.join(", "), part ?? "", clock ?? ""].filter(Boolean).join(" "));

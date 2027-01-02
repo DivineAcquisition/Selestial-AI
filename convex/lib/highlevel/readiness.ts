@@ -4,6 +4,7 @@
  * the agents rely on it. The setup screen, Integrations and the agents themselves (`historyGap`) all read this.
  */
 import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { CAPABILITY_STATES } from "./schema";
 
 type Connection = Pick<Doc<"highlevelConnections">, "status" | "problem" | "setup" | "history" | "capabilities" | "readFrom" | "connectedAt" | "lastSuccessAt" | "failures" | "syncPartial" | "recordsRun">;
@@ -119,4 +120,15 @@ export function historyGap(connection: Connection, timezone: string, now: number
   if (now - last > BEHIND_MS) return { unfinished: true, words: "HighLevel hasn't answered for a while, so its latest messages may be missing." };
   const from = connection.readFrom;
   return { unfinished: false, words: `What was said in HighLevel before ${day(from, timezone)} isn't included: that is as far back as the Owner chose to read.` };
+}
+
+/** The most matched clients counted as still to be read. Past it, the number only says "at least". */
+const WAITING = 500;
+
+/** How ready this connection really is, counted from what has been read. Also shown on Integrations. */
+export async function readinessFor(ctx: QueryCtx | MutationCtx, connection: Doc<"highlevelConnections">, review?: number) {
+  const now = Date.now();
+  const inReview = review ?? (await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", connection.companyId).eq("state", "review")).take(100)).length;
+  const due = connection.setup.records && connection.setup.activatedAt !== undefined ? await ctx.db.query("highlevelContacts").withIndex("by_connection_records_due", (q) => q.eq("connectionId", connection._id).gt("recordsDueAt", 0).lte("recordsDueAt", now)).take(WAITING) : [];
+  return readinessOf(connection, { review: inReview, waiting: due.filter((row) => row.recordsReadAt === undefined).length }, now);
 }

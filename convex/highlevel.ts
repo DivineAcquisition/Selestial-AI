@@ -21,7 +21,7 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installedLocations, installUrlFor, locationTokenFrom, refreshTokens, type HighLevelApp, type HighLevelTokens } from "./lib/highlevel/client";
-import { readinessOf } from "./lib/highlevel/readiness";
+import { readinessFor } from "./lib/highlevel/readiness";
 import { DEFAULT_SETUP, HIGHLEVEL_AGENTS, HISTORY_CHOICES, HISTORY_DAYS, UNKNOWN_CAPABILITIES, type HighLevelCapabilities } from "./lib/highlevel/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { highlevelNumber, newTextRoute, pinToOwnNumber, quoConnectionOf } from "./lib/quo/route";
@@ -916,17 +916,6 @@ export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: stri
   retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "messages" },
   recruiter: { name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 };
-
-/** The most matched clients counted as still to be read. Past it, the number only says "at least". */
-const WAITING = 500;
-
-/** How ready this connection really is, counted from what has been read. Also shown on Integrations. */
-export async function readinessFor(ctx: QueryCtx | MutationCtx, connection: Connection, review?: number) {
-  const now = Date.now();
-  const inReview = review ?? (await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", connection.companyId).eq("state", "review")).take(100)).length;
-  const due = connection.setup.records && connection.setup.activatedAt !== undefined ? await ctx.db.query("highlevelContacts").withIndex("by_connection_records_due", (q) => q.eq("connectionId", connection._id).gt("recordsDueAt", 0).lte("recordsDueAt", now)).take(WAITING) : [];
-  return readinessOf(connection, { review: inReview, waiting: due.filter((row) => row.recordsReadAt === undefined).length }, now);
-}
 
 export const overview = companyQuery({
   args: {},

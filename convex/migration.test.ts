@@ -184,7 +184,10 @@ async function rowsOf(as: As, companyId: Id<"companies">, kind: "customers" | "r
   return (await as.query(api.migration.rows, { companyId, kind, filter: "all", offset: 0, limit: 100 })).rows;
 }
 
-async function prepared() {
+/** The clients file with a Notes column: the note on Dana's row. */
+const withNote = (note: string) => CUSTOMERS.trimEnd().split("\n").map((line, i) => `${line},${i === 0 ? "Notes" : i === 1 ? `"${note}"` : ""}`).join("\n") + "\n";
+
+async function prepared(note?: string) {
   const t = start();
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
   const serviceId = await publish(as, companyId, homeSpec());
@@ -192,7 +195,7 @@ async function prepared() {
   const migrationId = await as.mutation(api.migration.open, { companyId });
   expect(await as.mutation(api.migration.open, { companyId })).toBe(migrationId);
   await as.mutation(api.migration.save, { companyId, revision: 1, source: "jobber", wants: ["customers", "recurring", "bookings"] });
-  await upload(t, as, companyId, "jobber-clients.csv", CUSTOMERS);
+  await upload(t, as, companyId, "jobber-clients.csv", note ? withNote(note) : CUSTOMERS);
   await upload(t, as, companyId, "recurring.csv", RECURRING);
   await upload(t, as, companyId, "bookings.csv", BOOKINGS);
   return { t, as, companyId, serviceId, migrationId };
@@ -885,8 +888,8 @@ describe("Undo, activation review and the completion email", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  async function imported() {
-    const { t, as, companyId, migrationId } = await prepared();
+  async function imported(note?: string) {
+    const { t, as, companyId, migrationId } = await prepared(note);
     const view = (await as.query(api.migration.view, { companyId }))!;
     const serviceId = view.services[0].id;
     await as.mutation(api.migration.mapService, { companyId, name: "Deep Clean", serviceId });
@@ -935,6 +938,20 @@ describe("Undo, activation review and the completion email", () => {
     const importedVisits = after.jobs.filter((j) => j.migration);
     expect(importedVisits.every((j) => j.migration?.held)).toBe(true);
     expect((await as.query(api.migration.activationReview, { companyId }))!.workflows.find((w) => w.id === "plans")!.released).not.toBeNull();
+  });
+
+  it("turns imported notes into suggestions with their words, says how many wait, and takes them back with an undone client", async () => {
+    const { t, as, companyId, migrationId } = await imported("Weekly, prefers Maria. We promised 10% off her next clean.");
+    const found = () => t.run(async (ctx) => ctx.db.query("importedFindings").collect());
+    const rows = await found();
+    expect(rows.map((row) => row.kind).sort()).toEqual(["cleaner", "commitment", "frequency"]);
+    expect(rows.every((row) => row.state === "suggested" && row.source === "migration" && row.migrationId === migrationId)).toBe(true);
+    expect((await as.query(api.migration.report, { companyId }))!.notesToCheck).toBe(3);
+    // The promise gave nothing, and the plan in the file is the only one there is.
+    expect(await t.run(async (ctx) => (await ctx.db.query("invoiceCredits").collect()).length)).toBe(0);
+    await as.mutation(api.migration.undo, { companyId, confirm: true, kinds: ["customers"] });
+    await settle(t);
+    expect(await found()).toEqual([]);
   });
 
   it("undoes untouched records, keeps touched or pre-existing ones with the reason, and never lifts an opt-out", async () => {

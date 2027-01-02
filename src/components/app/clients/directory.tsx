@@ -66,6 +66,7 @@ export function useClientsMenu(overview: Overview | undefined, onBook: () => voi
     { label: "A proposal in Sales", href: "/app/agents/sales/new?mode=proposal&from=clients" },
     { label: "An agreement", href: "/app/agreements/new?mode=selestial" },
     { label: "Bring in a list", href: overview?.canManage ? `${MIGRATION_PATH}?step=files` : MIGRATION_PATH },
+    ...(overview?.canManage ? [{ label: "What your notes say", href: `${CLIENTS_PATH}/imported-notes` }] : []),
     ...(commercial ? [{ label: "Buildings", href: BUILDINGS_PATH }, { label: "Contracts", href: `${CLIENTS_PATH}/contracts` }] : []),
     ...(extra?.supplies ? [{ label: "Supplies", href: `${CLIENTS_PATH}/supplies` }] : []),
     ...(extra?.portfolio ? [{ label: "Portfolio", href: `${CLIENTS_PATH}/portfolio` }] : []),

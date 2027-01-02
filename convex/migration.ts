@@ -1279,7 +1279,8 @@ export const report = managerQuery({
       kinds.push(tally);
     }
     const held = await stillHeld(ctx, migration._id);
-    return { kinds, problems: problems.slice(0, 2000), recent, held, migrationId: migration._id, status: migration.status, releasedAt: migration.releasedAt ?? null };
+    const found = await ctx.db.query("importedFindings").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(1000);
+    return { kinds, problems: problems.slice(0, 2000), recent, notesToCheck: found.filter((row) => row.state === "suggested").length, held, migrationId: migration._id, status: migration.status, releasedAt: migration.releasedAt ?? null };
   },
 });
 

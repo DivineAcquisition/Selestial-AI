@@ -254,6 +254,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", account._id)).take(100)).find((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
     if (known) return { outcome: "linked", table: "properties", id: known._id, reason: `Already an address of ${account.name}` };
     const id = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: account._id, address, kind: kinds(category).property, ...(values.notes ? { crewNotes: values.notes.slice(0, 2000) } : {}), status: "active", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
+    await readNotes(ctx, migration, account._id, values.notes);
     await refreshClient(ctx, account._id);
     return { outcome: "created", table: "properties", id, reason: `Added to ${account.name}` };
   }
@@ -401,6 +402,7 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
       return { outcome: "linked", table: "properties", id: known._id, reason: `The same address as another row of your files, added once to ${customer.name}.` };
     }
   }
+  await readNotes(ctx, migration, customer._id, values.crewNotes);
   const id = await ctx.db.insert("properties", {
     companyId: ctx.companyId,
     customerId: customer._id,

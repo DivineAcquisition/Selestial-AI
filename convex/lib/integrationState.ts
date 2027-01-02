@@ -10,6 +10,7 @@ import { activeConnections } from "./google/connection";
 import { enabledFeatures, type Feature } from "./google/features";
 import { sheetsState } from "./google/sheetsState";
 import { highLevelApp, highLevelRedirect } from "./highlevel/client";
+import { readinessFor } from "./highlevel/readiness";
 import { evidenceOf, healthOf, noticeOf, type CardState, type EvidenceReading, type IntegrationHealth, type Reason, type Signals } from "./integrationHealth";
 import type { IntegrationId } from "./integrations";
 import { quickbooksApp, quickbooksRedirect } from "./quickbooks/oauth";
@@ -110,6 +111,8 @@ export async function integrationStates(ctx: QueryCtx, companyId: Id<"companies"
       .take(10)
   ).find((row) => row.status !== "disconnected");
   const highlevelAvailable = highLevelApp() !== null && highLevelRedirect() !== null && (await secretsConfigured());
+  // Signed in isn't ready: until its history is read and its contacts are matched, the card says which (lib/highlevel/readiness.ts).
+  const highlevelReady = highlevel ? await readinessFor(ctx, highlevel) : null;
   const highlevelCard: Card = !highlevel
     ? { state: highlevelAvailable ? "ready" : "not_set_up", detail: null, reason: highlevelAvailable ? "not_connected" : "not_offered" }
     : highlevel.status === "reconnect_required"
@@ -117,7 +120,7 @@ export async function integrationStates(ctx: QueryCtx, companyId: Id<"companies"
       : highlevel.status === "needs_attention"
         ? { state: "in_progress", detail: "Needs attention", reason: "needs_attention" }
         : highlevel.status === "connected" && highlevel.setup.activatedAt !== undefined
-          ? { state: "connected", detail: highlevel.locationName ?? null, reason: "connected" }
+          ? { state: "connected", detail: highlevelReady!.status === "ready" ? (highlevel.locationName ?? null) : highlevelReady!.label, reason: "connected" }
           : { state: "in_progress", detail: "Setup incomplete", reason: "setup_incomplete" };
 
   const cards = {

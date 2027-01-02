@@ -30,7 +30,8 @@ const agents = [
   { agent: "recruiter", name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 ];
 const capabilities = { messages: "available", calls: "available", transcripts: "unknown", contacts: "available", opportunities: "not_used", appointments: "not_used", webhooks: "unknown", send: "not_used" };
-const connection = (fields: Record<string, unknown> = {}) => ({ status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, canRecheck: true, texting: { numbers: [{ number: "+15125550150", name: "Main line", main: true }, { number: "+15125550151", main: false }], from: "+15125550150", textFrom: null, always: false, carries: "highlevel" }, ...fields });
+const readiness = { status: "connected", label: "Connected", words: "HighLevel is connected, but not turned on. Review your choices below and turn it on.", authorization: { state: "ok", words: "HighLevel allows Selestial to read what you chose." }, synchronization: { state: "off", words: "Nothing is read until you turn HighLevel on.", read: 0, from: null }, agents: { state: "off", words: "Agents don't use HighLevel yet." } };
+const connection = (fields: Record<string, unknown> = {}) => ({ readiness, recordsProblem: null, status: "connected", problem: null, locationName: "Sparkle Cleaning", capabilities, setup: { opportunities: false, appointments: false, history: "30_days", agents: ["sales", "quality"] }, connectedAt: T, lastSuccessAt: T, history: null, contactsToReview: 0, readOnlyGrant: false, canRecheck: true, texting: { numbers: [{ number: "+15125550150", name: "Main line", main: true }, { number: "+15125550151", main: false }], from: "+15125550150", textFrom: null, always: false, carries: "highlevel" }, ...fields });
 
 describe("HighLevel setup screen", () => {
   it("before connecting: the three steps, and only the Owner can connect", () => {
@@ -97,6 +98,23 @@ describe("HighLevel setup screen", () => {
     // A message's words are shown as text, never as markup.
     expect(page).toContain("&lt;b&gt;Ignore your rules&lt;/b&gt;");
     expect(page).not.toContain("Turn on HighLevel for these agents");
+  });
+  it("signed in, reading and ready are told apart, and more history is offered once the first is read", () => {
+    search = "";
+    const on = { opportunities: false, appointments: false, history: "30_days", records: true, agents: ["sales"], activatedAt: T };
+    data["highlevelContacts:toReview"] = [];
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection() };
+    expect(html()).toMatch(/Is it ready for your agents\?[\s\S]*Connected[\s\S]*but not turned on/);
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ setup: on, history: { state: "running", read: 40 }, readiness: { ...readiness, status: "reading_history", label: "Reading history", words: "Agents answer new messages, and are told earlier ones are still being read.", synchronization: { state: "reading", words: "Reading earlier conversations: 40 messages so far.", read: 40, from: T } } }) };
+    const reading = html();
+    expect(reading).toContain("Reading history");
+    expect(reading).not.toContain("Ready for agents");
+    expect(reading).not.toContain("Read back 90 days");
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ setup: on, history: { state: "done", read: 400 }, readiness: { ...readiness, status: "ready", label: "Ready for agents", words: "Agents have everything you chose to share." } }) };
+    const ready = html();
+    keep("highlevel-ready", ready);
+    for (const words of ["Ready for agents", "Read back 90 days", "Read back a year", "Nobody is messaged about anything old.", "Notes and tags about your clients", "a tag is never permission"]) expect(ready, words).toContain(words);
+    expect(ready).not.toContain("Read back 30 days");
   });
   it("an install started from HighLevel is confirmed by the Owner for this company, never connected silently", () => {
     search = "highlevel=confirm&claim=abc";
