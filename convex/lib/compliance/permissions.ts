@@ -156,8 +156,16 @@ export async function liftSuppression(ctx: MutationCtx, row: Doc<"suppressions">
   await recordEvent(ctx, { companyId: row.companyId, type: "suppression.lifted", actor: input.actor, subject: { table: "suppressions", id: row._id }, data: { channel: row.channel, scope: row.scope, reason: row.reason } });
 }
 
-/** What a person wrote, as it is kept: at most 200 characters, with any link taken out. One that was cut ends in "…", so nobody takes it for all of it. */
-export function excerpt(body: string): string {
+/** The most of one text that is kept: as much as Care reads, and far past the longest text a phone sends. */
+export const KEPT_CHARS = 4000;
+
+const cutTo = (limit: number, body: string): string => {
   const words = body.replace(/https?:\/\/\S+/gi, "[link]").replace(/\s+/g, " ").trim();
-  return words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words;
-}
+  return words.length > limit ? `${words.slice(0, limit - 1).trimEnd()}…` : words;
+};
+
+/** What a person wrote, as the conversation keeps it: all of it, with any link taken out. The Owner's decision of January 2, 2027; before that it was the first 200 characters. */
+export const keptText = (body: string): string => cutTo(KEPT_CHARS, body);
+
+/** The start of what a person wrote, for a task, a list or the record of a stop: at most 200 characters. One that was cut ends in "…", so nobody takes it for all of it. */
+export const excerpt = (body: string): string => cutTo(200, body);

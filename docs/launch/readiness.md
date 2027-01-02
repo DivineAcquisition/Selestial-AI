@@ -313,16 +313,16 @@ In priority order. The first six are required before the first pilot company.
 1. **Stripe webhooks (you've added one; confirm both).** Stripe Dashboard › the Selestial account › Developers › Webhooks. Confirm two live endpoints exist and are enabled: `https://stoic-gazelle-731.convex.site/webhooks/stripe-billing` (events `invoice.payment_failed`, `invoice.paid`, `invoice.voided`, `invoice.marked_uncollectible`, `charge.refunded`) and `https://stoic-gazelle-731.convex.site/webhooks/stripe` with "Listen to events on connected accounts" (payment intent, charge, refund, dispute and `account.updated` events). Copy each signing secret to the matching setting on `stoic-gazelle-731` (`STRIPE_BILLING_WEBHOOK_SECRET`, and the Connect webhook secret). Tell me which Stripe account it is; the one I could reach has neither.
 2. ~~Decide the $199 offer~~ Decided (see "Decisions recorded"). Being built.
 3. **Make a real test backend.** Follow `docs/foundation/06-deployments.md` "One-time setup": test keys for Stripe, Autumn and Resend, a development Clerk issuer, and `TEST_RECIPIENTS` set to your own email and phone. Give Vercel Preview that backend's address. This unlocks the sandbox runs and the signed-in walkthrough.
-4. **Remove the duplicate DMARC record.** At your DNS host, `_dmarc.selestial.io` has two TXT records. Delete one, leaving a single `v=DMARC1; p=none; rua=mailto:<an inbox you read>`.
+4. ~~Remove the duplicate DMARC record~~ Done: one record on January 2, 2027 (`v=DMARC1; p=none;`). Optional: add `rua=mailto:<an inbox you read>` so reports reach someone.
 5. **Messaging charges: decided ON for all users.** Before switching, the Autumn catalog must hold the messaging balance (`cd billing && npx atmn push` preview, with Expand kept). Then approve the one step: set `MESSAGING_BILLING=on` on `stoic-gazelle-731`.
 6. **Approve one live texting registration** for the first pilot company (Telnyx brand and campaign fees, one number), and confirm the controlled phone number to test with. I will not file or buy anything without this.
 7. **Google Cloud › APIs & Services › OAuth consent screen:** report the publishing status and whether `gmail.readonly` verification has been submitted. If "Testing", add each pilot mailbox as a test user.
 8. **Send real Indeed and ZipRecruiter application notifications** (3–5 each, with headers), following `docs/recruiter/07-real-samples.md`.
 9. ~~Sales message reading~~ Decided: 1 credit. Set `BILLING_RATE_CARD=2026-11c` on `stoic-gazelle-731` (Convex Dashboard › Settings › Environment Variables).
-10. **Uptime monitor:** in any uptime service, add an HTTPS check on `https://stoic-gazelle-731.convex.site/health` every 1–5 minutes, alerting a phone on any non-200 or timeout (`docs/operations/06-heartbeat.md`).
+10. ~~Uptime monitor~~ Checkly has checks on the backend, sign-in, sign-up, booking, marketing and status pages (seen January 2, 2027). Still yours: confirm its alerts reach a phone.
 11. **Backups:** Convex Dashboard › `stoic-gazelle-731` › Backups: confirm a daily backup **including file storage** is on, then schedule the restore rehearsal with me.
 12. **Privacy wording:** decided "both". Deletion is being built; take the gap list in `docs/operations/07-account-closure.md` to counsel for the retention wording.
-13. **Branch protection:** GitHub › Settings › Branches › add a rule for `main` (settings in `docs/launch/release-checks.md`).
+13. ~~Branch protection~~ Done: `main` takes pull requests only, with "Pull request readiness" and the Vercel build required (seen January 2, 2027).
 
 ## Open issues carried forward
 

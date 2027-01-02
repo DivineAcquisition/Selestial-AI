@@ -25,6 +25,7 @@ import { backoff, MAX_ATTEMPTS } from "./lib/google/jobs";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { allow } from "./lib/rateLimit";
 import { EXECUTORS } from "./googleExecutors";
+import { scheduleSheetEnded } from "./lib/google/schedule";
 import { keywordJobEnded } from "./marketingResearch";
 import { marketingJobEnded } from "./lib/marketing/execution";
 
@@ -111,18 +112,22 @@ export const finish = internalMutation({
     if (!job || job.status !== "running") return null;
     const now = Date.now();
     const base = { updatedAt: now, ...(args.providerRef ? { providerRef: args.providerRef } : {}), ...(args.result ? { result: args.result.slice(0, 20_000) } : {}) };
-    if (args.outcome === "done") await ctx.db.patch(job._id, { ...base, status: "done", checkpoint: undefined, lastError: undefined });
-    else if (args.outcome === "cancelled") {
+    if (args.outcome === "done") {
+      await ctx.db.patch(job._id, { ...base, status: "done", checkpoint: undefined, lastError: undefined });
+      await scheduleSheetEnded(ctx, job, "done");
+    } else if (args.outcome === "cancelled") {
       await ctx.db.patch(job._id, { ...base, status: "cancelled", lastError: args.error?.slice(0, 500) });
       // A job that won't run again ends Marketing's keyword ideas run waiting on it (connection gone, no access).
       await keywordJobEnded(ctx, job, args.error);
       await marketingJobEnded(ctx, job, "cancelled", args.error);
+      await scheduleSheetEnded(ctx, job, "stopped");
     } else if (args.outcome === "failed" || job.attempts >= MAX_ATTEMPTS) {
       const why = args.outcome === "failed" ? args.error : `Gave up after ${job.attempts} attempts: ${args.error ?? ""}`;
       await ctx.db.patch(job._id, { ...base, status: "failed", lastError: why?.slice(0, 500) });
       await recordEvent(ctx, { companyId: job.companyId, type: "google.job_failed", actor: { kind: "system" }, subject: { table: "companies", id: job.companyId }, data: { kind: job.kind } });
       await keywordJobEnded(ctx, job, why);
       await marketingJobEnded(ctx, job, "failed", why);
+      await scheduleSheetEnded(ctx, job, "stopped");
     } else if (args.outcome === "uncertain") await ctx.db.patch(job._id, { ...base, status: "uncertain", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     else await ctx.db.patch(job._id, { ...base, status: "queued", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     return null;

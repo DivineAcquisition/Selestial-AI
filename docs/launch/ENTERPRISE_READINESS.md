@@ -116,7 +116,7 @@ PayPal, QuickBooks Payments, Outlook, OneDrive, Yelp, Facebook recommendations a
 | 2 | Inbox missed a text that came in through HighLevel (the side gate) | The model was given Selestial's own messages only | HighLevel's history is read once and in order, for the right company, contact, phone and live connection. Reading it never answers anyone | `convex/inboxWritingHelp.test.ts`, `highlevelTexts.test.ts`, `agentConversations.test.ts` |
 | 3 | Writing help said "Writing…" for good | A worker that died left its row as it was | It ends when the credit it held goes back, and can be asked again at once | `convex/inboxWritingHelp.test.ts`, `rush` on a real backend |
 | 4 | A test question in Knowledge outlived its credit | The same | The same. A late answer no longer says it cost a credit | `convex/knowledgePreview.test.ts` |
-| 5 | The schedule sent to Google Sheets stopped at 500 visits | A silent limit | All of it, up to 3,500 visits in a file. More than that is refused with the reason, never cut | `convex/scheduleExport.test.ts` |
+| 5 | The schedule sent to Google Sheets stopped at 500 visits | A silent limit | All of it: up to 3,500 visits in a sheet, and up to three sheets with one email listing them. Past 10,500 it is refused with the reason, never cut | `convex/scheduleExport.test.ts` |
 
 ### The same mistakes elsewhere
 
@@ -249,11 +249,11 @@ read once and not used, and the signed-in backend journeys ran in CI only.
 
 | Question | As it is now |
 |---|---|
-| Should a schedule of more than 3,500 visits go to Google Sheets in several files? | It is refused, with the reason |
-| Should branches be released? | Built, tested, off |
-| What does writing help in Inbox cost? | It has no price on production's rate card, so there it says it isn't priced yet |
-| Should all of a client's text be kept? | Care reads all of it as it arrives. What is kept, and what Inbox shows, is the first 200 characters, which now end in "…" when there was more. Keeping it all was left to the Owner ([record](../clients/01-verification.md)) |
-| A company moves to another HighLevel account. Should its old conversations follow? | They stay with the old connection and can't be answered through the new one |
+| Should a schedule of more than 3,500 visits go to Google Sheets in several files? | **Decided January 2, 2027: yes, and email them.** Built: up to three sheets, 10,500 visits, and one email with a link to each to whoever asked (`convex/scheduleExport.test.ts`) |
+| Should branches be released? | **Decided January 2, 2027: not yet.** Built, tested, off |
+| What does writing help in Inbox cost? | **Decided January 2, 2027: 1 credit.** On card `2027-01a`. Off until `BILLING_RATE_CARD=2027-01a` is set on the live backend, after it has this card |
+| Should all of a client's text be kept? | **Decided January 2, 2027: yes.** Built: up to 4,000 characters, links taken out. Texts from before have only their first 200 and say so |
+| A company moves to another HighLevel account. Should its old conversations follow? | **Decided January 2, 2027: as it is.** They stay with the old connection, to read, and can't be answered through the new one |
 
 ### Known limits
 

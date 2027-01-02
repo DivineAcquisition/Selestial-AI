@@ -74,6 +74,8 @@ const KNOWN: Record<string, string> = {
   ghlTracking: "run",
   google: "revokeGrant revokePending",
   googleCalendar: "ensureWatch pullChanges refreshBusy refreshEvents",
+  // The same step that schedules it has already told whoever asked, in the app, that every sheet is in their reports folder.
+  googleDrive: "emailSchedule",
   googleSheets: "inspect loadPreview readWorksheet",
   googleWork: "listChoices run verifyResource",
   grokResearch: "run",

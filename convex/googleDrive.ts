@@ -6,10 +6,14 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { jobEvidence } from "./lib/checklist/records";
 import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { emailLayout, emailText, escapeHtml } from "./lib/email/layout";
+import { platformClosing } from "./lib/email/platformIdentity";
+import { emailProvider } from "./lib/email/provider";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { can } from "./lib/agreements/access";
@@ -17,7 +21,7 @@ import { load as loadAgreement, versionRow } from "./lib/agreements/store";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
-import { queueScheduleExport } from "./lib/google/schedule";
+import { queueScheduleExport, scheduleRows, sheetsMade } from "./lib/google/schedule";
 import { syncKey } from "./knowledgeDrive";
 import type { Role } from "./lib/roles";
 
@@ -177,7 +181,7 @@ export const saveRecordFile = companyMutation({
   },
 });
 
-/** The next two weeks of visits as a Google Sheet in the reports folder. Owners and Managers. */
+/** The next two weeks of visits as a Google Sheet in the reports folder, or several when it is long. Owners and Managers. */
 export const exportSchedule = managerMutation({
   args: {},
   handler: async (ctx) => {
@@ -212,6 +216,55 @@ export const sources = companyQuery({
 });
 
 // ── For the worker ──────────────────────────────────────────────────────────────────────────────
+
+/** One sheet's visits with their clients' names, as the sheet says them. */
+export const scheduleSheet = internalQuery({
+  args: { companyId: v.id("companies"), visits: v.array(v.object({ startsAt: v.number(), endsAt: v.number(), service: v.string(), status: v.string(), customerId: v.string() })) },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company) return [];
+    return scheduleRows(ctx, company, args.visits);
+  },
+});
+
+/** Who gets the list of a schedule's sheets: whoever asked, while they still run the company. */
+export const scheduleEmail = internalQuery({
+  args: { companyId: v.id("companies"), memberId: v.id("members"), set: v.string(), of: v.number() },
+  handler: async (ctx, args) => {
+    const member = await ctx.db.get(args.memberId);
+    const company = await ctx.db.get(args.companyId);
+    if (!company || !member || member.companyId !== company._id || member.status !== "active" || (member.role !== "owner" && member.role !== "manager")) return null;
+    const sheets = await sheetsMade(ctx, company._id, args.set, args.of);
+    return sheets ? { to: member.email, company: company.name, sheets } : null;
+  },
+});
+
+/** Every sheet of a long schedule, in one email to whoever asked for it. Sent by Selestial itself, never charged as a message. */
+export const emailSchedule = internalAction({
+  args: { companyId: v.id("companies"), memberId: v.id("members"), set: v.string(), of: v.number(), attempt: v.number() },
+  handler: async (ctx, { attempt, ...args }): Promise<null> => {
+    const found = await ctx.runQuery(internal.googleDrive.scheduleEmail, args);
+    const provider = emailProvider();
+    if (!found || !provider) return null;
+    const heading = "Your schedule export is ready";
+    const intro = `The next two weeks at ${found.company} are in ${found.sheets.length} Google Sheets, in date order. Together they have every visit.`;
+    const footnote = "You get this because you asked Selestial for this export. The sheets are in your reports folder in Google Drive, and open for anyone who can open that folder.";
+    const closing = platformClosing();
+    const result = await provider
+      .send({
+        to: found.to,
+        subject: `${heading} · ${found.company}`,
+        html: emailLayout({ preheader: intro, heading, bodyHtml: `<p style="margin:0 0 16px 0;">${escapeHtml(intro)}</p>${found.sheets.map((sheet) => `<p style="margin:0 0 8px 0;">${sheet.link ? `<a href="${escapeHtml(sheet.link)}">${escapeHtml(sheet.title)}</a>` : escapeHtml(sheet.title)}</p>`).join("")}`, footnote, closing }),
+        text: emailText({ heading, lines: [intro, ...found.sheets.map((sheet) => (sheet.link ? `${sheet.title}:\n${sheet.link}` : sheet.title))], footnote, closing }),
+        // The same key with every try, so trying again can't send it twice.
+        idempotencyKey: `schedule-export-${args.companyId}-${args.memberId}-${args.set}`,
+      })
+      .catch(() => ({ ok: false as const, retryable: true, problem: "" }));
+    // The notice in the app has already told them, so after the third try it is left at that.
+    if (!result.ok && result.retryable && attempt < 3) await ctx.scheduler.runAfter(attempt * 60_000, internal.googleDrive.emailSchedule, { ...args, attempt: attempt + 1 });
+    return null;
+  },
+});
 
 export const agreementText = internalQuery({
   args: { agreementId: v.id("agreements"), version: v.number() },

@@ -37,8 +37,8 @@ describe("five companies at once", () => {
     for (const [i, s] of all.entries()) {
       const books = await reconcile(s);
       const words = JSON.stringify([await s.rows("inboundMessages"), await s.rows("careRequests"), await s.rows("careEntries"), await s.rows("messages")]);
-      expect(words, `${s.load.name} has its own client's words`).toContain(String(4100 + i));
-      for (let other = 0; other < all.length; other += 1) if (other !== i) expect(words, `${s.load.name} holds what the client told ${all[other]!.load.name}`).not.toContain(String(4100 + other));
+      expect(words, `${s.load.name} has its own client's words`).toContain(`code is ${4100 + i}`);
+      for (let other = 0; other < all.length; other += 1) if (other !== i) expect(words, `${s.load.name} holds what the client told ${all[other]!.load.name}`).not.toContain(`code is ${4100 + other}`);
       // Each owner asks for every other company's records by their real ids.
       const next = all[(i + 1) % all.length]!;
       const theirs = (await next.visits())[0]!;

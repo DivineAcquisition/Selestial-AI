@@ -895,6 +895,66 @@ export const RATE_CARDS: readonly RateCard[] = [
     startingAt: { video_generation: true },
   },
   {
+    version: "2027-01a",
+    fixture: false,
+    note: "The 2026-12y rates unchanged (a walkthrough reading stays 8 credits), plus writing help in the Inbox (inbox_reply_assist) at 1 credit, approved by the Owner on January 2, 2027 (docs/inbox/00-architecture.md §5). Put in force by setting BILLING_RATE_CARD to 2027-01a, once the live backend has this card; 2026-12y takes it off again.",
+    rates: {
+      ...NO_FINISHED_ADS,
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      /** As on 2026-12w, so approving Prospector keeps workflow reminders' AI writing priced. */
+      follow_up_draft: 1,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
+      /** One business researched: its public site read by AI and its facts recorded. Free checks first. */
+      prospector_account_research: 2,
+      /** One email found through Hunter; nothing found is not charged. Hunter's Email Finder costs one Hunter credit. */
+      prospector_email_lookup: 2,
+      /** One address verified; Hunter's verifier costs half a Hunter credit, and "unknown" is free. */
+      prospector_email_verification: 1,
+      /** One email written by AI from verified facts and approved claims. */
+      prospector_message_draft: 1,
+      /** One reply read by AI. */
+      prospector_reply_reading: 1,
+      /** One suggested reply, rewrite or summary in the Inbox that came back. One refused or failed is not charged. */
+      inbox_reply_assist: 1,
+      /** One agent run that finished its work on its own, as on 2026-12r. */
+      agent_run: 1,
+      /** One walkthrough's notes and photos read together. Failed and repeated readings are not charged. The margin is held by convex/commercialReading.test.ts. */
+      walkthrough_reading: 8,
+      /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
+      knowledge_document_draft: 1,
+      /** Each started block of 10 PDF pages, or one image, read by AI. */
+      knowledge_page_reading: 1,
+      /** One test answer, priced as a standard Chat answer. */
+      knowledge_preview_answer: 1,
+      /** Each started 10 minutes of a recording transcribed, charged for its measured length. */
+      knowledge_transcription: 1,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
     version: "fixture-2026-12s",
     fixture: true,
     note: "The fixture-2026-11 test values, plus test values for finished ads in a creative set. For Autumn's sandbox only: a live key refuses it. Not an offer, not a proposal and never shown as one.",

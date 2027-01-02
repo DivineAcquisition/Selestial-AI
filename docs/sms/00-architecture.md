@@ -45,7 +45,7 @@ Backends: **production is `stoic-gazelle-731`** (`convex/lib/environment.ts:21`,
 | Area | Where | State |
 |---|---|---|
 | Telnyx webhook | `convex/http.ts:176`, `verifyTelnyx` (`lib/messaging/telnyx.ts:107`) | Ed25519 over `timestamp|body`, ±5 min. Dedupe by `(provider, eventId)`. Early and out-of-order receipts handled. `message.sent` ignored; `delivery_unconfirmed` ignored. |
-| Inbound routing | `convex/inbound.ts` | Company from the receiving number; sender matched **inside that company only**; unknown senders go to review; STOP/HELP/START and plain-language stops. "YES" counts as START (wrong). MMS media dropped. 200-character excerpt stored. |
+| Inbound routing | `convex/inbound.ts` | Company from the receiving number; sender matched **inside that company only**; unknown senders go to review; STOP/HELP/START and plain-language stops. "YES" counts as START (wrong). MMS media dropped. The whole text is stored without its links (a 200-character excerpt before January 2, 2027). |
 | Consent | `lib/compliance/schema.ts`: `contactPermissions`, `permissionHistory`, `suppressions`, `consentDisclosures`, `sendIntents` | Company-scoped, categories operational/marketing/recruiting. No suppression screen. Telnyx-side opt-out (40300) not reconciled. |
 | Conversations | `smsConversations`, `clientConversations`, `salesConversations` | Three takeover flags that never sync. `/app/inbox` has no composer. |
 | Links | `lib/dispatch/links.ts`, `lib/sales/links.ts`, `lib/finance/payLinks.ts`, `lib/cleaners/portal.ts`, `lib/recruiter/links.ts` | HMAC tokens, 128-bit ids, scoped, revocable, audited (`linkAudit.test.ts`). Pay links have no time limit. A second offer accept throws instead of returning the accepted state. |

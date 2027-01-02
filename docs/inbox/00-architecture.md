@@ -153,11 +153,9 @@ words in the composer for the person to change and send.
   "This stopped part way, and nothing was charged. Ask again." An answer that comes after that is dropped and never charged.
 - `INBOX_AI_MODEL` picks the writer: `claude` (with `ANTHROPIC_API_KEY`) or `mock` (tests). With neither, the menu
   says writing help isn't connected.
-- **Price.** The task is on the rate card's task list and priced at 1 on the test card (`fixture-2026-11`). Approved
-  production cards are not changed after approval, so it is `null` on each of them and the Inbox says writing help
-  "isn't priced yet". To turn it on, add `inbox_reply_assist` to the next card version the Owner approves.
-  Recommended: **1 credit per answer**, the same as `chat_response_standard`, `hiring_reply_draft` and
-  `prospector_message_draft`, which use a similar amount of input and output.
+- **Price.** 1 credit an answer, approved by the Owner on January 2, 2027, on card `2027-01a` (`2026-12y` with this one price
+  added). To turn it on: deploy first, since a card the live backend doesn't know stops all paid AI work; then set
+  `BILLING_RATE_CARD=2027-01a` there. Until then the Inbox says writing help "isn't priced yet". `2026-12y` turns it off again.
 
 ## 6. Pictures
 

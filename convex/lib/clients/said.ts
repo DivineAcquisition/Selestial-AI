@@ -11,6 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { withholdAccess } from "../clientCare/read";
+import { KEPT_CHARS } from "../compliance/permissions";
 import { normalAddress } from "../compliance/recipients";
 import { AGENT_PROFILES } from "../departments";
 import { openLocations, readableByAi, recordedAt, recordedFor, relayedOnly, relayedWords } from "../inbox/relayed";
@@ -37,8 +38,9 @@ export type Conversation = {
 /** How far back each source is read. Far past what one answer needs, and bounded. */
 const READS = 120;
 const LINE_CHARS = 2000;
-/** How much of a text the Inbox and the client's page keep (lib/compliance/permissions.ts `excerpt`). */
+/** How much of a text was kept before January 2, 2027. What was cut then can't be had back, so it still says so. */
 const EXCERPT_CHARS = 200;
+const wasCut = (body: string) => body.length === EXCERPT_CHARS || ((body.length < EXCERPT_CHARS || body.length >= KEPT_CHARS - 1) && body.length > EXCERPT_CHARS / 2 && body.endsWith("…"));
 /** One text that came by two routes (the company's number and HighLevel) is recorded by each at its own moment. */
 const SAME_TEXT_MS = 60_000;
 const CUT = "[only the start of this text was kept]";
@@ -50,15 +52,15 @@ function words(text: string): string {
   const all = withholdAccess(text.replaceAll("{link}", "[link]")).text.trim();
   return all.length > LINE_CHARS ? `${all.slice(0, LINE_CHARS)} [longer: the rest is in the Inbox]` : all;
 }
-/** A kept excerpt, which says so when the text went on. */
+/** A kept text, which says so when it went on past what was kept. */
 type Kept = Line & { cut?: boolean };
-const excerptLine = (line: Line, body: string): Kept => ({ ...line, text: words(body), ...(body.length >= EXCERPT_CHARS ? { cut: true } : {}) });
+const excerptLine = (line: Line, body: string): Kept => ({ ...line, text: words(body), ...(wasCut(body) ? { cut: true } : {}) });
 
 const folded = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
- * The same message kept in more than one place (the client's page and the Inbox keep a short excerpt, Care and Sales
- * their own copy): it arrived at one moment and begins the same way. Or the very same words by two routes, moments apart.
+ * The same message kept in more than one place (the client's page, the Inbox, Care and Sales
+ * each have their own copy): it arrived at one moment and begins the same way. Or the very same words by two routes, moments apart.
  * The fullest copy is the one read.
  */
 function onceSaid(lines: Kept[]): Line[] {

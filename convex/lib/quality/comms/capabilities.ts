@@ -33,7 +33,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
     detail: number ? `Texts to and from ${number}, through Selestial.` : "No texting number is set up yet.",
     lastSuccessAt: null,
     capabilities: [
-      { label: "Read texts", state: number ? "limited" : "unavailable", note: "Only a short excerpt of each incoming text is kept; the conversation shows it on the client." },
+      { label: "Read texts", state: number ? "available" : "unavailable", note: "Each incoming text is kept with the client's conversation, without its links. Texts from before January 2, 2027 have only their first 200 characters." },
       { label: "Call details", state: "unavailable", note: "This number carries texts only." },
       { label: "Transcripts", state: "unavailable", note: "No calls, so no transcripts." },
       { label: "Send", state: number && texting ? "available" : "unavailable", note: "Quality's requests to cleaners go through it, under every sending rule." },

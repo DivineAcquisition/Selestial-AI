@@ -403,7 +403,7 @@ function DrivePanel({ companyId, manager }: { companyId: Id<"companies">; manage
         </ul>
         {manager ? (
           <div>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { const r = await schedule({ companyId }); setNote(r.repeated ? "That export is already queued or done." : "The schedule export is queued. It appears in the reports folder when Google confirms it."); })}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { const r = await schedule({ companyId }); setNote(r.repeated ? "That export is already queued or done." : r.sheets > 1 ? `The next two weeks have ${r.visits.toLocaleString("en-US")} visits, so they go into ${r.sheets} sheets in the reports folder. You’ll get an email with all of them once they’re ready.` : "The schedule export is queued. It appears in the reports folder when Google confirms it."); })}>
               Export the next two weeks to a Google Sheet
             </Button>
           </div>

@@ -62,8 +62,7 @@ A reply or an opt-out from the client (or one of its contacts) stops every sched
 before it. Taking over stops the agents' follow-ups and refuses agent drafts until the conversation is
 handed back; a person's own scheduled messages stay.
 
-Texts from the client are kept as their first 200 characters with links removed, like every inbound text
-(the rule in `convex/inbound.ts`). Inbound email from clients is not received yet.
+Texts from the client are kept whole with links removed, like every inbound text (the rule in `convex/inbound.ts`). Inbound email from clients is not received yet.
 
 ## Plans
 
@@ -100,8 +99,8 @@ The rules it reads by:
 - **Whose words.** A number two clients share doesn't say which of them wrote, so its texts are left out of both, and the reader is
   told so. A reply typed in SMS is filed under the client when only one has that number.
 - **Once.** The same words kept in two places within a minute are one line, and the fuller copy is the one shown.
-- **How much was kept.** A text to the company's own number is stored as its first 200 characters, without links
-  (`docs/clients/01-verification.md`). A longer one ends "[only the start of this text was kept]", so nobody reads it as the whole.
+- **How much was kept.** A text to the company's own number is stored whole, without links, since January 2, 2027.
+  Before that it was the first 200 characters, and a longer one from then ends "[only the start of this text was kept]", so nobody reads it as the whole.
 - **Who said it.** Words a team member typed when adding a lead are theirs, not the client's.
 
 ## Who needs someone (`lib/clients/needs.ts`, December 30, 2026)
