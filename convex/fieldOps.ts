@@ -14,13 +14,21 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { countBetween, jobsBetween, liveRow } from "./dispatchViews";
 import { owned } from "./lib/access";
+import { missingPair } from "./lib/checklist/areas";
+import { bookedExtras, visitRepeats } from "./lib/checklist/customerScope";
+import { jobAreas } from "./lib/checklist/records";
+import { authorityFor } from "./lib/authority";
+import { atSiteClock } from "./lib/commercial/facilities";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
+import { SEND_REMINDER } from "./lib/dispatch/prompts";
 import { userError } from "./lib/errors";
 import { describeEvents } from "./lib/eventWords";
 import { recordEvent } from "./lib/events";
 import { needsLookup } from "./lib/field/geo";
+import { visitNotices } from "./lib/notices/visitBlock";
+import { saidAbout } from "./lib/field/history";
 import { DEFAULT_EMERGENCY, ISSUE_RULES, OWNER_WORDS, responseWords, type IssueOwner } from "./lib/field/issues";
 import { visitFacts } from "./lib/field/project";
 import { fieldSettingsValidator } from "./lib/field/schema";
@@ -28,6 +36,7 @@ import { summarize, type Summary } from "./lib/field/states";
 import { summarize as summarizeTime } from "./lib/field/time";
 import { enqueueQualityRun } from "./lib/quality/runs";
 import { careLinkUrl, issueCareLink, revokeCareLink } from "./lib/retention/links";
+import { readOnce } from "./lib/readOnce";
 import { retentionSettings } from "./lib/retention/settings";
 import { isManager } from "./lib/roles";
 import { businessSettingsOf, coverageConfig } from "./lib/settings/business";
@@ -89,12 +98,13 @@ export const day = companyQuery({
     const all = await jobsBetween(ctx, args.from, args.to);
     const config = coverageConfig(businessSettingsOf(ctx.company));
     const seesMoney = isManager(ctx.role);
-    const visits = [];
-    for (const job of all) {
-      const row = await liveRow(ctx, job, now);
-      const field = await visitFacts(ctx, { company: ctx.company, job, row, coverage: config, now, seesMoney });
-      visits.push({ ...row, cancelled: job.status === "cancelled", field });
-    }
+    const once = readOnce(ctx);
+    // Side by side: one after another, each visit waits for the last and a busy day takes seconds.
+    const visits = await Promise.all(all.map(async (job) => {
+      const row = await liveRow(once, job, now);
+      const field = await visitFacts(once, { company: ctx.company, job, row, coverage: config, now, seesMoney });
+      return { ...row, cancelled: job.status === "cancelled", field };
+    }));
     const crews = await teams(ctx);
     const summary: Summary = summarize(visits.map((v) => ({ execution: v.field.dims.execution, openPlaces: v.openPlaces, quality: v.field.dims.quality.state, attention: v.field.attention })));
     const areas = new Map<string, { id: string; label: string; count: number }>();
@@ -143,7 +153,9 @@ export const visit = companyQuery({
     const names = new Map<string, string>();
     for (const member of row.crew) names.set(member.cleanerId, member.name);
     const photos = [];
-    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await fileUrl(ctx, e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, uploadedAt: e.uploadedAt });
+    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await fileUrl(ctx, e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, areaKey: e.areaKey ?? null, uploadedAt: e.uploadedAt });
+    const areas = await jobAreas(ctx, job);
+    const ofArea = (key: string, kind: "before" | "after") => evidence.filter((e) => e.kind === kind && e.areaKey === key).length;
     const reports = await ctx.db
       .query("jobReports")
       .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
@@ -214,6 +226,31 @@ export const visit = companyQuery({
     events.sort((a, b) => b.at - a.at);
     const activity = await describeEvents(ctx, ctx.company, events.slice(0, 80), now);
 
+    // What is waiting on a person about this visit and its crew: tasks to decide, and texts that wait for approval.
+    const about: (Id<"jobs"> | Id<"assignments">)[] = [job._id, ...row.crew.map((c) => c.assignmentId)];
+    const waiting: { taskId: Id<"tasks">; title: string; question: string | null; dueAt: number; owner: string }[] = [];
+    for (const id of about) {
+      const tasks = await ctx.db
+        .query("tasks")
+        .withIndex("by_company_about", (q) => q.eq("companyId", ctx.companyId).eq("about.id", id))
+        .order("desc")
+        .take(30);
+      for (const task of tasks) if (task.status === "needs_decision" && (task.agent === "dispatch" || task.handoffTo === "customer_care")) waiting.push({ taskId: task._id, title: task.title, question: task.openQuestion ?? null, dueAt: task.dueAt, owner: task.handoffTo ?? task.agent });
+    }
+    const review = new Map<string, { approvalId: Id<"approvals">; words: string; decideBy: number }>();
+    for (const member of row.crew) {
+      const assignment = (await ctx.db.get(member.assignmentId))!;
+      for (const prompt of Object.values(assignment.prompts ?? {})) {
+        const approval = prompt?.approvalId ? await ctx.db.get(prompt.approvalId) : null;
+        if (approval?.status === "pending") review.set(member.assignmentId, { approvalId: approval._id, words: approval.summary, decideBy: approval.decideBy });
+      }
+    }
+    // Whether Dispatch's next text about this visit can go, said beside each step it is planning.
+    const reminders = await authorityFor(ctx, ctx.companyId, SEND_REMINDER);
+    const hold = reminders.kind === "paused" ? "Dispatch is paused, so nothing goes until it's resumed." : reminders.kind !== "level" || reminders.level === "off" ? "Dispatch isn't allowed to text cleaners about their visits, so this doesn't go." : reminders.level === "propose" ? "It waits for your approval first." : null;
+    const said = await saidAbout(ctx, job, customer, ctx.role === "owner");
+    const notices = await visitNotices(ctx, ctx.company, job, customer, row.crew.map((c) => ({ assignmentId: c.assignmentId, name: c.name })), said, now);
+
     return {
       asOf: now,
       row: { ...row, field },
@@ -225,10 +262,19 @@ export const visit = companyQuery({
         accessInstructions: manager ? (property?.accessInstructions ?? null) : null,
         customerAccess: manager && job.customerAccess ? { text: job.customerAccess.text, at: job.customerAccess.at } : null,
         parking: property?.parking ?? null,
+        /** The extras booked for this visit and how often it comes round, by name. Never a price. */
+        extras: await bookedExtras(ctx, job),
+        repeats: await visitRepeats(ctx, job),
       },
       progress: {
-        checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),
+        checklist: items.map((i) => ({ id: i._id, section: i.section ?? null, areaKey: i.areaKey ?? null, label: i.label, state: i.state, skipReason: i.skipReason ?? null, requiresPhoto: i.requiresPhoto, by: i.byCleanerId ? (names.get(i.byCleanerId) ?? "A cleaner") : null, at: i.at ?? null })),
         checklistVersion: job.checklistTemplate ? { templateId: job.checklistTemplate.templateId, version: job.checklistTemplate.version } : null,
+        /** The office changed this visit's checklist after it was issued, so it is no longer the saved version. */
+        customized: job.checklistCustomized ? { at: job.checklistCustomized.at, by: (await ctx.db.get(job.checklistCustomized.by))?.name ?? null } : null,
+        /** The clock the visit runs on, as the crew's own page says its times. */
+        timezone: (await atSiteClock(ctx, ctx.company, job)).timezone,
+        /** Areas with a rule of their own. An unconfirmed one stays visible here however the crew submitted. */
+        areas: areas.map((area) => ({ key: area.key, name: area.name, photos: area.photos, confirm: area.confirm, before: ofArea(area.key, "before"), after: ofArea(area.key, "after"), missing: area.confirm && area.outcome && area.outcome.status !== "complete" ? null : missingPair(ofArea(area.key, "before"), ofArea(area.key, "after")), outcome: area.outcome ? { status: area.outcome.status, note: area.outcome.note ?? null, by: names.get(area.outcome.byCleanerId) ?? "A cleaner", at: area.outcome.at } : null })),
         photos,
         reports: reports.map((r) => {
           const owner = (r.owner ?? (r.category ? ISSUE_RULES[r.category].owner : undefined)) as IssueOwner | undefined;
@@ -245,6 +291,13 @@ export const visit = companyQuery({
         paused: ctx.company.pausedAgents.includes("quality"),
       },
       activity,
+      /** What each cleaner and, apart from them, the customer were sent about this visit. */
+      said,
+      /** What the client and crew are owed about it, who has it, and what became of each. */
+      notices,
+      waiting: waiting.sort((a, b) => a.dueAt - b.dueAt),
+      review: [...review].map(([assignmentId, entry]) => ({ assignmentId: assignmentId as Id<"assignments">, ...entry })),
+      hold,
     };
   },
 });
@@ -309,7 +362,7 @@ export const shareVisitLink = managerMutation({
     const url = await careLinkUrl(link);
     if (!url) {
       await revokeCareLink(ctx, link, "Links are not set up.", byMember(ctx));
-      throw userError("Customer links are not set up on this deployment yet.");
+      throw userError("Customer links are not set up yet.");
     }
     return { url, expiresAt: link.expiresAt, linkId: link._id };
   },

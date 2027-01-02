@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { ClientNoticeChoice, CrewTold, noticeOutcome, type ClientChoice } from "@/components/app/client-notice";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { ArrowRight, CircleAlertIcon, Info } from "@/components/icons";
@@ -39,7 +40,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
   const endsAt = startsAt === null || !Number(minutes) ? null : startsAt + Number(minutes) * 60_000;
   const preview = useQuery(api.calendarMoves.previewVisit, startsAt !== null && endsAt !== null ? { companyId, jobId, startsAt, endsAt } : "skip");
   const [scope, setScope] = useState<Scope>("this");
-  const [tellClient, setTellClient] = useState(true);
+  const [client, setClient] = useState<ClientChoice>("notify");
   const [quiet, setQuiet] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -50,6 +51,10 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
   const seriesFrom = series ? (scope === "series" ? series.today : series.date) : null;
   const affected = useQuery(api.servicePlans.affected, series?.system === "service" && scope !== "this" && seriesFrom ? { companyId, planId: series.planId as Id<"servicePlans">, from: seriesFrom } : "skip");
   const salesPreview = useQuery(api.plans.changePreview, series?.system === "sales" && scope !== "this" && seriesFrom ? { companyId, planId: series.planId as Id<"recurringPlans">, effectiveFrom: seriesFrom } : "skip");
+  // The whole series is one change, so the client gets one message about it and each cleaner one text.
+  const serviceNotice = useQuery(api.servicePlans.changeNotice, series?.system === "service" && scope !== "this" && seriesFrom && startsAt !== null ? { companyId, planId: series.planId as Id<"servicePlans">, kind: "change", from: seriesFrom, startTime: "startTime" in series ? series.startTime : localTime(startsAt, timezone) } : "skip");
+  const salesNotice = useQuery(api.plans.changeNotice, series?.system === "sales" && scope !== "this" && seriesFrom ? { companyId, planId: series.planId as Id<"recurringPlans">, kind: "change", from: seriesFrom, arrivalMinute: "arrivalMinute" in series ? series.arrivalMinute : 0 } : "skip");
+  const seriesNotice = series?.system === "sales" ? salesNotice : serviceNotice;
   const { busy, error, run, setError } = useRun();
   // A recurring series is changed only by Owners and Managers, through the plan's own steps.
   const seriesAllowed = Boolean(series?.running && series.sameWeekday) && (role === "owner" || role === "manager");
@@ -80,23 +85,27 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
         if (!preview || startsAt === null || endsAt === null) return setError("Choose the new day, time and length.");
         if (scope === "this") {
           void run(async () => {
-            const result = await moveVisit({ companyId, jobId, startsAt, endsAt, version: preview.plan.version, notifyCustomer: tellClient && preview.customerNotice.ready, quiet: [...quiet] as Id<"assignments">[], ...(reason.trim() ? { reason } : {}) });
+            const result = await moveVisit({ companyId, jobId, startsAt, endsAt, version: preview.plan.version, notifyCustomer: client === "notify", client, quiet: [...quiet] as Id<"assignments">[], ...(reason.trim() ? { reason } : {}) });
             setOutcome({
               saved: `Moved to ${when(startsAt, timezone)}. ${result.askedAgain ? `${result.askedAgain} asked to confirm the new time. ` : ""}${result.placesReopened ? `${result.placesReopened} place${result.placesReopened === 1 ? "" : "s"} reopened for Dispatch to fill.` : ""}`,
-              notice: result.customerNotice.status === "queued" ? `The client notice is on its way: ${result.customerNotice.words.toLowerCase()}. Delivery shows in the client's conversations.` : result.customerNotice.status === "not_sent" ? `The move is saved, but the client was not told: ${result.customerNotice.words}` : "The client was not told from here.",
+              notice: noticeOutcome(result.customerNotice),
             });
           });
           return;
         }
         if (!series || !seriesFrom) return;
         void run(async () => {
+          let notice: string | null = null;
           if (series.system === "service") {
             if (!affected) throw new InputNotice("The visits in this series are still loading. Try again in a moment.");
-            await changeSeries({ companyId, planId: series.planId as Id<"servicePlans">, expectedRevision: affected.revision, from: seriesFrom, shown: affected.visits.map((row) => row.id), startTime: "startTime" in series ? series.startTime : localTime(startsAt, timezone) });
+            const result = await changeSeries({ companyId, planId: series.planId as Id<"servicePlans">, expectedRevision: affected.revision, from: seriesFrom, shown: affected.visits.map((row) => row.id), startTime: "startTime" in series ? series.startTime : localTime(startsAt, timezone), client });
+            notice = noticeOutcome(result.customerNotice);
           } else {
-            await changeFuture({ companyId, planId: series.planId as Id<"recurringPlans">, effectiveFrom: seriesFrom, arrivalMinute: "arrivalMinute" in series ? series.arrivalMinute : 0, reason: reason.trim() || "Moved in Calendar." });
+            const result = await changeFuture({ companyId, planId: series.planId as Id<"recurringPlans">, effectiveFrom: seriesFrom, arrivalMinute: "arrivalMinute" in series ? series.arrivalMinute : 0, reason: reason.trim() || "Moved in Calendar.", client });
+            if (result.waitingForApproval) return setOutcome({ saved: "The change is waiting for an Owner to approve it. Nothing has moved yet.", notice: "The client and the crew are told when it takes effect, not before." });
+            notice = noticeOutcome(result.customerNotice);
           }
-          setOutcome({ saved: `The series now starts at ${clock(startsAt, timezone)} from ${dateWords(seriesFrom)}. Visits are booked again by the plan; Dispatch staffs them as usual.`, notice: "Clients and crews are not messaged by a series change. Tell the client about the new time yourself, or from their conversations." });
+          setOutcome({ saved: `The series now starts at ${clock(startsAt, timezone)} from ${dateWords(seriesFrom)}. Visits are booked again by the plan; Dispatch staffs them as usual.`, notice });
         });
       }}
     >
@@ -135,12 +144,12 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
               { value: "series", label: "Every upcoming visit", description: seriesAllowed ? `From today, every visit not yet done starts at ${series.time}. Completed visits and their prices stay as they are.` : "Not here, for the same reason.", disabled: !seriesAllowed },
             ]}
           />
-          {scope !== "this" && series.system === "service" && affected ? <p className="text-xs text-muted-foreground">{affected.visits.length} booked {affected.visits.length === 1 ? "visit is" : "visits are"} replaced at the new time. Their crews are handled as when a plan visit is cancelled.</p> : null}
+          {scope !== "this" && series.system === "service" && affected ? <p className="text-xs text-muted-foreground">{affected.visits.length} booked {affected.visits.length === 1 ? "visit is" : "visits are"} replaced at the new time.</p> : null}
           {scope !== "this" && series.system === "sales" && salesPreview ? <p className="text-xs text-muted-foreground">{salesPreview.replaced.length} booked {salesPreview.replaced.length === 1 ? "visit is" : "visits are"} replaced. {salesPreview.keeps}</p> : null}
         </fieldset>
       ) : null}
 
-      {preview === undefined && startsAt !== null ? <p className="text-sm text-muted-foreground">Checking what the move touches…</p> : null}
+      {preview === undefined && startsAt !== null ? <p data-loading className="text-sm text-muted-foreground">Checking what the move touches…</p> : null}
       {blocking.length > 0 ? (
         <div role="alert" className="grid gap-1 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-foreground">
           {blocking.map((words) => (
@@ -191,10 +200,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
           ) : (
             <p className="text-sm text-muted-foreground">Nobody is on this visit yet, so no cleaner is affected.</p>
           )}
-          <div className="grid gap-1.5">
-            <h3 className="text-sm font-medium text-strong">Client</h3>
-            <CheckboxRow checked={tellClient && preview.customerNotice.ready} disabled={!preview.customerNotice.ready} onCheckedChange={(checked) => setTellClient(Boolean(checked))} title="Tell the client" description={preview.customerNotice.words} />
-          </div>
+          <ClientNoticeChoice preview={preview.customerNotice} value={client} onChange={setClient} disabled={busy} />
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {preview.travel}
@@ -205,12 +211,19 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
         </>
       ) : null}
 
+      {scope !== "this" && seriesAllowed ? (
+        <>
+          <CrewTold crew={seriesNotice?.crew} />
+          <ClientNoticeChoice preview={seriesNotice?.client} value={client} onChange={setClient} disabled={busy} />
+        </>
+      ) : null}
+
       <FormError message={error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <SubmitButton pending={busy} disabled={!preview || blocking.length > 0 || (scope !== "this" && !seriesAllowed)}>
+        <SubmitButton pending={busy} disabled={!preview || blocking.length > 0 || (scope !== "this" && (!seriesAllowed || !seriesNotice))}>
           {scope === "this" ? "Move the visit" : scope === "following" ? "Move this and following" : "Move every upcoming visit"}
         </SubmitButton>
       </div>
@@ -222,7 +235,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
 export function MoveEventDialog({ eventId, proposed, onDone }: { eventId: Id<"calendarEvents">; proposed: { startsAt: number; endsAt: number }; onDone: () => void }) {
   const { companyId } = useCompany();
   const event = useQuery(api.calendarEvents.get, { companyId, eventId });
-  if (event === undefined) return <p className="text-sm text-muted-foreground">Loading the event…</p>;
+  if (event === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading the event…</p>;
   if (!event.visible) return <p className="text-sm text-muted-foreground">This is someone else&apos;s private event, so it can&apos;t be moved from here.</p>;
   if (event.status !== "scheduled") return <p className="text-sm text-muted-foreground">This event is {event.status}, so it can&apos;t be moved.</p>;
   return (

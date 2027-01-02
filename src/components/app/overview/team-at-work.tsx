@@ -40,7 +40,7 @@ function Flow({ counts }: { counts: TeamAgent["counts"] }) {
   const stages = [
     { label: "open", count: counts.open, dot: "bg-status-success" },
     { label: "waiting on a reply", count: counts.waiting, dot: "bg-status-info" },
-    { label: "with you", count: counts.needsDecision, dot: "bg-status-warning" },
+    { label: "with you", count: counts.needsDecision, dot: "bg-brand-500" },
   ].filter((stage) => stage.count > 0);
   if (stages.length === 0) return null;
   return (
@@ -65,7 +65,7 @@ export function AgentWork({ agent, now, timezone, onOpen, limit = 3 }: { agent: 
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium text-strong">{agent.name}</span>
-          <span className={cn("text-xs", agent.state === "needs_you" ? "font-medium text-warning-foreground" : "text-muted-foreground")}>{look.label}</span>
+          <span className={cn("text-xs", agent.state === "needs_you" ? "font-medium text-state-selected-ink" : "text-muted-foreground")}>{look.label}</span>
         </p>
         {agent.state !== "not_built" ? <Flow counts={agent.counts} /> : null}
         {agent.state === "not_built" ? (
@@ -78,7 +78,7 @@ export function AgentWork({ agent, now, timezone, onOpen, limit = 3 }: { agent: 
               <li key={line.taskId}>
                 <button type="button" onClick={() => onOpen({ kind: "task", id: line.taskId })} className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md px-1.5 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500">
                   <span className="block text-sm text-strong">{line.title}</span>
-                  <span className={cn("block text-xs leading-relaxed", line.status === "needs_decision" ? "text-warning-foreground" : "text-muted-foreground")}>{workLine(line, now, timezone)}</span>
+                  <span className={cn("block text-xs leading-relaxed", line.status === "needs_decision" ? "text-state-selected-ink" : "text-muted-foreground")}>{workLine(line, now, timezone)}</span>
                 </button>
               </li>
             ))}
@@ -95,7 +95,7 @@ export function TeamAtWork({ departments, now, timezone, onOpen }: { departments
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       {departments.map((department) => (
-        <section key={department.id} className="flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <section key={department.id} className="flex flex-col rounded-3xl white-box p-4 sm:p-5">
           <header>
             <h3 className="font-heading text-base tracking-tight text-strong">{department.name}</h3>
             <p className="mt-0.5 text-sm text-muted-foreground">{department.summary}</p>

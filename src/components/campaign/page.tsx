@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
-import { CookiePreferencesLink } from "@/components/consent/banner";
+import { ConsentControls, CookiePreferencesLink } from "@/components/consent/banner";
 import { HolidayOffer } from "@/components/holiday/offer";
 import { CALENDAR_ANCHOR, COMPARE, CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
 import { HOLIDAY_ANCHOR, holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
@@ -268,13 +268,14 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
  * straight after the hero and its VSL; the final call to action closes the page.
  * While the holiday offer runs, its card adds the free trial as the other way to start.
  */
-export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
+export function AiTeamPage({ holiday = null, tools = [] }: { holiday?: HolidayView; tools?: import("@/lib/consent/tools").TrackingTool[] }) {
   return (
     <div data-site-glass className="glass-canvas site-headlines min-h-dvh text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>
       <CampaignHeader />
+      <ConsentControls tools={tools} />
       <main id="content">
         <Hero holiday={holiday} />
         <BookingSection />

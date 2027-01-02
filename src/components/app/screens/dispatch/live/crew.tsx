@@ -3,7 +3,7 @@
 /**
  * One accepted cleaner on a visit, in the Live Jobs drawer: their arrival from the record, what they submitted,
  * the last text, later visits at risk, and the office's arrival actions (text them, record an ETA, they can't
- * come, confirm a no-show). Moved here unchanged from the old Live Jobs cards.
+ * come, confirm a no-show).
  */
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -14,11 +14,14 @@ import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
-import { clock, until } from "@/lib/app/format";
+import { clock, until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../../../convex/_generated/api";
 import { deliveryOf } from "../shared";
+import { escapeForm, useDraft } from "./drafts";
+import { saidWords, stepWords } from "./logic";
 
 type LiveJob = FunctionReturnType<typeof api.fieldOps.visit>["row"];
 type Member = LiveJob["crew"][number];
@@ -40,7 +43,15 @@ export const ARRIVAL: Record<Arrival, { label: string; variant: Variant; rank: n
   checked_in: { label: "Checked in", variant: "success", rank: 7 },
 };
 
-export function CrewMember({ job, member, now, timezone }: { job: LiveJob; member: Member; now: number; timezone: string }) {
+const ON_THE_WAY = { label: "On the way", variant: "info" as Variant };
+
+/** Steps where Dispatch tells the office something. Nothing is texted, so an approval or a pause on texts doesn't hold them. */
+const WATCHES = new Set(["departure_flag", "alert", "no_show"]);
+
+/** What happened to "Text them", said as it is: queued, already sent a moment ago, or not sent and why. */
+export const askedWords = (sent: { repeated: boolean; problem: string | null }) => (sent.problem ? `The text did not go: ${sent.problem}` : sent.repeated ? "A text already went in the last 15 minutes, so no second one was sent." : "Text queued, asking them to check in, send an ETA, or say they cannot come.");
+
+export function CrewMember({ job, member, now, timezone, hold = null, review = null, bare = false }: { job: LiveJob; member: Member; now: number; timezone: string; /** Why Dispatch's texts about visits wait or don't go, when that is so. */ hold?: string | null; /** A text about this cleaner that waits for approval. */ review?: { words: string; decideBy: number } | null; /** Under a row that already names them and says where they stand. */ bare?: boolean }) {
   const { companyId, role } = useCompany();
   const ask = useMutation(api.dispatchOps.askCleaner);
   const coming = useMutation(api.dispatchOps.cleanerIsComing);
@@ -51,25 +62,33 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
   const [words, setWords] = useState("");
   const [eta, setEta] = useState("15");
   const [note, setNote] = useState<string | null>(null);
-  const state = ARRIVAL[member.arrival];
+  // Having left is not having arrived: it is its own state, only until they are due and nothing was heard since.
+  const state = member.departed && member.arrival === "not_due" ? ON_THE_WAY : ARRIVAL[member.arrival];
   const manager = canManage(role);
+  const step = member.steps && member.arrival !== "not_due" ? stepWords(member.steps, (at) => clock(at, timezone), now) : null;
+  const said = member.checkedInAt === null ? saidWords(member, (at) => whenLabel(at, now, timezone), (at) => clock(at, timezone)) : [];
   const waiting = member.checkedInAt === null && member.arrival !== "not_due" && member.arrival !== "due";
   const lastText = member.messages.length > 0 ? deliveryOf(member.messages) : null;
+  const unsaved = form !== null && (words.trim() !== "" || (form === "eta" && eta !== "15"));
+  useDraft(unsaved);
   const close = () => {
     setForm(null);
     setWords("");
+    setEta("15");
   };
   return (
-    <li className="grid gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <p>
-          <span className="font-medium text-strong">{member.name}</span>
-          <span className="text-muted-foreground">{member.role && job.requiredCrew > 1 ? ` · ${member.role}` : ""}</span>
-        </p>
-        <Badge variant={state.variant} size="sm">
-          {state.label}
-        </Badge>
-      </div>
+    <li className={cn("grid gap-2 text-sm", !bare && "rounded-xl border border-border bg-background px-3 py-2.5")}>
+      {bare ? null : (
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <p>
+            <span className="font-medium text-strong">{member.name}</span>
+            <span className="text-muted-foreground">{member.role && job.requiredCrew > 1 ? ` · ${member.role}` : ""}</span>
+          </p>
+          <Badge variant={state.variant} size="sm">
+            {state.label}
+          </Badge>
+        </div>
+      )}
       <div className="grid gap-0.5 text-xs text-muted-foreground">
         {member.checkedInAt !== null ? (
           <span>
@@ -84,6 +103,19 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
           </span>
         ) : null}
         {member.completion ? <span>{member.completion.incomplete ? "Submitted with work left unfinished" : "Submitted as done"} · {clock(member.completion.submittedAt, timezone)}</span> : member.checkedInAt !== null ? <span>Has not submitted yet</span> : null}
+        {said.map((words) => (
+          <span key={words} className="tabular-nums">
+            {words}
+          </span>
+        ))}
+        {member.departureFlaggedAt !== null && !member.departed && !member.late && member.checkedInAt === null && member.arrival === "not_due" ? <span className="font-medium text-warning-foreground">Hasn’t said they’re on the way. That isn’t lateness.</span> : null}
+        {review ? <span className="font-medium text-warning-foreground">Waits for your approval by {clock(review.decideBy, timezone)}: {review.words}.</span> : null}
+        {member.next && !step ? (
+          <span className="tabular-nums" data-testid="next-step">
+            <span className="font-medium text-strong">Next, {whenLabel(member.next.at, now, timezone)}</span>: {member.next.words}.{hold && !WATCHES.has(member.next.key) ? ` ${hold}` : ""}
+          </span>
+        ) : null}
+        {step ? <span className={cn("tabular-nums", step.problem && "font-medium text-warning-foreground")}>{step.words}</span> : null}
         {lastText ? (
           <span className={cn(lastText.failed && "text-destructive-foreground")} title={lastText.problem ?? undefined}>
             Last text: {lastText.label}
@@ -98,7 +130,7 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
           <span>
             Phone:{" "}
             <a href={`tel:${member.phone}`} className="font-medium text-brand-300 underline-offset-4 hover:underline">
-              {member.phone}
+              {phoneWords(member.phone)}
             </a>
           </span>
         ) : manager && !member.hasPhone ? (
@@ -120,7 +152,7 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
                 onClick={() =>
                   void run(async () => {
                     const sent = await ask({ companyId, assignmentId: member.assignmentId });
-                    setNote(sent.repeated ? "A text already went in the last 15 minutes, so no second one was sent." : sent.problem ? `The text did not go: ${sent.problem}` : "Text queued, asking them to check in, send an ETA, or say they cannot come.");
+                    setNote(askedWords(sent));
                   })
                 }
               >
@@ -144,6 +176,7 @@ export function CrewMember({ job, member, now, timezone }: { job: LiveJob; membe
         ) : (
           <form
             className="grid gap-2 rounded-lg border border-border bg-muted p-2.5"
+            onKeyDown={escapeForm(unsaved, close)}
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {

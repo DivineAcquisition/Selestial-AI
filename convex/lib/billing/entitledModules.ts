@@ -29,7 +29,9 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   marketingAdCampaigns: { agent: "marketing" },
   marketingConversions: { agent: "marketing" },
   marketingContent: { agent: "marketing" },
+  marketingCreativeSets: { agent: "marketing" },
   marketingExecution: { agent: "marketing" },
+  marketingLaunches: { agent: "marketing" },
   marketingLeadDelivery: { agent: "marketing" },
   marketingLeads: { agent: "marketing" },
   marketingMeta: { agent: "marketing" },
@@ -45,11 +47,14 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   prospector: { agent: "prospector" },
   prospectorAccounts: { agent: "prospector" },
   prospectorTouches: { agent: "prospector" },
+  prospectorWatches: { agent: "prospector" },
   prospectorCampaigns: { agent: "prospector" },
   // Walkthrough hours are set for Prospector's links (docs/prospector/05-campaigns.md).
   salesWalkthroughs: { agent: "prospector" },
   prospectorImports: { agent: "prospector" },
   creative: { feature: "creative_studio" },
+  launchCreative: { feature: "creative_studio" },
+  creativeSets: { feature: "creative_studio" },
   commercialBids: { feature: "commercial_estimating" },
   commercialReading: { feature: "commercial_estimating" },
   commercialHandoff: { feature: "commercial_estimating" },
@@ -72,6 +77,8 @@ export const ENTITLED_PREFIXES = ["retention", "clientCare", "quality", "marketi
 /** Modules with one of those prefixes that register no company write of the agent's own (links, background work, checks). */
 export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {
   retention: "Internal helpers only.",
+  creativeProduction: "Background steps of a set a person approved; the plan is checked when each ad's credits are held.",
+  creativeEconomics: "Selestial staff only.",
   retentionCare: "The customer's own return-offer link: its purpose, expiry and revocation checks (salesLink builders).",
   retentionInbox: "Inbound routing; the agent's steps are held by agentMayAct.",
   retentionWork: "Background work, held by agentMayAct.",

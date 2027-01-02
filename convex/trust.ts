@@ -25,7 +25,7 @@ import {
   reviewStatusValidator,
   verifiedValidator,
 } from "./lib/trust/schema";
-import { publicView, SEED, SEED_PUBLISHED_AT, type PublicSnapshot } from "./lib/trust/seed";
+import { publicView, SEED, SEED_PUBLISHED_AT, SEED_REVIEWED_ON, type PublicSnapshot } from "./lib/trust/seed";
 
 const SETTINGS_KEY = "public";
 
@@ -396,6 +396,45 @@ export const seed = internalMutation({
   },
 });
 
+/**
+ * Brings the providers in the record up to SEED (the check of 2026-12-27, and xAI and Meta on 2026-12-28): adds the missing ones and corrects those still as first
+ * seeded on 2026-11-16. One that staff reviewed since is left alone and named in the answer. Run again, it changes nothing.
+ * `npx convex run trust:updateProviders`, or from the Convex dashboard with no arguments.
+ */
+export const updateProviders = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const by: TrustAuthor = { name: "Owner's request" };
+    const note = (on: string) => `The owner asked on ${on} to correct the providers from the integrations in the code.`;
+    const out = { added: [] as string[], corrected: [] as string[], leftAlone: [] as string[] };
+    for (const provider of SEED.providers) {
+      if (provider.reviewedOn === SEED_REVIEWED_ON) continue;
+      const found = await ctx.db
+        .query("trustProviders")
+        .withIndex("by_key", (q) => q.eq("key", provider.key))
+        .unique();
+      if (found && found.reviewedOn !== SEED_REVIEWED_ON) {
+        if (Object.entries(provider).some(([field, value]) => found[field as keyof typeof provider] !== value)) out.leftAlone.push(provider.key);
+        continue;
+      }
+      if (found) await ctx.db.replace(found._id, provider);
+      else await ctx.db.insert("trustProviders", provider);
+      await logTrustChange(ctx, { table: "trustProviders", key: provider.key, before: found ? content(found) : null, after: provider, by, note: note(provider.reviewedOn) });
+      (found ? out.corrected : out.added).push(provider.key);
+    }
+    // The claim that no AI provider is connected was never public, and is no longer so.
+    const old = await ctx.db
+      .query("trustClaims")
+      .withIndex("by_key", (q) => q.eq("key", "ai-no-provider"))
+      .unique();
+    if (old) {
+      await ctx.db.delete(old._id);
+      await logTrustChange(ctx, { table: "trustClaims", key: old.key, before: content(old), after: null, by, note: note("2026-12-27") });
+    }
+    return out;
+  },
+});
+
 // ── Telling people in the product about a changed document ───────────────────────────────────────
 
 /** The publications in force: the trust record's, or the seed's before the record exists (as publicSnapshot reads them). */
@@ -430,6 +469,7 @@ export const documentNotices = companyQuery({
 
 /** The person closed the notice. Once is enough: a second close changes nothing. */
 export const dismissDocumentNotice = companyMutation({
+  anyArea: true,
   args: { documentId: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {

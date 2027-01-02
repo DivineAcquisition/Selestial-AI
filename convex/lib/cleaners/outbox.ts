@@ -15,14 +15,14 @@ import { emailProvider } from "../messaging/email";
 import { originOf, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { sendablePhone } from "../messaging/provider";
-import { isEmail } from "../text";
+import { isEmail, oneStop } from "../text";
 import { followUpBlocker } from "./followUps";
 import { portalLinkState, portalTokenFor } from "./portal";
 import { startingState } from "../messaging/planning";
 import { authorityFor } from "../authority";
 import { currentPermission } from "../compliance/permissions";
 
-export type CleanerPurpose = "portal_invitation" | "onboarding_reminder" | "availability_check" | "idle_check_in" | "verification_code";
+export type CleanerPurpose = "portal_invitation" | "onboarding_reminder" | "availability_check" | "idle_check_in" | "verification_code" | "worker_welcome";
 
 export type PlannedCleanerMessage = {
   company: Doc<"companies">;
@@ -82,7 +82,7 @@ export async function queueCleanerMessage(ctx: MutationCtx, planned: PlannedClea
   let problem: string | null = null;
   if (!raw) problem = email ? "No email address on file." : "No mobile number on file.";
   else if (!to) problem = email ? "The email address on file is not valid." : "The mobile number on file is not valid.";
-  else if (planned.link === null) problem = "Links are not set up on this deployment, so there was no link to send.";
+  else if (planned.link === null) problem = "Links are not set up yet, so there was no link to send.";
   else if (!provider) problem = email ? "Email is not connected." : "Text messaging is not connected.";
 
   const category: Category = "operational";
@@ -118,7 +118,7 @@ export async function queueCleanerMessage(ctx: MutationCtx, planned: PlannedClea
     followUpId: planned.followUpId,
     ...(intent.agent ? { agent: intent.agent } : {}),
     to: to ?? undefined,
-    body: planned.body,
+    body: oneStop(planned.body),
     dedupeKey: planned.dedupeKey,
     status,
     attempts: 0,

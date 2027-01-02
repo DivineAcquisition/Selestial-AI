@@ -13,6 +13,8 @@
  * Nothing is charged for work that did not complete. A lock that is never finalized expires and Autumn
  * returns the credits; Selestial never sets a lock without an expiry.
  */
+import { deniedWords } from "../aiBudget/policy";
+import { hasRoom } from "../aiBudget/ledger";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -58,7 +60,19 @@ export const HOLD_MS: Record<Task, number> = {
   inbox_reply_assist: 5 * MINUTE,
   // An agent run is capped at 8 minutes (intelligence/router.ts level 4); the hold outlasts it with room to settle.
   agent_run: 15 * MINUTE,
+  // A finished ad waits for its clips, its voice and its render. Longer than all of their own limits together.
+  layout_ad: 3 * 60 * MINUTE,
+  static_ad: 3 * 60 * MINUTE,
+  carousel_ad: 3 * 60 * MINUTE,
+  before_after_ad: 3 * 60 * MINUTE,
+  animated_ad: 3 * 60 * MINUTE,
+  narrated_ad: 6 * 60 * MINUTE,
+  presenter_ad: 3 * 60 * MINUTE,
+  cinematic_ad: 6 * 60 * MINUTE,
 };
+
+/** Work that uses credits but no AI provider: an address looked up in Hunter, an ad put together by Selestial's own renderer. */
+const WITHOUT_AI: ReadonlySet<Task> = new Set<Task>(["prospector_email_lookup", "prospector_email_verification", "layout_ad", "before_after_ad"]);
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };
 
@@ -105,6 +119,13 @@ export async function openExecution(
   if (knowsPlan && (input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge")) {
     const verdict = platformVerdict(input.company, input.agent);
     if (!verdict.ok) return verdict;
+  }
+
+  // The month's AI ceiling, before any credit is held (lib/aiBudget/ledger.ts). It is asked again for the exact work before
+  // each provider call; this only saves someone a hold and a wait for work that can't start.
+  if (!WITHOUT_AI.has(input.task)) {
+    const room = await hasRoom(ctx, input.company._id, Date.now());
+    if (!room.ok) return { ok: false, block: "ai_limit", message: deniedWords(room.reason, Date.now()) };
   }
 
   // The free initial Recruiter setup: no credits are held or charged, so credit limits do not apply; the work is

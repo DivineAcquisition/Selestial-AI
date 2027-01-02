@@ -24,6 +24,9 @@ A cancelled assignment says why (`endCause`):
 phone gave one), `late` (ETA and reason), `contact` (how far the no-check-in steps have gone:
 `contacted → operator_alerted → no_show_suspected`), `completion` (submitted, complete or incomplete).
 
+What the cleaner said before arriving is separate again: `reconfirmed` (still coming) and `departed` (on the way, with a
+time if they gave one), each with how it was said. Neither is a check-in, and neither says anything about a teammate.
+
 **Message** `queued → sending → sent → delivered`, or `failed`, `unconfirmed`, `not_sent`.
 
 **Action link** `active`, `expired`, `revoked` (worked out from `expiresAt` and `revokedAt`).
@@ -36,10 +39,13 @@ awaiting completion review · closed.
 
 ## The no-check-in steps
 
-"Not checked in" is not a no-show. With the default policy, counted from the **end** of the arrival
-window (or from the ETA the cleaner gave, if they gave one):
+"Not checked in" is not a no-show. With the default policy, counted from the later of the **end** of the arrival
+window and the latest ETA the cleaner gave (`arrival.ts`), and for someone who took the visit after that window closed,
+from when they took it. A new ETA starts all three over from it, and a step that ran late moves the ones after it, so
+the cleaner always gets the whole wait after being asked:
 
-1. +10 min: the cleaner is texted a link to check in, send an ETA or say they cannot come.
+1. +10 min: the cleaner is texted a link to check in, send an ETA or say they cannot come, under "Send reminders and
+   confirmations". They count as asked only once the provider took the text.
 2. +20 min: the operator is alerted with what is known, including whether that text was delivered.
 3. +40 min: a no-show **may** be declared. Dispatch declares it only if `dispatch.declare_no_show` is on
    Execute **and** the text actually went. Otherwise it is marked suspected and a person confirms
@@ -78,4 +84,5 @@ overlapping job, a cleaner who is not ready, or a missing skill.
 
 `broadcastEnabled`, `broadcastSize`, `backupOfferWindowMinutes`, `reminderLeadMinutes`,
 `contactAfterMinutes`, `alertAfterMinutes`, `noShowAfterMinutes`, `jobAccessGraceHours`,
-`beforePhotosRequired`, `afterPhotosRequired`, `sendBeforePhotoLink`. Defaults and limits: `policy.ts`.
+`beforePhotosRequired`, `afterPhotosRequired`, `sendBeforePhotoLink`, and the ones the Residential playbook sets for
+visits at homes (`05-residential-playbook.md`), all off by default. Defaults and limits: `policy.ts`.

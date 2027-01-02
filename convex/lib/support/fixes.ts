@@ -42,6 +42,7 @@ import { reconcilable } from "../operations/reconcile";
 import { actionDef, PERSON_ONLY } from "../permissionCatalog";
 import { isManager, isOwner } from "../roles";
 import type { Capability } from "./catalog";
+import { isCode } from "../messaging/codes";
 import type { FixKind, FixResult, FixRow, FixTarget } from "./fixSchema";
 
 /** A read for one person in one company. The assistant's tool runner builds one without a sign-in identity. */
@@ -61,7 +62,7 @@ export const FIX_KINDS: Record<FixKind, { label: string; who: "owner" | "manager
 
 const BUILD_LABELS: Record<Extract<FixTarget, { kind: "retry_build_item" }>["item"], string> = {
   services: "Services and pricing",
-  booking: "Booking page",
+  booking: "Booking form",
   agreements: "Service agreement",
   standards: "Cleaning standards",
 };
@@ -138,7 +139,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
     case "check_message": {
       const message = await ctx.db.get(target.messageId);
       // Notices to members and sign-in codes are never part of support.
-      if (!message || message.companyId !== ctx.companyId || message.purpose === "verification_code" || message.purpose === "member_notice") return empty;
+      if (!message || message.companyId !== ctx.companyId || isCode(message) || message.purpose === "member_notice") return empty;
       const channel = message.channel ?? "sms";
       const preview: FixPreview = {
         ...empty,
@@ -247,7 +248,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         after: [{ label: name, value: "Working, within its permissions" }],
         notes: ["Work it planned while paused is checked again before it acts."],
         words: null,
-        link: { label: "Open agent controls", href: "/app/settings/permissions" },
+        link: { label: "Open agent controls", href: `/app/settings/agents?agent=${target.agent}` },
         fingerprint: `${revisionOf(ctx.company)}`,
       };
       if (!paused) return nothing(preview, `The ${name} agent isn't paused.`);
@@ -269,7 +270,7 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         ],
         notes: [...result.conditions, ...result.blocked, result.pending.words, result.drafts].filter((note): note is string => Boolean(note)),
         words: null,
-        link: { label: "Open Permissions", href: "/app/settings/permissions" },
+        link: { label: "Open Permissions", href: "/app/settings/agents" },
         fingerprint: `${result.revision}`,
       };
       if (result.from === result.to) return nothing(preview, `It's already ${result.to}.`);

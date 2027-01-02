@@ -12,20 +12,19 @@ import { canManage, useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { Modal } from "@/components/app/modal";
-import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, Copy } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
-import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Flag, NotConnected, useCaseParam } from "./shared";
+import { CaseRow, ClientMark, ClientRow, NoneYet, Part, Rows, SignalRow, SmallHeadline } from "./rows";
+import { Flag, NotConnected, plainDates, plural, useCaseParam } from "./shared";
 
 type Plans = FunctionReturnType<typeof api.retentionAgent.continuity>;
 type PlanRow = Plans["plans"][number];
@@ -146,7 +145,7 @@ function ShareLink({ row }: { row: PlanRow }) {
   const [url, setUrl] = useState<string | null>(null);
   return (
     <span className="grid gap-1">
-      <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(async () => setUrl((await share({ companyId, customerId: row.customerId, purpose: "manage", plan: row.plan })).url))} title="A private page where the customer can skip, pause, resume or end this service themselves">
+      <Button size="xs" className="h-8" variant="ghost" loading={busy} onClick={() => void run(async () => setUrl((await share({ companyId, customerId: row.customerId, purpose: "manage", plan: row.plan })).url))} title="A private page where the customer can skip, pause, resume or end this service themselves">
         <Copy aria-hidden />
         Customer link
       </Button>
@@ -164,162 +163,145 @@ export function RetentionContinuityScreen() {
   const requests = useStableQuery(api.retentionAgent.cases, now ? { companyId, asOf: now, view: "continuity" } : "skip");
   const renewalCases = useStableQuery(api.retentionAgent.cases, now ? { companyId, asOf: now, view: "renewals" } : "skip");
   const fromSignal = useMutation(api.retentionAgent.caseFromSignal);
-  const { error, run } = useRun();
+  const { busy, error, run } = useRun();
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const signals = useStableQuery(api.retentionAgent.signals, now ? { companyId, asOf: now } : "skip");
+  const mismatched = (data?.plans ?? []).filter((row) => row.mismatches.length).length;
+  const manager = canManage(role);
+  const follow = (signalId: string) => void run(async () => open((await fromSignal({ companyId, signalId: signalId as Id<"retentionSignals"> })).caseId));
+  const money = (signals ?? []).filter((s) => s.status === "open" && (s.kind === "paid_without_service" || s.kind === "invoice_dispute" || s.kind === "cancel_request" || s.kind === "reduce_request"));
   return (
-    <>
-      <PageHeader title="Continuity & Renewals" lead="Each recurring service, its booked visits and its billing, checked against each other. Service and billing are separate: pausing one never pauses the other." />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <SmallHeadline
+        over="Retention, plans and renewals"
+        title={!data ? "Checking the plans." : mismatched ? `${plural(mismatched, "plan")} ${mismatched === 1 ? "doesn’t" : "don’t"} match the records.` : data.plans.length ? "Every plan matches the records." : "No plan is running."}
+      />
       <FormError message={error} />
-      <div className="grid gap-5">
-        {requests?.length ? (
-          <Panel title={`Requests under way · ${requests.length}`}>
-            <div className="grid gap-3">
-              {requests.map((card) => (
-                <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} />
-              ))}
-            </div>
-          </Panel>
-        ) : null}
-        <Panel title={`Recurring services · ${data?.plans.length ?? 0}`}>
-          {!data ? (
-            <Skeleton className="h-40 rounded-xl" />
-          ) : data.plans.length ? (
-            <ul className="grid gap-3">
-              {data.plans.map((row) => (
-                <li key={row.plan.id} className={cn("grid gap-3 rounded-2xl border bg-card p-4 sm:p-5", row.mismatches.length ? "border-warning/40" : "border-border")}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+      {requests?.length ? (
+        <Part title="Requests under way" count={requests.length}>
+          <Rows>
+            {requests.map((card) => (
+              <CaseRow key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} status />
+            ))}
+          </Rows>
+        </Part>
+      ) : null}
+      <Part title="Plans" count={data?.plans.length} note="Service and billing are separate: pausing one never pauses the other.">
+        {!data ? (
+          <Skeleton className="h-28 rounded-xl" />
+        ) : data.plans.length ? (
+          <Rows>
+            {data.plans.map((row) => (
+              <li key={row.plan.id}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2">
+                  <ClientMark name={row.customer} />
+                  <dl className="grid min-w-0 flex-1 basis-56 text-[13px] leading-snug @3xl/main:grid-cols-[1.1fr_.7fr_1fr_1.3fr] @3xl/main:items-center @3xl/main:gap-4">
                     <div className="min-w-0">
-                      <p className="text-base font-semibold text-strong">{row.customer}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.property} · {row.cadence}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-start gap-2">
-                      {canManage(role) ? (
-                        <>
-                          <ShareLink row={row} />
-                          <Button size="xs" variant="outline" disabled={!row.recurring} onClick={() => setEditing(row)}>
-                            Change
-                          </Button>
-                        </>
-                      ) : null}
-                    </div>
-                  </div>
-                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                      <dt className="text-xs font-semibold text-muted-foreground">Service</dt>
-                      <dd className="mt-0.5 font-medium text-strong">{row.service}</dd>
+                      <dt className="sr-only">Client</dt>
+                      <dd>
+                        <span className="block truncate text-sm font-semibold text-strong">{row.customer}</span>
+                        <span className="block truncate text-muted-foreground">
+                          {row.cadence}, {row.property}
+                        </span>
+                      </dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-semibold text-muted-foreground">Next visit</dt>
-                      <dd className="mt-0.5 text-strong">{row.nextVisit}</dd>
+                      <dt className="sr-only">Service</dt>
+                      <dd className="text-muted-foreground max-sm:hidden">{row.service}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs font-semibold text-muted-foreground">Billing</dt>
-                      <dd className="mt-0.5 text-foreground">{row.billing}</dd>
+                      <dt className="sr-only">Next visit</dt>
+                      <dd className={cn("font-semibold", row.nextVisitAt === null && row.mismatches.length ? "text-warning-foreground" : "text-strong")}>{row.nextVisitAt === null ? `Next visit: ${row.nextVisit.toLowerCase()}` : row.nextVisit}</dd>
+                    </div>
+                    <div>
+                      <dt className="sr-only">Billing</dt>
+                      <dd className="text-muted-foreground">{row.billing}</dd>
                     </div>
                   </dl>
-                  {row.mismatches.map((mismatch) => (
-                    <div key={mismatch.signalId} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3">
-                      <p className="min-w-0 flex-1 text-sm text-strong">
-                        <span className="font-semibold">{mismatch.kindWords}. </span>
-                        {mismatch.what}
-                      </p>
-                      {canManage(role) ? (
-                        <Button size="xs" variant="outline" onClick={() => void run(async () => open((await fromSignal({ companyId, signalId: mismatch.signalId })).caseId))}>
-                          Follow this through
-                        </Button>
-                      ) : null}
-                    </div>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState art="calendar" title="No recurring service is running" detail="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
-          )}
-        </Panel>
-
-        {(signals ?? []).some((s) => s.status === "open" && (s.kind === "paid_without_service" || s.kind === "invoice_dispute" || s.kind === "cancel_request" || s.kind === "reduce_request")) ? (
-          <Panel title="Payments and requests that need a look">
-            <ul className="grid gap-2">
-              {(signals ?? [])
-                .filter((s) => s.status === "open" && (s.kind === "paid_without_service" || s.kind === "invoice_dispute" || s.kind === "cancel_request" || s.kind === "reduce_request"))
-                .map((signal) => (
-                  <li key={signal.signalId} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-warning/40 bg-background px-3.5 py-3">
-                    <p className="min-w-0 flex-1 text-sm text-strong">
-                      <span className="font-semibold">
-                        {signal.customer} · {signal.kindWords}.{" "}
-                      </span>
-                      {signal.what}
-                      <span className="mt-1 block text-xs text-muted-foreground">{signal.suggestedAction}</span>
+                  {manager ? (
+                    <span className="flex shrink-0 items-start gap-1">
+                      <ShareLink row={row} />
+                      <Button size="xs" className="h-8" variant="secondary" disabled={!row.recurring} onClick={() => setEditing(row)}>
+                        Change
+                      </Button>
+                    </span>
+                  ) : null}
+                </div>
+                {row.mismatches.map((mismatch) => (
+                  <div key={mismatch.signalId} className="flex items-center gap-3 border-t border-line-subtle bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2 @2xl/main:pl-14.5">
+                    <p className="min-w-0 flex-1 text-[13px] leading-snug text-strong">
+                      <span className="font-semibold">{mismatch.kindWords}. </span>
+                      {plainDates(mismatch.what)}
                     </p>
-                    {canManage(role) ? (
-                      <Button size="xs" variant="outline" onClick={() => void run(async () => open((await fromSignal({ companyId, signalId: signal.signalId as Id<"retentionSignals"> })).caseId))}>
-                        Follow this through
+                    {manager ? (
+                      <Button size="xs" className="h-8" variant="primary" disabled={busy} onClick={() => follow(mismatch.signalId)}>
+                        Follow up
                       </Button>
                     ) : null}
-                  </li>
+                  </div>
                 ))}
-            </ul>
-          </Panel>
-        ) : null}
+              </li>
+            ))}
+          </Rows>
+        ) : (
+          <NoneYet title="No recurring service is running" detail="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
+        )}
+      </Part>
 
-        <Panel title={`Agreements and renewals · ${data?.renewals.length ?? 0}`}>
-          {!data ? (
-            <Skeleton className="h-32 rounded-xl" />
-          ) : data.renewals.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-left text-sm">
-                <caption className="sr-only">Customer agreements with their end of term and notice dates</caption>
-                <thead className="text-xs text-muted-foreground">
-                  <tr>
-                    <th className="py-2 pr-3 font-semibold">Customer and agreement</th>
-                    <th className="py-2 pr-3 font-semibold">Term</th>
-                    <th className="py-2 pr-3 font-semibold">Notice due by</th>
-                    <th className="py-2 font-semibold">Renewal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.renewals.map((row) => (
-                    <tr key={row.agreementId} className="border-t border-border align-top">
-                      <td className="py-3 pr-3">
-                        <span className="block font-semibold text-strong">{row.customer || "Customer"}</span>
-                        <span className="block text-xs text-muted-foreground">{row.title}</span>
-                      </td>
-                      <td className="py-3 pr-3 text-strong">{row.words}</td>
-                      <td className={cn("py-3 pr-3", row.noticePassed ? "font-medium text-destructive-foreground" : "text-strong")}>{row.noticeBy ? `${row.noticeBy}${row.noticePassed ? " (passed)" : ""}` : <span className="text-muted-foreground">Not recorded on the agreement</span>}</td>
-                      <td className="py-3">
-                        {row.caseId ? (
-                          <Button size="xs" variant="outline" onClick={() => open(row.caseId!)}>
-                            {row.caseStatus}
-                          </Button>
-                        ) : row.due ? (
-                          <Flag tone="warn">Due soon</Flag>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Not yet due</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState title="No customer agreement has an end of term on record" detail="A signed customer agreement with a renewal or expiry date appears here with its notice deadline. Selestial prepares the service review and never renews an agreement itself." />
-          )}
-          {renewalCases?.length ? <p className="mt-3 text-xs text-muted-foreground">{renewalCases.length === 1 ? "One renewal decision is" : `${renewalCases.length} renewal decisions are`} open. Each tracks the account and every site separately.</p> : null}
-        </Panel>
+      {money.length ? (
+        <Part title="Payments and requests that need a look" count={money.length}>
+          <Rows>
+            {money.map((signal) => (
+              <SignalRow key={signal.signalId} signal={signal} now={now} timezone={timezone} onOpen={open} />
+            ))}
+          </Rows>
+        </Part>
+      ) : null}
 
-        {data ? (
-          <Panel title="What these checks cannot see">
-            <NotConnected items={data.missing} />
-          </Panel>
-        ) : null}
-      </div>
+      <Part
+        title="Renewals"
+        count={data?.renewals.length}
+        note={renewalCases?.length ? `${renewalCases.length === 1 ? "One renewal decision is" : `${renewalCases.length} renewal decisions are`} open. Each tracks the account and every site separately.` : undefined}
+      >
+        {!data ? (
+          <Skeleton className="h-20 rounded-xl" />
+        ) : data.renewals.length ? (
+          <Rows>
+            {data.renewals.map((row) => (
+              <ClientRow
+                key={row.agreementId}
+                under={row.caseStatus ? `Decision: ${row.caseStatus.toLowerCase()}` : null}
+                name={row.customer || "Client"}
+                segment="commercial"
+                line={`${plainDates(row.words)}, ${row.title}`}
+                meta={row.noticeBy ? `notice due by ${plainDates(row.noticeBy)}${row.noticePassed ? " (passed)" : ""}` : "no notice date on the agreement"}
+                late={row.noticePassed}
+                actions={
+                  row.caseId ? (
+                    <Button size="xs" className="h-8" variant="secondary" onClick={() => open(row.caseId!)}>
+                      Open
+                    </Button>
+                  ) : row.due ? (
+                    <Flag tone="warn">Due soon</Flag>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Not yet due</span>
+                  )
+                }
+              />
+            ))}
+          </Rows>
+        ) : (
+          <NoneYet title="No customer agreement has an end of term on record" detail="A signed customer agreement with a renewal or expiry date appears here with its notice deadline. Selestial prepares the service review and never renews an agreement itself." />
+        )}
+      </Part>
+
+      {data?.missing.length ? (
+        <Part title="What these checks cannot see">
+          <NotConnected items={data.missing} />
+        </Part>
+      ) : null}
       {editing ? <ChangePlan row={editing} onClose={() => setEditing(null)} onCase={open} /> : null}
       <CaseDrawer id={openId} onClose={close} />
-    </>
+    </div>
   );
 }

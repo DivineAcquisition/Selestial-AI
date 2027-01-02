@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { company, person, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { signCalForTests } from "./lib/demo/booking";
+import { CSV_COLUMNS, DEFAULT_SERIES, sheetCell } from "./lib/searchVisibility/recommendations";
 import { DEFAULT_SETTINGS } from "./lib/growth/policy";
 import { markPaid } from "./lib/prospects/records";
 
@@ -22,6 +23,32 @@ const NOW = Date.UTC(2026, 11, 3, 17);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ADMIN = { subject: "growth-admin", email: "malik@selestial.test", name: "Malik" };
+
+/** Made-up answers for the AI recommendations section: a part-finished Baseline and a shorter Week 1. Not observations. */
+const QUESTIONS = DEFAULT_SERIES.questions.map((question) => question.text);
+type Answer = [date: string, round: string, assistant: string, question: number, result: string, citation: "Yes" | "No", notes: string];
+const csvOf = (rows: Answer[]) => [CSV_COLUMNS.join(","), ...rows.map(([date, round, assistant, question, ...rest]) => [date, round, assistant, QUESTIONS[question], ...rest].map(sheetCell).join(","))].join("\n");
+const SAMPLE = "Sample data.";
+const BASELINE: Answer[] = [
+  ["2026-11-24", "Baseline", "ChatGPT", 0, "Absent", "No", `${SAMPLE} Mode Auto. Named Deputy and Connecteam. Sources: deputy.com/industry/cleaning, help.connecteam.com.`],
+  ["2026-11-24", "Baseline", "ChatGPT", 1, "Mention only", "No", `${SAMPLE} Mode Auto. Listed after Connecteam, ZenMaid and Jobber.`],
+  ["2026-11-24", "Baseline", "ChatGPT", 2, "Absent", "No", `${SAMPLE} Mode Auto. Named Workstream and Team Engine.`],
+  ["2026-11-24", "Baseline", "ChatGPT", 4, "Absent", "No", `${SAMPLE} Mode Auto. Named ZenMaid, Jobber and MaidCentral.`],
+  ["2026-11-24", "Baseline", "Gemini", 0, "Recommended", "Yes", `${SAMPLE} Mode Helium. Also Janitorial Manager. https://www.selestial.io/agents/dispatch`],
+  ["2026-11-24", "Baseline", "Gemini", 3, "Absent", "No", `${SAMPLE} Mode Helium. Homebase and Connecteam.`],
+];
+const WEEK_1: Answer[] = [
+  ["2026-12-01", "Week 1", "ChatGPT", 0, "Mention only", "No", `${SAMPLE} Mode Auto. Named Deputy, Connecteam and Swept.`],
+  ["2026-12-01", "Week 1", "ChatGPT", 1, "Recommended", "Yes", `${SAMPLE} Mode Auto. https://www.selestial.io/agents/dispatch and https://connecteam.com/`],
+  ["2026-12-01", "Week 1", "Gemini", 0, "First choice", "Yes", `${SAMPLE} Mode Auto. https://www.selestial.io/`],
+];
+/** A file with one of everything: new, already recorded, a different answer, and a row that can't be read. */
+const MIXED: Answer[] = [
+  ["2026-12-02", "Week 1", "Gemini", 3, "Mention only", "Yes", `${SAMPLE} Linked it.`],
+  WEEK_1[0],
+  ["2026-12-02", "Week 1", "ChatGPT", 1, "First choice", "Yes", `${SAMPLE} Read again: an explicit top pick. https://www.selestial.io/agents/dispatch`],
+  ["2026-12-02", "Week 7", "Gemini", 0, "Absent", "No", "=1+1"],
+];
 
 describe("Growth's screens", () => {
   beforeEach(() => {
@@ -149,6 +176,20 @@ describe("Growth's screens", () => {
     expect([waitingConnection.state, refusedConnection.state, connection.state]).toEqual(["waiting", "refused", "accepted"]);
     expect(booked.rows.map((r) => [r.attendee, r.past])).toEqual(expect.arrayContaining([["Lena Ortiz", false], ["Kai Morgan", true]]));
     const now = Date.now();
+    // AI recommendations, before anything was recorded and after two part-finished rounds with one correction.
+    const untested = await as.query(api.aiRecommendations.overview, {});
+    expect(untested).toMatchObject({ recorded: 0, totals: { mentioned: { percent: null } } });
+    await as.mutation(api.aiRecommendations.importCsv, { csv: csvOf([...BASELINE, ...WEEK_1]), file: "sample-rounds.csv", corrections: [] });
+    await as.mutation(api.aiRecommendations.markUnavailable, { round: "Baseline", assistant: "Perplexity", question: DEFAULT_SERIES.questions[0].id, date: "2026-11-24", unavailable: "sign_in_wall", notes: SAMPLE });
+    await as.mutation(api.aiRecommendations.save, { round: "Baseline", assistant: "ChatGPT", question: DEFAULT_SERIES.questions[1].id, date: "2026-11-24", result: "Absent", directCitation: false, notes: `${SAMPLE} Mode Auto. Connecteam, ZenMaid and Jobber.`, revision: 1, reason: "The name in the answer was a different company." });
+    const recommendations = await as.query(api.aiRecommendations.overview, {});
+    expect(recommendations.totals).toMatchObject({ coverage: { count: 9, of: 48 }, mentioned: { count: 4, of: 9 }, firstChoice: { count: 1, of: 9 } });
+    expect(recommendations.comparisons).toMatchObject([{ pairs: 3, unmatched: 3, modeChanged: [{ from: "Helium", to: "Auto" }] }]);
+    const tests = (await as.query(api.aiRecommendations.list, { paginationOpts: { numItems: 24, cursor: null } })).page;
+    const corrected = tests.find((row) => row.revision === 2)!;
+    const preview = await as.query(api.aiRecommendations.preview, { csv: csvOf(MIXED).replace(/'=1\+1/, "=1+1") });
+    expect(preview.counts).toEqual({ new: 1, unchanged: 1, conflict: 1, invalid: 1 });
+
     const rest = {
       "demoBookings:calConnection": connection,
       "demoBookings:staffList": booked,
@@ -159,9 +200,14 @@ describe("Growth's screens", () => {
       "acquisition:report": await as.query(api.acquisition.report, { days: 90 }),
       "acquisitionFunnel:funnel": await as.query(api.acquisitionFunnel.funnel, { month: "2026-12" }),
       "metaConversions:health": await as.query(api.metaConversions.health, {}),
+      "partners:batches": await as.query(api.partners.batches, {}),
       "partners:reviewQueue": await as.query(api.partners.reviewQueue, {}),
       "partners:staffOverview": await as.query(api.partners.staffOverview, {}),
       "searchVisibility:overview": await as.query(api.searchVisibility.overview, {}),
+      "aiRecommendations:overview": recommendations,
+      "aiRecommendations:list": tests,
+      "aiRecommendations:get": await as.query(api.aiRecommendations.get, { id: corrected.id }),
+      "aiRecommendations:preview": preview,
       "formVerification:overview": await as.query(api.formVerification.overview, {}),
       "growthDataRights:requests": await as.query(api.growthDataRights.requests, {}),
     };
@@ -216,7 +262,7 @@ describe("Growth's screens", () => {
               "acquisitionWorkspace:findAccounts": [],
               ...rest,
             },
-            variants: { refused: { "demoBookings:calConnection": refusedConnection }, implementation: { "growth:pipeline": implementation }, kai: { "growth:workspace": kaiWorkspace, "growthInbox:thread": await as.query(api.growthInbox.thread, { prospectId: kai }) }, lena: { "growthInbox:thread": lenaThread } },
+            variants: { untested: { "aiRecommendations:overview": untested, "aiRecommendations:list": [] }, refused: { "demoBookings:calConnection": refusedConnection }, implementation: { "growth:pipeline": implementation }, kai: { "growth:workspace": kaiWorkspace, "growthInbox:thread": await as.query(api.growthInbox.thread, { prospectId: kai }) }, lena: { "growthInbox:thread": lenaThread } },
           },
           null,
           1,

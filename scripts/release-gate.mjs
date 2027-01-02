@@ -15,10 +15,18 @@
  *  - stops at once when any check the release depends on fails, without waiting for the rest;
  *  - tells a check that has not started yet from one that will never come (its CI run finished without it);
  *  - tells "GitHub could not be read" from "still running", and an invalid token from a rate limit;
- *  - polls every 5 seconds with a token (20 without), slowing down only to stay inside GitHub's rate limit,
- *    and waits for the limit's reset instead of failing on it;
- *  - stops a build whose commit is no longer the head of its branch (superseded), so an older build that
- *    finishes late can never replace a newer release, and a "Redeploy" of an old commit cannot push old backend code;
+ *  - polls every 5 seconds with a token. Without one it asks sparingly (ANONYMOUS below): GitHub allows 60 requests an
+ *    hour, one release used 23 to 34 of them, and a second release within the hour could be stopped for it (9ca0196,
+ *    29 Dec 2026), so releases were held an hour apart. It now uses at most 15, which leaves room for four an hour;
+ *  - slows down to stay inside GitHub's rate limit, and waits for the limit's reset instead of failing on it;
+ *  - asks without the token when the token's allowance is spent. A personal token shares its owner's 5,000 requests an hour
+ *    with everything else signed in as them; on 31 Dec 2026 other work had used them all, and 6a5b155 was stopped although
+ *    nothing was wrong with it. The checks are public, so the answer is the same and every check still has to pass;
+ *  - lets a build whose own checks passed release even when main has moved on, unless something newer is live, or has
+ *    passed and is about to be. It used to stop as soon as anything newer was merged: on 28 Dec 2026, with a merge
+ *    every few minutes, every release was dropped for the next one and nothing went live for over an hour. An older build
+ *    still never replaces a newer release, a "Redeploy" of an old commit still cannot push old backend code, and when
+ *    GitHub cannot say what is live the older build stops;
  *  - reports how long it waited and how many requests it made.
  *
  * Settings (Vercel › selestial-ai › Settings › Environment Variables, Production):
@@ -44,7 +52,10 @@
 export const AGGREGATE_CHECK = "Release readiness";
 
 /** The test suite runs in this many shards (.github/workflows/ci.yml, `tests` matrix). */
-export const TEST_SHARDS = 4;
+export const TEST_SHARDS = 8;
+
+/** The browser journeys and how many shards each suite runs in (.github/workflows/ci.yml, `browser-journeys` matrix). */
+export const BROWSER_SHARDS = { owner: 4, booking: 2 };
 
 /**
  * The CI jobs the aggregate check depends on, by their check names. Any of them failing stops the gate at once,
@@ -59,9 +70,11 @@ export const CI_REQUIRED_JOBS = [
   "Every test file ran",
   "Build (deploys nothing) and smoke",
   "Interactions in a browser",
+  ...Object.entries(BROWSER_SHARDS).flatMap(([suite, count]) => Array.from({ length: count }, (_, i) => `Browser journeys (${suite}, ${i + 1}/${count})`)),
   "Backend journeys: configuration",
   // Skipped (no key) is not a failure here; the aggregate decides whether that is allowed.
   "Backend journeys (real sign-in, throwaway backend)",
+  "A new owner's first day (real app, sign-up and backend)",
 ];
 
 export const DEFAULT_REQUIRED_CHECKS = [AGGREGATE_CHECK];
@@ -79,6 +92,16 @@ const COVERAGE = {
 export function covers(required, job) {
   return required.includes(AGGREGATE_CHECK) || required.some((name) => (COVERAGE[job] ?? []).includes(name));
 }
+
+/**
+ * How the gate waits without a token. CI on `main` takes about twelve minutes, so asking every few seconds from the start
+ * only spends the hour's requests. A failure is still seen within `earlyMs`, and a pass within a minute. How often it
+ * asks changes nothing about what has to pass.
+ */
+export const ANONYMOUS = { intervalMs: 60_000, quietMs: 8 * 60_000, earlyMs: 4 * 60_000, suitesEveryMs: 5 * 60_000, supersededEveryMs: 10 * 60_000 };
+
+/** With this few requests left, or a wait longer than this for more, the token rests until its reset and the gate asks without it. */
+const TOKEN_REST = { remaining: 10, waitMs: 60_000 };
 
 const FAILED = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"]);
 
@@ -154,8 +177,9 @@ export function gateSettings(env = process.env) {
     required: required.length ? required : DEFAULT_REQUIRED_CHECKS,
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 40) : 30) * 60_000,
     token,
-    intervalMs: token ? 5_000 : 20_000,
+    intervalMs: token ? 5_000 : ANONYMOUS.intervalMs,
     bypass: env.RELEASE_GATE_BYPASS?.trim().toLowerCase() || undefined,
+    previousSha: /^[0-9a-f]{40}$/i.test(env.VERCEL_GIT_PREVIOUS_SHA?.trim() ?? "") ? env.VERCEL_GIT_PREVIOUS_SHA.trim().toLowerCase() : undefined,
     allowSuperseded: env.RELEASE_GATE_ALLOW_SUPERSEDED?.trim().toLowerCase() || undefined,
   };
 }
@@ -171,16 +195,24 @@ export class GitHubError extends Error {
 
 /**
  * A small GitHub reader: conditional requests (an unchanged answer costs no rate limit with a token), the
- * rate-limit headers remembered, and every failure classified. Exported for tests.
+ * rate-limit headers remembered, and every failure classified. While the token's allowance is spent it asks without the
+ * token (`state.anonymous`), and goes back to it after the reset. Exported for tests.
  */
 export function githubReader({ owner, repo, token }, { fetchImpl = fetch, now = Date.now } = {}) {
   const etags = new Map();
-  const state = { requests: 0, remaining: undefined, resetAtMs: undefined };
+  const state = { requests: 0, remaining: undefined, resetAtMs: undefined, anonymous: !token };
+  let tokenBackAtMs = 0;
+  const switchTo = (anonymous) => {
+    Object.assign(state, { anonymous, remaining: undefined, resetAtMs: undefined });
+    etags.clear();
+  };
   const base = `https://api.github.com/repos/${owner}/${repo}`;
   async function get(path, { accept = "application/vnd.github+json", text = false } = {}) {
+    if (token && state.anonymous && now() >= tokenBackAtMs) switchTo(false);
+    const signed = !state.anonymous;
     const url = `${base}${path}`;
     const cached = etags.get(url);
-    const headers = { accept, "x-github-api-version": "2022-11-28", "user-agent": "selestial-release-gate", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(cached ? { "if-none-match": cached.etag } : {}) };
+    const headers = { accept, "x-github-api-version": "2022-11-28", "user-agent": "selestial-release-gate", ...(signed ? { authorization: `Bearer ${token}` } : {}), ...(cached ? { "if-none-match": cached.etag } : {}) };
     state.requests += 1;
     let response;
     try {
@@ -193,20 +225,35 @@ export function githubReader({ owner, repo, token }, { fetchImpl = fetch, now = 
     const reset = Number(header("x-ratelimit-reset"));
     if (Number.isFinite(remaining) && header("x-ratelimit-remaining") !== null) state.remaining = remaining;
     if (Number.isFinite(reset) && reset > 0) state.resetAtMs = reset * 1000;
-    if (response.status === 304 && cached) return cached.body;
+    const rest = (untilMs) => {
+      tokenBackAtMs = untilMs;
+      switchTo(true);
+    };
+    const nearlySpent = signed && state.remaining <= TOKEN_REST.remaining && state.resetAtMs - now() > TOKEN_REST.waitMs ? state.resetAtMs : undefined;
+    if (response.status === 304 && cached) {
+      if (nearlySpent) rest(nearlySpent);
+      return cached.body;
+    }
     if (response.ok) {
       const body = text ? (await response.text()).trim() : await response.json();
       const etag = header("etag");
       if (etag) etags.set(url, { etag, body });
+      if (nearlySpent) rest(nearlySpent);
       return body;
     }
     const retryAfter = Number(header("retry-after"));
     if (response.status === 429 || (response.status === 403 && (state.remaining === 0 || Number.isFinite(retryAfter) && header("retry-after") !== null))) {
       const retryAtMs = Number.isFinite(retryAfter) && header("retry-after") !== null ? now() + retryAfter * 1000 : state.resetAtMs ?? now() + 60_000;
-      throw new GitHubError("rate", `GitHub's rate limit is spent${token ? "" : " (anonymous: set RELEASE_GATE_GITHUB_TOKEN)"}; it resets at ${new Date(retryAtMs).toISOString()}`, { retryAtMs });
+      if (signed && retryAtMs - now() > TOKEN_REST.waitMs) {
+        rest(retryAtMs);
+        return get(path, { accept, text });
+      }
+      // Whichever allowance comes back first is the one to wait for.
+      const backAtMs = token && !signed ? Math.min(retryAtMs, tokenBackAtMs) : retryAtMs;
+      throw new GitHubError("rate", `GitHub's rate limit is spent${!token ? " (anonymous: set RELEASE_GATE_GITHUB_TOKEN)" : signed ? "" : ", with the token and without it"}; it resets at ${new Date(backAtMs).toISOString()}`, { retryAtMs: backAtMs });
     }
     if (response.status === 401) throw new GitHubError("auth", "GitHub refused RELEASE_GATE_GITHUB_TOKEN (401): it is invalid, expired or revoked. Replace it in Vercel's Production settings");
-    if (response.status === 403) throw new GitHubError("forbidden", `GitHub answered 403 for ${path}: RELEASE_GATE_GITHUB_TOKEN lacks access to this repository (it needs Checks: read and Contents: read)`);
+    if (response.status === 403 && signed) throw new GitHubError("forbidden", `GitHub answered 403 for ${path}: RELEASE_GATE_GITHUB_TOKEN lacks access to this repository (it needs Checks: read and Contents: read)`);
     if (response.status === 404 || response.status === 422) throw new GitHubError("not_found", `GitHub answered ${response.status} for ${path}`);
     throw new GitHubError("unavailable", `GitHub answered ${response.status}`);
   }
@@ -237,10 +284,58 @@ export async function supersession(reader, sha, branch) {
     // The branch head is an ancestor of this commit: this build is the newer one, and GitHub's answer has not caught
     // up yet (it lags a few seconds after a push; on 15 Dec 2026 that stopped 38701e9, main's newest commit).
     if (compare.status === "behind") return { current: true, head, lagging: true };
-    if (compare.status === "ahead") return { current: false, head, why: `${branch} has moved on to ${head.slice(0, 7)} (${compare.ahead_by ?? "some"} newer commit(s)); that newer commit's build releases this change` };
+    if (compare.status === "ahead") return { current: false, head, ahead: true, newer: newerMerges(compare, head), why: `${branch} has moved on to ${head.slice(0, 7)} (${compare.ahead_by ?? "some"} newer commit(s)); that newer commit's build releases this change` };
     return { current: false, head, why: `${sha.slice(0, 7)} is no longer on ${branch} (now ${head.slice(0, 7)}, ${compare.status})` };
   } catch (error) {
     return { unknown: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The branch's own commits after this one, newest first: its head, and the merges on the way to it. */
+function newerMerges(compare, head) {
+  const merges = (compare.commits ?? []).filter((commit) => (commit.parents ?? []).length > 1).map((commit) => commit.sha).reverse();
+  return [...new Set([head, ...merges])];
+}
+
+/** The environment Vercel reports this project's production releases under, on GitHub. */
+export const PRODUCTION_ENVIRONMENT = "Production – selestial-ai";
+/** How many newer merges are asked about, newest first. Beyond them the older build stops, as it always did. */
+const NEWER_LIMIT = 12;
+
+/**
+ * Whether an older commit whose checks passed may still be released: null when it may, or why not. It may when
+ *  1. it is still on the branch (only then does `moved.ahead` hold),
+ *  2. it is newer than what is live: Vercel says which release was live when this build started
+ *     (VERCEL_GIT_PREVIOUS_SHA), and GitHub's deployments say whether another one has gone live since, and
+ *  3. no newer merge has passed its checks: one that has is about to be released, and it contains this commit.
+ * Anything GitHub can't answer stops the older build, as before.
+ */
+export async function overtaken(reader, settings, moved, { startedAt = 0 } = {}) {
+  const { sha } = settings;
+  if (!moved.ahead) return moved.why;
+  try {
+    const releases = await reader.get(`/deployments?environment=${encodeURIComponent(PRODUCTION_ENVIRONMENT)}&per_page=30`);
+    let live;
+    for (const release of releases) {
+      // Vercel reports a release when its build ends, so one from before this build started is what Vercel already named.
+      if (settings.previousSha && Date.parse(release.created_at) < startedAt) break;
+      const statuses = await reader.get(`/deployments/${release.id}/statuses?per_page=10`);
+      if (statuses.some((status) => status.state === "success")) {
+        live = String(release.sha).toLowerCase();
+        break;
+      }
+    }
+    live ??= settings.previousSha;
+    if (!live) return `${moved.why}, and nothing says which release is live`;
+    const since = await reader.get(`/compare/${live}...${sha}`);
+    if (since.status !== "ahead") return `${live.slice(0, 7)} is live, and it is not older than this commit`;
+    if (moved.newer.length > NEWER_LIMIT) return moved.why;
+    for (const newer of moved.newer) {
+      if (decide(await checkRuns(reader, newer), settings.required).verdict === "pass") return `${newer.slice(0, 7)} is newer and has passed its checks too; its build releases this change`;
+    }
+    return null;
+  } catch (error) {
+    return `${moved.why}, and GitHub could not say what is live (${error instanceof Error ? error.message : String(error)})`;
   }
 }
 
@@ -250,7 +345,7 @@ export async function supersession(reader, sha, branch) {
  */
 export async function waitForChecks(
   settings,
-  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs = 30_000, startGraceMs = 10 * 60_000 } = {},
+  { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, log = console.log, intervalMs, supersededEveryMs, startGraceMs = 10 * 60_000 } = {},
 ) {
   const started = now();
   let polls = 0;
@@ -266,41 +361,56 @@ export async function waitForChecks(
   }
   const short = settings.sha.slice(0, 7);
   const base = intervalMs ?? settings.intervalMs ?? 20_000;
+  let toldAnonymous = false;
   const deadline = started + settings.timeoutMs;
   const watchSupersession = Boolean(settings.branch) && settings.allowSuperseded !== settings.sha;
   if (settings.branch && settings.allowSuperseded === settings.sha) log(`Release gate: RELEASE_GATE_ALLOW_SUPERSEDED names ${short}; it may be released even if ${settings.branch} has moved on.`);
   let lastSupersessionAt = -Infinity;
+  let lastSuitesAt = -Infinity;
   let last = "";
   let errorStreak = 0;
-  const superseded = async () => {
+  const superseded = async (passed) => {
     lastSupersessionAt = now();
     const answer = await supersession(reader, settings.sha, settings.branch);
     if (answer.unknown) log(`Release gate: could not tell whether ${short} is still the head of ${settings.branch} (${answer.unknown}); going on.`);
-    return answer.current === false ? answer : null;
+    if (answer.current !== false) return null;
+    // While it waits, a newer merge is no reason to stop: only leaving the branch is. The rest is asked once, at the end.
+    if (!passed) return answer.ahead ? null : answer;
+    const why = await overtaken(reader, settings, answer, { startedAt: started });
+    if (!why) log(`Release gate: ${answer.why.split(";")[0]}, but nothing newer is live or ready, so ${short} is released now.`);
+    return why ? { why } : null;
   };
-  log(`Release gate: waiting for ${settings.required.join("; ")} on ${short}${settings.token ? "" : " (no RELEASE_GATE_GITHUB_TOKEN: anonymous, 60 requests an hour)"}; checking every ${Math.round(base / 1000)}s.`);
+  log(`Release gate: waiting for ${settings.required.join("; ")} on ${short}${settings.token ? "" : " (no RELEASE_GATE_GITHUB_TOKEN: anonymous, 60 requests an hour)"}; checking every ${Math.round(base / 1000)}s${settings.token ? "" : `, and less often for the first ${ANONYMOUS.quietMs / 60_000} minutes`}.`);
   for (;;) {
     polls += 1;
     let line;
     let pause = base;
+    let waitingForReset = false;
+    /** Asking without the token: there is none, or its allowance is spent. Then the gate asks sparingly. */
+    const sparing = () => reader.state.anonymous;
     try {
       const result = decide(await checkRuns(reader, settings.sha), settings.required);
       errorStreak = 0;
       if (result.verdict === "fail") return done({ ok: false, outcome: "failed", reason: `Required checks did not pass on ${short}: ${result.failed.join("; ")}.` });
       if (result.verdict === "pass") {
         if (watchSupersession) {
-          const moved = await superseded();
+          const moved = await superseded(true);
           if (moved) return done({ ok: false, outcome: "superseded", reason: `${short} is superseded: ${moved.why}. Nothing from this build is released.` });
         }
         log(`Release gate: every required check passed on ${short} (${settings.required.join("; ")}).`);
         return done({ ok: true, outcome: "passed" });
       }
-      if (result.notStarted.length) {
+      const elapsedMs = now() - started;
+      // Without a token, whether CI will ever report is asked now and then, and once more when it should have started.
+      const askSuites = !sparing() || now() - lastSuitesAt >= ANONYMOUS.suitesEveryMs || (elapsedMs >= startGraceMs && lastSuitesAt - started < startGraceMs);
+      if (result.notStarted.length && askSuites) {
+        lastSuitesAt = now();
         const suites = (await reader.get(`/commits/${settings.sha}/check-suites?per_page=100`)).check_suites;
         const missing = missingChecks(suites, result.notStarted, { elapsedMs: now() - started, startGraceMs, branch: settings.branch });
         if (missing) return done({ ok: false, outcome: "missing", reason: `Required checks are missing on ${short}: ${missing}. Check .github/workflows/ci.yml and RELEASE_GATE_CHECKS.` });
       }
       line = `waiting for ${result.waiting.join("; ")}`;
+      if (sparing() && elapsedMs < ANONYMOUS.quietMs) pause = Math.max(pause, Math.min(ANONYMOUS.earlyMs, ANONYMOUS.quietMs - elapsedMs));
     } catch (error) {
       if (!(error instanceof GitHubError)) throw error;
       if (error.kind === "auth" || error.kind === "forbidden") return done({ ok: false, outcome: "credentials", reason: `${error.message}.` });
@@ -308,14 +418,20 @@ export async function waitForChecks(
       if (error.kind === "rate") {
         if (error.retryAtMs > deadline) return done({ ok: false, outcome: "rate_limited", reason: `${error.message}, after the gate's deadline.` });
         pause = Math.max(base, error.retryAtMs - now() + 1_000);
+        waitingForReset = true;
         line = `GitHub is unavailable to the gate: ${error.message}; waiting for the reset`;
       } else {
         pause = Math.min(60_000, base * 2 ** Math.min(errorStreak, 4));
         line = `GitHub is unavailable to the gate (${error.message}); the checks' state is unknown, retrying`;
       }
     }
-    if (watchSupersession && now() - lastSupersessionAt >= supersededEveryMs) {
-      const moved = await superseded();
+    if (settings.token && sparing() !== toldAnonymous) {
+      toldAnonymous = sparing();
+      log(`Release gate: ${toldAnonymous ? "RELEASE_GATE_GITHUB_TOKEN has used its hourly allowance (it shares its owner's with everything else signed in as them); asking without it until the reset" : "RELEASE_GATE_GITHUB_TOKEN has its allowance back; asking with it again"}.`);
+    }
+    if (settings.token && sparing()) pause = Math.max(pause, intervalMs ?? ANONYMOUS.intervalMs);
+    if (watchSupersession && now() - lastSupersessionAt >= (supersededEveryMs ?? (sparing() ? ANONYMOUS.supersededEveryMs : 120_000))) {
+      const moved = await superseded(false);
       if (moved) return done({ ok: false, outcome: "superseded", reason: `${short} is superseded: ${moved.why}. Stopped early; nothing from this build is released.` });
     }
     if (now() >= deadline) return done({ ok: false, outcome: "timeout", reason: `Release gate timed out after ${Math.round(settings.timeoutMs / 60_000)} minutes (${line}).` });
@@ -323,7 +439,7 @@ export async function waitForChecks(
     last = line;
     // Stay inside the rate limit: spread what is left of it over the time until it resets.
     const { remaining, resetAtMs } = reader.state;
-    if (remaining !== undefined && resetAtMs !== undefined && resetAtMs > now()) pause = Math.max(pause, Math.ceil((resetAtMs - now()) / Math.max(remaining - 2, 1)));
+    if (!waitingForReset && remaining !== undefined && resetAtMs !== undefined && resetAtMs > now()) pause = Math.max(pause, Math.ceil((resetAtMs - now()) / Math.max(remaining - 2, 1)));
     await sleep(Math.min(pause, Math.max(1_000, deadline - now())));
   }
 }

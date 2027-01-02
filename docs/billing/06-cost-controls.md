@@ -15,7 +15,7 @@ The simulator's full output is [07-plan-simulation.md](07-plan-simulation.md), g
 | Item | What the repository says |
 |---|---|
 | Plans | `operate` ($299), `expand` ($499), `recruiter` ($39). Only Operate is on sale (`PLANS_ON_SALE`). No Essentials plan exists. |
-| Early-user price | `operate_early`, $199 for 12 months, Operate's entitlements plus the Quality bonus (kept for good). |
+| Early-user price | `operate_early_249`, $249 for 12 months (`operate_early`, $199, before December 30, 2026), Operate's entitlements plus the Quality bonus (kept for good). |
 | Recruiter-only | `recruiter` and `recruiter_intro` ($29 first month): Recruiter and nothing else. |
 | Approved allowances | Operate 5,000 and Expand 10,000 credits a month (approved November 16, 2026; `docs/billing/README.md`). Recruiter has no approved allowance. |
 | Agents per plan | Operate: Sales, Retention, Recruiter, Dispatch, Marketing, Quality, Care, Prospector (**8**). Expand: the same eight. Prospector joined Operate and Expand on December 7, 2026; Quality joined Operate on December 19, 2026 (the Owner's decision; Quality's photo readings now count against Operate's margin, not re-simulated); Team Coordinator was retired. |

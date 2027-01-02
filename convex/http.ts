@@ -6,6 +6,7 @@
  * POST /webhooks/telnyx         delivery reports for texts, texts coming in, and 10DLC registration updates. Needs TELNYX_PUBLIC_KEY.
  * POST /webhooks/quo/<id>       a company's own Quo account: replies, delivery updates, registration changes, signed with that connection's secret.
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
+ * POST /webhooks/higgsfield     a premium picture or clip finished (creative sets). Needs HF_WEBHOOK_SECRET. Only says where to look: the state is read from Higgsfield.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
  * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in HQ › Sales › Booked calls.
  * POST /webhooks/iclosed?key=…  Selestial's own call bookings from its iClosed scheduler (/ai-team). Needs ICLOSED_WEBHOOK_SECRET.
@@ -17,6 +18,7 @@
  * POST /webhooks/crm             the Selestial HighLevel app's signed events (/webhooks/highlevel too).
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
+ * GET  /oauth/stripe/callback   where Stripe sends an Owner back after signing in with the account their company already has (Finance).
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
  *                               with SQUARE_WEBHOOK_SIGNATURE_KEY over the exact notification URL and body.
@@ -49,13 +51,14 @@ import { applicantFileRequestValid } from "./lib/recruiter/fileLinks";
 
 import { internal } from "./_generated/api";
 import { apiHandler } from "./developerApi";
+import { webhookRequest } from "./lib/ai/higgsfield";
 import { MAX_BODY_BYTES } from "./lib/developer/contract";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
 import { signatureValid } from "./lib/finance/release";
-import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute, signedPersonRequest, webhookChallenge } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, publicStatusRoute, selfCheckRoute, signedFileRoute, signedPersonRequest, webhookChallenge } from "./lib/builders";
 import { metaApp } from "./lib/marketing/meta";
 import { DEAUTHORIZE_PATH, DELETION_PATH, LEAD_WEBHOOK_PATH, metaAddresses, WEBHOOK_TOKEN } from "./lib/marketing/metaCapabilities";
 import { deletionCode, deletionTime, parseLeadNotices, parseSignedRequest, verificationAnswer, verifyMetaSignature } from "./lib/marketing/metaLeads";
@@ -64,6 +67,7 @@ import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
 import { parseSquareEvent, squareConfig, verifySquareSignature } from "./lib/finance/square";
 import { squareCallback } from "./financeSquare";
+import { stripeCallback } from "./stripeSignIn";
 import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
@@ -76,14 +80,14 @@ import { HL_CALLBACK_PATH, HL_LEGACY_CALLBACK_PATH, HL_WEBHOOK_PATH, verifyHighL
 import { exchange as googleExchange, googleApp as googleConnectApp, identityFrom, redirectUri as googleConnectRedirect } from "./lib/google/oauth";
 import { endpoints as googleEndpoints } from "./lib/google/platform";
 import { googleKeys, pushData, tokenKid, verifyOidc } from "./lib/google/pubsub";
-import { receivedNotice, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
+import { clickedEmailId, receivedNotice, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
 import { clerkEvent, isClerkCode } from "./lib/platform/clerk";
 import { countSegments } from "./lib/messagingBilling/segments";
 import { sendPlatformText } from "./platformSms";
 import { parseEvent, signingProvider, verifyBody } from "./lib/agreements/signing";
 import { photoRequestValid } from "./lib/dispatch/photoLinks";
 import { telnyxEvent, verifyTelnyx } from "./lib/messaging/telnyx";
-import { invoiceOfCharge, parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/finance/stripe";
+import { invoiceOfCharge, parseEvent as parseStripeEvent, STRIPE_CALLBACK_PATH, verifyStripeSignature } from "./lib/finance/stripe";
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
@@ -112,6 +116,12 @@ http.route({
       const received = receivedNotice(body);
       if (received) {
         await ctx.runMutation(internal.emailInbound.record, received);
+        return;
+      }
+      // Only product news counts clicks, and only that there was one (convex/releaseWorker.ts).
+      const clicked = clickedEmailId(body);
+      if (clicked) {
+        await ctx.runMutation(internal.releaseWorker.clicked, { providerMessageId: clicked });
         return;
       }
       const outcome = webhookOutcome(body);
@@ -248,6 +258,26 @@ http.route({
         invoiceUrl: str(data.invoice?.hosted_invoice_url),
         reason: str(data.reason),
       });
+    },
+  }),
+});
+
+/**
+ * Higgsfield says a request finished (Standard Webhooks, signed over the exact body, five-minute freshness). The notice
+ * is written down once by its id and only makes Selestial look now: what happened is read from Higgsfield itself.
+ */
+http.route({
+  path: "/webhooks/higgsfield",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) => {
+      const secret = process.env.HF_WEBHOOK_SECRET?.trim();
+      if (!secret) return false;
+      return verifyWebhook({ secret, id: request.headers.get("webhook-id"), timestamp: request.headers.get("webhook-timestamp"), signature: request.headers.get("webhook-signature"), body, now: Date.now() });
+    },
+    handler: async (ctx, body, request) => {
+      const requestId = webhookRequest(body);
+      if (requestId) await ctx.runMutation(internal.higgsfieldJobs.noticed, { deliveryId: request.headers.get("webhook-id")!.slice(0, 200), requestId });
     },
   }),
 });
@@ -423,6 +453,16 @@ http.route({
 });
 
 /**
+ * Stripe: the Owner's browser back from signing in with the account their company already has. Nothing is connected here; the
+ * signed-in Owner confirms the business in Finance (convex/stripeSignIn.ts).
+ */
+http.route({
+  path: STRIPE_CALLBACK_PATH,
+  method: "GET",
+  handler: oauthCallback({ neverMoved: true, handler: (ctx, params) => stripeCallback(ctx, params) }),
+});
+
+/**
  * Square: the Owner's browser back from Square's authorization page. Nothing is connected here; the
  * signed-in Owner confirms the business in Finance (convex/financeSquare.ts).
  */
@@ -471,7 +511,7 @@ http.route({
       } else if (event.kind === "registration") {
         await ctx.runMutation(internal.texting.registrationEvent, { eventId: event.eventId, type: event.type, ...(event.brandId ? { brandId: event.brandId } : {}), ...(event.campaignId ? { campaignId: event.campaignId } : {}), ...(event.phoneNumber ? { phoneNumber: event.phoneNumber } : {}) });
       } else if (event.kind === "inbound") {
-        await ctx.runMutation(internal.inbound.telnyx, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}), ...(event.messagingProfileId ? { messagingProfileId: event.messagingProfileId } : {}) });
+        await ctx.runMutation(internal.inbound.telnyxArrived, { eventId: event.eventId, to: event.to, from: event.from, body: event.text, receivedAt: event.receivedAt, ...(event.providerMessageId ? { providerMessageId: event.providerMessageId } : {}), ...(event.parts ? { parts: event.parts } : {}), media: event.media, ...(event.mediaItems.length ? { mediaItems: event.mediaItems } : {}), ...(event.autoresponseType ? { autoresponseType: event.autoresponseType } : {}), ...(event.messagingProfileId ? { messagingProfileId: event.messagingProfileId } : {}) });
       } else if (event.kind === "sent") {
         await ctx.runMutation(internal.demoSequence.textSent, { providerMessageId: event.providerMessageId });
       }
@@ -664,7 +704,7 @@ http.route({ path: HL_LEGACY_CALLBACK_PATH, method: "GET", handler: highLevelRet
  * the exact body (lib/highlevel/client.ts); the location in the event names the company (convex/highlevelSync.ts).
  */
 const highLevelEvents = providerWebhook({
-  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
+  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature"), request.headers.get("x-ghl-signature-kid")),
   handler: async (ctx, body) => {
     await ctx.runMutation(internal.highlevelSync.webhook, { body });
   },
@@ -927,6 +967,8 @@ http.route({
  * the operations checks are finishing and staff alerts are reaching someone; 503 with reason codes otherwise.
  * It answers for this backend itself and is never forwarded.
  */
+/** GET /status  what status.selestial.io shows: a state for each part, no detail (docs/operations/06-heartbeat.md). */
+http.route({ path: "/status", method: "GET", handler: publicStatusRoute({ handler: (ctx) => ctx.runQuery(internal.operations.publicStatus, {}) }) });
 http.route({ path: "/health", method: "GET", handler: selfCheckRoute({ handler: (ctx) => ctx.runQuery(internal.operations.health, {}) }) });
 
 /**

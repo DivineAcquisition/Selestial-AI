@@ -184,10 +184,11 @@ export function exhaustedWords(input: { asked: { name: string; outcome: string }
 
 /**
  * The update Care prepares for the customer once cover is confirmed, in the company's words. A person reviews
- * and sends it: it is never sent from here. It names the cleaner by first name only and repeats the booked time.
+ * and sends it: it is never sent from here. It names the cleaner by first name only, when one is on record, and repeats
+ * the booked time.
  */
-export function careUpdateDraft(input: { customerFirstName: string; when: string; cleanerFirstName: string; companyName: string }): string {
-  return `Hi ${input.customerFirstName}, a quick update from ${input.companyName}: your cleaning on ${input.when} is confirmed at the same time. ${input.cleanerFirstName} will be your cleaner. Reply here if you have any questions.`;
+export function careUpdateDraft(input: { customerFirstName: string; when: string; cleanerFirstName: string | null; companyName: string }): string {
+  return `Hi ${input.customerFirstName}, a quick update from ${input.companyName}: your cleaning on ${input.when} is confirmed at the same time.${input.cleanerFirstName ? ` ${input.cleanerFirstName} will be your cleaner.` : ""} Reply here if you have any questions.`;
 }
 
 export const careUpdateKey = (requestId: string) => `customer_care.cover_update:${requestId}`;

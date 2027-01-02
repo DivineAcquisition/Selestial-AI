@@ -39,6 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -58,7 +59,7 @@ function agentForPath(pathname: string): string | null {
 
 export function useEntitlements(): Entitlements | undefined {
   const { companyId } = useCompany();
-  return useQuery(api.billing.entitlements, { companyId });
+  return useFrameRead(api.billing.entitlements, { companyId });
 }
 
 /** Locked: visible, but this company's plan doesn't run it (or no plan is verified where one is required). */
@@ -493,7 +494,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
     // renders above the page's own header.
     if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
       const entry = agentById(agent);
-      if (support || entry?.workflow !== "built" || entry.id === "prospector")
+      if (support || entry?.workflow !== "built")
         return <>{children}</>;
       return (
         <AgentWorkspace key={companyId + agent} agent={entry.id}>

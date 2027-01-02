@@ -108,7 +108,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
 
     const rosaAgain = await offer(s, jobId, "Rosa");
     const fresh = await s.as.query(api.jobs.reschedulePreview, { companyId: s.companyId, jobId, ...to });
-    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to, version: fresh.version })).toEqual({ offersWithdrawn: 1, askedAgain: 1, placesReopened: 0 });
+    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to, version: fresh.version })).toEqual({ offersWithdrawn: 1, askedAgain: 1, placesReopened: 0, customerNotice: { status: "not_chosen", words: "Dana Whitfield was not told from here.", obligationId: null } });
     await flush(s.t);
 
     const moved = await s.job(jobId);
@@ -120,7 +120,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
     expect(asked).toMatchObject([{ cleanerId: s.cleaners.Lena, payCents: 9100, role: "lead", jobStartsAt: to.startsAt }]);
     expect(moved.staffing).toMatchObject({ required: 2, accepted: 0, offersOut: 1 });
     const toLena = mockOutbox.filter((row) => row.to === PHONES.Lena).at(-1)!;
-    expect(toLena.body).toContain("Alpha Cleaning: the job you accepted has moved. Please confirm the new time. standard, Tue, Mar 2 at 11:00 AM");
+    expect(toLena.body).toContain("Alpha Cleaning: the job you accepted for Tue, Mar 2 at 10:00 AM has moved, so please don't go then. Confirm the new time. standard, Tue, Mar 2 at 11:00 AM");
     expect(mockOutbox.filter((row) => row.to === PHONES.Rosa).at(-1)!.body).toContain("is no longer open");
     // Her old link is closed, and being moved does not count against asking Rosa again.
     expect((await s.record(jobId)).links.filter((link) => link.assignmentId === lena).every((link) => link.status === "revoked")).toBe(true);
@@ -132,12 +132,12 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
     const late = await s.as.query(api.jobs.reschedulePreview, { companyId: s.companyId, jobId, ...evening });
     expect(late.crew).toMatchObject([{ name: "Lena", outcome: "place_reopens", respondBy: null }]);
     expect(late.crew[0].reason).toMatch(/^This cleaner /);
-    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...evening, version: late.version })).toEqual({ offersWithdrawn: 1, askedAgain: 0, placesReopened: 1 });
+    expect(await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...evening, version: late.version })).toMatchObject({ offersWithdrawn: 1, askedAgain: 0, placesReopened: 1, customerNotice: { status: "not_chosen" } });
     expect((await s.job(jobId)).staffing).toMatchObject({ accepted: 0, offersOut: 0, open: 2 });
 
     // A visit nobody holds is simply moved, and the past is never a new time.
     const back = await s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, ...to });
-    expect(back).toEqual({ offersWithdrawn: 0, askedAgain: 0, placesReopened: 0 });
+    expect(back).toMatchObject({ offersWithdrawn: 0, askedAgain: 0, placesReopened: 0, customerNotice: { status: "not_chosen" } });
     expect(await refusal(s.as.mutation(api.jobs.reschedule, { companyId: s.companyId, jobId, startsAt: NOW - HOUR, endsAt: NOW }))).toBe("The new start must be in the future.");
   });
 
@@ -252,6 +252,20 @@ describe("Dispatch: what a person does on the day", () => {
   });
   afterEach(() => undo());
 
+  it("counts the fifteen minutes from the last text, not from the quarter of the clock", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    const ask = () => s.as.mutation(api.dispatchOps.askCleaner, { companyId: s.companyId, assignmentId: a.assignmentId });
+    const said = [];
+    for (const minute of [14, 16, 28, 30]) {
+      vi.setSystemTime(JOB_START + minute * 60_000);
+      said.push((await ask()).repeated);
+      await flush(s.t);
+    }
+    expect(said).toEqual([false, true, true, false]);
+    expect(mockOutbox.filter((row) => /don't have a check-in/.test(row.body))).toHaveLength(2);
+  });
+
   it("texts a cleaner who has not checked in at most once a quarter hour, and records a drop-out as one", async () => {
     const s = await setup();
     const a = await accepted(s);
@@ -283,6 +297,34 @@ describe("Dispatch: what a person does on the day", () => {
     const events = await s.as.query(api.events.forSubject, { companyId: s.companyId, subject: { table: "assignments", id: a.assignmentId } });
     expect(events.at(-1)).toMatchObject({ type: "assignment.cancelled", actor: { kind: "member" } });
     expect(await refusal(ask(s.as))).toBe("This only applies to an accepted cleaner who has not checked in.");
+  });
+});
+
+describe("Dispatch: asking again after a text that never left", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("says it did not go, and sends one once what stopped it is fixed", async () => {
+    const s = await setup();
+    const a = await accepted(s);
+    vi.setSystemTime(JOB_START + 5 * 60_000);
+    const links = await s.t.run(async (ctx) => (await ctx.db.query("actionLinks").collect()).filter((row) => row.assignmentId === a.assignmentId && row.purpose === "job"));
+    for (const link of links) await s.as.mutation(api.dispatchOps.revokeActionLink, { companyId: s.companyId, linkId: link._id, reason: "Wrong phone" });
+    const ask = () => s.as.mutation(api.dispatchOps.askCleaner, { companyId: s.companyId, assignmentId: a.assignmentId });
+    const nudges = () => mockOutbox.filter((row) => /don't have a check-in/.test(row.body)).length;
+    expect(await ask()).toMatchObject({ status: "not_sent", repeated: false, problem: expect.any(String) });
+    // Nothing went, so a second press is not told that a text already did.
+    expect(await ask()).toMatchObject({ status: "not_sent", repeated: false, problem: expect.any(String) });
+    await flush(s.t);
+    expect(nudges()).toBe(0);
+    await s.as.mutation(api.dispatchOps.reissueLink, { companyId: s.companyId, assignmentId: a.assignmentId });
+    expect(await ask()).toMatchObject({ repeated: false, problem: null });
+    expect(await ask()).toMatchObject({ repeated: true });
+    await flush(s.t);
+    expect(nudges()).toBe(1);
   });
 });
 
@@ -363,8 +405,8 @@ describe("Dispatch: checklists come from the service's template, as it was when 
     expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "standard", items: [{ label: "Sinks", section: "Bathrooms" }], expectedVersion: 1 }))).toContain("since you opened it");
     const [listed] = await s.as.query(api.dispatchOps.checklistTemplates, { companyId: s.companyId });
     expect(listed).toMatchObject({ version: 2, items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }] });
-    // A new checklist for a service that already has one is refused the same way.
-    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Sinks" }], expectedVersion: 0 }))).toContain("since you opened it");
+    // A new checklist for a service that already has one is refused too, and points at the one there.
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Sinks" }], expectedVersion: 0 }))).toContain("already has a checklist");
   });
 });
 

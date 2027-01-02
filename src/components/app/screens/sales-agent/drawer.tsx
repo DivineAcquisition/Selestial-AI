@@ -7,14 +7,16 @@
  * condition, the sending policy, and the booking checks.
  */
 import { useMutation, useQuery } from "convex/react";
-import { Component, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { RecordGuard } from "@/components/app/agentic/record-split";
+import { BrandMark } from "@/components/app/integration-mark";
 import { eyebrow } from "@/components/app/agent";
 import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { AddressField } from "@/components/app/address-field";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { DoorBody, doorClass, onViolet, VioletPanel } from "@/components/app/one-answer";
+import { DoorBody, doorClass } from "@/components/app/one-answer";
 import { Mark, Parts, Ticket } from "@/components/app/sales/look";
 import { AlertTriangle, CalendarCheckIcon, ChatIcon, ChevronLeft, ClipboardList, Clock, FileText, Hand, Loader2, MessagesSquare, RotateCcw, SendIcon, Sparkles, type LucideIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +33,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ActionCard, BookingChecklist, FollowUpTimeline, LOST_WORDS, OpenLink, plural, QualificationChecklist, QUOTE_STATE, QuotePreview, RunTimeline, Thread, type ChecklistRow, type Detail, type Stage } from "./shared";
 import { SegmentedControl, Select } from "@/components/ui/selection";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 const TABS = [
   { id: "conversation", label: "Conversation" },
@@ -49,24 +52,6 @@ const STAGE_CHOICES: { stage: Stage; label: string }[] = [
   { stage: "deferred", label: "Deferred" },
   { stage: "closed_lost", label: "Closed lost" },
 ];
-
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    if (this.state.failed) {
-      return (
-        <div className="p-6">
-          <p className="text-base font-semibold text-strong">This opportunity can’t be opened</p>
-          <p className="mt-1 text-sm text-muted-foreground">It may have been removed, or the link is incomplete. Close this and choose one from the pipeline.</p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 function Section({ title, hint, children, action }: { title: string; hint?: string; children: ReactNode; action?: ReactNode }) {
   return (
@@ -217,7 +202,7 @@ function MoveStage({ detail, now }: { detail: Detail; now: number }) {
           </Field>
         ) : null}
         {blockers.length > 0 ? (
-          <ul className="grid gap-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground" role="alert">
+          <ul className="grid gap-1 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong" role="alert">
             {blockers.map((blocker) => (
               <li key={blocker}>{blocker}</li>
             ))}
@@ -302,7 +287,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
   return (
     <div className="grid gap-5">
       {detail.match.state === "needs_review" ? (
-        <div className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3.5" role="status">
+        <div className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5" role="status">
           <p className="text-sm font-semibold text-strong">Is this someone already on record?</p>
           <p className="text-xs text-muted-foreground">The contact details partly match a customer you have. Sales waits for your answer so one person never becomes two records, or two people one.</p>
           <ul className="grid gap-1.5">
@@ -334,7 +319,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
       ) : null}
 
       {detail.reach && !detail.reach.ok ? (
-        <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-warning-foreground" role="status">
+        <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Sales cannot message this person by {detail.reach.channel === "sms" ? "text" : "email"}: {detail.reach.words}
@@ -347,6 +332,7 @@ function Summary({ detail, now }: { detail: Detail; now: number }) {
         <div className="rounded-xl border border-border bg-background p-3.5">
           <p className="text-sm leading-relaxed whitespace-pre-wrap text-strong">{detail.inquiry}</p>
           <p className="mt-2 text-xs text-muted-foreground">
+            <BrandMark words={detail.source?.words ?? detail.card.sourceWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {detail.source?.words ?? detail.card.sourceWords}
             {detail.source?.campaign ? ` · ${detail.source.campaign}` : ""}
             {detail.source?.referrer ? ` · from ${detail.source.referrer}` : ""} · received {whenLabel(detail.receivedAt, now, timezone)}
@@ -490,7 +476,7 @@ function QuoteTab({ detail, now }: { detail: Detail; now: number }) {
         {workspace ? <OpenLink href={workspace}>Open in the booking workspace</OpenLink> : null}
       </div>
       {quote.status === "awaiting_approval" ? (
-        <p className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-strong" role="status">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           This quote waits for a person before it goes out. Decide it in Approvals. To change it, edit the booking workspace and the agent quotes again.
         </p>
       ) : null}
@@ -502,7 +488,7 @@ function QuoteTab({ detail, now }: { detail: Detail; now: number }) {
         </div>
       ) : null}
       {quote.acceptance ? (
-        <p className="rounded-xl border border-success/40 bg-success/10 px-3.5 py-3 text-sm text-strong" role="status">
+        <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong" role="status">
           {quote.acceptance.name} accepted {whenLabel(quote.acceptance.at, now, timezone)}. An acceptance is a yes to the price and scope. The booking is confirmed separately, under Booking.
         </p>
       ) : null}
@@ -585,7 +571,7 @@ function Slots({ detail, now }: { detail: Detail; now: number }) {
       </div>
       <FormError message={error} />
       {saved ? (
-        <p className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm text-strong" role="status">
+        <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong" role="status">
           Saved. The agent requests the booking for this time, and the booking checks capacity as it holds it.
         </p>
       ) : null}
@@ -620,7 +606,7 @@ function Address({ detail }: { detail: Detail }) {
     );
   }
   return (
-    <Section title="Where" hint="The address becomes a property on the customer’s record. The customer can also give it on their quote page.">
+    <Section title="Where" hint="The address becomes a property on the client’s record. The customer can also give it on their quote page.">
       <div className="grid gap-3 rounded-xl border border-border bg-background p-3.5 sm:grid-cols-2">
         <AddressField
           label="Street address"
@@ -677,9 +663,9 @@ function Booking({ detail, now }: { detail: Detail; now: number }) {
   if (booking.status === "confirmed") {
     return (
       <div className="grid gap-4">
-        <div className="rounded-xl border border-success/40 bg-success/10 p-4" role="status">
+        <div className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4" role="status">
           <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-            <CalendarCheckIcon className="size-4 text-success" aria-hidden />
+            <CalendarCheckIcon className="size-4 text-brand-300" aria-hidden />
             Booked{detail.timing.slot ? ` for ${whenLabel(detail.timing.slot.startsAt, now, timezone)}` : ""}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">The visit is with Dispatch, which finds and confirms the crew. A booking is not the same as a crew that has accepted: Dispatch shows that.</p>
@@ -760,7 +746,7 @@ function Activity({ detail, now }: { detail: Detail; now: number }) {
 
 // ── The drawer ──────────────────────────────────────────────────────────────────────────────────────
 
-function Body({ opportunityId, now, initial }: { opportunityId: string; now: number; initial?: TabId }) {
+function Body({ opportunityId, now, initial, road }: { opportunityId: string; now: number; initial?: TabId; road?: Road }) {
   const { companyId, timezone } = useCompany();
   const detail = useQuery(api.salesInquiries.opportunity, { companyId, opportunityId: opportunityId as Id<"salesOpportunities"> });
   const takeOver = useMutation(api.salesInquiries.takeOver);
@@ -861,73 +847,72 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
       <FormError message={error} />
 
       {active === null ? (
-        <VioletPanel className="p-5 @xl/record:p-7">
-          <div className="grid items-center gap-6 @3xl/record:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)] @3xl/record:gap-10">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-white/85">
-                {detail.takeover ? `${detail.takeover.by} took over ${ago(detail.takeover.at, now, timezone)}` : card.stageWords}
-                {card.attention !== "none" && !detail.takeover ? <span className="rounded-full bg-white/18 px-2 py-0.5 text-xs font-semibold text-white ring-1 ring-white/25 ring-inset">{card.attentionWords}</span> : null}
+        <div className={cn("grid gap-4", card.quote && "@3xl/record:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]")}>
+          <Glass trace={Boolean(detail.takeover || (next && !card.quote))} className="min-w-0 p-5 @xl/record:p-6">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-muted-foreground">
+              {detail.takeover ? `${detail.takeover.by} took over ${ago(detail.takeover.at, now, timezone)}` : card.stageWords}
+              {card.attention !== "none" && !detail.takeover ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-state-selected-ink">{card.attentionWords}</span> : null}
+            </p>
+            <p className={cn("mt-1.5", BIG)}>{standing(detail)}</p>
+            {detail.takeover ? <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">Sales sends nothing and plans nothing until it is handed back.</p> : null}
+            {card.stage === "closed_lost" && detail.outcome ? (
+              <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                {detail.outcome.reason ? `${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}.` : "No reason was recorded."}
+                {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
               </p>
-              <p className="mt-1.5 font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance @3xl/record:text-[2.9rem]">{standing(detail)}</p>
-              {detail.takeover ? <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">Sales sends nothing and plans nothing until it is handed back.</p> : null}
-              {card.stage === "closed_lost" && detail.outcome ? (
-                <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85">
-                  {detail.outcome.reason ? `${LOST_WORDS[detail.outcome.reason] ?? detail.outcome.reason}.` : "No reason was recorded."}
-                  {detail.outcome.note ? ` “${detail.outcome.note}”` : ""}
-                </p>
-              ) : (
-                <Parts onViolet label="How far along" parts={STEPS} done={at} current={open ? at : undefined} className="mt-6 max-w-xl" />
-              )}
-              {open && card.nextAction ? (
-                <p className="mt-5 text-sm leading-relaxed text-white/90">
-                  <span className="font-semibold text-white">{card.nextAction.by === "owner" ? "Yours next" : card.nextAction.by === "sales" ? "Sales next" : "Waiting on them"}:</span> {card.nextAction.what}
-                  {card.nextAction.by !== "customer" ? `, ${until(card.nextAction.dueAt, now).text}` : ""}
-                </p>
-              ) : null}
-              {detail.queued && !detail.working ? <p className="mt-2 text-sm text-white/80">Sales is about to look at this.</p> : null}
-              {detail.takeover ? (
-                <button type="button" disabled={busy} className={cn(onViolet, "mt-5")} onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
-                  <RotateCcw aria-hidden className="size-4" /> Hand back to Sales
-                </button>
-              ) : null}
-            </div>
-            {card.quote ? (
-              <Ticket
-                className="[--field-bg:var(--card)]"
-                top={
-                  <>
-                    <p className="text-sm text-muted-foreground">{detail.serviceName ?? detail.kindWords}</p>
-                    <p className="font-heading text-[2.6rem] leading-tight font-semibold tracking-[-0.055em] text-strong tabular-nums">{usd(card.quote.totalCents)}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {card.quote.per}. {QUOTE_STATE[card.quote.status]?.label ?? "On record"}
-                    </p>
-                  </>
-                }
-              >
-                {next ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="primary" className="flex-1" onClick={() => setTab(next.tab)}>
-                      {next.label}
-                    </Button>
-                    {next.tab !== "conversation" ? (
-                      <Button variant="secondary" onClick={() => setTab("conversation")}>
-                        Write to them
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <Button variant="secondary" className="w-full" onClick={() => setTab("quote")}>
-                    See the quote
-                  </Button>
-                )}
-              </Ticket>
-            ) : next ? (
-              <button type="button" className={cn(onViolet, "min-h-12 justify-self-start px-5 text-base @3xl/record:justify-self-end")} onClick={() => setTab(next.tab)}>
-                {next.label}
-              </button>
+            ) : (
+              <Parts label="How far along" {...(road && open ? { ...road, current: road.done, long: road.parts.length > 6 } : { parts: STEPS, done: at, current: open ? at : undefined })} className={cn("mt-6", road ? "max-w-4xl" : "max-w-xl")} />
+            )}
+            {open && card.nextAction ? (
+              <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
+                <span className="font-semibold text-strong">{card.nextAction.by === "owner" ? "Yours next" : card.nextAction.by === "sales" ? "Sales next" : "Waiting on them"}:</span> {card.nextAction.what}
+                {card.nextAction.by !== "customer" ? `, ${until(card.nextAction.dueAt, now).text}` : ""}
+              </p>
             ) : null}
-          </div>
-        </VioletPanel>
+            {detail.queued && !detail.working ? <p className="mt-2 text-sm text-muted-foreground">Sales is about to look at this.</p> : null}
+            {detail.takeover ? (
+              <Button size="lg" variant="primary" disabled={busy} className="mt-5" onClick={() => void run(() => handBack({ companyId, opportunityId: card.opportunityId }))}>
+                <RotateCcw aria-hidden className="size-4" /> Hand back to Sales
+              </Button>
+            ) : null}
+            {next && !card.quote ? (
+              <Button size="lg" variant={detail.takeover ? "outline" : "primary"} className="mt-5" onClick={() => setTab(next.tab)}>
+                {next.label}
+              </Button>
+            ) : null}
+          </Glass>
+          {card.quote ? (
+            <Ticket
+              className="[--field-bg:var(--card)]"
+              top={
+                <>
+                  <p className="text-sm text-muted-foreground">{detail.serviceName ?? detail.kindWords}</p>
+                  <p className="font-heading text-[2.6rem] leading-tight font-semibold tracking-[-0.055em] text-strong tabular-nums">{usd(card.quote.totalCents)}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {card.quote.per}. {QUOTE_STATE[card.quote.status]?.label ?? "On record"}
+                  </p>
+                </>
+              }
+            >
+              {next ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" className="flex-1" onClick={() => setTab(next.tab)}>
+                    {next.label}
+                  </Button>
+                  {next.tab !== "conversation" ? (
+                    <Button variant="secondary" onClick={() => setTab("conversation")}>
+                      Write to them
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <Button variant="secondary" className="w-full" onClick={() => setTab("quote")}>
+                  See the quote
+                </Button>
+              )}
+            </Ticket>
+          ) : null}
+        </div>
       ) : null}
 
       {active !== null ? (
@@ -956,6 +941,8 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
 
 /** The road from a first message to a booking, and where each stage stands on it. Deferred keeps the place it was at. */
 const STEPS = ["Asked", "Details", "Quote", "Booking", "Booked"] as const;
+/** The stages of the pipeline it was opened from, and how many are behind it (convex/lib/sales/board.ts). */
+type Road = { parts: readonly string[]; done: number };
 const STEP_OF: Record<Stage, number> = { new: 1, qualifying: 1, quote_ready: 2, quote_sent: 2, booking_pending: 3, won: 5, deferred: 1, closed_lost: 0 };
 
 /** Where it stands, in a few words worked out from the record. */
@@ -985,11 +972,11 @@ function nextPress(detail: Detail): { label: string; tab: TabId } | null {
 }
 
 /** One opportunity drawn in place, for a list that opens it beside itself (Sales › Pipeline). */
-export function OpportunityRecord({ opportunityId, now }: { opportunityId: string; now: number }) {
+export function OpportunityRecord({ opportunityId, now, road }: { opportunityId: string; now: number; road?: Road }) {
   return (
-    <Boundary key={opportunityId}>
-      <Body opportunityId={opportunityId} now={now} />
-    </Boundary>
+    <RecordGuard key={opportunityId}>
+      <Body opportunityId={opportunityId} now={now} road={road} />
+    </RecordGuard>
   );
 }
 
@@ -1000,11 +987,11 @@ export function OpportunityDrawer({ opportunityId, now, onClose, tab }: { opport
         <SheetTitle className="sr-only">Opportunity</SheetTitle>
         <ScrollArea className="min-h-0 flex-1">
           {opportunityId ? (
-            <Boundary key={opportunityId}>
+            <RecordGuard key={opportunityId}>
               <div className="@container/record p-4 sm:p-5">
                 <Body opportunityId={opportunityId} now={now} initial={tab} />
               </div>
-            </Boundary>
+            </RecordGuard>
           ) : null}
         </ScrollArea>
       </SheetPopup>

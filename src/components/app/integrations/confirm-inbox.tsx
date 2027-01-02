@@ -9,6 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
@@ -48,10 +49,13 @@ export function ConfirmInbox({ token }: { token: string }) {
     );
   }
   return (
-    <div role="group" aria-label="Confirm the inbox to connect" className="grid gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground">Google is ready to connect this mailbox. Check the address before you go on.</p>
-        <p className="break-all text-lg font-semibold text-strong">{pending.address}</p>
+    <div role="group" aria-label="Confirm the inbox to connect" className="grid gap-3 rounded-xl white-box p-4">
+      <div className="flex items-start gap-3">
+        <IntegrationMark id="gmail" />
+        <div className="grid min-w-0 gap-1">
+          <p className="text-sm text-muted-foreground">Google is ready to connect this mailbox. Check the address before you go on.</p>
+          <p className="break-all text-lg font-semibold text-strong">{pending.address}</p>
+        </div>
       </div>
       <ul className="grid gap-1 text-sm text-muted-foreground">
         <li>Used for: {pending.purposes.join(", ")}.</li>

@@ -213,3 +213,26 @@ export const SECURITY_2026_12_26_B: DocumentText = {
     ),
   })),
 };
+
+const ONE_HIRING_STEP = "There is one hiring step the Owner can hand over: letting an agent decline an applicant whose answers do not meet a fixed requirement published with the job.";
+
+/** Version of December 29, 2026: lists every hiring step an Owner can hand over and what holds each. Every other word is the 2026-12-26b text. */
+export const SECURITY_2026_12_29: DocumentText = {
+  ...SECURITY_2026_12_26_B,
+  versionId: "security-2026-12-29",
+  sections: SECURITY_2026_12_26_B.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.flatMap((block) =>
+      "p" in block && block.p === ONE_HIRING_STEP
+        ? [
+            {
+              p: "Where these are offered, the Owner can hand over some hiring steps, each by its own approval: declining an applicant whose answers do not meet a fixed requirement published with the job; and, for one role at a time, sending an offer the Owner approved to applicants who meet every requirement, adding the Owner's signature to a working agreement they read and signed ahead, and making a new cleaner active once every required check is recorded.",
+            },
+            {
+              p: "These steps run on rules in code, not on an AI model. Each approval names the exact words, pay and requirements it covers, is checked again before every step, and stops when any of them changes or when the Owner, a pause or a stop turns it off. The activity log says which approval a step was taken under.",
+            },
+          ]
+        : [block],
+    ),
+  })),
+};

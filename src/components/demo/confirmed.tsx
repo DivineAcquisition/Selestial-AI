@@ -101,6 +101,7 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
           </a>
         </div>
       </header>
+      <ConsentControls tools={tools} />
       <main id="main" className="flex-1">
         <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
           <Body links={links} onClean={() => setClean(true)} />
@@ -123,7 +124,6 @@ export function DemoConfirmed({ links, tools }: { links: DemoLinks; tools: Track
         </div>
         <FooterTown />
       </footer>
-      <ConsentControls tools={tools} />
       {clean ? (
         <Suspense fallback={null}>
           <Trackers tools={tools} />

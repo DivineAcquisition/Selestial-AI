@@ -4,11 +4,12 @@
  * Step 4: review and fix before anything is written. Counts first (ready, proposed updates, possible
  * duplicates, skipped, needing correction), then each record with its source row beside what Selestial will
  * make of it. Corrections are typed inline and kept as the owner's; choices can be made one at a time or for
- * several rows with the same problem. Nothing is merged on a shared name, email or address alone.
+ * several rows with the same problem. Certain duplicates arrive already settled, and any can be chosen otherwise;
+ * nothing is merged on a shared name, email or address alone.
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { TextInput } from "@/components/app/form";
 import { EmptyState } from "@/components/app/agentic";
@@ -16,7 +17,9 @@ import { Building2, ChevronDown, ChevronRight, CircleDashed, RotateCcw, Search, 
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -32,20 +35,32 @@ export function ReviewStep() {
   const { view, companyId, act, locked } = useMigration();
   const decideGroup = useMutation(api.migration.decideGroup);
   const recheck = useMutation(api.migration.recheck);
+  const quietly = useQuietly();
   const present = FILE_KINDS.filter((k) => (view.migration.summary[k]?.total ?? 0) > 0);
   const [picked, setKind] = useState<FileKind>(present[0] ?? "customers");
   const kind = present.includes(picked) ? picked : (present[0] ?? "customers");
   const totals = (key: string) => present.filter((k) => (IMPORTABLE as readonly string[]).includes(k)).reduce((n, k) => n + (view.migration.summary[k]?.[key] ?? 0), 0);
   const [filter, setFilter] = useState<Filter>("attention");
-  const pending = view.migration.groups.filter((g) => g.accepted === null);
+  const pending = view.migration.groups.filter((g) => g.accepted === null && !g.auto);
+  const answered = view.migration.groups.filter((g) => g.accepted !== null || g.auto);
+  const waiting = totals("duplicate") - totals("settled");
+
+  // A migration checked before duplicates were settled automatically is checked once more, so its owner needn't ask for it.
+  const { outdated, checking } = view.migration;
+  const refreshed = useRef(false);
+  useEffect(() => {
+    if (!outdated || checking || locked || refreshed.current) return;
+    refreshed.current = true;
+    quietly(recheck({ companyId }), "migration.recheck");
+  }, [outdated, checking, locked, recheck, companyId, quietly]);
 
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">
-      <StepHeading eyebrow="Step 4 of 6" title="Review & fix" lead="Here's what will happen to every record before anything goes live. Fix what's flagged, or skip it; nothing is merged or overwritten without your choice." />
+      <StepHeading eyebrow="Step 4 of 6" title="Review & fix" lead="Here's what will happen to every record before anything goes live. Fix what's flagged, or skip it; certain duplicates are already matched for you, and nothing in Selestial is overwritten without your choice." />
 
       {totals("questions") ? (
-        <button type="button" onClick={() => setFilter("questions")} className="flex items-center gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
-          <Sparkles className="size-4 text-warning" aria-hidden />
+        <button type="button" onClick={() => setFilter("questions")} className="flex items-center gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
+          <Sparkles className="size-4 text-brand-300" aria-hidden />
           <span className="text-sm text-strong">
             {view.inSupport ? (
               <>
@@ -63,14 +78,24 @@ export function ReviewStep() {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Tile label="Ready to create" value={totals("ready")} tone="good" onClick={() => setFilter("ready")} active={filter === "ready"} />
         <Tile label="Imported before" value={totals("update")} hint="Kept as they are" onClick={() => setFilter("update")} active={filter === "update"} />
-        <Tile label="Possible duplicates" value={totals("duplicate")} tone={totals("duplicate") ? "warn" : "plain"} onClick={() => setFilter("duplicate")} active={filter === "duplicate"} />
+        <Tile label="Duplicates" value={totals("duplicate")} hint={totals("settled") ? (waiting > 0 ? `${totals("settled").toLocaleString()} matched for you` : "All matched for you") : undefined} tone={waiting > 0 ? "warn" : "plain"} onClick={() => setFilter("duplicate")} active={filter === "duplicate"} />
         <Tile label="Needs your review" value={totals("review")} tone={totals("review") ? "warn" : "plain"} onClick={() => setFilter("review")} active={filter === "review"} />
         <Tile label="Needs correction" value={totals("error")} tone={totals("error") ? "bad" : "plain"} onClick={() => setFilter("error")} active={filter === "error"} />
         <Tile label="Being skipped" value={totals("skip")} tone="muted" onClick={() => setFilter("skip")} active={filter === "skip"} />
       </div>
 
+      {pending.length > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-strong">{pending.length} businesses may each be one commercial account.</p>
+          <Button variant="outline" size="sm" disabled={locked} onClick={() => void act(async () => {
+            for (const g of pending) await decideGroup({ companyId, key: g.key, accepted: true });
+          })}>
+            Group all {pending.length}
+          </Button>
+        </div>
+      ) : null}
       {pending.map((group) => (
-        <div key={group.key} className="grid gap-3 rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.07] to-transparent p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+        <div key={group.key} className={cn("grid gap-3 rounded-2xl p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center", WHITE)}>
           <span className="grid size-9 place-items-center rounded-lg bg-brand-500/15 text-brand-300">
             <Building2 className="size-4" aria-hidden />
           </span>
@@ -79,7 +104,7 @@ export function ReviewStep() {
               <Sparkles className="size-3.5 text-brand-300" aria-hidden />
               {group.name}: one commercial account?
             </p>
-            <p className="text-xs text-muted-foreground">This file includes {group.properties} properties for {group.name}. I&apos;ve grouped them under one commercial account for your review: one customer, with each site as a property.</p>
+            <p className="text-xs text-muted-foreground">This file includes {group.properties} properties for {group.name}. Their contact details differ, so say whether they&apos;re one client, with each site as a property.</p>
           </div>
           <div className="flex gap-2">
             <Button variant="primary" size="sm" disabled={locked} onClick={() => void act(() => decideGroup({ companyId, key: group.key, accepted: true }))}>
@@ -91,19 +116,25 @@ export function ReviewStep() {
           </div>
         </div>
       ))}
-      {view.migration.groups.filter((g) => g.accepted !== null).length ? (
-        <p className="text-xs text-muted-foreground">
-          {view.migration.groups
-            .filter((g) => g.accepted !== null)
-            .map((g) => `${g.name}: ${g.accepted ? "grouped as one account" : "kept separate"}`)
-            .join(" · ")}
-          .{" "}
-          <button type="button" className="text-brand-300 underline-offset-2 hover:underline" disabled={locked} onClick={() => void act(async () => {
-            for (const g of view.migration.groups.filter((x) => x.accepted !== null)) await decideGroup({ companyId, key: g.key, accepted: !g.accepted });
-          })}>
-            Switch
-          </button>
-        </p>
+      {answered.length ? (
+        <ul aria-label="Commercial accounts" className="divide-y divide-border rounded-xl border border-border">
+          {answered.map((g) => {
+            const together = g.accepted ?? true;
+            return (
+              <li key={g.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Building2 className="size-3.5 shrink-0 text-brand-300" aria-hidden />
+                  <span className="min-w-0 text-muted-foreground">
+                    <span className="font-medium text-strong">{g.name}</span>: {together ? `${g.properties} properties grouped as one account` : "kept separate"}
+                  </span>
+                </span>
+                <Button variant="ghost" size="xs" disabled={locked} aria-label={`${together ? "Keep separate" : "Group"}: ${g.name}`} onClick={() => void act(() => decideGroup({ companyId, key: g.key, accepted: !together }))}>
+                  {together ? "Keep separate" : "Group"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
 
       {view.migration.dirty && !view.migration.checking ? (
@@ -161,6 +192,7 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
   const page = useQuery(api.migration.rows, { companyId, kind, filter, search: search.trim() || undefined, offset, limit: PAGE });
   const rows = page?.rows ?? [];
   const chosen = rows.filter((r) => selected.has(r.id));
+  const selectable = rows.filter((r) => !r.result || r.result.outcome === "failed");
   const toggle = (id: Id<"migrationRows">) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -189,6 +221,12 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
         </div>
       </div>
 
+      {rows.length > 1 && (filter === "duplicate" || filter === "attention") ? (
+        <label className="flex w-fit items-center gap-2 px-3 text-xs text-muted-foreground">
+          <input type="checkbox" className="size-4 shrink-0" checked={selectable.length > 0 && selectable.every((r) => selected.has(r.id))} disabled={!selectable.length} onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((r) => r.id)) : new Set())} />
+          Select all on this page
+        </label>
+      ) : null}
       {chosen.length ? <BulkBar rows={chosen} kind={kind} clear={() => setSelected(new Set())} /> : null}
 
       {page === undefined ? (
@@ -205,8 +243,9 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {open === row.id ? <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden /> : <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />}
                     <span className="truncate text-sm font-medium text-strong">{title(row)}</span>
-                    <StateBadge state={row.state} />
+                    {row.auto && !row.result ? null : <StateBadge state={row.state} />}
                     {row.decision ? <Badge variant="outline">You chose: {CHOICE_WORDS[row.decision.choice]}</Badge> : null}
+                    {row.auto && !row.result ? <Badge variant="success">{AUTO_WORDS[row.auto.choice]}</Badge> : null}
                     {row.result ? <Badge variant={row.result.outcome === "failed" ? "error" : "success"}>{OUTCOME_WORDS[row.result.outcome]}</Badge> : null}
                     {row.edited.length ? <Badge variant="info">Corrected</Badge> : null}
                     {row.decision?.bySupport || row.editedBySupport ? <Badge variant="outline">By Selestial Support</Badge> : null}
@@ -245,6 +284,7 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
 }
 
 const CHOICE_WORDS: Record<string, string> = { create: "create new", keep_existing: "same as existing", update_fields: "update selected fields", separate: "create separately", skip: "skip", review: "review later" };
+const AUTO_WORDS: Record<string, string> = { group: "Grouped for you", keep_existing: "Matched for you", skip: "Repeat left out" };
 const OUTCOME_WORDS: Record<string, string> = { created: "Imported", updated: "Updated", linked: "Matched", skipped: "Skipped", failed: "Failed" };
 
 function title(row: Row): string {
@@ -252,8 +292,8 @@ function title(row: Row): string {
   if (row.kind === "customers") return v.name || [v.firstName, v.lastName].filter(Boolean).join(" ") || v.company || `Row ${row.index + 2}`;
   if (row.kind === "properties") return v.label || v.line1 || `Row ${row.index + 2}`;
   if (row.kind === "cleaners") return v.name || [v.firstName, v.lastName].filter(Boolean).join(" ") || `Row ${row.index + 2}`;
-  if (row.kind === "balances") return `${v.externalId ? `Invoice ${v.externalId}` : "Balance"} · ${v.customerName || (v.customerRef ? `customer ${v.customerRef}` : "unknown customer")}`;
-  if (row.kind === "recurring" || row.kind === "bookings" || row.kind === "history") return `${v.service ?? "Service"} · ${v.customerName || (v.customerRef ? `customer ${v.customerRef}` : "unknown customer")}`;
+  if (row.kind === "balances") return `${v.externalId ? `Invoice ${v.externalId}` : "Balance"} · ${v.customerName || (v.customerRef ? `client ${v.customerRef}` : "unknown client")}`;
+  if (row.kind === "recurring" || row.kind === "bookings" || row.kind === "history") return `${v.service ?? "Service"} · ${v.customerName || (v.customerRef ? `client ${v.customerRef}` : "unknown client")}`;
   return Object.values(v).slice(0, 2).join(" · ") || row.cells.slice(0, 3).join(" · ");
 }
 
@@ -300,8 +340,8 @@ function Detail({ row }: { row: Row }) {
       ) : null}
 
       {row.question ? (
-        <div className="flex gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-strong">
-          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+        <div className="flex gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-xs text-strong">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden />
           <span>
             <span className="font-semibold">Selestial Support asks:</span> {row.question.text}
             {!row.decision ? <span className="mt-0.5 block text-muted-foreground">Answer by choosing what happens to this record below.</span> : null}
@@ -329,7 +369,7 @@ function Detail({ row }: { row: Row }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <p className="text-xs font-semibold text-strong">In your file{file ? ` (${file.name}, row ${row.index + 2})` : ""}</p>
-          <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border border-border bg-card p-3 text-xs">
+          <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl white-box p-3 text-xs">
             {(file?.header ?? []).map((h, i) =>
               row.cells[i] ? (
                 <div key={i} className="contents">
@@ -343,12 +383,12 @@ function Detail({ row }: { row: Row }) {
         <div className="grid content-start gap-1.5">
           <p className="text-xs font-semibold text-strong">In Selestial</p>
           {importable ? (
-            <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
+            <div className="grid gap-2 rounded-xl white-box p-3">
               {row.kind === "customers" ? (
                 <label className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-xs">
-                  <span className="text-muted-foreground">Customer type</span>
+                  <span className="text-muted-foreground">Client type</span>
                   <span className="grid gap-0.5">
-                    <Select aria-label="Customer type" value={row.category?.value ?? ""} disabled={locked || written} placeholder="Choose a type…" onValueChange={(next) => next && void act(() => setCategory({ companyId, rowIds: [row.id], category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+                    <Select aria-label="Client type" value={row.category?.value ?? ""} disabled={locked || written} placeholder="Choose a type…" onValueChange={(next) => next && void act(() => setCategory({ companyId, rowIds: [row.id], category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
                     {row.category ? <span className="text-2xs text-muted-foreground">{row.category.confirmed ? "You chose it." : `Suggested: ${row.category.because}`}</span> : null}
                   </span>
                 </label>
@@ -392,7 +432,7 @@ function Detail({ row }: { row: Row }) {
 
       {row.matches.length ? (
         <div className="grid gap-1.5">
-          <p className="text-xs font-semibold text-strong">{row.state === "review" ? "Which one is it?" : "Could be the same as"}</p>
+          <p className="text-xs font-semibold text-strong">{row.state === "review" ? "Which one is it?" : row.auto ? "The same as" : "Could be the same as"}</p>
           <ul className="grid gap-1.5">
             {row.matches.map((m) => (
               <li key={`${m.table}:${m.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
@@ -422,7 +462,7 @@ function MatchActions({ row, targetId }: { row: Row; targetId: string }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <Button variant="outline" size="xs" disabled={locked} onClick={() => void act(() => decide({ companyId, rowIds: [row.id], choice: "keep_existing", targetId }))}>
-        Same {row.kind === "customers" ? "customer" : row.kind === "cleaners" ? "person" : "property"}: keep it as is
+        Same {row.kind === "customers" ? "client" : row.kind === "cleaners" ? "person" : "property"}: keep it as is
       </Button>
       {options.length ? (
         picking ? (
@@ -461,7 +501,7 @@ function Choices({ row }: { row: Row }) {
       ) : null}
       {row.state === "review" && row.kind === "customers" ? (
         <Button variant="outline" size="sm" disabled={locked} onClick={() => void act(() => decide({ companyId, rowIds: [row.id], choice: "create" }))}>
-          Create as its own customer
+          Create as its own client
         </Button>
       ) : null}
       {row.state === "skip" && row.kind === "cleaners" && row.decision?.choice !== "create" ? (
@@ -506,13 +546,18 @@ function BulkBar({ rows, kind, clear }: { rows: Row[]; kind: FileKind; clear: ()
       <Button variant="outline" size="xs" disabled={locked || !same} onClick={() => void done(() => decide({ companyId, rowIds: ids, choice: "skip" }))}>
         Skip
       </Button>
+      {same && rows[0].state === "duplicate" && rows.every((r) => r.matches.filter((m) => m.table === kind).length === 1) && (kind === "customers" || kind === "properties" || kind === "cleaners") ? (
+        <Button variant="outline" size="xs" disabled={locked} onClick={() => void done(() => decide({ companyId, rowIds: ids, choice: "keep_existing" }))}>
+          Same as existing: keep as is
+        </Button>
+      ) : null}
       {same && rows[0].state === "duplicate" ? (
         <Button variant="outline" size="xs" disabled={locked} onClick={() => void done(() => decide({ companyId, rowIds: ids, choice: "separate" }))}>
           Create separately
         </Button>
       ) : null}
       {kind === "customers" ? (
-        <Select aria-label="Set customer type" density="compact" className="w-auto" value="" disabled={locked} placeholder="Set customer type…" onValueChange={(next) => next && void done(() => setCategory({ companyId, rowIds: ids, category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+        <Select aria-label="Set client type" density="compact" className="w-auto" value="" disabled={locked} placeholder="Set client type…" onValueChange={(next) => next && void done(() => setCategory({ companyId, rowIds: ids, category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
       ) : null}
       {fields.length ? (
         <span className="flex flex-wrap items-center gap-1">

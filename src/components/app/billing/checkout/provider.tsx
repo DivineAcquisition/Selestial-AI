@@ -14,6 +14,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -53,7 +55,7 @@ export function CheckoutProvider({ children }: { children: React.ReactNode }) {
     const id = new URLSearchParams(window.location.search).get(CHECKOUT_PARAM);
     return id && /^[a-z0-9]{10,64}$/.test(id) ? (id as Id<"billingIntents">) : null;
   });
-  const open = useQuery(api.billing.openPurchases, owner ? { companyId } : "skip");
+  const open = useFrameRead(api.billing.openPurchases, owner ? { companyId } : "skip");
   const start = useMutation(api.billing.startTopUp);
   const show = useCallback((id: Id<"billingIntents">) => {
     setIntentId(id);
@@ -114,6 +116,7 @@ export function OpenPurchases() {
   const rows = useQuery(api.billing.openPurchases, role === "owner" ? { companyId } : "skip");
   const host = useCreditCheckout();
   const refresh = useMutation(api.billing.refresh);
+  const quietly = useQuietly();
   const startOver = useMutation(api.billingHosted.startOver);
   const { busy, error, run } = useRun();
   // An open purchase on screen: billing's record is read again once, so one paid since the last read closes here.
@@ -122,11 +125,11 @@ export function OpenPurchases() {
   useEffect(() => {
     if (!open || asked.current) return;
     asked.current = true;
-    refresh({ companyId }).catch(() => undefined);
-  }, [open, companyId, refresh]);
+    quietly(refresh({ companyId }), "billing.purchases.refresh");
+  }, [open, companyId, refresh, quietly]);
   if (!rows?.length) return null;
   return (
-    <section aria-label="Open purchases" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
+    <section aria-label="Open purchases" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3">
       <p className="text-sm font-semibold text-strong">Open purchases</p>
       <p className="text-xs text-muted-foreground">{rows.every((row) => row.state === "page_open") ? "You haven't paid for these yet. Finish one, or start over to choose something else." : "Billing hasn't finished confirming these. Please don't buy them again."}</p>
       <ul className="mt-2 grid gap-1.5">

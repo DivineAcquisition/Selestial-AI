@@ -4,6 +4,10 @@ Recruiter owns a new cleaner from an accepted offer to an Owner's readiness appr
 retired on November 22, 2026 (`docs/foundation/01-navigation.md`, section 9); this is the part of its plan
 that belongs to Recruiter.
 
+An Owner can also give that approval in advance for one role, as a standing permission that applies only once every check
+needed for work is done ([15-screening-and-hiring-path.md](15-screening-and-hiring-path.md)). Without it, each new cleaner
+waits for them.
+
 **Recruiter gets a person ready for work. Dispatch decides whether that person can take a specific visit.
 The Cleaners workspace holds the shared record.** Readiness never guarantees an assignment: Dispatch still
 checks availability, skills, service area and requirements for every visit.

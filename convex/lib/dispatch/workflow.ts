@@ -8,12 +8,13 @@
  * gets two tasks, two proposals or two offers from it. It never throws for an ordinary state, because
  * it runs inside the mutation that changed the job.
  */
-import { internal } from "../../_generated/api";
+import { briefScope } from "../booking/summary";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { countSends, runsAbout, sendsLeft, workingOn } from "../../agents/runtime/unfinished";
+import { runForVisitInRange } from "../../agents/triggers/events";
 import { requestApproval } from "../approvalQueue";
-import { hoursWarning, weekMinutes } from "../commercial/facilities";
+import { atSiteClock, hoursWarning, weekMinutes } from "../commercial/facilities";
 import { authorityFor, UNFINISHED } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
@@ -25,12 +26,16 @@ import { OPEN_RUNS } from "../workflows/custom/schema";
 import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
 import { jobAssignments, jobFacts, jobHistory, readyCleanerFacts } from "./facts";
+import { inOrder } from "./rankingFacts";
 import { handOff } from "./handoffs";
-import { carryOutReminder } from "./live";
-import { offerProblem, placeOffer, type OfferKind } from "./offers";
+import { carryOutQuestion, carryOutReminder } from "./live";
+import { exactWindow, lateCover, offerProblem, placeOffer, takesOffers, type OfferKind } from "./offers";
 import { money, payFor } from "./pay";
 import { crewPayOf, dispatchPolicy } from "./policy";
-import { dispatchSettings, type DispatchSettings } from "./settings";
+import { forVisit } from "./residential";
+import { dispatchSettings, opensAt, type DispatchSettings } from "./settings";
+import { greetingName, knownFirstName } from "../greeting";
+import { agentSender } from "../messaging/sender";
 
 export const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 const SYSTEM: Actor = { kind: "system" };
@@ -73,12 +78,17 @@ export function whenWords(at: number, timezone: string): string {
 
 const WITH_YOU = "You are handling this visit yourself and it has no cleaner yet. Offer it to a cleaner, or hand it back to Dispatch.";
 
-/** Every approval Dispatch has raised for this job, across the cover tasks it has had. */
-export async function jobApprovals(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">): Promise<Doc<"approvals">[]> {
-  const tasks = await ctx.db
+/** Every time Dispatch set out to cover a visit, oldest first. */
+export async function coverTasks(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">): Promise<Doc<"tasks">[]> {
+  return ctx.db
     .query("tasks")
     .withIndex("by_company_key", (q) => q.eq("companyId", job.companyId).eq("key", coverKey(job._id)))
     .take(20);
+}
+
+/** Every approval Dispatch has raised for this job, across the cover tasks it has had. */
+export async function jobApprovals(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">, known?: Doc<"tasks">[]): Promise<Doc<"approvals">[]> {
+  const tasks = known ?? (await coverTasks(ctx, job));
   const out: Doc<"approvals">[] = [];
   for (const task of tasks) {
     out.push(
@@ -97,14 +107,19 @@ function skippedCleaners(approvals: Doc<"approvals">[]): Id<"cleaners">[] {
   return out;
 }
 
-/** Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. */
-export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">) {
+/**
+ * Who Dispatch could ask for this job right now, best first, and who it cannot ask with the reason. `ordered: false`
+ * for a caller that needs only who qualifies: the weighted order reads each candidate's records, which a whole day of
+ * visits in one query has no room for.
+ */
+export async function candidatesFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, { ordered = true }: { ordered?: boolean } = {}) {
   const assignments = await jobAssignments(ctx, job);
   // A cleaner a person agreed not to send to this visit (job.avoidCleanerIds) is passed over like one a person skipped.
   const history = await jobHistory(ctx, job, assignments, [...skippedCleaners(await jobApprovals(ctx, job)), ...(job.avoidCleanerIds ?? [])]);
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
-  const ranked = rankCleaners(facts, await jobFacts(ctx, company, job), DISPATCH_RULES);
-  return { ...ranked, cleaners, assignments, history };
+  const jobView = await jobFacts(ctx, company, job);
+  const ranked = rankCleaners(facts, jobView, DISPATCH_RULES);
+  return { ...ranked, candidates: ordered ? await inOrder(ctx, company, job, ranked.candidates, jobView) : ranked.candidates, cleaners, assignments, history };
 }
 
 /**
@@ -164,11 +179,13 @@ export const issueKey = (jobId: Id<"jobs">) => `dispatch.issue:${jobId}`;
  * (agents/runtime/unfinished.ts): no run is on it, and Dispatch asked no person to decide about it. A run is about the
  * visit, or about an assignment on it.
  */
-async function leftToRun(ctx: MutationCtx, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
+async function leftToRun(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, assignments: Doc<"assignments">[], now: number): Promise<string | null> {
   const runs = await runsAbout(ctx, job.companyId, "dispatch", [`jobs:${job._id}`, ...assignments.map((row) => `assignments:${row._id}`)]);
   const run = workingOn(runs, now);
-  if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : "Dispatch is working on this visit now.";
+  if (run) return run.status === "waiting_approval" ? "Dispatch has a suggestion for this visit. It waits for your decision in Approvals." : run.status === "waiting_reply" ? "Dispatch asked another agent about this visit, and goes on when it answers." : "Dispatch is working on this visit now.";
   if (await liveTaskByKey(ctx, job.companyId, issueKey(job._id))) return "Dispatch asked you to decide about a problem with this visit. It asks no other cleaner until that is settled.";
+  // Booked before it was near enough to look at: its run starts now, while it still needs someone.
+  if (!runs.length && (await runForVisitInRange(ctx, company, job))) return "Dispatch is working on this visit now.";
   return null;
 }
 
@@ -180,14 +197,6 @@ const isOpenRequest = (row: Doc<"coverageRequests">) => row.status === "open" ||
  */
 export function coverNow(company: Pick<Doc<"companies">, "workflows">, job: Pick<Doc<"jobs">, "startsAt">, requests: Doc<"coverageRequests">[]): Doc<"coverageRequests">[] {
   return requests.filter((row) => isOpenRequest(row) && inCoverWindow(ruleForRequest(company, row), row.openedAt, job.startsAt));
-}
-
-/**
- * Under an owner's callout rule an offer is ended at its deadline exactly, not at the next five-minute sweep, so
- * the next cleaner is asked as soon as the window the owner chose is over. The sweep stays as the safety net.
- */
-async function wakeAtDeadline(ctx: MutationCtx, assignmentId: Id<"assignments">, respondBy: number) {
-  await ctx.scheduler.runAt(respondBy + 1, internal.assignments.expireOne, { assignmentId });
 }
 
 /**
@@ -203,11 +212,12 @@ async function prepareCareUpdates(ctx: MutationCtx, company: Doc<"companies">, j
     const filledBy = assignments.find((row) => row._id === request.filledByAssignmentId && row.status === "accepted");
     if (!filledBy) continue;
     const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(filledBy.cleanerId)]);
+    const site = await atSiteClock(ctx, company, job);
     const draft = careUpdateDraft({
-      customerFirstName: (customer?.name ?? "there").split(" ")[0],
-      when: whenWords(job.startsAt, company.timezone),
-      cleanerFirstName: (cleaner?.name ?? "Your new cleaner").split(" ")[0],
-      companyName: company.name,
+      customerFirstName: greetingName(customer?.name),
+      when: `${whenWords(job.startsAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}`,
+      cleanerFirstName: knownFirstName(cleaner?.name),
+      companyName: await agentSender(ctx, company),
     });
     await handOff(ctx, {
       companyId: job.companyId,
@@ -292,7 +302,9 @@ function fitWords(candidate: Candidate, others: number): string {
   const reasons = candidate.reasons;
   const list = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} and ${reasons[reasons.length - 1]}` : reasons[0];
   const rest = others === 0 ? "Nobody else is eligible." : `${others} other ${others === 1 ? "cleaner is" : "cleaners are"} also eligible.`;
-  return `${candidate.name} ${list}. ${rest}`;
+  // Ordered by the Owner's weights, the proposal says what they came out on.
+  const weighed = candidate.rank && others > 0 ? ` First by your weights, among cleaners alike in who knows this customer: ${candidate.rank.parts.map((part) => part.words.charAt(0).toLowerCase() + part.words.slice(1)).join("; ")}.` : "";
+  return `${candidate.name} ${list}. ${rest}${weighed}`;
 }
 
 /** What a person might hold against this offer, from the same facts that ranked the cleaner: offered first when they skip it. */
@@ -320,9 +332,10 @@ function unresolvedWords(job: Doc<"jobs">, assignments: Doc<"assignments">[], ex
 export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<CoverState> {
   const job = await ctx.db.get(jobId);
   if (!job) return "gone";
-  const company = await ctx.db.get(job.companyId);
-  if (!company) return "gone";
+  const own = await ctx.db.get(job.companyId);
+  if (!own) return "gone";
   if (job.migration?.held) return "held";
+  const company = await forVisit(ctx, own, job);
   const settings = dispatchSettings(company);
   const policy = dispatchPolicy(company);
   const now = Date.now();
@@ -370,7 +383,10 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
 
   // A crew visit that lost a cleaner is still covered after the rest of the crew checks in, until it would end
   // (platform review P2-024: the cover offer could no longer be accepted, and the visit ran a cleaner short).
-  const coverStillWanted = requests.some((row) => row.status === "open" || row.status === "unresolved") && now < job.endsAt;
+  // Once everyone still on it has reported the work done, there is nothing left to come for.
+  const onIt = assignments.filter((row) => row.status === "accepted");
+  const workReported = onIt.length > 0 && onIt.every((row) => row.completion !== undefined);
+  const coverStillWanted = requests.some(isOpenRequest) && now < job.endsAt && !workReported;
   if (job.status === "in_progress" && !coverStillWanted) {
     const question = crew === 1 ? "This visit is underway and has no cleaner on it. Decide what to do." : `This visit is underway and is short ${staff.open} of ${crew} cleaners. Decide what to do.`;
     await setTaskState(ctx, task, "needs_decision", { openQuestion: question, dueAt: job.startsAt }, DISPATCH, same);
@@ -428,16 +444,16 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   const rules: (PinnedRule | null)[] = openRequests.map((row) => ruleForRequest(company, row));
   const ruled = rules.some((rule) => rule !== null);
   // A place that lost its cleaner is still worth covering after the start time, until the job would have ended.
-  const lateCover = backup && job.startsAt <= now && now < job.endsAt;
-  if (job.startsAt <= now && !lateCover) {
+  const lateBackup = backup && lateCover(job, now);
+  if (job.startsAt <= now && !lateBackup) {
     await setTaskState(ctx, task, "needs_decision", { openQuestion: `This visit's start time has passed and ${crew === 1 ? "no cleaner accepted it" : `it is short ${staff.open} of ${crew} cleaners`}. Decide what to do with it.`, dueAt: job.startsAt }, DISPATCH, same);
     return "too_late";
   }
 
-  const opensAt = job.startsAt - settings.lookAheadDays * DAY;
-  if (now < opensAt) {
+  const opens = opensAt(company, job);
+  if (now < opens) {
     const days = settings.lookAheadDays;
-    await setTaskState(ctx, task, "open", { nextAction: `Find a cleaner once the visit is within ${days} ${days === 1 ? "day" : "days"}`, dueAt: opensAt }, DISPATCH, same);
+    await setTaskState(ctx, task, "open", { nextAction: `Find a cleaner once the visit is within ${days} ${days === 1 ? "day" : "days"}`, dueAt: opens }, DISPATCH, same);
     return "too_early";
   }
 
@@ -452,7 +468,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   // Dispatch does this in its own runs. Once none is on this visit and it still has no cleaner, it is finished here.
   const unfinished = authority.kind === "paused" && authority.by === "run";
   if (unfinished) {
-    const nextAction = await leftToRun(ctx, job, assignments, now);
+    const nextAction = await leftToRun(ctx, company, job, assignments, now);
     if (nextAction !== null) {
       await setTaskState(ctx, task, "open", { nextAction, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
       return "paused";
@@ -488,10 +504,12 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
   // Under the owner's callout rule, someone who has cleaned this home comes first (lib/dispatch/coverRule.ts).
   const jobView = { ...(await jobFacts(ctx, company, job)), ...(backup && rules[0] ? { preferSameHome: true } : {}) };
-  const { candidates, excluded } = rankCleaners(facts, jobView, DISPATCH_RULES);
+  const ranked = rankCleaners(facts, jobView, DISPATCH_RULES);
+  const candidates = await inOrder(ctx, company, job, ranked.candidates, jobView);
+  const { excluded } = ranked;
   // A place lost under the owner's rule keeps the cover window in force when it was lost (lib/dispatch/coverRule.ts).
   const windowMinutes = backup ? (rules[0]?.offerMinutes ?? policy.backupOfferWindowMinutes) : settings.offerWindowMinutes;
-  const respondBy = respondByFor(now, windowMinutes, job, lateCover);
+  const respondBy = respondByFor(now, windowMinutes, job, lateBackup);
   // The owner's rule caps how many different cleaners are asked for these lost places before they are alerted.
   const asked = backup ? coverAttempts(assignments, new Set(openRequests.map((row) => row._id as string))) : [];
   const left = backup ? attemptsLeft(askLimit(rules), asked.length, pending.length) : null;
@@ -528,14 +546,14 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     if (!pay.ok) continue;
     const payCents = pay.payCents;
     // The ranking and the offer check use the same rules. The check has the last word all the same.
-    const problem = await offerProblem(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, { assignments, history });
+    const problem = await offerProblem(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateBackup }, { assignments, history });
     if (problem !== null) continue;
     taken.add(candidate.cleanerId);
     wanted -= 1;
 
     if (authority.level === "propose") {
       const latest = job.startsAt - windowMinutes * MINUTE;
-      const decideBy = lateCover ? Math.min(now + windowMinutes * MINUTE, job.endsAt) : latest > now ? Math.min(latest, now + DAY) : job.startsAt;
+      const decideBy = lateBackup ? Math.min(now + windowMinutes * MINUTE, job.endsAt) : latest > now ? Math.min(latest, now + DAY) : job.startsAt;
       const reassigning = action === REASSIGN;
       const overHours = policy.weeklyHoursMark > 0 ? hoursWarning((await weekMinutes(ctx, company, cleaner._id, job.startsAt, job._id)) + (job.endsAt - job.startsAt) / MINUTE, policy.weeklyHoursMark) : null;
       const summary = `${reassigning ? "Reassign" : backup ? "Offer cover for" : "Offer"} ${visit} to ${cleaner.name}`;
@@ -547,7 +565,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
         summary,
         reason: `${lead}${fitWords(candidate, Math.max(0, eligibleOthers))}${short}${overHours ? ` This would give them ${overHours}.` : ""}`,
         authorizes:
-          `Dispatch will offer this visit to ${cleaner.name}: ${job.scope}. Their pay is ${money(payCents)} (${pay.basis}). ` +
+          `Dispatch will offer this visit to ${cleaner.name}: ${briefScope(job.scope).replace(/\.+$/, "")}. Their pay is ${money(payCents)} (${pay.basis}). ` +
           `They get ${windowMinutes} minutes to answer, or until the visit starts if that is sooner. The visit is confirmed only if they accept.`,
         ifWaiting: `The visit stays without a cleaner. This proposal expires ${whenWords(decideBy, company.timezone)}, and the visit then waits for you.`,
         proposal: { kind: "offer_assignment", jobId: job._id, cleanerId: cleaner._id, payCents, respondWithinMinutes: windowMinutes },
@@ -561,9 +579,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       continue;
     }
 
-    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id, ...(backup && ruled ? { windowMinutes } : {}) });
+    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateBackup }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id, windowMinutes: exactWindow(windowMinutes, (backup && ruled) || company !== own) });
     assignments.push((await ctx.db.get(assignmentId))!);
-    if (backup && ruled) await wakeAtDeadline(ctx, assignmentId, respondBy);
     if (authority.level === "execute_and_report") {
       await recordEvent(ctx, { companyId: job.companyId, type: "dispatch.reported", actor: DISPATCH, subject: { table: "assignments", id: assignmentId }, data: { action, jobId: job._id, cleanerId: cleaner._id, ref: assignmentId, stage: "queued" } });
     }
@@ -629,6 +646,11 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   return offered > 0 ? "offered" : "offer_out";
 }
 
+/** A proposal names the work and the pay. Once either changed it is withdrawn, and Dispatch proposes what is true now. */
+export async function afterWorkChanged(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  await closePending(ctx, await jobApprovals(ctx, job), "job_changed", "The visit's details changed after this was proposed.");
+}
+
 /** A proposal about the old time is withdrawn when a visit moves, and Dispatch looks at the new time. */
 export async function afterReschedule(ctx: MutationCtx, job: Doc<"jobs">): Promise<CoverState> {
   await closePending(ctx, await jobApprovals(ctx, job), "job_moved", "The visit was moved to another time.");
@@ -655,6 +677,7 @@ export type CarriedOut = { ok: boolean; detail: string };
 export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
   const proposal = approval.proposal;
   if (proposal?.kind === "send_reminder") return decision === "approved" ? carryOutReminder(ctx, approval, proposal.assignmentId) : null;
+  if (proposal?.kind === "ask_cleaner") return decision === "approved" ? carryOutQuestion(ctx, approval, proposal) : null;
   if (!proposal || proposal.kind !== "offer_assignment") return null;
   const job = await ctx.db.get(proposal.jobId);
   const cleaner = await ctx.db.get(proposal.cleanerId);
@@ -687,7 +710,7 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
     if (!pay.ok) problem = `${cleaner.name} ${pay.reason}.`;
     else if (pay.payCents !== proposal.payCents) problem = `${cleaner.name}'s pay for this visit changed from ${money(proposal.payCents)} to ${money(pay.payCents)} after this was proposed.`;
     else {
-      afterStart = approval.action === RUN_BACKUP && job.startsAt <= now && now < job.endsAt;
+      afterStart = approval.action === RUN_BACKUP && lateCover(job, now);
       respondBy = Math.min(now + proposal.respondWithinMinutes * MINUTE, afterStart ? job.endsAt : job.startsAt);
       problem = await offerProblem(ctx, { company, job, cleaner, respondBy, payCents: proposal.payCents, rules: DISPATCH_RULES, afterStart });
     }
@@ -710,15 +733,20 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
     {
       kind: offerKindFor(approval.action),
       coverageRequestId: approval.action === RUN_BACKUP ? coverRequest?._id : undefined,
-      ...(approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest) ? { windowMinutes: proposal.respondWithinMinutes } : {}),
+      windowMinutes: exactWindow(proposal.respondWithinMinutes, (approval.action === RUN_BACKUP && coverRequest !== undefined && ruleForRequest(company, coverRequest) !== null) || (await forVisit(ctx, company, job)) !== company),
     },
   );
-  if (approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest)) await wakeAtDeadline(ctx, assignmentId, respondBy);
   const detail = `Offered to ${cleaner.name}. Their answer is due ${whenWords(respondBy, company.timezone)}.`;
   await ctx.db.patch(approval._id, { carriedOut: { ok: true, detail, at: now } });
   await recordEvent(ctx, { companyId: approval.companyId, type: "approval.carried_out", actor: DISPATCH, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, assignmentId } });
   await coverJob(ctx, job._id);
   return { ok: true, detail };
+}
+
+/** Every place is accepted or has an offer out. One cleaner of two having accepted leaves a place to decide about. */
+function nothingToDecide(job: Doc<"jobs">, assignments: Doc<"assignments">[]): boolean {
+  const staff = staffing(job, assignments);
+  return staff.offersOut >= staff.open;
 }
 
 /** Dispatch's runtime tools that offer a visit to a cleaner (agents/tools/dispatch.ts). */
@@ -736,12 +764,12 @@ export async function afterRunOffer(ctx: MutationCtx, companyId: Id<"companies">
   const cleanerId = ctx.db.normalizeId("cleaners", named.cleanerId ?? "");
   const job = jobId ? await ctx.db.get(jobId) : null;
   const cleaner = cleanerId ? await ctx.db.get(cleanerId) : null;
-  if (!job || !cleaner || job.companyId !== companyId || cleaner.companyId !== companyId || job.status !== "scheduled") return;
+  if (!job || !cleaner || job.companyId !== companyId || cleaner.companyId !== companyId || !takesOffers(job)) return;
   if (outcome === "skipped") {
     await ctx.db.patch(job._id, { avoidCleanerIds: [...new Set([...(job.avoidCleanerIds ?? []), cleaner._id])] });
     return;
   }
-  if ((await jobAssignments(ctx, job)).some((row) => row.status === "accepted" || row.status === "offered")) return;
+  if (nothingToDecide(job, await jobAssignments(ctx, job))) return;
   await holdForPerson(
     ctx,
     job,
@@ -757,9 +785,9 @@ export async function afterExpiry(ctx: MutationCtx, approval: Doc<"approvals">) 
   const proposal = approval.proposal;
   if (!proposal || proposal.kind !== "offer_assignment") return;
   const job = await ctx.db.get(proposal.jobId);
-  if (!job || job.status !== "scheduled") return;
+  if (!job || !takesOffers(job)) return;
   const assignments = await jobAssignments(ctx, job);
-  if (assignments.some((row) => row.status === "accepted" || row.status === "offered")) return;
+  if (nothingToDecide(job, assignments)) return;
   const cleaner = await ctx.db.get(proposal.cleanerId);
   await holdForPerson(ctx, job, `Nobody decided on offering this visit to ${cleaner?.name ?? "a cleaner"} before the deadline. Offer the visit yourself, or hand it back to Dispatch.`, SYSTEM);
 }

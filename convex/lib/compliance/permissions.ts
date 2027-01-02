@@ -8,6 +8,7 @@ import { recordEvent, type Actor } from "../events";
 import { appendPermissionHistory } from "./ledger";
 import type { Category, Channel, PermissionSource, PermissionStatus, Recipient, RecordedBy, SuppressionReason, SuppressionScope } from "./schema";
 import { CATEGORIES } from "./schema";
+import { normalAddress } from "./recipients";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -38,6 +39,7 @@ export type PermissionChange = {
   evidence?: string;
   recordedBy: RecordedBy;
   stopKeyword?: boolean;
+  numberChanged?: boolean;
   at: number;
   actor: Actor;
 };
@@ -51,6 +53,7 @@ export async function setPermission(ctx: MutationCtx, change: PermissionChange):
     evidence: change.evidence,
     recordedBy: change.recordedBy,
     stopKeyword: change.stopKeyword || undefined,
+    numberChanged: change.numberChanged || undefined,
     at: change.at,
     ...(change.disclosureId !== undefined || change.disclosureText !== undefined ? { disclosureId: change.disclosureId, disclosureText: change.disclosureText } : {}),
   };
@@ -88,6 +91,22 @@ export async function withdrawChannel(
   return withdrawn;
 }
 
+/**
+ * A yes to texts was given for one number (the owner's decision, December 28, 2026). When a customer's changes, what they
+ * agreed to ends until they agree on the new one: whoever answers it may never have. Call it wherever a customer's phone
+ * is changed, with the phone as it was and as it is. The same number written another way changes nothing.
+ */
+export async function customerNumberChanged(ctx: MutationCtx, input: { companyId: Id<"companies">; customerId: Id<"customers">; before: string | undefined; after: string | undefined; actor: Actor }): Promise<void> {
+  const before = normalAddress("sms", input.before);
+  if (before === null || before === normalAddress("sms", input.after)) return;
+  const recipient = { kind: "customer" as const, id: input.customerId };
+  for (const category of CATEGORIES) {
+    const row = await currentPermission(ctx, input.companyId, recipient, "sms", category);
+    if (row?.status !== "granted") continue;
+    await setPermission(ctx, { companyId: input.companyId, recipient, channel: "sms", category, status: "withdrawn", source: "staff", evidence: `Their phone number changed. They had agreed for the one ending ${before.slice(-4)}.`, recordedBy: { kind: "system" }, numberChanged: true, at: Date.now(), actor: input.actor });
+  }
+}
+
 // ── Suppressions ─────────────────────────────────────────────────────────────────────────────────
 
 export async function activeSuppressions(ctx: Ctx, companyId: Id<"companies">, channel: Channel, address: string): Promise<Doc<"suppressions">[]> {
@@ -103,14 +122,21 @@ export function blockingSuppression(rows: Doc<"suppressions">[], category: Categ
   return rows.find((row) => row.liftedAt === undefined && (row.scope === "all" || row.scope === category)) ?? null;
 }
 
-/** Adds a suppression unless an identical one is already in force. Answers with the one in force and whether it is new. */
+/** When a stop was last asked for: one asked for again while it stands counts from the later time. */
+export const lastAsked = (row: Doc<"suppressions">): number => row.askedAt ?? row.at;
+
+/** Adds a suppression unless an identical one is already in force, which then keeps when it was asked for again. Answers with the one in force and whether it is new. */
 export async function addSuppression(
   ctx: MutationCtx,
   input: { companyId: Id<"companies">; channel: Channel; address: string; scope: SuppressionScope; reason: SuppressionReason; sourceMessage?: string; note?: string; at: number; actor: Actor },
 ): Promise<{ suppression: Doc<"suppressions">; created: boolean }> {
   const active = await activeSuppressions(ctx, input.companyId, input.channel, input.address);
   const same = active.find((row) => row.scope === input.scope && row.reason === input.reason);
-  if (same) return { suppression: same, created: false };
+  if (same) {
+    if (input.at <= lastAsked(same)) return { suppression: same, created: false };
+    await ctx.db.patch(same._id, { askedAt: input.at });
+    return { suppression: { ...same, askedAt: input.at }, created: false };
+  }
   const id = await ctx.db.insert("suppressions", {
     companyId: input.companyId,
     channel: input.channel,

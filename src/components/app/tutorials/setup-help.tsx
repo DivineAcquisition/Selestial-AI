@@ -37,7 +37,7 @@ export function SetupHelpCard({ tutorialId, placement, continueLabel, className 
   const { open } = tutorials;
   const words = tutorial.media ? `Watch how to ${tutorial.short ?? tutorial.title.toLowerCase()}` : `Read how to ${tutorial.short ?? tutorial.title.toLowerCase()}`;
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm", className)}>
+    <div className={cn("flex items-center gap-3 rounded-xl white-box px-3 py-2.5 text-sm", className)}>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-500/10 text-brand-300" aria-hidden>
         <PlayCircle className="size-[1.125rem]" />
       </span>
@@ -108,7 +108,7 @@ export function GettingStarted({ placement, compact = false }: { placement: Plac
   const left = guides.filter((guide) => !done.has(guide.id)).length;
 
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4" aria-labelledby={`getting-started-${placement}`}>
+    <section className="grid gap-3 rounded-2xl white-box p-4" aria-labelledby={`getting-started-${placement}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 id={`getting-started-${placement}`} className="text-sm font-semibold text-strong">

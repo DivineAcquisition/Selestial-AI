@@ -114,7 +114,7 @@ function Problems({ problems, stepId }: { problems: readonly Problem[]; stepId: 
   return (
     <ul className="grid gap-1.5" aria-label="To fix">
       {mine.map((row) => (
-        <li key={row.words} className={cn("rounded-lg border px-3 py-2 text-xs", row.level === "error" ? "border-destructive/40 bg-destructive/5 text-destructive-foreground" : "border-warning/40 bg-warning/10 text-strong")}>
+        <li key={row.words} className={cn("rounded-lg border px-3 py-2 text-xs", row.level === "error" ? "border-destructive/40 bg-destructive/5 text-destructive-foreground" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong")}>
           {row.words}
         </li>
       ))}
@@ -146,7 +146,7 @@ function StepSettings({ step, record, ...props }: InspectorProps & { step: Step;
         ) : null}
         <Problems problems={problems} stepId={step.id} />
         {state && state.state !== "ready" && state.why ? (
-          <p className={cn("rounded-lg border px-3 py-2 text-xs text-strong", state.state === "asks" ? "border-info/40 bg-info/5" : "border-warning/40 bg-warning/10")}>
+          <p className={cn("rounded-lg border px-3 py-2 text-xs text-strong", state.state === "asks" ? "border-info/40 bg-info/5" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
             {state.why}{" "}
             {state.href ? (
               <Link href={state.href} className="font-medium text-brand-300 underline-offset-2 hover:underline">
@@ -313,7 +313,7 @@ function ActionSetup({ step, def, record, disabled, set, ...props }: ActionProps
         return (
           <Field key={input.key} label={input.label} hint={input.hint} required={input.required} error={!unanswered && problem?.includes(`“${input.label}”`) ? problem : null}>
             {input.type === "choice" ? (
-              <Select value={typeof value === "string" ? value : null} options={input.choices} disabled={disabled} onValueChange={(next) => set({ inputs: { [input.key]: next } })} />
+              <Select value={typeof value === "string" ? value : (input.absent ?? null)} options={input.choices} disabled={disabled} onValueChange={(next) => set({ inputs: { [input.key]: next } })} />
             ) : input.type === "number" ? (
               <StoredNumberField number={typeof value === "number" ? value : null} min={input.min} max={input.max} suffix={input.unit} disabled={disabled} onNumber={(next) => set({ inputs: { [input.key]: next } })} />
             ) : (

@@ -13,7 +13,9 @@ export type ShownItem =
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[]; period?: string; source?: string; breakdown?: { columns: string[]; rows: string[][]; total?: string[] }; missing?: string[] }
   | { kind: "images"; title?: string; urls: string[] }
-  | { kind: "plan"; planId: string };
+  | { kind: "plan"; planId: string }
+  /** Shared work with other agents: drawn once for the whole message (messages.tsx), not per step. */
+  | { kind: "collab"; conversationId: string };
 
 const caption = "mb-1.5 text-xs font-semibold text-muted-foreground";
 
@@ -80,7 +82,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
   const table = item.breakdown ?? { columns: ["Name", item.unit && item.unit !== "%" ? item.unit.charAt(0).toUpperCase() + item.unit.slice(1) : "Value"], rows: item.points.map((point) => [point.label, `${point.value}${item.unit === "%" ? "%" : ""}`]) };
   const cell = "px-3 py-2 first:pl-0 last:pr-0 not-first:text-right";
   return (
-    <figure className="overflow-hidden rounded-2xl border border-border bg-card">
+    <figure className="overflow-hidden rounded-2xl white-box">
       <figcaption className="px-4 pt-3.5">
         <span className="block text-sm font-semibold text-strong">{item.title}</span>
         {item.period ? <span className="block text-xs text-muted-foreground">{item.period}</span> : null}

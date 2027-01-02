@@ -176,7 +176,7 @@ describe("branches", () => {
       // What covers the whole company isn't theirs to change, and Chat and connected assistants read across it.
       expect(await refusal(austin.mutation(api.commercialSupplies.saveItem, { companyId, name: "Liners", unit: "case" }))).toMatch(/whole company/);
       expect(await refusal(austin.mutation(api.agentChat.send, { companyId, agent: "dispatch", text: "Show me every client" } as never))).toMatch(/whole company/);
-      expect(await refusal(austin.query(api.hiringNeeds.list, { companyId } as never))).toMatch(/Recruiting/);
+      expect(await refusal(austin.query(api.hiringNeeds.list, { companyId } as never))).toMatch(/Hiring/);
 
       // A client they add is in their branch, so they don't lose sight of it. The Owner's goes where the Owner is looking.
       const added = await austin.mutation(api.customers.create, { companyId, name: "Barton Books", kind: "commercial" });
@@ -374,6 +374,7 @@ describe("branches", () => {
             recordedAt: asOf,
             propertyId: b.hq,
             customerId: b.customerId,
+            jobId: job,
             "branches:setup": await as.query(api.branches.setup, { companyId }),
             "branches:list": await as.query(api.branches.list, { companyId }),
             "branches:of": await as.query(api.branches.of, { companyId, record: { kind: "client", id: b.customerId } }),
@@ -382,6 +383,8 @@ describe("branches", () => {
               "branches:list": await sup.query(api.branches.list, { companyId }),
               "commercialFacilities:board": await sup.query(api.commercialFacilities.board, { companyId, asOf }),
               "commercialFacilities:view": view,
+              "commercialFacilities:work": await sup.query(api.commercialFacilities.work, { companyId, jobId: job, asOf }),
+              "commercialFacilities:happened": await sup.query(api.commercialFacilities.happened, { companyId, propertyId: b.hq, asOf }),
               "commercialFacilities:replacements": await sup.query(api.commercialFacilities.replacements, { companyId, jobId: job, asOf }),
               "commercialContracts:forSetup": await sup.query(api.commercialContracts.forSetup, { companyId, setupId: b.setupId }),
               "commercialContracts:month": await sup.query(api.commercialContracts.month, { companyId, contractId: b.contractId, siteKey: "hq", month: "2027-03" }),

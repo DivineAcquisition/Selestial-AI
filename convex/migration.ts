@@ -48,6 +48,10 @@ import { admitFile, fileUrl as servableUrl } from "./lib/files/intake";
 export const LIMITS = { files: 12, bytes: 5 * 1024 * 1024, rowsPerFile: 2000, rows: 5000, batch: 40, leaseMs: 2 * 60 * 1000, attempts: 3 } as const;
 const STALE = "This migration changed in another tab or by someone else. Your view has been refreshed.";
 const NEEDS_CHOICE = new Set(["duplicate", "review"]);
+/** Raised when the check settles rows differently, so an open migration checked under older rules is checked again. 2: certain duplicates are settled. */
+const CHECK_RULES = 2;
+/** Whether a row still waits for a person: no choice of theirs, and nothing the check could settle. */
+const waits = (row: Pick<Doc<"migrationRows">, "state" | "decision" | "auto">) => NEEDS_CHOICE.has(row.state) && (row.decision ? row.decision.choice === "review" : !row.auto);
 
 /** In a support session: which staff member, so their changes are attributed to them. The company sees "Selestial Support". */
 function staffOf(ctx: { support: MemberAccess["support"] }) {
@@ -64,10 +68,12 @@ async function noteAssist(ctx: MutationCtx & MemberAccess, migration: Doc<"migra
 
 type Ctx = QueryCtx & MemberAccess;
 
-async function migrationOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<Doc<"migrations"> | null> {
+/** The company's migration: the latest, when a larger company brings its records over in several rounds (`another`). */
+export async function migrationOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<Doc<"migrations"> | null> {
   return ctx.db
     .query("migrations")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .order("desc")
     .first();
 }
 
@@ -141,6 +147,63 @@ export const open = managerMutation({
   handler: async (ctx) => ensureMigration(ctx),
 });
 
+/** Visits, plans and cleaners this migration made that still wait for the Owner's release. */
+async function stillHeld(ctx: QueryCtx, migrationId: Id<"migrations">) {
+  const held = { visits: 0, plans: 0, cleaners: 0 };
+  const links = await ctx.db.query("migrationLinks").withIndex("by_migration", (q) => q.eq("migrationId", migrationId)).take(10000);
+  for (const link of links) {
+    if (link.table === "jobs") {
+      if ((await ctx.db.get(link.recordId as Id<"jobs">))?.migration?.held) held.visits += 1;
+    } else if (link.table === "cleaners") {
+      if ((await ctx.db.get(link.recordId as Id<"cleaners">))?.migration?.held) held.cleaners += 1;
+    } else if (link.table === "servicePlans") {
+      if ((await ctx.db.get(link.recordId as Id<"servicePlans">))?.migration?.held) held.plans += 1;
+    }
+  }
+  return held;
+}
+
+/**
+ * Starts another round, for what didn't fit in one: older history, usually. The clients already here are found again by their
+ * number in the old system, so nothing is copied twice. Nothing of the last round may still be held, because only the latest
+ * one can be released.
+ */
+export const another = managerMutation({
+  fullPlan: true,
+  args: { after: v.id("migrations") },
+  handler: async (ctx, args) => {
+    const last = await requireMigration(ctx);
+    // Pressed twice, or in another tab: the round it asked for is there already.
+    if (last._id !== args.after) return last._id;
+    if (last.status === "importing" || last.undo?.status === "running") throw userError("Wait until this one has finished.");
+    if (last.status === "open") throw userError("Import these files first.");
+    const held = await stillHeld(ctx, last._id);
+    if (held.visits + held.plans + held.cleaners) throw userError("Release your imported schedule and team first. Then bring in the rest.");
+    const now = Date.now();
+    const migrationId = await ctx.db.insert("migrations", {
+      companyId: ctx.companyId,
+      status: "open",
+      step: "files",
+      source: last.source,
+      wants: last.wants,
+      ...(last.datasets ? { datasets: last.datasets } : {}),
+      timezone: last.timezone,
+      timezoneConfirmed: last.timezoneConfirmed,
+      dateOrder: last.dateOrder,
+      serviceMap: last.serviceMap,
+      groups: [],
+      notes: [],
+      dirty: false,
+      revision: 1,
+      createdBy: byMember(ctx),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "migration.another_round", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    return migrationId;
+  },
+});
+
 /** For the entry points (onboarding, Settings, Clients, Home): whether there's a migration and where it stands. Anyone in the company may ask. */
 export const status = companyQuery({
   args: {},
@@ -187,6 +250,8 @@ export const view = managerQuery({
         dirty: migration.dirty,
         checking: Boolean(migration.checking),
         checkedAt: migration.checkedAt ?? null,
+        /** Checked before the current rules: the review asks for a fresh check when it opens. */
+        outdated: migration.checkedAt !== undefined && migration.checkRules !== CHECK_RULES,
         // The company sees "Selestial Support"; which staff member helped is kept in the record and the session log.
         assisted: (migration.assistedBy ?? []).map((a) => ({ since: a.since })),
         revision: migration.revision,
@@ -219,6 +284,13 @@ export const save = managerMutation({
   },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
+    // Moving to a step is where the person is, not a change to the plan: a double click, or two steps in a row, is
+    // never "changed by someone else", and it never makes another person's unsaved change look out of date.
+    const { step, source, wants, datasets, timezone, timezoneConfirmed, dateOrder } = args;
+    if (step && [source, wants, datasets, timezone, timezoneConfirmed, dateOrder].every((value) => value === undefined)) {
+      if (step !== migration.step) await ctx.db.patch(migration._id, { step, updatedAt: Date.now() });
+      return migration.revision;
+    }
     if (migration.revision !== args.revision) throw userError(STALE);
     const patch: Partial<Doc<"migrations">> = {};
     if (args.step) patch.step = args.step;
@@ -281,8 +353,8 @@ export const addFile = managerMutation({
       await ctx.storage.delete(args.storageId);
       throw userError(why);
     };
-    if (SPREADSHEET.test(name)) await refuse("Excel and Numbers files need saving as CSV first. In Excel: File › Save As › CSV UTF-8. In Google Sheets: File › Download › Comma-separated values.");
-    if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload a CSV file (.csv). Most systems can export one.");
+    if (SPREADSHEET.test(name)) await refuse("That kind of spreadsheet can't be read. Save it as Excel (.xlsx) or CSV, then add it again.");
+    if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload an Excel (.xlsx) or CSV file. Most systems can export one.");
     if (meta.size > LIMITS.bytes) await refuse(`That file is ${(meta.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 5 MB; split it into smaller files.`);
     if (meta.size === 0) await refuse("That file is empty.");
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status !== "removed");
@@ -369,7 +441,7 @@ export const readFile = internalAction({
       return null;
     }
     if (rows.length + file.rowsElsewhere > LIMITS.rows) {
-      await failed(`Together your files would have more than ${LIMITS.rows} rows. Ask Selestial for help with a larger migration.`);
+      await failed(`Together your files would have more than ${LIMITS.rows.toLocaleString("en-US")} rows, the most for one round. Import these first, then bring this file in with another round.`);
       return null;
     }
     const guessed = guessKind(header);
@@ -391,6 +463,8 @@ export const fileFailed = internalMutation({
     if (!file || file.status !== "reading") return null;
     // A file that isn't a usable CSV isn't kept.
     if (file.storageId) await ctx.storage.delete(file.storageId);
+    // One stopped part way leaves no rows to be checked or imported.
+    for (const row of await ctx.db.query("migrationRows").withIndex("by_file", (q) => q.eq("fileId", file._id)).take(LIMITS.rowsPerFile + 1)) await ctx.db.delete(row._id);
     await ctx.db.patch(file._id, { status: "failed", problem: args.why, storageId: undefined });
     return null;
   },
@@ -482,6 +556,44 @@ export const setMapping = managerMutation({
     }
     await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: args.confirm });
     await remap(ctx, file, file.kind, args.mapping);
+    // A long list comes in parts with one heading (2,000 rows each): what was confirmed for one is so for the others.
+    if (args.confirm) for (const part of await partsOf(ctx, file)) await ctx.scheduler.runAfter(0, internal.migration.confirmPart, { fileId: part._id, before: file.mapping, mapping: args.mapping });
+    await scheduleCheck(ctx, migration);
+    return null;
+  },
+});
+
+const sameMapping = (a: Record<string, number>, b: Record<string, number>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+};
+
+/**
+ * The other parts of one list: files of the same kind, under exactly the same column names, whose columns were read the same way
+ * until now. One a person already set differently is not among them.
+ */
+async function partsOf(ctx: MutationCtx, file: Doc<"migrationFiles">): Promise<Doc<"migrationFiles">[]> {
+  const files = await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", file.migrationId)).take(LIMITS.files + 20);
+  return files.filter((other) => other._id !== file._id && other.status === "ready" && other.kind === file.kind && other.header.length === file.header.length && other.header.every((name, i) => name === file.header[i]) && sameMapping(other.mapping, file.mapping));
+}
+
+/** One part takes the columns confirmed for another. In a transaction of its own: a part can hold 2,000 rows. */
+export const confirmPart = internalMutation({
+  args: { fileId: v.id("migrationFiles"), before: v.record(v.string(), v.number()), mapping: v.record(v.string(), v.number()) },
+  handler: async (ctx, args) => {
+    const file = await ctx.db.get(args.fileId);
+    const migration = file ? await ctx.db.get(file.migrationId) : null;
+    // Changed by a person, removed, or already being imported in the meantime: left as it is.
+    if (!file || !migration || file.status !== "ready" || !sameMapping(file.mapping, args.before)) return null;
+    try {
+      editable(migration);
+    } catch {
+      return null;
+    }
+    const changed = !sameMapping(file.mapping, args.mapping);
+    await ctx.db.patch(file._id, { mapping: args.mapping, mappingConfirmed: true });
+    if (!changed) return null;
+    await remap(ctx, file, file.kind, args.mapping);
     await scheduleCheck(ctx, migration);
     return null;
   },
@@ -544,7 +656,8 @@ export const existingFor = internalQuery({
     const properties = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId)).take(5000);
     const plans = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId)).take(3000);
     const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", args.companyId).gte("startsAt", Date.now() - 86_400_000)).take(5000);
-    const links = await ctx.db.query("migrationLinks").withIndex("by_company_source_kind_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source)).take(10000);
+    // By kind, so years of history never leave out the clients it belongs to. History beyond this is found again when it is written.
+    const links = (await Promise.all(IMPORTABLE.map((kind) => ctx.db.query("migrationLinks").withIndex("by_company_source_kind_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source).eq("kind", kind)).take(kind === "history" ? 2000 : 5000)))).flat();
     const older = await ctx.db.query("importedRecords").withIndex("by_company_source_external", (q) => q.eq("companyId", args.companyId).eq("source", args.source)).take(5000);
     const services = (await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", "active")).take(200)).filter((s) => s.publishedVersionId);
     const team = (await Promise.all((["onboarding", "ready", "paused"] as const).map((status) => ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", status)).take(2000)))).flat();
@@ -578,6 +691,7 @@ const rowOutValidator = v.object({
   problems: v.array(v.string()),
   notes: v.array(v.string()),
   matches: v.array(v.object({ table: v.string(), id: v.string(), name: v.string(), why: v.string() })),
+  auto: v.optional(v.object({ choice: literals(["group", "keep_existing", "skip"] as const), targetId: v.optional(v.string()) })),
   parent: v.optional(v.object({ rowId: v.optional(v.string()), customerId: v.optional(v.string()), propertyRowId: v.optional(v.string()), propertyId: v.optional(v.string()), planRowId: v.optional(v.string()), planDate: v.optional(v.string()) })),
   category: v.optional(v.object({ value: categoryValidator, because: v.string(), confirmed: v.boolean() })),
   groupKey: v.optional(v.string()),
@@ -607,7 +721,7 @@ export const check = internalAction({
     const result = analyze({ rows, existing, context: { today: existing.today, dateOrder: migration.dateOrder, serviceMap: migration.serviceMap, groups: migration.groups } });
     const stamps = new Map(rows.map((row) => [row.id, row.stamp]));
     // The source id is kept on the row from its mapping; the check sends back only what it decides.
-    const outs = result.rows.map((row) => ({ state: row.state, problems: row.problems, notes: row.notes, matches: row.matches, parsed: row.parsed, ...(row.parent ? { parent: row.parent } : {}), ...(row.category ? { category: row.category } : {}), ...(row.groupKey ? { groupKey: row.groupKey } : {}), id: row.id as Id<"migrationRows">, stamp: stamps.get(row.id)! }));
+    const outs = result.rows.map((row) => ({ state: row.state, problems: row.problems, notes: row.notes, matches: row.matches, parsed: row.parsed, ...(row.auto ? { auto: row.auto } : {}), ...(row.parent ? { parent: row.parent } : {}), ...(row.category ? { category: row.category } : {}), ...(row.groupKey ? { groupKey: row.groupKey } : {}), id: row.id as Id<"migrationRows">, stamp: stamps.get(row.id)! }));
     for (let at = 0; at < outs.length; at += 200) {
       const ok = await ctx.runMutation(internal.migration.applyCheck, { migrationId: args.migrationId, token: args.token, rows: outs.slice(at, at + 200) });
       if (!ok) return null;
@@ -615,13 +729,15 @@ export const check = internalAction({
     // Counts for the screens, by kind and state.
     const summary: Record<string, Record<string, number>> = {};
     const states = new Map(result.rows.map((row) => [row.id, row.state]));
+    const auto = new Set(result.rows.filter((row) => row.auto).map((row) => row.id));
     for (const row of rows) {
-      const bucket = (summary[row.kind] ??= { total: 0, ready: 0, update: 0, duplicate: 0, skip: 0, error: 0, review: 0, held: 0, awaiting: 0, written: 0, questions: 0 });
+      const bucket = (summary[row.kind] ??= { total: 0, ready: 0, update: 0, duplicate: 0, skip: 0, error: 0, review: 0, held: 0, awaiting: 0, settled: 0, written: 0, questions: 0 });
       if (row.asked) bucket.questions += 1;
       const state = states.get(row.id)!;
       bucket.total += 1;
       bucket[state] += 1;
-      if (NEEDS_CHOICE.has(state) && !row.decided) bucket.awaiting += 1;
+      if (auto.has(row.id)) bucket.settled += 1;
+      else if (NEEDS_CHOICE.has(state) && !row.decided) bucket.awaiting += 1;
       if (row.result) bucket.written += 1;
     }
     const serviceNames = result.serviceNames.map((s) => ({ name: s.name.slice(0, 120), rows: s.rows, suggested: (existing.services.find((x) => x.name.trim().toLowerCase() === s.name.trim().toLowerCase())?.id ?? null) as Id<"services"> | null })).slice(0, 100);
@@ -654,7 +770,7 @@ export const applyCheck = internalMutation({
             ...(out.parent.planDate ? { planDate: out.parent.planDate } : {}),
           }
         : undefined;
-      await ctx.db.patch(row._id, { state: out.state, problems: out.problems.slice(0, 12), notes: out.notes.slice(0, 12), matches: out.matches.slice(0, 6), parent, category: out.category, groupKey: out.groupKey, parsed: out.parsed, stamp: out.stamp });
+      await ctx.db.patch(row._id, { state: out.state, problems: out.problems.slice(0, 12), notes: out.notes.slice(0, 12), matches: out.matches.slice(0, 6), auto: out.auto, parent, category: out.category, groupKey: out.groupKey, parsed: out.parsed, stamp: out.stamp });
     }
     if (changed) {
       // A row changed under this check: a fresh check replaces it, and this one writes no more.
@@ -669,7 +785,7 @@ export const finishCheck = internalMutation({
   args: {
     migrationId: v.id("migrations"),
     token: v.string(),
-    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number() })),
+    groups: v.array(v.object({ key: v.string(), name: v.string(), properties: v.number(), auto: v.boolean() })),
     serviceNames: v.array(v.object({ name: v.string(), rows: v.number(), suggested: v.union(v.id("services"), v.null()) })),
     dateInfo: v.object({ inferred: v.union(v.literal("mdy"), v.literal("dmy"), v.null()), proof: v.union(v.string(), v.null()), ambiguous: v.number() }),
     notes: v.array(v.object({ key: v.string(), step: v.union(v.literal("organize"), v.literal("review")), words: v.string(), tone: v.union(v.literal("info"), v.literal("attention"), v.literal("done")) })),
@@ -684,7 +800,7 @@ export const finishCheck = internalMutation({
     // The check's notes replace its earlier ones; notes from elsewhere (import, release) stay.
     const keep = migration.notes.filter((n) => n.step !== "organize" && n.step !== "review");
     const notes = [...keep, ...args.notes.map((n) => ({ ...n, at: now }))].slice(-40);
-    await ctx.db.patch(migration._id, { groups, serviceNames: args.serviceNames, dateInfo: args.dateInfo, notes, summary: args.summary, checkedAt: now, checking: undefined, dirty: false });
+    await ctx.db.patch(migration._id, { groups, serviceNames: args.serviceNames, dateInfo: args.dateInfo, notes, summary: args.summary, checkedAt: now, checkRules: CHECK_RULES, checking: undefined, dirty: false });
     return null;
   },
 });
@@ -725,7 +841,7 @@ export const mapService = managerMutation({
   },
 });
 
-/** Accepts or rejects one commercial-account grouping Selestial suggested. */
+/** Groups one business's rows as one commercial account, or keeps them separate. The owner's answer replaces the automatic one. */
 export const decideGroup = managerMutation({
   fullPlan: true,
   support: { capability: "records.edit", summary: "decided a commercial-account grouping in the migration" },
@@ -801,14 +917,14 @@ export const undecide = managerMutation({
 /** Sets customers' type, confirmed by a person. */
 export const setCategory = managerMutation({
   fullPlan: true,
-  support: { capability: "records.edit", summary: "set customer types in the migration" },
+  support: { capability: "records.edit", summary: "set client types in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), category: categoryValidator },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
     editable(migration);
     for (const id of args.rowIds.slice(0, 200)) {
       const row = await ownRow(ctx, migration, id);
-      if (row.kind !== "customers") throw userError("Only customers have a type.");
+      if (row.kind !== "customers") throw userError("Only clients have a type.");
       if (row.result) continue;
       await ctx.db.patch(row._id, { category: { value: args.category, because: "You chose it.", confirmed: true } });
     }
@@ -901,6 +1017,7 @@ function rowView(row: Doc<"migrationRows">) {
     problems: row.problems,
     notes: row.notes,
     matches: row.matches,
+    auto: row.auto && !row.decision ? row.auto : null,
     parent: row.parent ?? null,
     category: row.category ?? null,
     groupKey: row.groupKey ?? null,
@@ -926,7 +1043,7 @@ export const rows = managerQuery({
     const picked = all.filter((row) => {
       const ok =
         args.filter === "all" ||
-        (args.filter === "attention" && (row.state === "error" || (NEEDS_CHOICE.has(row.state) && (!row.decision || row.decision.choice === "review")))) ||
+        (args.filter === "attention" && (row.state === "error" || waits(row))) ||
         (args.filter === "failed" && row.result?.outcome === "failed") ||
         (args.filter === "questions" && Boolean(row.question) && !row.result) ||
         row.state === args.filter;
@@ -953,7 +1070,7 @@ export const readiness = managerQuery({
     if (scheduled && !migration.timezoneConfirmed) blockers.push("Confirm your business timezone, so visit times are read correctly.");
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status === "ready" && (IMPORTABLE as readonly string[]).includes(f.kind));
     for (const file of files) if (!file.mappingConfirmed) blockers.push(`Confirm the columns of ${file.name}.`);
-    if (!files.length) blockers.push("Add at least one file with customers, properties, recurring services or bookings.");
+    if (!files.length) blockers.push("Add at least one file with clients, properties, recurring services or bookings.");
     const kinds = IMPORTABLE.map((kind) => {
       const s = summary[kind] ?? {};
       return { kind, total: s.total ?? 0, ready: s.ready ?? 0, update: s.update ?? 0, duplicate: s.duplicate ?? 0, review: s.review ?? 0, error: s.error ?? 0, skip: s.skip ?? 0, awaiting: s.awaiting ?? 0, written: s.written ?? 0 };
@@ -994,6 +1111,18 @@ async function runner(ctx: MutationCtx, run: Doc<"migrationRuns">): Promise<Writ
   return { ...ctx, member, company, companyId: company._id, role, identity: { subject: member.userId ?? "", issuer: member.userIssuer ?? "", tokenIdentifier: `${member.userIssuer ?? ""}|${member.userId ?? ""}` } } as unknown as WriteCtx;
 }
 
+/**
+ * The next rows of a kind after where the run has got to. A row's place is its place in its own file, so with several files
+ * of one kind the place alone would pass over the others at the same place.
+ */
+async function rowsAfter(ctx: QueryCtx, run: Pick<Doc<"migrationRuns">, "migrationId" | "phase" | "cursor" | "cursorAt">, count: number) {
+  const kind = IMPORTABLE[run.phase];
+  if (!kind) return [];
+  const here = await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).eq("index", run.cursor).gt("_creationTime", run.cursorAt ?? 0)).take(count);
+  if (here.length === count) return here;
+  return [...here, ...(await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).gt("index", run.cursor)).take(count - here.length))];
+}
+
 /** One batch: up to 40 rows of the current kind, written and checkpointed together. Then the next batch. */
 export const runStep = internalMutation({
   args: { runId: v.id("migrationRuns"), batch: v.optional(v.number()) },
@@ -1009,16 +1138,13 @@ export const runStep = internalMutation({
       return null;
     }
     const actor: Actor = run.startedBy;
-    let { phase, cursor, done } = run;
+    let { phase, cursor, cursorAt, done } = run;
     const counts = { ...run.counts };
-    const kind = IMPORTABLE[phase];
-    const rows = await ctx.db
-      .query("migrationRows")
-      .withIndex("by_migration_kind", (q) => q.eq("migrationId", migration._id).eq("kind", kind).gt("index", cursor))
-      .take(args.batch ?? LIMITS.batch);
+    const rows = await rowsAfter(ctx, run, args.batch ?? LIMITS.batch);
     for (const row of rows) {
       const result = await writeRow(as, migration, row, actor);
       cursor = row.index;
+      cursorAt = row._creationTime;
       if (!result) continue;
       await ctx.db.patch(row._id, { result: { ...result, at: Date.now() } });
       counts[result.outcome] += 1;
@@ -1027,9 +1153,10 @@ export const runStep = internalMutation({
     if (rows.length < (args.batch ?? LIMITS.batch)) {
       phase += 1;
       cursor = -1;
+      cursorAt = undefined;
     }
     const finished = phase >= IMPORTABLE.length;
-    await ctx.db.patch(run._id, { phase, cursor, counts, done, attempts: rows.length ? 0 : run.attempts, leaseUntil: Date.now() + LIMITS.leaseMs, ...(finished ? { status: "done" as const, finishedAt: Date.now() } : {}) });
+    await ctx.db.patch(run._id, { phase, cursor, cursorAt, counts, done, attempts: rows.length ? 0 : run.attempts, leaseUntil: Date.now() + LIMITS.leaseMs, ...(finished ? { status: "done" as const, finishedAt: Date.now() } : {}) });
     if (!finished) {
       await ctx.scheduler.runAfter(0, internal.migration.runStep, { runId: run._id });
       return null;
@@ -1044,7 +1171,7 @@ async function finishRun(ctx: MutationCtx, migration: Doc<"migrations">, run: Do
   const c = run.counts;
   const attention = c.failed > 0;
   const words = `${c.created} created, ${c.updated} updated, ${c.linked} matched to existing records, ${c.skipped} skipped${c.failed ? `, ${c.failed} failed` : ""}.`;
-  const notes = [...migration.notes.filter((n) => n.key !== "import"), { key: "import", step: "verify" as const, words: `Import finished: ${words} Nothing has been sent to customers or cleaners.`, tone: attention ? ("attention" as const) : ("done" as const), at: now }];
+  const notes = [...migration.notes.filter((n) => n.key !== "import"), { key: "import", step: "verify" as const, words: `Import finished: ${words} Nothing has been sent to clients or cleaners.`, tone: attention ? ("attention" as const) : ("done" as const), at: now }];
   await ctx.db.patch(migration._id, { status: "imported", step: "verify", notes, updatedAt: now });
   // The counts on screen include what was just written.
   await scheduleCheck(ctx, (await ctx.db.get(migration._id))!);
@@ -1064,20 +1191,17 @@ export const sweep = internalMutation({
       const attempts = run.attempts + 1;
       if (attempts > LIMITS.attempts) {
         // The same batch kept failing: the next row is marked failed on its own, and the run moves past it.
-        const kind = IMPORTABLE[run.phase];
-        const next = kind ? await ctx.db.query("migrationRows").withIndex("by_migration_kind", (q) => q.eq("migrationId", run.migrationId).eq("kind", kind).gt("index", run.cursor)).first() : null;
+        const [next] = await rowsAfter(ctx, run, 1);
         if (next && !next.result) await ctx.db.patch(next._id, { result: { outcome: "failed", reason: "Selestial couldn't write this record. It's in your error report; fix or skip it, then import again.", at: now } });
-        await ctx.db.patch(run._id, { attempts: 0, cursor: next ? next.index : run.cursor, counts: { ...run.counts, failed: run.counts.failed + (next && !next.result ? 1 : 0) }, leaseUntil: now + LIMITS.leaseMs });
+        await ctx.db.patch(run._id, { attempts: 0, ...(next ? { cursor: next.index, cursorAt: next._creationTime } : {}), counts: { ...run.counts, failed: run.counts.failed + (next && !next.result ? 1 : 0) }, leaseUntil: now + LIMITS.leaseMs });
       } else await ctx.db.patch(run._id, { attempts, leaseUntil: now + LIMITS.leaseMs });
       await ctx.scheduler.runAfter(0, internal.migration.runStep, { runId: run._id, ...(attempts > 1 ? { batch: 1 } : {}) });
     }
     // An undo whose step stopped picks up from its checkpoint too.
-    const migrations = await ctx.db.query("migrations").take(500);
-    for (const m of migrations) {
-      if (m.undo?.status === "running" && m.undo.leaseUntil < now) {
-        await ctx.db.patch(m._id, { undo: { ...m.undo, leaseUntil: now + LIMITS.leaseMs } });
-        await ctx.scheduler.runAfter(0, internal.migration.undoStep, { migrationId: m._id });
-      }
+    const undoing = await ctx.db.query("migrations").withIndex("by_undo", (q) => q.eq("undo.status", "running").lt("undo.leaseUntil", now)).take(20);
+    for (const m of undoing) {
+      await ctx.db.patch(m._id, { undo: { ...m.undo!, leaseUntil: now + LIMITS.leaseMs } });
+      await ctx.scheduler.runAfter(0, internal.migration.undoStep, { migrationId: m._id });
     }
     return stuck.length;
   },
@@ -1145,32 +1269,15 @@ export const report = managerQuery({
           else if (row.result.table && row.result.id && recent.length < 60 && row.result.outcome !== "skipped") recent.push({ kind, table: row.result.table, id: row.result.id, name });
         } else {
           tally.awaiting += 1;
-          const reason = row.state === "held" ? "Selestial doesn't import this kind of record yet." : row.state === "error" ? row.problems.join(" ") : NEEDS_CHOICE.has(row.state) ? "Waiting for your choice." : "Not imported yet.";
+          const reason = row.state === "held" ? "Selestial doesn't import this kind of record yet." : row.state === "error" ? row.problems.join(" ") : waits(row) ? "Waiting for your choice." : "Not imported yet.";
           problems.push({ kind, file: fileName.get(row.fileId) ?? "", row: row.index + 2, name, outcome: row.state === "held" ? "Not transferred" : row.state === "error" ? "Needs correction" : "Awaiting review", reason });
         }
       }
       tally.balanced = tally.created + tally.updated + tally.linked + tally.skipped + tally.failed + tally.awaiting + tally.undone === tally.source;
       kinds.push(tally);
     }
-    const links = await ctx.db.query("migrationLinks").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(10000);
-    let heldVisits = 0;
-    let heldPlans = 0;
-    let heldCleaners = 0;
-    for (const link of links) {
-      if (link.table === "jobs") {
-        const job = await ctx.db.get(link.recordId as Id<"jobs">);
-        if (job?.migration?.held) heldVisits += 1;
-      }
-      if (link.table === "cleaners") {
-        const cleaner = await ctx.db.get(link.recordId as Id<"cleaners">);
-        if (cleaner?.migration?.held) heldCleaners += 1;
-      }
-      if (link.table === "servicePlans") {
-        const plan = await ctx.db.get(link.recordId as Id<"servicePlans">);
-        if (plan?.migration?.held) heldPlans += 1;
-      }
-    }
-    return { kinds, problems: problems.slice(0, 2000), recent, held: { visits: heldVisits, plans: heldPlans, cleaners: heldCleaners }, status: migration.status, releasedAt: migration.releasedAt ?? null };
+    const held = await stillHeld(ctx, migration._id);
+    return { kinds, problems: problems.slice(0, 2000), recent, held, migrationId: migration._id, status: migration.status, releasedAt: migration.releasedAt ?? null };
   },
 });
 
@@ -1355,9 +1462,9 @@ export const activationReview = managerQuery({
       workflows,
       rate: { textCents, card: card.version },
       untouched: [
-        "Customers aren't messaged by any of this. Sales and Customer care don't reach out to imported customers because they were imported.",
+        "Customers aren't messaged by any of this. Sales and Customer care don't reach out to imported clients because they were imported.",
         "Revenue never reminds anyone about opening balances, and imported history never becomes invoices or pay.",
-        "No permission to text or email customers was created; documented opt-outs stay in force.",
+        "No permission to text or email clients was created; documented opt-outs stay in force.",
       ],
       canRelease: !ctx.support && roleOf(ctx.member.role) === "owner",
       status: migration.status,

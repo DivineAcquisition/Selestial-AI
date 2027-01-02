@@ -210,7 +210,7 @@ describe("Dispatch: the day of service", () => {
       "Lena reported a delay. Lena will not reach the 12:30 PM visit (about 55 minutes short) on time. For each: find cover, move it, or tell the customer and keep it. Dispatch has changed nothing.",
     );
     // A customer update is drafted for a person. Dispatch sent the customer nothing.
-    expect(decisions.find((task) => task.handoffTo === "customer_care")?.openQuestion).toContain("Your cleaner is running behind and expects to arrive around 10:55 AM.");
+    expect(decisions.find((task) => task.handoffTo === "customer_care")?.openQuestion).toMatch(/"Hi \w+, it's Alpha Cleaning\. Lena's running late\. New arrival time is around 10:55 AM\. Sorry about that!"/);
     expect(mockOutbox.every((row) => Object.values(PHONES).includes(row.to as (typeof PHONES)["Lena"]))).toBe(true);
 
     // The watch leaves her alone while her ETA stands: no "are you coming" text, no alert.

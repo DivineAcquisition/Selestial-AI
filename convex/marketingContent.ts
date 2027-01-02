@@ -10,7 +10,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { isRealWork } from "./lib/ai/media";
+import { permitted, rightsOf } from "./lib/creative/rights";
 import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -38,8 +38,8 @@ async function assetsOf(ctx: Ctx, companyId: Id<"companies">, ids: readonly stri
     const id = ctx.db.normalizeId("mediaAssets", raw);
     const asset = id ? await ctx.db.get(id) : null;
     if (!asset || asset.companyId !== companyId) continue;
-    const real = await isRealWork(ctx, asset);
-    out.push({ id: raw, label: asset.label, kind: asset.kind, generated: asset.origin === "generated" || asset.generation !== undefined, real, archived: asset.archivedAt !== undefined, notForAds: asset.adApproval?.state === "not_for_ads", approved: asset.adApproval?.state === "approved", permission: asset.marketingPermission !== undefined || (asset.origin === "composed" && real) });
+    const rights = await rightsOf(ctx, asset);
+    out.push({ id: raw, label: asset.label, kind: asset.kind, generated: rights.generated || asset.generation !== undefined, real: rights.real, archived: asset.archivedAt !== undefined, notForAds: asset.adApproval?.state === "not_for_ads", approved: asset.adApproval?.state === "approved", permission: permitted(rights) });
   }
   return out;
 }
@@ -239,9 +239,9 @@ export const setAssetAdUse = managerMutation({
     if (!asset || asset.companyId !== ctx.companyId) throw userError("Not found.", "not_found");
     if (args.state === "approved") {
       if (asset.archivedAt !== undefined) throw userError("Restore it before approving it for ads.");
-      const real = await isRealWork(ctx, asset);
-      const permitted = asset.marketingPermission !== undefined || (asset.origin === "composed" && real);
-      if (real && !permitted) throw userError("This is a real job photo. Record the customer's permission to use it in marketing first.");
+      const rights = await rightsOf(ctx, asset);
+      if (rights.broken) throw userError(`Something "${asset.label}" was made from is gone, so it can't be approved. Make it again from another photo.`);
+      if (rights.real && !permitted(rights)) throw userError(asset.origin === "original" ? "This is a real job photo. Record the customer's permission to use it in marketing first." : "A real job photo in this has no permission to be used in marketing. Record it on the original photo first.");
     }
     const note = line(args.note, 200);
     await ctx.db.patch(asset._id, { adApproval: args.state === "undecided" ? undefined : { state: args.state, by: ctx.member._id, at: Date.now(), ...(note ? { note } : {}) } });

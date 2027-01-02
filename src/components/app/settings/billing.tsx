@@ -44,6 +44,7 @@ import { money } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 import { journeyArgs } from "@/lib/attribution/browser";
 import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
+import { BIG } from "@/components/app/white-glass";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -58,7 +59,7 @@ type Connected = Extract<Data, { connected: true }>;
 const day = (at: number | null | undefined) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 const n = (value: number) => value.toLocaleString("en-US");
 
-/** Settings → Plan & Usage. Only the Owner reaches the query: for anyone else it is skipped, never sent. */
+/** Settings → Plan & usage. Only the Owner reaches the query: for anyone else it is skipped, never sent. */
 type Tab = "plan" | "usage" | "messaging" | "billing" | "impact";
 const tabOf = (params: URLSearchParams | null): Tab => {
   const value = params?.get("tab");
@@ -92,12 +93,12 @@ function PlanUsageInner() {
       {tabOf(params) === "plan" ? <ContinueAfterUpgrade /> : null}
       {!data.connected && tabOf(params) === "impact" ? (
         <>
-          <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
+          <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
           <Tabs />
           <ImpactTab />
         </>
       ) : !data.connected ? (
-        <div role="status" className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
+        <div role="status" className="rounded-2xl white-box px-4 py-4 sm:px-5">
           <p className="text-sm font-semibold text-strong">Billing isn&apos;t available for your account yet</p>
           <p className="mt-1 text-sm text-muted-foreground">Selestial&apos;s team is finishing setup. Until then AI work is paused; schedules, records, cleaner links and everything else keep working. The plans are shown below for reference.</p>
           <p className="mt-2 text-sm">
@@ -144,12 +145,12 @@ function ConnectedView({ data }: { data: Connected }) {
   return (
     <>
       {purchase ? <PaymentReturn purchase={purchase} /> : null}
-      {data.env === "sandbox" ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Sandbox billing: test cards only, nothing is really charged{data.rateCard?.fixture ? ", and credit prices are test values, not offers" : ""}.</p> : null}
-      {data.problem ? <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">AI prices aren&apos;t published for your account yet, so new AI work is paused. Everything else keeps working.</p> : null}
+      {data.env === "sandbox" ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">Sandbox billing: test cards only, nothing is really charged{data.rateCard?.fixture ? ", and credit prices are test values, not offers" : ""}.</p> : null}
+      {data.problem ? <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-sm text-strong">AI prices aren&apos;t published for your account yet, so new AI work is paused. Everything else keeps working.</p> : null}
       {account?.notices.length ? (
         <ul className="grid gap-2">
           {account.notices.slice(0, 3).map((notice) => (
-            <li key={notice.at} role="status" className="rounded-xl border border-border bg-card px-4 py-2 text-sm text-strong">
+            <li key={notice.at} role="status" className="rounded-xl white-box px-4 py-2 text-sm text-strong">
               {notice.text} <span className="text-xs text-muted-foreground">{day(notice.at)}</span>
             </li>
           ))}
@@ -223,7 +224,7 @@ function EnterpriseCard({ onIntent }: { onIntent: (id: Id<"billingIntents">) => 
     row.endsAt ? `Until ${day(row.endsAt)}` : "No end date",
   ];
   return (
-    <section aria-labelledby="enterprise-contract" className="grid gap-2 rounded-2xl border border-border bg-card p-5 text-sm">
+    <section aria-labelledby="enterprise-contract" className="grid gap-2 rounded-3xl white-box p-5 text-sm">
       <h2 id="enterprise-contract" className="font-heading text-lg text-strong">
         {data.active ? "Your Enterprise contract" : "Your Enterprise offer"}
       </h2>
@@ -307,7 +308,7 @@ export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id
                 <span aria-hidden className={sub?.pastDue ? "size-2 rounded-full bg-destructive" : "live-pulse size-2 rounded-full bg-success"} />
                 {sub?.pastDue ? "Payment overdue" : sub?.endsAt ? "Ending" : trialEndsAt ? "Free trial" : "Active plan"}
               </p>
-              <h2 className="mt-1 font-heading text-3xl tracking-tight text-strong">
+              <h2 className={cn(BIG, "mt-1")}>
                 {free ? `${name.name} Free` : name.name} <span className="text-lg font-normal text-muted-foreground">· {free ? "free" : `${money(early ? early.monthlyCents : name.monthlyCents)} a month`}</span>
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -438,7 +439,7 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
             <p className="mt-1 text-xs text-muted-foreground">A top-up adds credits only: it never unlocks an agent or a feature. The exact price is shown before you pay. Nothing is bought automatically.</p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {data.topUps.packs.map((pack) => (
-                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-card p-4">
+                <li key={pack.credits} className="flex flex-col rounded-xl white-box p-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-heading text-3xl tracking-tight text-strong">{money(pack.priceCents)}</p>
                     <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
@@ -592,7 +593,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
   const change = useMutation(api.billing.startPlanChange);
   const { busy, error, run } = useRun();
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
-  // Asked only where a purchase can be made; the server answers "none" unless $199 would be honored.
+  // Asked only where a purchase can be made; the server answers "none" unless the early-user price would be honored.
   const offer = useQuery(api.earlyOffer.mine, canBuy ? { companyId } : "skip");
   // Chosen on the pricing page before signing up (?plan=operate or ?plan=essentials for Launch): its price is shown
   // once, to confirm or close, if anyone can buy it now. Previewing charges nothing; only the Owner's "Confirm and pay" does.
@@ -648,7 +649,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
             <section
               key={plan.id}
               aria-labelledby={`plan-card-${plan.id}`}
-              className={cn("relative isolate flex min-w-0 flex-col gap-5 overflow-hidden rounded-[1.75rem] border bg-card p-5 shadow-(--elevation-xs) sm:p-6", mine ? "border-brand-500 ring-1 ring-brand-500" : "border-border")}
+              className={cn("relative isolate flex min-w-0 flex-col gap-5 overflow-hidden rounded-3xl white-box p-5 sm:p-6", mine ? "border-brand-500 ring-1 ring-brand-500" : "")}
             >
               {mine || buying ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-brand-500/12 blur-3xl" /> : null}
               <div>
@@ -754,7 +755,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
           {catalog.plans.length > 1 ? "Compare everything in each plan" : "See everything in the plan, and what isn't released yet"}
           <ChevronRight className="size-4 transition-transform group-open/compare:rotate-90 motion-reduce:transition-none" aria-hidden />
         </summary>
-      <div className="mt-2 rounded-[1.35rem] border border-border bg-card p-4 sm:p-5">
+      <div className="mt-2 rounded-2xl white-box p-4 sm:p-5">
       <div className="overflow-x-auto">
       <table className="w-full min-w-[32rem] text-sm">
         <thead>
@@ -811,6 +812,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, launchTrialDay
 function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand" | "recruiter" }) {
   const { companyId } = useCompany();
   const effects = useQuery(api.billing.planChangeEffects, { companyId, plan });
+  if (effects === undefined) return <Skeleton className="h-16 rounded-lg" />;
   if (!effects || (effects.lines.length === 0 && !effects.givesUpEarlyPrice)) return null;
   return (
     <div className="grid gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-plan-change-effects>
@@ -868,10 +870,11 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
+    // eslint-disable-next-line selestial/no-silent-failure -- closing worked; one not put away is still listed in Open purchases, with Start over
     quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };
-  if (intent === undefined) return null;
+  if (intent === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (intent === null) return null;
   // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
   if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;
@@ -888,7 +891,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
   const payLabel = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} · Pay ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : intent.cardCheckDisclosure ? "Verify card and start" : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
-    <div role={inline ? "region" : "dialog"} aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={what} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
@@ -924,7 +927,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
       {intent.stage === "awaiting_confirmation" && preview ? (
         <div className="mt-2 grid gap-1 text-sm">
           {intent.problem ? (
-            <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-strong">
+            <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-strong">
               {intent.problem}
             </p>
           ) : null}
@@ -1027,7 +1030,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
           {changingCard === true ? (
             <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => setChangingCard(false)} />
           ) : changingCard === "consent" ? (
-            <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2">
+            <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2">
               <p className="text-strong">A card you add here becomes your default for {DEFAULT_CARD_USES}{card ? `, in place of the card ending in ${card.last4}` : ""}.</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => setChangingCard(true)}>
@@ -1060,7 +1063,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true, inline =
       ) : null}
       {intent.stage === "done" && !intent.url ? <p className="mt-2 text-sm text-strong">Done. This page updates when billing confirms it.</p> : null}
       {intent.stage === "done" && intent.kind === "plan_change" && intent.change?.gains.length ? (
-        <div className="mt-2 rounded-xl border border-success/40 bg-success/10 px-3 py-2 text-sm">
+        <div className="mt-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
           <p className="font-medium text-strong">Set up your new agents</p>
           <p className="text-xs text-muted-foreground">They unlock as soon as billing confirms the plan. Each one walks you through a short setup.</p>
           <ul className="mt-1 flex flex-wrap gap-2">
@@ -1103,7 +1106,7 @@ function MoveDownDialog({ intent, busy, error, onClose, onConfirm }: { intent: S
   const scheduled = intent.stage === "done" && intent.checkout.planActive;
   const title = `Move to ${to}`;
   return (
-    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role="dialog" aria-label={title} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
       {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting the details…</p> : null}
       {reviewing ? (
@@ -1175,13 +1178,13 @@ function HostedDialog({ intent, inline, offer, busy, error, onClose, onContinue 
     if (plan) rows.push({ label: "Starts", value: preview.effectiveAt ? day(preview.effectiveAt) : intent.trialDays ? (hosted.startsHere ? "Once your card passes the check" : "When you confirm") : "When your payment is confirmed" });
   }
   return (
-    <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+    <div role={inline ? "region" : "dialog"} aria-label={title} className="rounded-3xl white-box border-brand-500/40 p-4 sm:p-5">
       <h3 className="font-heading text-lg leading-tight text-strong">{title}</h3>
       {intent.stage === "previewing" ? <p role="status" className="mt-1 text-sm text-muted-foreground">Getting your total…</p> : null}
       {reviewing ? (
         <div className="mt-3 grid gap-3">
           {intent.problem ? (
-            <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
+            <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">
               {intent.problem}
             </p>
           ) : null}
@@ -1253,7 +1256,7 @@ function TopUpCheckout({ intentId, onClose }: { intentId: Id<"billingIntents">; 
 
 export function OwnerOnly({ what }: { what: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+    <div className="rounded-2xl white-box px-5 py-10 text-center">
       <p className="text-base font-semibold text-strong">{what} is for the Owner</p>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Ask the company&apos;s Owner if you need something from this page.</p>
     </div>

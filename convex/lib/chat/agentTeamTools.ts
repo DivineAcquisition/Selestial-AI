@@ -9,7 +9,26 @@ import { availability, mayUse, readableThread, startAgentChat } from "../../agen
 import { AGENT_PROFILES } from "../departments";
 import { AGENTS, type Agent } from "../statuses";
 import { chatLink } from "./links";
+import { sharedContext } from "../../agents/collab/context";
+import { restrictionsIn } from "../../agents/collab/restrictions";
+import type { Restriction } from "../../agents/collab/schema";
+import { collaborationOff, collaborationOn } from "../../agents/collab/settings";
+import { checkedRefs } from "../../agents/collab/store";
+import { askTeam, teamState } from "../../agents/collab/team";
+import { maySee } from "../../agents/collab/who";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
+
+/** What the person's own last message forbids. Selestial AI writes the task in its own words, so theirs are read again here. */
+async function personsLimits(ctx: ToolCtx): Promise<Restriction[]> {
+  if (ctx.agentRun || !(await collaborationOn(ctx, ctx.company._id))) return [];
+  const rows = await ctx.db
+    .query("chatMessages")
+    .withIndex("by_company_conversation_seq", (q) => q.eq("companyId", ctx.company._id).eq("conversationId", ctx.conversationId))
+    .order("desc")
+    .take(6);
+  const last = rows.find((row) => row.role === "user");
+  return last ? restrictionsIn(last.text ?? "") : [];
+}
 
 const chatHref = (threadId: string) => chatLink({ kind: "agent", id: threadId });
 const access = (ctx: ToolCtx) => ({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.company._id });
@@ -87,7 +106,7 @@ export const AGENT_TEAM_TOOLS: ChatTool[] = [
       // The way back from the agent's chat to this one. Work an agent hands over itself has no conversation to go back to.
       const from = ctx.agentRun ? null : ctx.db.normalizeId("conversations", ctx.conversationId);
       try {
-        const started = await startAgentChat(ctx, access(ctx), { agent, text: task, threadId, via: "selestial", ...(from ? { fromConversationId: from } : {}) });
+        const started = await startAgentChat(ctx, access(ctx), { agent, text: task, threadId, via: "selestial", restrictions: await personsLimits(ctx), ...(from ? { fromConversationId: from } : {}) });
         const name = AGENT_PROFILES[agent].name;
         return {
           status: "done",
@@ -131,13 +150,86 @@ export const AGENT_TEAM_TOOLS: ChatTool[] = [
         if (approval?.status === "pending") waitingFor.push(approval.summary);
       }
       const name = AGENT_PROFILES[thread.agent].name;
-      const words = run.status === "done" ? `${name} finished.` : run.status === "waiting_approval" ? `${name} is waiting on an approval.` : run.status === "queued" || run.status === "running" ? `${name} is still working.` : `${name} stopped.`;
+      const words = run.status === "done" ? `${name} finished.` : run.status === "waiting_approval" ? `${name} is waiting on an approval.` : run.status === "waiting_reply" ? `${name} is waiting for another agent's answer and goes on by itself.` : run.status === "queued" || run.status === "running" ? `${name} is still working.` : `${name} stopped.`;
       return {
         status: "done",
         summary: words,
-        data: { agent: thread.agent, status: run.status, answer: run.result ?? null, stoppedBecause: run.error ?? null, actions, waitingForApproval: waitingFor },
+        data: { agent: thread.agent, status: run.status, answer: run.result?.slice(0, 8000) ?? null, stoppedBecause: run.error ?? null, actions, waitingForApproval: waitingFor },
         link: { href: chatHref(thread._id), label: `Open chat with ${name}` },
       };
+    },
+  },
+  {
+    name: "ask_team",
+    label: "Asking several agents",
+    together: true,
+    description:
+      "Ask two or more agents one question that needs each of their records, for example whether the company can grow without falling short of cleaners. Give each agent its own part. They only look things up and answer: nothing is started, sent, published, spent or changed. The answers are put together in a card under your reply, with what is missing and where they disagree, so say who you asked and don't guess what they will find. For work one agent should do, use hand_to_agent. Read it later with read_team_answer.",
+    kind: "write",
+    minimumRole: "manager",
+    input: {
+      type: "object",
+      properties: {
+        question: { type: "string", max: 600, description: "The whole question, in the person's terms." },
+        parts: { type: "array", minItems: 2, maxItems: 6, description: "One for each agent.", items: { type: "object", properties: { agent: { type: "string", enum: [...AGENTS] }, question: { type: "string", max: 800, description: "What this agent should find out, complete on its own." }, required: { type: "boolean", optional: true, description: "False when the answer is still useful without it." } } } },
+        objectiveId: { type: "string", max: 64, optional: true, description: "The objective it is about, from list_objectives. Its steps are not started or repeated." },
+        about: { type: "array", optional: true, maxItems: 6, items: { type: "string", max: 100 }, description: 'Records it is about, as "customers:<id>".' },
+        dueInHours: { type: "number", min: 0.1, max: 168, optional: true, description: "When the answers are put together, whoever has answered. 4 when left out." },
+      },
+    },
+    run: async (ctx, args): Promise<Outcome> => {
+      const asked = await askTeam(ctx, {
+        company: ctx.company,
+        member: ctx.member,
+        role: ctx.role,
+        ...(ctx.agentRun ? {} : { chatId: ctx.db.normalizeId("conversations", ctx.conversationId) ?? undefined }),
+        question: String(args.question),
+        parts: (args.parts as { agent: Agent; question: string; required?: boolean }[]).map((part) => ({ agent: part.agent, question: part.question, required: part.required !== false })),
+        objectiveId: args.objectiveId as string | undefined,
+        about: args.about as string[] | undefined,
+        dueInHours: args.dueInHours as number | undefined,
+        restrictions: await personsLimits(ctx),
+        key: `team:${ctx.idempotencyKey}`,
+      });
+      if (!asked.ok) return { status: "unavailable", why: asked.why };
+      const on = asked.asked.filter((row) => row.ok).map((row) => AGENT_PROFILES[row.agent].name);
+      const not = asked.asked.filter((row) => !row.ok).map((row) => ({ agent: AGENT_PROFILES[row.agent].name, why: row.why }));
+      return { status: "done", summary: `Asked ${on.join(", ")}.${not.length ? ` ${not.map((row) => row.agent).join(", ")} couldn't be asked.` : ""}`, data: { conversationId: asked.conversation._id, asked: on, notAsked: not } };
+    },
+  },
+  {
+    name: "read_team_answer",
+    label: "Reading what the agents answered",
+    together: true,
+    description: "Read where a question you asked several agents stands: each one's answer and whether it was checked against records, what is still missing, and the answer put together. Pass the conversationId from ask_team.",
+    kind: "read",
+    minimumRole: "manager",
+    input: { type: "object", properties: { conversationId: { type: "string", max: 64 } } },
+    run: async (ctx, args): Promise<Outcome> => {
+      const id = ctx.db.normalizeId("agentConversations", String(args.conversationId ?? ""));
+      const conversation = id ? await ctx.db.get(id) : null;
+      if (!conversation || !maySee({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.company._id }, conversation)) return { status: "refused", why: "There is no such question for this person." };
+      const state = await teamState(ctx, conversation);
+      return { status: "done", summary: state.finished ? "The answers are in." : "Still waiting for answers.", data: state };
+    },
+  },
+  {
+    name: "read_shared_context",
+    label: "Reading what the agents know",
+    together: true,
+    description: 'What the agents know and did about one record: promises made to a customer, limits, open work and who has it, and what changed since a time ("What changed since yesterday?"). Each line says what it rests on and when it was true.',
+    kind: "read",
+    minimumRole: "manager",
+    input: { type: "object", properties: { about: { type: "string", max: 100, description: 'The record, as "customers:<id>", "jobs:<id>", "cleaners:<id>" or "objectives:<id>".' }, sinceHours: { type: "number", min: 1, max: 720, optional: true, description: "168 (a week) when left out." } } },
+    run: async (ctx, args): Promise<Outcome> => {
+      const off = await collaborationOff(ctx, ctx.company._id);
+      if (off) return { status: "unavailable", why: off };
+      const { refs } = await checkedRefs(ctx, ctx.company._id, [String(args.about)]);
+      if (!refs[0]) return { status: "refused", why: "There is no such record in this company." };
+      if (["applications", "hiringNeeds"].includes(refs[0].table) && !mayUse(access(ctx), "recruiter")) return { status: "refused", why: "This person's access doesn't include hiring." };
+      const reader = { member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.company._id };
+      const shared = await sharedContext(ctx, { company: ctx.company, agent: null, subject: refs[0], sees: (conversation) => maySee(reader, conversation), ...(typeof args.sinceHours === "number" ? { since: Date.now() - args.sinceHours * 3_600_000 } : {}) });
+      return { status: "done", summary: `${shared.items.length} ${shared.items.length === 1 ? "thing" : "things"} known.`, data: { about: shared.subject, known: shared.items.map((item) => ({ topic: item.topic, says: item.text, kind: item.kind, asOf: new Date(item.asOf).toISOString(), mayBeOutOfDate: item.stale })), notKnown: shared.missing, notShown: shared.cut ? [`${shared.cut} more left out for length`] : [] } };
     },
   },
 ];

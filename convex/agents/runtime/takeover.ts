@@ -8,16 +8,17 @@
  * stops for lack of a runtime tool and nothing is done twice.
  *
  * And only while the runtime can actually work: the agent isn't switched off, its plan includes it, billing can meter
- * it and the company has credits, today's model spend is under the company's cap, and its model answers. When any of that fails, the
+ * it and the company has credits, today's model spend is under the company's cap, the month's AI ceiling has room (lib/aiBudget), and its model answers. When any of that fails, the
  * workflow does the work as before. The kill switches stop both: nothing acts then.
  *
  * Selestial can return to "only once switched on" without a deploy: AGENT_EVENTS_DEFAULT=off.
  */
+import { hasRoom } from "../../lib/aiBudget/ledger";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { mayRun } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
-import { breakerState } from "../../lib/providerBreaker";
+import { breakerState, noteOutcome } from "../../lib/providerBreaker";
 import { agentProvider } from "./providers";
 import { agentsStopped, companySpentToday, COMPANY_DAILY_CAP_MICROS, runtimeEnabled } from "./settings";
 
@@ -51,6 +52,20 @@ export async function modelReady(ctx: QueryCtx | MutationCtx, now = Date.now()):
   return row?.state !== "open" || now - (row.lastFailureAt ?? 0) >= MODEL_REST_MS;
 }
 
+/** While the model stays down, how often another failure is written. */
+export const MODEL_REPEAT_MS = 30_000;
+
+/**
+ * Counts a run the model failed. Once it is known to be down, the runs already under way fail too and say nothing new,
+ * so they are not all written: this is one record for every company, and it is read wherever Dispatch might act, a
+ * cleaner accepting a job included. Written by each of them, it kept changing under that tap until Convex gave up on it.
+ */
+export async function noteModelFailure(ctx: MutationCtx, problem: string, now = Date.now()): Promise<void> {
+  const row = await breakerState(ctx, MODEL_BREAKER);
+  if (row?.state === "open" && now - (row.lastFailureAt ?? 0) < MODEL_REPEAT_MS) return;
+  await noteOutcome(ctx, MODEL_BREAKER, { ok: false, retryable: true, problem }, now);
+}
+
 export const closedCompany = (company: Doc<"companies"> | null): boolean => !company || company.deletedAt !== undefined || company.closingAt !== undefined;
 
 export type Takeover = "runtime" | "workflow" | "stopped";
@@ -65,6 +80,8 @@ export async function whoWorks(ctx: QueryCtx | MutationCtx, company: Doc<"compan
   if (!(await runtimeEnabled(ctx, company._id, agent))) return "workflow";
   if (!(await modelReady(ctx))) return "workflow";
   if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "workflow";
+  // With no AI work left this month the older workflows carry on by their rules: visits are still covered, reminders still go.
+  if (!(await hasRoom(ctx, company._id, Date.now())).ok) return "workflow";
   return (await mayRun(ctx, company._id, agent)).ok ? "runtime" : "workflow";
 }
 

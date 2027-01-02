@@ -66,7 +66,7 @@ export const createLink = internalAction({
   args: { paymentId: v.id("payments") },
   handler: async (ctx, args) => {
     const found = await ctx.runQuery(internal.financeSquarePay.paymentFor, args);
-    if (!found || found.square.linkId) return;
+    if (!found || found.square.linkId || found.square.card) return;
     const { payment, square, invoice } = found;
     if (payment.status === "canceled" || payment.status === "succeeded") return;
     const access = await squareAccess(ctx, square.connectionId);
@@ -87,15 +87,29 @@ export const createLink = internalAction({
       return;
     }
     await ctx.runMutation(internal.financeSquarePay.noteTry, args);
-    const answer = await createPaymentLink(access.config, access.token, {
-      paymentId: payment._id,
-      locationId: square.locationId,
-      amountCents: payment.amountCents,
-      tipCents: payment.tipCents ?? 0,
-      title: `${invoice.number ?? "Invoice"} · ${found.companyName}`,
-      redirectUrl: square.returnUrl,
-      buyerEmail: found.customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(found.customerEmail) ? found.customerEmail : undefined,
-    });
+    const ask = (buyerEmail?: string) =>
+      createPaymentLink(access.config, access.token, {
+        paymentId: payment._id,
+        locationId: square.locationId,
+        amountCents: payment.amountCents,
+        tipCents: payment.tipCents ?? 0,
+        title: `${invoice.number ?? "Invoice"} · ${found.companyName}`,
+        redirectUrl: square.returnUrl,
+        buyerEmail,
+      });
+    const email = found.customerEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(found.customerEmail) ? found.customerEmail : undefined;
+    let answer = await ask(email);
+    // The email only fills in a field on Square's page. Square refuses the whole checkout over one it doesn't accept
+    // ("dana@gmail.con"), so it is asked again without it, under the same key: a refusal made nothing. A key already used
+    // without the email (that answer was lost) is refused the same way here, and answered with its checkout below.
+    if (email && answer.kind === "refused" && (answer.code === "INVALID_EMAIL_ADDRESS" || answer.code === "IDEMPOTENCY_KEY_REUSED")) answer = await ask();
+    if (answer.kind === "refused" && answer.code === "IDEMPOTENCY_KEY_REUSED") {
+      // Square already made this payment's checkout from slightly different words: find it, never make another.
+      const existing = await findLink(access.config, access.token, payment._id);
+      if (existing && existing !== "unknown") await ctx.runMutation(internal.financeSquarePay.linkCreated, { paymentId: payment._id, linkId: existing.id, orderId: existing.orderId, url: existing.url });
+      else await ctx.runMutation(internal.financeSquarePay.linkUnclear, args);
+      return;
+    }
     const link = answer.kind === "ok" ? answer.data.payment_link : undefined;
     if (link?.id && link.order_id && link.url?.startsWith("https://")) {
       await ctx.runMutation(internal.financeSquarePay.linkCreated, { paymentId: payment._id, linkId: link.id, orderId: link.order_id, url: link.url });
@@ -193,6 +207,9 @@ export const syncPayment = internalAction({
     const found = await ctx.runQuery(internal.financeSquarePay.paymentFor, args);
     if (!found) return;
     const { square } = found;
+    // A hold's collection is the hold's to read: what follows from it is decided there (convex/paymentHolds.ts).
+    if (found.payment.holdId && found.payment.status !== "succeeded") return void (await ctx.runAction(internal.paymentHolds.check, { holdId: found.payment.holdId }));
+    if (square.card && found.payment.status !== "succeeded") return void (found.payment.status === "processing" ? await ctx.runAction(internal.squareCards.charge, { paymentId: args.paymentId, tries: square.card.tries }) : null);
     if (!square.orderId) {
       if (found.payment.status === "checking") await ctx.runAction(internal.financeSquarePay.createLink, args);
       return;
@@ -234,7 +251,7 @@ export const noteChecked = internalMutation({
   },
 });
 
-const factsValidator = v.object({
+export const factsValidator = v.object({
   status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
   squarePaymentId: v.union(v.string(), v.null()),
   receivedCents: v.union(v.number(), v.null()),
@@ -243,12 +260,16 @@ const factsValidator = v.object({
   methodLabel: v.union(v.string(), v.null()),
   problem: v.union(v.string(), v.null()),
   extraPaymentIds: v.array(v.string()),
+  hasRefunds: v.optional(v.boolean()),
 });
 
 export const paymentRead = internalMutation({
   args: { paymentId: v.id("payments"), facts: factsValidator },
   handler: async (ctx, args) => applySquarePayment(ctx, args.paymentId, args.facts),
 });
+
+/** The same, for a payment made with Square's own form on the booking page (convex/squareCards.ts). */
+export const recordSquarePayment = (ctx: MutationCtx, paymentId: Id<"payments">, facts: typeof factsValidator.type) => applySquarePayment(ctx, paymentId, facts);
 
 const EVENT_FOR: Partial<Record<Doc<"payments">["status"], string>> = { processing: "payment.processing", succeeded: "payment.succeeded", failed: "payment.failed", canceled: "payment.canceled" };
 
@@ -296,6 +317,8 @@ async function applySquarePayment(ctx: MutationCtx, paymentId: Id<"payments">, f
     await recordEvent(ctx, { companyId: payment.companyId, type: EVENT_FOR[status]!, actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: received, provider: "square" } });
   }
   await paymentSettled(ctx, payment, status);
+  // A refund made in Square can be reported before the payment it is on, when there was nothing to take it off yet.
+  if (firstReceipt && facts.hasRefunds) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncDashboardRefunds, { paymentId: payment._id });
 }
 
 /**
@@ -431,6 +454,8 @@ async function applySquareRefund(ctx: MutationCtx, refund: Doc<"refunds">, squar
   const now = Date.now();
   const wasDone = refund.status === "succeeded";
   const status = facts.status;
+  // An answer Square gave before the refund was done, read last, never takes it back.
+  if (wasDone && status === "pending") return;
   await ctx.db.patch(refund._id, { squareRefundId, status, problem: facts.problem ?? undefined, settledAt: status === "succeeded" ? (refund.settledAt ?? now) : refund.settledAt, updatedAt: now });
   const payment = (await ctx.db.get(refund.paymentId))!;
   if (!wasDone && status === "succeeded") {
@@ -606,6 +631,16 @@ export const webhookReceived = internalMutation({
       if (payment) {
         if (payment.companyId === row.companyId) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
         return { handled: payment.companyId === row.companyId, unmatched: false };
+      }
+      // Money held for a visit, before it is collected: read back by the hold it belongs to.
+      const hold = await ctx.db
+        .query("paymentHolds")
+        .withIndex("by_intent", (q) => q.eq("intentId", event.objectId!))
+        .first();
+      if (hold) {
+        const own = hold.companyId === row.companyId && hold.accountId === event.merchantId;
+        if (own) await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: hold._id });
+        return { handled: own, unmatched: false };
       }
       // Not known by its payment id yet: Square's own record says which order (and so which attempt) it is for.
       await ctx.scheduler.runAfter(0, internal.financeSquarePay.matchPayment, { connectionId: row._id, squarePaymentId: event.objectId });
@@ -799,15 +834,26 @@ export const reconcile = internalMutation({
         .query("payments")
         .withIndex("by_source_status_updated", (q) => q.eq("source", "square").eq("status", status).lt("updatedAt", now - olderThan))
         .take(100);
-    for (const payment of await due("processing", 10 * MINUTE)) if (!payment.checkedAt || now - payment.checkedAt > 10 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
-    for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    // What each sweep takes goes to the back of the line, whatever the answer (financeStripe.reconcile says why).
+    for (const payment of await due("processing", 10 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      if (!payment.checkedAt || now - payment.checkedAt > 10 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    }
+    for (const payment of await due("checking", 30 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
+    }
     for (const payment of await due("awaiting_customer", 30 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
       // A checkout open a day is closed; a newer one is read, in case the webhook never came.
       if (now - payment.createdAt > 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
       else if (!payment.checkedAt || now - payment.checkedAt > 30 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
     }
     for (const status of ["pending", "checking", "sending"] as const) {
-      for (const refund of await refundsDue(ctx, "square", status, now - 15 * MINUTE, 100)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
+      for (const refund of await refundsDue(ctx, "square", status, now - 15 * MINUTE, 100)) {
+        await ctx.db.patch(refund._id, { updatedAt: now });
+        await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
+      }
     }
   },
 });
@@ -825,7 +871,7 @@ export const SQUARE_MIN_CENTS = 100;
  */
 export async function startSquareAttempt(
   ctx: MutationCtx,
-  input: { invoice: Doc<"invoices">; connection: Doc<"squareConnections">; amountCents: number; tipCents: number; clientKey: string; returnTo: string },
+  input: { invoice: Doc<"invoices">; connection: Doc<"squareConnections">; amountCents: number; tipCents: number; clientKey: string; returnTo: string; /** The permission this payment's card is kept for: it is typed into Square's form on the booking page, and no link is made. */ authorizationId?: Id<"paymentAuthorizations"> },
 ): Promise<Id<"payments">> {
   const { invoice, connection } = input;
   if (connection.status !== "ready" || !connection.location) throw new Error("Square isn't ready for this company.");
@@ -840,7 +886,8 @@ export async function startSquareAttempt(
     source: "square",
     status: "awaiting_customer",
     clientKey: input.clientKey,
-    square: { connectionId: connection._id, environment: connection.environment, merchantId: connection.merchantId, locationId: connection.location.id, returnUrl: placeholder, createTries: 0 },
+    square: { connectionId: connection._id, environment: connection.environment, merchantId: connection.merchantId, locationId: connection.location.id, returnUrl: placeholder, createTries: 0, ...(input.authorizationId ? { card: { tries: 0, asks: 0 } } : {}) },
+    ...(input.authorizationId ? { authorizationId: input.authorizationId } : {}),
     refundedCents: 0,
     tipCents: input.tipCents || undefined,
     createdAt: now,
@@ -851,6 +898,6 @@ export async function startSquareAttempt(
   const row = (await ctx.db.get(paymentId))!;
   await ctx.db.patch(paymentId, { square: { ...row.square!, returnUrl: back.toString() } });
   await recordEvent(ctx, { companyId: invoice.companyId, type: "payment.started", actor: SYSTEM, subject: { table: "payments", id: paymentId }, data: { amountCents: input.amountCents, provider: "square" } });
-  await ctx.scheduler.runAfter(0, internal.financeSquarePay.createLink, { paymentId });
+  if (!input.authorizationId) await ctx.scheduler.runAfter(0, internal.financeSquarePay.createLink, { paymentId });
   return paymentId;
 }

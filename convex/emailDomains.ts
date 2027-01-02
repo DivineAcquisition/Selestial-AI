@@ -217,7 +217,7 @@ export const createAtProvider = internalAction({
     }
     const key = apiKey();
     if (!key) {
-      await ctx.runMutation(internal.emailDomains.providerFailed, { domainId: row._id, problem: "The email service isn't connected on this deployment." });
+      await ctx.runMutation(internal.emailDomains.providerFailed, { domainId: row._id, problem: "The email service isn't connected right now." });
       return;
     }
     let response: Response;
@@ -344,7 +344,8 @@ export const sweep = internalMutation({
       for (const row of rows) {
         const every = status === "verified" ? 24 * HOUR : HOUR;
         if (row.lastCheckedAt && now - row.lastCheckedAt < every - 5 * 60_000) continue;
-        await ctx.db.patch(row._id, { lastCheckedAt: now });
+        // To the back of the list with it, answered or not: one the service won't answer for never keeps the others from being read.
+        await ctx.db.patch(row._id, { lastCheckedAt: now, updatedAt: now });
         await ctx.scheduler.runAfter(0, internal.emailDomains.verify, { domainId: row._id, ask: status !== "verified" });
       }
     }

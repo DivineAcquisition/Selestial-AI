@@ -26,8 +26,8 @@ export function useInternalTouch(enabled: boolean) {
   const touch = useMutation(api.internalAccess.touch);
   useEffect(() => {
     if (!enabled) return;
-    void touch({}).catch(() => null);
-    const timer = window.setInterval(() => void touch({}).catch(() => null), 10 * 60_000);
+    void touch({}).catch(() => { /* Internal build: "last active" is a little old until the next one. */ });
+    const timer = window.setInterval(() => void touch({}).catch(() => { /* Internal build: "last active" is a little old until the next one. */ }), 10 * 60_000);
     return () => window.clearInterval(timer);
   }, [enabled, touch]);
 }
@@ -74,14 +74,14 @@ export function SandboxConsole() {
       <header className="flex items-center gap-2 border-b border-border bg-[#F8F9FC] px-3 py-2 dark:bg-transparent">
         <span aria-hidden className="size-2 rounded-full bg-brand-500" />
         <span className="font-semibold text-strong">Sandbox</span>
-        <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">{probe.roleName}</span>
+        <span className="rounded bg-brand-950 px-1.5 py-0.5 text-2xs font-medium text-brand-300">{probe.roleName}</span>
         <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setOpen(false)}>
           Collapse
         </Button>
       </header>
       <nav className="flex gap-1 border-b border-border px-2 py-1.5">
         {tabs.map((row) => (
-          <button key={row.key} type="button" onClick={() => setTab(row.key)} aria-pressed={tab === row.key} className={cn("rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted", tab === row.key && "bg-brand-50 text-brand-700")}>
+          <button key={row.key} type="button" onClick={() => setTab(row.key)} aria-pressed={tab === row.key} className={cn("rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted", tab === row.key && "bg-brand-950 text-brand-300")}>
             {row.label}
           </button>
         ))}

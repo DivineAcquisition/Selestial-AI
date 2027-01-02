@@ -118,7 +118,7 @@ const TABS: { key: Tab; label: string; capability: string }[] = [
 
 const WHO: Record<string, { label: string; className: string }> = {
   external: { label: "Outside event", className: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  agent: { label: "Agent", className: "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-100" },
+  agent: { label: "Agent", className: "bg-brand-950 text-brand-300" },
   presenter: { label: "You", className: "bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" },
 };
 
@@ -158,7 +158,7 @@ function Studio() {
         <div className="flex items-center gap-2">
           <span aria-hidden className="size-2 rounded-full bg-brand-500" />
           <span className="whitespace-nowrap font-semibold text-strong">Content Studio</span>
-          {roleName ? <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">{roleName}</span> : null}
+          {roleName ? <span className="rounded bg-brand-950 px-1.5 py-0.5 text-2xs font-medium text-brand-300">{roleName}</span> : null}
           <div className="ml-auto flex items-center gap-1">
             {capabilities.has("record") ? (
               <Button size="xs" variant="primary" onClick={() => updateRecording({ on: true })} title="Hide this studio and record with your Recording settings. Shift+Alt+P or the demo strip brings it back.">
@@ -180,7 +180,7 @@ function Studio() {
       </header>
       <nav className="flex flex-wrap gap-1 border-b border-border px-2 py-1.5" aria-label="Content Studio sections">
         {tabs.map((row) => (
-          <button key={row.key} type="button" onClick={() => setTab(row.key)} aria-pressed={tab === row.key} className={cn("rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", tab === row.key && "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-100")}>
+          <button key={row.key} type="button" onClick={() => setTab(row.key)} aria-pressed={tab === row.key} className={cn("rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", tab === row.key && "bg-brand-950 text-brand-300")}>
             {row.label}
           </button>
         ))}
@@ -291,7 +291,7 @@ function Scenes({ onPreset, onCapture, canRecord }: { onPreset: (preset: keyof t
               <li key={row.id}>
                 <button type="button" onClick={() => setChosen(row.id)} className="w-full rounded-lg border border-border p-2.5 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                   <span className="flex items-center gap-2 font-medium text-strong">
-                    <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">{row.scene.department}</span>
+                    <span className="rounded bg-brand-950 px-1.5 py-0.5 text-2xs font-medium text-brand-300">{row.scene.department}</span>
                     {row.title}
                     <span className="ml-auto shrink-0 whitespace-nowrap text-2xs font-normal text-muted-foreground">{row.state ? (row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`) : `~${row.scene.minutes} min`}</span>
                   </span>
@@ -555,7 +555,7 @@ function Outbox({ canReply }: { canReply: boolean }) {
       {shown.length === 0 ? <p className="text-muted-foreground">{person ? "No messages with this person yet." : "No messages yet."}</p> : null}
       <ul className={cn("space-y-1.5", person && "flex flex-col")}>
         {shown.map((row) => (
-          <li key={row.id} className={cn("rounded-lg border border-border p-2", person && (row.direction === "inbound" ? "mr-8 bg-sky-50 dark:bg-sky-950/30" : "ml-8 bg-brand-50/60 dark:bg-brand-950/30"))}>
+          <li key={row.id} className={cn("rounded-lg border border-border p-2", person && (row.direction === "inbound" ? "mr-8 bg-sky-50 dark:bg-sky-950/30" : "ml-8 bg-brand-950/40"))}>
             <div className="mb-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className={cn("rounded px-1 py-0.5 font-medium", row.direction === "inbound" ? "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" : "bg-muted text-strong")}>{row.direction === "inbound" ? "Simulated reply" : "Simulated send"}</span>
               <span>{row.channel === "email" ? "Email" : "Text"}</span>
@@ -709,7 +709,7 @@ export function PresenterStart() {
   const { busy, said, run } = useActionRun();
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted/50 p-6">
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 shadow-sm">
+      <div className="w-full max-w-md space-y-4 rounded-xl white-box p-6">
         <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-900/40 dark:text-amber-100">Demo workspace</p>
         <h1 className="text-xl font-semibold text-strong">Build the presenter demo</h1>
         <p className="text-sm text-muted-foreground">This builds Juniper Cleaning Co., a fictional company, through the real product on this private demo backend. Messages, payments and outside services are simulated. It takes up to a minute.</p>

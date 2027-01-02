@@ -19,6 +19,7 @@
  *
  * Nothing here ever starts by itself: the non-payment clock only opens the request.
  */
+import { HOLDING } from "./lib/finance/holdRules";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -27,6 +28,7 @@ import { internalAction, internalMutation, type MutationCtx, type QueryCtx } fro
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { disconnectConnectorsForDeletion } from "./connectors";
 import { disconnectQuickBooksForDeletion } from "./quickbooks";
+import { removeSignOnForDeletion } from "./singleSignOn";
 import { disconnectGoogleForDeletion } from "./google";
 import { disconnectHighLevelForDeletion } from "./highlevel";
 import { disconnectInboxesForDeletion } from "./inboxes";
@@ -34,17 +36,22 @@ import schema from "./schema";
 import { ownerQuery, staffMutation, staffQuery, type StaffAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
+import { disputeState } from "./lib/finance/invoiceState";
 import { AGENTS } from "./lib/statuses";
 import { capabilitiesOf } from "./lib/support/catalog";
 import { isFullPlan } from "./lib/billing/catalog";
 import { verifiedPlan } from "./lib/billing/access";
 import { numberRequest } from "./lib/texting/offboarding";
+import { openCompanyDeletionRequest, saveRequest } from "./lib/trust/requests";
 import {
   COMPANY_TOMBSTONE_CLEARS,
   DELETED_COMPANY,
+  DELETE_TESTS_PHRASE,
   DELETION_PLAN,
   deleteFile,
   KEPT_FOR_OWNER,
+  NAMED_TEST_COMPANIES,
+  OLD_TEST_COMPANIES,
   planPatch,
   retentionSummary,
   storageIds,
@@ -113,7 +120,7 @@ const fieldsOf = (table: string) => TABLES[table]?.validator.fields ?? {};
 
 // ── Preconditions ─────────────────────────────────────────────────────────────────────────────────
 
-export type PreconditionKey = "plan" | "payments" | "messaging" | "texting" | "connections" | "export";
+export type PreconditionKey = "plan" | "payments" | "contractor_pay" | "messaging" | "texting" | "connections" | "export";
 export type Precondition = {
   key: PreconditionKey;
   label: string;
@@ -145,7 +152,7 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
   // A plan set to end at the period's end counts as cancelled; one still renewing is active.
   const active = accounts.find((row) => row.plan !== null && row.subscription.endsAt === null);
   const legacyActive = accounts.length === 0 && isFullPlan(verifiedPlan(company));
-  item("plan", "No active paid plan", !active && !legacyActive, active || legacyActive ? `The ${active?.plan ?? company.plan} plan is still active. Cancel it in Autumn (or from Settings › Billing) first.` : accounts.some((row) => row.subscription.endsAt !== null) ? "The plan is cancelled." : "No paid plan.");
+  item("plan", "No active paid plan", !active && !legacyActive, active || legacyActive ? `The ${active?.plan ?? company.plan} plan is still active. Cancel it in Autumn (or from Settings › Plan & usage) first.` : accounts.some((row) => row.subscription.endsAt !== null) ? "The plan is cancelled." : "No paid plan.");
 
   // 2. Customer money in flight.
   const inFlight = [];
@@ -160,10 +167,20 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
   // Only payments that were ever disputed, however many the company has taken (platform review P5-012: the first 2,000
   // were read, and a dispute moves its payment to the end of that order).
   const disputed = await ctx.db.query("payments").withIndex("by_company_dispute", (q) => q.eq("companyId", companyId).gte("dispute.status", "")).take(2000);
-  const disputes = disputed.filter((row) => row.dispute && !["won", "lost", "warning_closed"].includes(row.dispute.status));
+  const disputes = disputed.filter((row) => disputeState(row) === "open");
   const openInvoices = await ctx.db.query("invoices").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open")).take(200);
-  const money = [inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
+  // Money a bank is holding for this company, or is being asked about. Deleting its record would leave it held with nobody to let it go.
+  const holds = [];
+  for (const state of HOLDING) holds.push(...(await ctx.db.query("paymentHolds").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", state)).take(50)));
+  const money = [holds.length ? plural(holds.length, "hold on a customer's card", "holds on customers' cards") : "", inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
   item("payments", "No customer payments, refunds or disputes in flight", money.length === 0, money.length ? `${money.join(", ")}. Let them settle, or have the Owner void the invoices.` : "Nothing in flight.");
+
+  // Contractor pay over Stripe Connect (convex/connectPay.ts): the company's own money may be in Selestial's account, or owed to it.
+  const owed = (await ctx.db.query("connectBanks").withIndex("by_company", (q) => q.eq("companyId", companyId)).unique())?.owedCents ?? 0;
+  const runs = await ctx.db.query("payReleaseBatches").withIndex("by_company_approved", (q) => q.eq("companyId", companyId)).order("desc").take(200);
+  const moving = runs.filter((row) => row.collection && row.status !== "canceled" && row.collection.state !== "done" && row.collection.state !== "failed").length;
+  const contractorPay = [moving ? plural(moving, "contractor pay run isn't finished", "contractor pay runs aren't finished") : "", owed ? `the company owes $${(owed / 100).toFixed(2)} for pay its bank took back` : ""].filter(Boolean);
+  item("contractor_pay", "No contractor pay in progress or owed", contractorPay.length === 0, contractorPay.length ? `${contractorPay.join(", and ")}. See docs/finance/connect-pay.md.` : "Nothing in progress.");
 
   // 3. Messaging charges not yet settled with Autumn.
   const charges = await ctx.db.query("messagingCharges").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").take(2000);
@@ -300,6 +317,18 @@ export const waive = staffMutation({
   },
 });
 
+/** Closes the company and starts the run. Every check is the caller's, made in the same transaction. */
+async function begin(ctx: MutationCtx & StaffAccess, request: Doc<"trustRequests">, company: Doc<"companies">, deletion: Doc<"companyDeletions">, delayMs = 0): Promise<void> {
+  const now = Date.now();
+  const exports = await ctx.db.query("dataExports").withIndex("by_company_created", (q) => q.eq("companyId", company._id)).order("desc").take(50);
+  const downloaded = exports.find((row) => row.downloadedAt !== undefined)?.downloadedAt ?? null;
+  await ctx.db.patch(deletion._id, { status: "running", startedBy: ctx.staff._id, startedAt: now, lastProgressAt: now, exportDownloadedAt: downloaded, attempts: 0 });
+  // Closing: the builders refuse everyone; suspension stops every send; every agent is paused.
+  await ctx.db.patch(company._id, { closingAt: now, suspendedAt: company.suspendedAt ?? now, pausedAgents: [...AGENTS] });
+  await requestAct(ctx, request, "deletion_started", `Company deletion started. The company is closed to its team, its links and its agents.${downloaded ? "" : " No export was downloaded."}`, { status: "in_progress" });
+  await ctx.scheduler.runAfter(delayMs, internal.companyDeletion.run, { deletionId: deletion._id });
+}
+
 /**
  * Starts the deletion. Destructive-actions capability only, on this company's open deletion request, with
  * the company's name typed exactly. Every precondition must be satisfied or waived.
@@ -319,15 +348,101 @@ export const start = staffMutation({
     const items = await preconditions(ctx, company, deletion.waivers);
     const stopped = blocking(items);
     if (stopped.length) throw userError(`Not yet: ${stopped.map((row) => row.label.toLowerCase()).join("; ")}.`);
-    const now = Date.now();
-    const exports = await ctx.db.query("dataExports").withIndex("by_company_created", (q) => q.eq("companyId", company._id)).order("desc").take(50);
-    const downloaded = exports.find((row) => row.downloadedAt !== undefined)?.downloadedAt ?? null;
-    await ctx.db.patch(deletion._id, { status: "running", startedBy: ctx.staff._id, startedAt: now, lastProgressAt: now, exportDownloadedAt: downloaded, attempts: 0 });
-    // Closing: the builders refuse everyone; suspension stops every send; every agent is paused.
-    await ctx.db.patch(company._id, { closingAt: now, suspendedAt: company.suspendedAt ?? now, pausedAgents: [...AGENTS] });
-    await requestAct(ctx, request, "deletion_started", `Company deletion started. The company is closed to its team, its links and its agents.${downloaded ? "" : " No export was downloaded."}`, { status: "in_progress" });
-    await ctx.scheduler.runAfter(0, internal.companyDeletion.run, { deletionId: deletion._id });
+    await begin(ctx, request, company, deletion);
     return { deletionId: deletion._id };
+  },
+});
+
+// ── The browser tests' leftovers ──────────────────────────────────────────────────────────────────
+
+/** Why this company is not an untouched test one after all, or null. Read again in the transaction that deletes it. */
+async function notATest(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<string | null> {
+  if (NAMED_TEST_COMPANIES.includes(company._id)) {
+    for (const table of ["customers", "cleaners", "jobs", "invoices", "payments"]) {
+      if ((await rowsOf(ctx, table, company._id).take(1)).length) return `It has records (${table}).`;
+    }
+    const open = blocking(await preconditions(ctx, company, []));
+    return open.length ? open.map((row) => row.detail).join(" ") : null;
+  }
+  const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(50);
+  if (members.some((row) => row.email !== undefined && row.email !== "" && !row.email.toLowerCase().endsWith("@example.com"))) return "Someone with a real email address is in it.";
+  if (company.plan !== undefined) return "It has a plan.";
+  for (const table of ["billingAccounts", "customers", "cleaners", "jobs", "invoices", "payments"]) {
+    if ((await rowsOf(ctx, table, company._id).take(1)).length) return `It has records (${table}).`;
+  }
+  const stopped = blocking(await preconditions(ctx, company, []));
+  return stopped.length ? stopped.map((row) => row.label).join("; ") : null;
+}
+
+/** The fixed list's companies as they are now: what `deleteTests` would delete, and anything it would leave alone. */
+export const tests = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const out: { id: Id<"companies">; name: string; state: "ready" | "deleting" | "kept"; why: string | null }[] = [];
+    let deleted = 0;
+    for (const raw of [...OLD_TEST_COMPANIES, ...NAMED_TEST_COMPANIES]) {
+      const id = ctx.db.normalizeId("companies", raw);
+      const company = id ? await ctx.db.get(id) : null;
+      if (!company) continue;
+      if (company.deletedAt !== undefined) {
+        deleted += 1;
+        continue;
+      }
+      const why = company.closingAt === undefined ? await notATest(ctx, company) : null;
+      out.push({ id: company._id, name: company.name, state: company.closingAt !== undefined ? "deleting" : why ? "kept" : "ready", why });
+    }
+    return { companies: out, deleted, phrase: DELETE_TESTS_PHRASE, canDelete: ctx.staff.role === "admin" && capabilitiesOf(ctx.staff).has("records.destroy") };
+  },
+});
+
+/**
+ * Deletes the browser tests' companies, each through the same run, retention rules and audit as any other. Their Owners
+ * are made-up accounts that can't ask, so the staff member's decision is recorded as the request. One that turns out to
+ * hold anything real is left alone.
+ */
+export const deleteTests = staffMutation({
+  adminOnly: true,
+  capability: "records.destroy",
+  args: { confirm: v.string() },
+  handler: async (ctx, args) => {
+    if (args.confirm.trim() !== DELETE_TESTS_PHRASE) throw userError(`Type ${DELETE_TESTS_PHRASE} to confirm.`);
+    let started = 0;
+    let kept = 0;
+    for (const raw of [...OLD_TEST_COMPANIES, ...NAMED_TEST_COMPANIES]) {
+      const id = ctx.db.normalizeId("companies", raw);
+      const company = id ? await ctx.db.get(id) : null;
+      if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) continue;
+      if (await notATest(ctx, company)) {
+        kept += 1;
+        continue;
+      }
+      const now = Date.now();
+      const named = NAMED_TEST_COMPANIES.includes(company._id);
+      const requestId =
+        (await openCompanyDeletionRequest(ctx, company._id))?._id ??
+        (
+          await saveRequest(
+            ctx,
+            {
+              kind: "privacy",
+              subtype: "deletion",
+              requester: { name: ctx.staff.name, email: ctx.staff.email, relationship: "cleaning_company_customer" },
+              businessName: company.name,
+              details: named ? "A test company made by hand at Selestial. Deleted by staff." : "An empty company Selestial's own browser tests left behind. Deleted by staff.",
+              companyId: company._id,
+              routing: "selestial",
+              verification: { method: named ? "Selestial's own test company, on the list its owner gave on December 28, 2026. The staff member deleting it confirmed." : "Selestial's own test company: only made-up example.com accounts and no records.", verifiedAt: now, by: ctx.staff._id as string },
+            },
+            { by: ctx.staff._id as string, action: "received", detail: "Opened by staff to delete a leftover test company." },
+            { quiet: true },
+          )
+        ).requestId;
+      const request = (await ctx.db.get(requestId))!;
+      // One after another, so the runs never compete for the same records.
+      await begin(ctx, request, company, await preparing(ctx, request, company, null), started * 5_000);
+      started += 1;
+    }
+    return { started, kept };
   },
 });
 
@@ -428,6 +543,8 @@ export const batch = internalMutation({
       const inboxes = await disconnectInboxesForDeletion(ctx, company._id);
       // Jobber, Housecall Pro, QuickBooks and HighLevel are counted together as connected systems.
       const connectors = (await disconnectConnectorsForDeletion(ctx, company._id)) + (await disconnectQuickBooksForDeletion(ctx, company._id)) + (await disconnectHighLevelForDeletion(ctx, company._id));
+      // Its people sign in through the company's own identity provider only while the connection exists.
+      await removeSignOnForDeletion(ctx, company._id);
       await ctx.db.patch(row._id, { ...progress, phase: "tables", tableIndex: 0, cursor: null, disconnected: { google, inboxes, connectors } });
       return "more";
     }

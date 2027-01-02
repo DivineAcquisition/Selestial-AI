@@ -16,7 +16,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { publicUrl, publishDefinition } from "../../bookingExperiences";
 import { approveServiceChange, publishServiceDraft } from "../../services";
 import { blockersOf, catalogOf, readiness } from "../booking/readiness";
-import { bookingSettingsOf } from "../booking/settings";
+import { bookingSettingsOf, paymentFor } from "../booking/settings";
 import { stableHash } from "../chat/fields";
 import { priceSummary } from "../services/engine";
 import { canonical, describeChanges, draftOf, priceComparison, publishedSpec, submissionProblems } from "../services/store";
@@ -159,6 +159,8 @@ export const PUBLISH_SERVICE = defineAction({
       ...changes.slice(0, 8),
       ...prices.slice(0, 8),
       `Price: ${priceSummary(draft.spec)}`,
+      // A first version is read whole: nothing about it has been seen by customers or crews yet.
+      ...(live ? [] : [...(draft.spec.summary ? [`Customers read: ${draft.spec.summary}`] : []), `Includes: ${draft.spec.included.map((item) => item.label).join("; ") || "nothing listed yet"}.`, ...(draft.spec.excluded.length ? [`Not included: ${draft.spec.excluded.join("; ")}.`] : [])]),
       ...impact,
       `Reason: ${reason}`,
       ...(tell ? [`Customers should be told: ${String(input.customerNote ?? "").trim() || "(no note)"}. Selestial doesn't message them for this.`] : []),
@@ -338,12 +340,14 @@ async function bookingPreview(ctx: ActionCtx, input: Record<string, unknown>) {
     }
   }
   const def = experience.draft;
-  const policy = settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null;
+  const policy = paymentFor(def.behavior, settings);
   const agreement = settings.agreements.find((a) => a.id === def.behavior.agreementId) ?? null;
   const offered = def.services.offered.filter((o) => !o.hidden).map((o) => catalog.get(o.serviceKey)?.spec.name ?? o.displayName ?? o.serviceKey);
   const url = publicUrl(settings.handle, experience.slug);
   const warnings = items.filter((item) => item.severity === "warning").map((item) => `Warning: ${item.message}`);
-  return { ok: true as const, experience, policy, agreement, offered, url, warnings };
+  // A service that asks for something else than the form is part of what is being approved.
+  const ownPayment = def.behavior.mode !== "instant" ? [] : def.services.offered.filter((o) => !o.hidden && o.paymentPolicyId !== undefined).map((o) => `${catalog.get(o.serviceKey)?.spec.name ?? o.serviceKey}: ${settings.paymentPolicies.find((p) => p.id === o.paymentPolicyId)?.label ?? "nothing is charged online"}`);
+  return { ok: true as const, experience, policy, agreement, offered, ownPayment, url, warnings };
 }
 
 export const PUBLISH_BOOKING = defineAction({
@@ -378,7 +382,7 @@ export const PUBLISH_BOOKING = defineAction({
   preview: async (ctx, input) => {
     const shown = await bookingPreview(ctx, input);
     if (!shown.ok) return shown;
-    const { experience, policy, agreement, offered, url, warnings } = shown;
+    const { experience, policy, agreement, offered, ownPayment, url, warnings } = shown;
     const def = experience.draft;
     const lines = [
       experience.publishedVersion !== undefined && experience.status === "published" ? `Version ${experience.publishedVersion} is live now; this draft becomes the next version.` : "It isn't live yet. Publishing opens its public page.",
@@ -386,6 +390,7 @@ export const PUBLISH_BOOKING = defineAction({
       `Services offered: ${offered.length ? offered.join(", ") : "none"} (prices from their live versions in Services)`,
       def.behavior.mode === "instant" ? "Customers book instantly when the price is firm." : "Customers send a request; a person confirms it.",
       `Payment: ${policy ? `${policy.label} (from the booking rules)` : "nothing is charged online"}`,
+      ...(ownPayment.length ? [`Services with their own payment: ${ownPayment.join("; ")}`] : []),
       `Agreement: ${agreement ? agreement.label : "none"}`,
       "Customers already partway through keep the version they started on for its words and layout.",
       ...warnings.slice(0, 4),

@@ -44,6 +44,16 @@
   --color-brand-900: #2f1777;
   --color-brand-950: #1b0e45; /* table headers, active navigation */
 
+  /* White Glass (docs/design-system/11-white-glass.md): the violet an amount, a time or a day is written in, then what hasn't
+     happened yet (its line and its dot), a sheet of paper's edge, and the tear across one. */
+  --color-figure: #4a20c8;
+  --color-later: #b79ff9;
+  --color-later-soft: #d9cdfb;
+  --color-paper-edge: #e4e0f0;
+  --color-tear: #cbbcf6;
+  /* A circle on glass in the dark: solid, so the line behind it does not show through. */
+  --color-disc: #211d31;
+
   /* Neutrals, violet-shifted a touch so the brand sits naturally on top. */
   --color-ink-950: #07070b; /* page */
   --color-ink-900: #0b0a11; /* panels and cards */
@@ -2970,6 +2980,15 @@ html[data-calm="true"] .work-hero-halo-on {
   box-shadow: none;
 }
 
+/* Sign-in buttons that cannot be pressed yet: a flat fill, so they do not look ready. */
+.auth-main:disabled:not([aria-busy="true"]) {
+  background-image: none;
+  background-color: #e8ebf2;
+  color: #5c6578;
+  border-color: #d5dae5;
+  box-shadow: none;
+}
+
 /* While a button's request runs, a band of light crosses it: the work is under way. */
 .icon-gradient[aria-busy="true"] {
   background-image:
@@ -3037,7 +3056,12 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 .auth-input::placeholder {
-  color: #98a1b3;
+  color: #5c6578;
+}
+
+/* Heroes tuck under the floating header. While the cookie notice is in the page, that pull would cover it. */
+:has([aria-label="Cookie notice"], [aria-label="Cookie choices"]) :is(.evening, #hero, #founding-hero, #recruiter-hero, main#content) {
+  margin-top: 0;
 }
 
 .auth-input:hover {
@@ -3064,9 +3088,12 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 
 /* The company form (/app, before there is a company) sits in the sign-in frame but follows the workspace's theme. */
-:root.dark:has([data-site-glass]) .auth-screen .icon-gradient:disabled:not([aria-busy="true"]) {
+:root.dark:has([data-site-glass]) .auth-screen .icon-gradient:disabled:not([aria-busy="true"]),
+:root.dark:has([data-site-glass]) .auth-screen .auth-main:disabled:not([aria-busy="true"]) {
   background: #2c2150;
+  background-image: none;
   color: #a99ccb;
+  border-color: #3d3260;
 }
 :root.dark:has([data-site-glass]) .auth-screen .auth-input {
   border-color: var(--field-border);
@@ -3129,6 +3156,17 @@ html[data-calm="true"] .work-hero-halo-on {
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-shimmer { animation: none; color: inherit; background: none; }
+}
+
+/* The booking page's own code should be running long before this. If it never arrived, this appears without it. */
+.bk-still-loading {
+  visibility: hidden;
+  animation: bk-still-loading 0s linear 20s forwards;
+}
+@keyframes bk-still-loading {
+  to {
+    visibility: visible;
+  }
 }
 
 /*
@@ -3357,6 +3395,30 @@ textarea.bk-input {
   :root {
     --app-gutter: 1.5rem;
     --app-dock-offset: 1.25rem;
+  }
+}
+
+/* A page the person made the whole window (Calendar's "Expand"): the sidebar and the header step aside until they leave it. */
+[data-operator]:has([data-whole-window]) > aside,
+[data-operator]:has([data-whole-window]) [data-app-chrome] {
+  display: none;
+}
+
+/*
+ * The one box of the app: White Glass (docs/design-system/11-white-glass.md). It is a utility so that a class beside it, such as
+ * the violet outline on the thing to do next, always wins over it.
+ */
+@utility white-box {
+  border-width: 1px;
+  border-color: white;
+  background-color: rgb(255 255 255 / 0.75);
+  box-shadow:
+    0 0 0 1px rgb(33 26 53 / 0.075),
+    0 14px 26px -22px rgb(33 26 53 / 0.34);
+  &:is(.dark *) {
+    border-color: rgb(255 255 255 / 0.1);
+    background-color: rgb(255 255 255 / 0.045);
+    box-shadow: none;
   }
 }
 

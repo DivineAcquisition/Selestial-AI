@@ -3,13 +3,15 @@
 /**
  * Recruiter's Playbook. Everyday first: the roles, what Recruiter sends at each step of an application, and
  * the answers it may give. Behind "More settings": application and message rules (timing, limits,
- * channels) and the hiring inbox with its diagnostics. Hiring decisions are always the Owner's.
+ * channels) and the hiring inbox with its diagnostics. Hiring decisions are the Owner's: one by one, or as the
+ * standing approval they gave for a role (role-path.tsx).
  */
 import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, type PlaybookFlow, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
+import { Answer } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { RoleList } from "@/components/app/recruiter-setup/role-list";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -29,12 +31,26 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ApplicationReminders } from "./application-reminders";
 import { HiringNeedsScreen } from "./hiring-needs";
+import { RolePage } from "./role";
+import { HiringModeSettings } from "./role-path";
+
+/** One role, at an address of its own, in place of the playbook's list of them. */
+function OneRole({ needId, section }: { needId: string; section: string | null }) {
+  const { companyId } = useCompany();
+  const needs = useQuery(api.hiringNeeds.list, { companyId });
+  if (!needs) return <Skeleton className="h-[32rem] rounded-3xl" />;
+  const need = needs.find((row) => row._id === needId);
+  if (!need) return <Answer title="This role isn’t here any more." back={{ href: "/app/agents/recruiter/playbook#roles", label: "All roles" }} />;
+  return <RolePage need={need} section={section === "screening" || section === "path" || section === "agreement" ? section : null} />;
+}
 
 export function HiringSetupScreen() {
   // Google sends the Owner back with ?mailbox=<outcome>; open the inbox section so they see the result.
   const params = useSearchParams();
   const initial = params.get("mailbox") ? "inbox" : undefined;
   const sent = useWhatRecruiterSends();
+  const asked = params.get("role");
+  if (asked) return <OneRole needId={asked} section={params.get("section")} />;
   const sections: PlaybookSection[] = [
     { id: "communication", label: "What Recruiter sends", flows: sent.flows, content: sent.flows.length ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
     {
@@ -71,6 +87,7 @@ export function HiringSetupScreen() {
       content: (
         <div className="grid gap-4">
           <SectionIntro>The application, reminder times and limits, channels and sending hours.</SectionIntro>
+          <HiringModeSettings />
           <RecruitingRules inbox={false} />
           <Services />
         </div>
@@ -108,15 +125,15 @@ export function HiringSetupScreen() {
     },
   ];
   return (
-    <PlaybookSections
-      label="Recruiter's Playbook"
+    <PlaybookSections agent="recruiter"
+     
       initial={initial}
       sections={sections}
       notice={sent.notice}
       how={
         <HowItWorks
-          does={["Reads hiring mail only inside the boundary you set for each inbox", "Files applications and sends application links, when you allow it", "Reminds applicants and answers routine questions from your approved answers"]}
-          comesToYou={["Who to interview, offer or decline: Recruiter never sends a hiring decision by itself", "Pay, and anything your approved answers don't cover", "Anything unclear: a missing address, a possible duplicate, a flagged message"]}
+          does={["Reads hiring mail only inside the boundary you set for each inbox", "Files applications and sends application links, when you allow it", "Reminds applicants and answers routine questions from your approved answers", ...(sent.automatic ? ["Sends your approved offer to applicants who meet every requirement, on the roles whose hiring path you approved"] : [])]}
+          comesToYou={[sent.automatic ? "Who to interview, offer or decline, on every role whose hiring path you haven't approved, and anyone who doesn't clearly meet every requirement" : "Who to interview, offer or decline: Recruiter never sends a hiring decision by itself", "Pay, and anything your approved answers don't cover", "Anything unclear: a missing address, a possible duplicate, a flagged message"]}
         />
       }
     />
@@ -290,14 +307,17 @@ function RecentReads() {
 /**
  * What Recruiter sends, in the order an application moves. Each message step is one of the five switches
  * (a permission level underneath, so Agent Controls shows the same thing). The decisions between them are
- * fixed: they are always a person's.
+ * fixed: they are a person's, one by one or as the standing approval an Owner gave for a role.
  */
-function useWhatRecruiterSends(): { flows: PlaybookFlow[]; notice: React.ReactNode } {
+function useWhatRecruiterSends(): { flows: PlaybookFlow[]; notice: React.ReactNode; automatic: boolean } {
   const { companyId, role } = useCompany();
   const list = useQuery(api.recruiterAutomation.list, { companyId });
   const set = useMutation(api.recruiterAutomation.set);
   const { busy, error, run } = useRun();
-  if (!list) return { flows: [], notice: null };
+  // Some role's hiring path is approved and on: what is said here about who decides has to say so.
+  const mode = useQuery(api.hiringPath.company, { companyId });
+  const automatic = mode?.hiring.on === true && mode.roles.some((row) => row.path !== "interview_review" && !row.paused);
+  if (!list) return { flows: [], notice: null, automatic };
   const items = new Map(list.items.map((item) => [item.key as string, item]));
   const owner = role === "owner";
 
@@ -358,8 +378,8 @@ function useWhatRecruiterSends(): { flows: PlaybookFlow[]; notice: React.ReactNo
           kind: "person",
           title: "You decide who moves forward",
           when: "Always",
-          summary: "Screening and interviews are your decision.",
-          fixed: "Recruiter prepares the application, flags anything unclear and suggests next steps. Who is interviewed is always a person's decision; nothing about it is sent by itself.",
+          summary: automatic ? "On roles whose hiring path you approved, people who meet every requirement get your offer without an interview. Everyone else is your decision." : "Screening and interviews are your decision.",
+          fixed: automatic ? "Anyone who doesn't clearly meet every requirement comes to you, and nobody is turned down automatically on that path. Pause or end it on the role, under Hiring path." : "Recruiter prepares the application, flags anything unclear and suggests next steps. Who is interviewed is always a person's decision; nothing about it is sent by itself.",
         },
       ]),
     },
@@ -377,13 +397,13 @@ function useWhatRecruiterSends(): { flows: PlaybookFlow[]; notice: React.ReactNo
           kind: "person",
           title: "You make the offer or decline",
           when: "Always",
-          summary: "Always yours: Recruiter never sends a hiring decision by itself.",
-          fixed: "Offers, pay and declines are approved and sent by a person. Recruiter can prepare the words; it never sends a hiring decision by itself.",
+          summary: automatic ? "Yours, on every role whose hiring path you haven't approved." : "Always yours: Recruiter never sends a hiring decision by itself.",
+          fixed: automatic ? "Pay is always yours to approve. On a role whose hiring path you approved, Recruiter sends exactly the offer you approved there and nothing else." : "Offers, pay and declines are approved and sent by a person. Recruiter can prepare the words; it never sends a hiring decision by itself.",
         },
       ]),
     },
   ];
-  return { flows, notice: error ? <FormError message={error} /> : null };
+  return { flows, notice: error ? <FormError message={error} /> : null, automatic };
 }
 
 /** The Owner's own answers, which with a role's approved details are all a drafted reply may say. */
@@ -434,7 +454,7 @@ function Services() {
     { label: "Reading emails", on: true, words: overview.connections.reader === "rules" ? "Job-board notices by Selestial's rules; AI reading isn't switched on" : "Job-board notices by rules first, other emails by AI (1 credit each)" },
   ];
   return (
-    <details className="rounded-2xl border border-border bg-card p-4">
+    <details className="rounded-2xl white-box p-4">
       <summary className="cursor-pointer text-sm font-medium text-strong">Services Recruiter uses</summary>
       <ul className="mt-3 grid gap-1.5 text-sm">
         {rows.map((row) => (

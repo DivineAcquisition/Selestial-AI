@@ -99,7 +99,7 @@ export function ClosingGate({ companyId, name, owner }: { companyId: Id<"compani
           <h1 className="font-heading text-[1.625rem] leading-8 text-strong">{name} is being deleted</h1>
           <p className="mt-1 text-sm text-muted-foreground">At the Owner&rsquo;s request. The workspace, its links and its agents are closed while Selestial deletes the records.</p>
         </div>
-        <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">{owner ? <DeletionStatus companyId={companyId} /> : <p className="text-sm text-muted-foreground">Ask the Owner if you have questions about it.</p>}</section>
+        <section className="rounded-3xl white-box p-4 sm:p-5">{owner ? <DeletionStatus companyId={companyId} /> : <p className="text-sm text-muted-foreground">Ask the Owner if you have questions about it.</p>}</section>
       </main>
     </div>
   );

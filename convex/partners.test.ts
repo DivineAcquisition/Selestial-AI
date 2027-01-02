@@ -305,7 +305,12 @@ describe("chargebacks", () => {
       await ctx.db.patch(c!._id, { payoutId, payoutStatus: "transferred" });
     });
     expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_2", invoiceId: "in_1", status: "lost", amountCents: 29900 })).toBe("reversed");
-    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: -4975, paidCents: 4975 });
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: -4975, paidCents: 4975, reversedCents: 7475 });
+    // Won after all: the share is back, and nothing says it is still reversed.
+    expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_2", invoiceId: "in_1", status: "won", amountCents: 29900 })).toBe("reinstated");
+    const after = (await a.as.query(api.partners.overview, {}))!;
+    expect(after.totals).toMatchObject({ availableCents: 0, paidCents: 4975, reversedCents: 2500 });
+    expect(after.commissions[0].reversedCents).toBe(2500);
     expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_3", invoiceId: "in_404", status: "lost", amountCents: 100 })).toBe("no_commission");
     expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_4", invoiceId: "in_1", status: "warning_closed", amountCents: 100 })).toBe("ignored");
     await settle(t);
@@ -324,6 +329,26 @@ describe("staff and payouts", () => {
     expect(await refusal(viewer.mutation(api.partners.adjust, { partnerId: a.partnerId, kind: "manual", cents: 100, reason: "x", requestId: "r1" }))).toBeTruthy();
     expect(await refusal(viewer.mutation(api.partners.prepareBatch, { period: "2027-02" }))).toBeTruthy();
     expect(await refusal(t.withIdentity(person("stranger")).query(api.partners.staffOverview, {}))).toBeTruthy();
+    await settle(t);
+  });
+
+  it("never shows a partner a payout from a batch staff cancelled", async () => {
+    const t = start();
+    const a = await activePartner(t, "alice");
+    const companyId = await t.withIdentity(person("newco")).mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    await paidEvent(t, companyId, "in_1", 29900, "first_payment");
+    const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
+    vi.advanceTimersByTime(31 * DAY_MS);
+    await money.mutation(api.partners.setProgram, { published: true, reason: "Legal reviewed" });
+    await money.mutation(api.partners.approveForPayout, { partnerId: a.partnerId, reason: "Reviewed" });
+    await t.run(async (ctx) => ctx.db.patch(a.partnerId, { stripeAccountId: "acct_partner", payoutsEnabled: true }));
+    const seen = async () => (await a.as.query(api.partners.overview, {}))!.payouts.map((p) => p.status);
+    const first = await money.mutation(api.partners.prepareBatch, { period: "2027-03" });
+    expect(await seen()).toEqual(["reserved"]);
+    await money.mutation(api.partners.cancelBatch, { batchId: first.batchId, reason: "Wrong month" });
+    expect(await seen()).toEqual([]);
+    await money.mutation(api.partners.prepareBatch, { period: "2027-03" });
+    expect(await seen()).toEqual(["reserved"]);
     await settle(t);
   });
 

@@ -11,24 +11,30 @@ import { Modal } from "@/components/app/modal";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
+import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Megaphone, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { LaunchDrafts } from "./launch-drafts";
 import { Spinner } from "@/components/ui/spinner";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { drawAd } from "@/lib/app/creative/draw";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
+import { WHITE } from "@/components/app/white-glass";
 
 import { PublishingView } from "../marketing/publishing";
+import { CreativeSets } from "./ad-sets/screen";
 import { ContentPlanView, monthNow } from "./content-plan";
+import { SetsView } from "./sets/sets";
 
-type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
+type Asset = { imported: { tool: string; rights: string } | null; jobPhoto: boolean; fromSet: { setId: string } | null; provenance: "real" | "generated" | "mixed" | "own"; permitted: boolean; ad: { setId: string; itemId: string; version: number; ratio: string } | null; appearance: { at: number } | null; assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { prompt: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
 
-/** Each view has its own address (?view=), so a link from Marketing opens the right one. Three doors, and what is inside each. */
+/** Each view has its own address (?view=), so a link from Marketing opens the right one. Four doors, and what is inside each. */
 const GROUPS = [
   { id: "pictures", label: "Pictures", icon: FileImage, tabs: [{ id: "assets", label: "Pictures" }] },
+  { id: "sets", label: "Ad creative sets", icon: Megaphone, tabs: [{ id: "sets", label: "Make them yourself" }, { id: "set", label: "Have them made" }] },
   { id: "posts", label: "Posts", icon: CalendarIcon, tabs: [{ id: "plan", label: "Your posts" }, { id: "publishing", label: "Where they go" }] },
   { id: "make", label: "Make one", icon: Palette, tabs: [{ id: "compose", label: "From your photos" }, { id: "generate", label: "With AI" }, { id: "jobs", label: "Being made" }] },
 ] as const;
@@ -37,7 +43,9 @@ const isTab = (value: string | null): value is Tab => GROUPS.some((group) => gro
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
-  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated · {asset.generation?.model}</span>;
+  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated{asset.imported ? ` · ${asset.imported.tool}` : null}</span>;
+  // An ad with AI pictures in it says so, whatever else it holds.
+  if (asset.origin === "composed" && (asset.provenance === "generated" || asset.provenance === "mixed")) return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">{asset.provenance === "mixed" ? "Real photos and AI pictures" : "Composed from AI pictures"}</span>;
   if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-2xs font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.realWork ? "Composed from real photos" : "Composed"}</span>;
   if (asset.kind === "logo") return <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Logo</span>;
   return <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success-foreground">Real {asset.kind === "video" ? "footage" : "job photo"}</span>;
@@ -64,7 +72,7 @@ function useUpload() {
 
 /** Whether an ad or a post may use it, in the words that say what to do. Decided by people; read here. */
 function wordsFor(asset: Asset): { words: string; tone: string } {
-  if (asset.realWork && asset.origin === "original" && !asset.marketingPermission) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]" };
+  if (asset.realWork && !asset.permitted) return { words: "Ask the customer first", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]" };
   if (asset.adApproval?.state === "not_for_ads") return { words: "Kept out of ads", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]" };
   if (asset.adApproval?.state === "approved") return { words: "OK to use", tone: "bg-[#dcf5e9] text-[#0b6a50] dark:bg-[#15382f] dark:text-[#7fe0ba]" };
   return { words: "You decide", tone: "bg-white text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]" };
@@ -86,18 +94,19 @@ function Tile({ asset, onOpen }: { asset: Asset; onOpen: () => void }) {
       )}
       <span aria-hidden className="absolute inset-x-2.5 bottom-2.5 flex flex-wrap gap-1.5">
         <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", use.tone)}>{use.words}</span>
-        {asset.origin === "generated" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">AI generated</span> : null}
+        {asset.origin === "generated" || asset.provenance === "generated" || asset.provenance === "mixed" ? <span className="rounded-full bg-[#22104f] px-2.5 py-1 text-xs font-semibold text-white">{asset.origin === "generated" ? "AI generated" : "Has AI pictures"}</span> : null}
         {asset.kind === "video" ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#2a1a55] dark:bg-[#1d1833] dark:text-[#ece6ff]">Video</span> : null}
       </span>
     </button>
   );
 }
 
-function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
-  const { companyId } = useCompany();
+function Library({ assets, canSpend, onCompose, jobs, onGo, sets }: { /** Whether a whole set can be started here. */ sets: boolean; assets: Asset[]; canSpend: boolean; onCompose: (assetId: string) => void; jobs: number; onGo: (tab: Tab) => void }) {
+  const { companyId, timezone } = useCompany();
   const upload = useUpload();
   const register = useMutation(api.creative.register);
   const grant = useMutation(api.creative.grantMarketingPermission);
+  const withdraw = useMutation(api.creative.withdrawMarketingPermission);
   const reasons = useReasonPrompt();
   const archive = useMutation(api.creative.archive);
   const adUse = useMutation(api.marketingContent.setAssetAdUse);
@@ -105,7 +114,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
   const select = useMutation(api.creative.selectForCampaign);
   const drafts = useQuery(api.chatArtifacts.list, { companyId, paginationOpts: { numItems: 50, cursor: null } });
   const [now] = useState(() => Date.now());
-  const visits = useQuery(api.jobs.list, { companyId, from: now - 90 * 86_400_000, to: now + 86_400_000, status: "completed" });
+  const visits = usePaginatedQuery(api.jobs.listPage, { companyId, from: now - 90 * 86_400_000, to: now + 86_400_000, status: "completed" }, { initialNumItems: 100 });
   const [kind, setKind] = useState<"image" | "video" | "logo">("image");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +144,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
     <div className="grid gap-5">
       {reasons.element}
       {adding || assets.length === 0 ? (
-        <section aria-label="Add pictures" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+        <section aria-label="Add pictures" className="rounded-3xl white-box p-4 sm:p-5">
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs font-medium text-strong">
             Add
@@ -172,12 +181,17 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
               onValueChange={(jobId) => {
                 if (jobId) void run("import", async () => setNotice(`${(await importPhotos({ companyId, jobId: jobId as Id<"jobs"> })).added} photo(s) added from the visit.`));
               }}
-              loading={visits === undefined}
-              options={(visits ?? []).map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString()} · ${visit.serviceType}` }))}
-              placeholder={visits === undefined ? "Loading visits…" : visits.length ? "Choose a completed visit" : "No completed visits in 90 days"}
+              loading={visits.status === "LoadingFirstPage"}
+              options={visits.results.map((visit) => ({ value: visit._id, label: `${new Date(visit.startsAt).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric" })} · ${visit.serviceType}` }))}
+              placeholder={visits.status === "LoadingFirstPage" ? "Loading visits…" : visits.results.length ? "Choose a completed visit" : "No completed visits in 90 days"}
               emptyText="No completed visits in 90 days."
               searchable="auto"
             />
+            {visits.status === "CanLoadMore" ? (
+              <button type="button" className="text-left text-xs font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => visits.loadMore(100)}>
+                Load more completed visits
+              </button>
+            ) : null}
           </div>
         </div>
         </section>
@@ -193,7 +207,7 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
       ) : null}
       {asset ? null : <FormError message={error} />}
       {assets.length === 0 ? (
-        <p className="rounded-[1.75rem] border border-dashed border-border bg-card px-5 py-12 text-center text-sm text-muted-foreground">No pictures yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
+        <p className="rounded-3xl white-box px-5 py-12 text-center text-sm text-muted-foreground">No pictures yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
       ) : (
         <ul className="columns-2 gap-3 @3xl/main:columns-3 @3xl/main:gap-4 @5xl/main:columns-4">
           {shown.map((row) => (
@@ -203,8 +217,9 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
           ))}
         </ul>
       )}
-      <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-3">
+      <Doors label="More in Creative Studio" className="@2xl/main:grid-cols-2 @5xl/main:grid-cols-4">
         <Door icon={Hand} title={asking ? "Show every picture" : "Need permission"} detail={needing.length ? `${needing.length} real ${needing.length === 1 ? "photo" : "photos"} to ask the customer about` : "None waiting"} flag={!asking && needing.length ? String(needing.length) : null} onPress={() => setAsking((before) => !before && needing.length > 0)} expanded={asking} />
+        <Door icon={Megaphone} title="Ad creative sets" detail={sets ? "Make a whole set yourself, or have it made" : "Pictures, videos and carousels for one campaign"} onPress={() => onGo("sets")} />
         <Door icon={Sparkles} title="Make a new one" detail="From your photos, or with AI" onPress={() => onGo("compose")} />
         <Door icon={RotateCcw} title="Being made" detail={jobs ? `${jobs} on the way` : "Nothing on the way"} onPress={() => onGo("jobs")} />
       </Doors>
@@ -226,8 +241,13 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
                 {asset.generation ? <p className="text-muted-foreground">“{asset.generation.prompt}”</p> : null}
                 {asset.realWork && asset.origin === "original" ? (
                   asset.marketingPermission ? (
-                    <p className="flex items-center gap-1 text-success-foreground">
-                      <CheckCircle2 className="size-3.5" aria-hidden /> May be used in marketing
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-success-foreground">
+                      <span className="inline-flex items-center gap-1"><CheckCircle2 className="size-3.5" aria-hidden /> May be used in marketing</span>
+                      {canSpend ? (
+                        <button type="button" onClick={() => void run(`withdraw-${asset.assetId}`, () => withdraw({ companyId, assetId: asset.assetId }), "Permission taken back. Ads made from it can't be used any more.")} className="font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline">
+                          Take it back
+                        </button>
+                      ) : null}
                     </p>
                   ) : canSpend ? (
                     <button
@@ -285,89 +305,6 @@ function Library({ assets, canSpend, onCompose, jobs, onGo }: { assets: Asset[];
       </Modal>
     </div>
   );
-}
-
-type Sheet = { a: HTMLImageElement | null; b: HTMLImageElement | null; logo: HTMLImageElement | null; caption: string; small: string };
-
-/** Crops to fill a box without stretching: the photo's content is shown as it is, only framed. */
-function cover(context: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
-  const scale = Math.max(w / image.width, h / image.height);
-  const sw = w / scale;
-  const sh = h / scale;
-  context.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
-}
-
-/** The words over as many lines as they need, two or three at most; the last is cut with an ellipsis rather than run off. */
-function wrapWords(context: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const longer = line ? `${line} ${word}` : word;
-    if (!line || context.measureText(longer).width <= width) line = longer;
-    else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  if (lines.length <= most) return lines;
-  const last = `${lines[most - 1]}…`;
-  return [...lines.slice(0, most - 1), last];
-}
-
-function drawAd(context: CanvasRenderingContext2D, width: number, height: number, sheet: Sheet) {
-  context.fillStyle = "#e9e1ff";
-  context.fillRect(0, 0, width, height);
-  const { a, b, logo } = sheet;
-  const tall = height > width * 1.2;
-  if (a && b) {
-    if (tall) {
-      cover(context, a, 0, 0, width, height / 2);
-      cover(context, b, 0, height / 2, width, height / 2);
-    } else {
-      cover(context, a, 0, 0, width / 2, height);
-      cover(context, b, width / 2, 0, width / 2, height);
-    }
-  } else if (a || b) cover(context, (a ?? b)!, 0, 0, width, height);
-  const unit = Math.min(width, height);
-  const pad = Math.round(unit * 0.065);
-  if (a && b) {
-    context.font = `600 ${Math.round(unit * 0.036)}px Inter, sans-serif`;
-    const label = (text: string, x: number, y: number) => {
-      const h = Math.round(unit * 0.062);
-      context.fillStyle = "rgba(23,10,70,.82)";
-      context.fillRect(x, y, context.measureText(text).width + h * 0.7, h);
-      context.fillStyle = "#ffffff";
-      context.fillText(text, x + h * 0.35, y + h * 0.7);
-    };
-    label("Before", pad, pad);
-    label("After", tall ? pad : width / 2 + pad, tall ? height / 2 + pad : pad);
-  }
-  // Words sit on a shade drawn over the lower part, so they read on any photo. The photo itself isn't changed.
-  const size = Math.round(unit * (tall ? 0.092 : 0.085));
-  const smallSize = Math.round(size * 0.46);
-  const room = width - pad * 2 - (logo ? size * 2.2 : 0);
-  context.font = `700 ${size}px Inter, sans-serif`;
-  const lines = wrapWords(context, sheet.caption, room, tall ? 4 : 2);
-  const block = lines.length * size * 1.08 + (sheet.small ? smallSize * 1.9 : 0) + pad;
-  const top = Math.max(0, height - block - unit * 0.2);
-  const shade = context.createLinearGradient(0, top, 0, height);
-  shade.addColorStop(0, "rgba(23,10,70,0)");
-  shade.addColorStop(0.45, "rgba(23,10,70,.7)");
-  shade.addColorStop(1, "rgba(23,10,70,.94)");
-  context.fillStyle = shade;
-  context.fillRect(0, top, width, height - top);
-  context.fillStyle = "#ffffff";
-  lines.forEach((text, index) => context.fillText(text, pad, height - block + size * 0.86 + index * size * 1.08, room));
-  if (sheet.small) {
-    context.font = `500 ${smallSize}px Inter, sans-serif`;
-    context.fillText(sheet.small, pad, height - pad * 0.95, room);
-  }
-  if (logo) {
-    const box = size * 1.9;
-    const scale = Math.min(box / logo.width, box / logo.height);
-    context.drawImage(logo, width - pad - logo.width * scale, height - pad - logo.height * scale, logo.width * scale, logo.height * scale);
-  }
 }
 
 const FORMATS = [
@@ -478,7 +415,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
   );
   return (
     <div className="grid gap-5">
-      <section aria-label="Every size" className="rounded-[2rem] bg-[linear-gradient(160deg,#efe8ff,#c9b5ff)] p-4 sm:p-8 dark:bg-[linear-gradient(160deg,#392a6b,#231a45)]">
+      <section aria-label="Every size" className={cn("rounded-3xl p-4 sm:p-6", WHITE)}>
         <ul className="flex flex-wrap items-center justify-center gap-4 @3xl/main:gap-8">
           {FORMATS.map((format) => (
             <li key={format.id} className={cn("min-w-0", format.box)}>
@@ -492,7 +429,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
                 aria-label={`${format.label} preview, ${format.width} by ${format.height}`}
                 className="block h-auto w-full rounded-[1.35rem] shadow-[0_24px_40px_-24px_rgb(43_20_120/.7)]"
               />
-              <span className="mt-2.5 flex items-center justify-between gap-2 text-[#2a1a55] dark:text-white">
+              <span className="mt-2.5 flex items-center justify-between gap-2 text-strong">
                 <span className="min-w-0 text-sm leading-tight font-semibold">
                   {format.label}
                   <span className="block text-xs font-normal opacity-85 max-sm:hidden">{format.hint}</span>
@@ -517,9 +454,9 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
         </p>
       ) : null}
       <FormError message={error} />
-      {blocked ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">“{blocked.label}” is a real job photo without marketing permission. Record permission under Pictures first.</p> : null}
-      {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-2xl bg-warning/12 px-4 py-3 text-sm text-strong">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
-      <section aria-label="What goes in it" className="grid gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:grid-cols-2 sm:p-6">
+      {blocked ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">“{blocked.label}” is a real job photo without marketing permission. Record permission under Pictures first.</p> : null}
+      {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
+      <section aria-label="What goes in it" className="grid gap-5 rounded-3xl white-box p-4 @3xl/main:grid-cols-2 sm:p-6">
         {photos.length ? (
           <div className="grid min-w-0 content-start gap-4">
             {strip("Photo", before, setBefore, "None")}
@@ -550,7 +487,10 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
 
 function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images: { used: number; reserved: number; limit: number }; videos: { used: number; reserved: number; limit: number }; imageGeneration: boolean; videoGeneration: boolean; canSpend: boolean } }) {
   const { companyId } = useCompany();
+  const quote = useMutation(api.creative.quoteGeneration);
   const generate = useMutation(api.creative.generate);
+  /** A price the server gave that isn't the one on the screen: shown, and approved only by pressing again. */
+  const [repriced, setRepriced] = useState<number | null>(null);
   const [kind, setKind] = useState<"image_generate" | "image_edit" | "video_generate">("image_generate");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState<"1024x1024" | "1536x1024" | "1024x1536">("1024x1024");
@@ -572,6 +512,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
     units: isVideo || kind === "image_edit" ? 1 : count,
     ...(isVideo ? { durationSeconds: duration } : { size, fast: kind === "image_generate" ? fast : undefined }),
   });
+  const shown = repriced ?? (estimate?.ok ? estimate.credits : null);
   return (
     <Panel title="Generate an illustration or a promotional video">
       <form
@@ -581,8 +522,17 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           setBusy(true);
           setError(null);
           setDone(null);
-          generate({ companyId, kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } })
-            .then(() => setDone("Started. It appears under Being made and then under Pictures when the provider finishes. You can leave this page."))
+          const request = { kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } };
+          quote({ companyId, request })
+            .then(async (price) => {
+              if (price.credits !== shown) {
+                setRepriced(price.credits);
+                throw new InputNotice(`This now uses ${price.credits.toLocaleString("en-US")} credits. Press Generate again if that's fine. Nothing was started.`);
+              }
+              await generate({ companyId, ...request, quote: { quoteId: price.quoteId, fingerprint: price.fingerprint } });
+              setRepriced(null);
+              setDone("Started. It appears under Being made and then under Pictures when the provider finishes. You can leave this page.");
+            })
             .catch((caught: unknown) => setError(messageOf(caught)))
             .finally(() => setBusy(false));
         }}
@@ -637,7 +587,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           </Button>
           {estimate ? (
             <span role="status" className={cn("text-xs font-medium", estimate.ok ? "text-strong" : "text-warning-foreground")}>
-              {estimate.ok ? `Uses exactly ${estimate.credits.toLocaleString("en-US")} Selestial Credits.` : estimate.message}
+              {estimate.ok ? `Uses exactly ${(shown ?? estimate.credits).toLocaleString("en-US")} Selestial Credits.` : estimate.message}
             </span>
           ) : null}
           <span className="text-xs text-muted-foreground">
@@ -645,7 +595,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           </span>
         </div>
         {!allowance.canSpend ? <p className="text-xs text-muted-foreground">Owners and Managers start generations.</p> : null}
-        {off ? <p className="text-xs text-warning-foreground">The Owner has switched this off in Settings › AI &amp; usage.</p> : null}
+        {off ? <p className="text-xs text-warning-foreground">The Owner has switched this off in Settings › Plan &amp; usage.</p> : null}
         {done ? (
           <p role="status" className="text-xs text-success-foreground">
             {done}
@@ -663,21 +613,29 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
   const { companyId } = useCompany();
   const jobs = useQuery(api.creative.jobs, { companyId });
   const cancel = useMutation(api.creative.cancel);
+  const quote = useMutation(api.creative.quoteGeneration);
   const regenerate = useMutation(api.creative.regenerate);
+  const [again, setAgain] = useState<{ jobId: string; quoteId: Id<"creativeQuotes">; fingerprint: string; credits: number } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const byId = useMemo(() => new Map(assets.map((asset) => [asset.assetId, asset])), [assets]);
-  if (!jobs) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (jobs.length === 0) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
+  if (!jobs) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
+  if (jobs.length === 0) return <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">No generations yet.</p>;
+  const run = (work: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    work.catch((caught: unknown) => setError(messageOf(caught))).finally(() => setBusy(false));
+  };
   return (
     <div className="grid gap-3">
       <FormError message={error} />
       {jobs.map((job) => (
-        <section key={job.jobId} className="rounded-2xl border border-border bg-card p-4">
+        <section key={job.jobId} className="rounded-2xl white-box p-4">
           <div className="flex flex-wrap items-center gap-2">
             {job.state === "running" || job.state === "queued" || job.state === "cancel_requested" ? <Spinner className="size-4 text-brand-300" /> : job.state === "completed" ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}
             <span className={cn("text-sm font-semibold text-strong", job.state === "running" && "live-shimmer-text")}>{JOB_WORDS[job.state] ?? job.state}</span>
             <span className="text-xs text-muted-foreground">
-              {job.kind === "video_generate" ? "Video" : job.kind === "image_edit" ? "Image edit" : "Image"} · {job.model} · prompt v{job.promptVersion}
+              {job.kind === "video_generate" ? "Video" : job.kind === "image_edit" ? "Image edit" : "Image"} · prompt v{job.promptVersion}
             </span>
             <span className="ml-auto flex gap-1.5">
               {canSpend && job.canCancel ? (
@@ -686,13 +644,20 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
                 </Button>
               ) : null}
               {canSpend && (job.state === "completed" || job.state === "failed") ? (
-                <Button size="xs" variant="outline" onClick={() => regenerate({ companyId, jobId: job.jobId as Id<"mediaJobs"> }).catch((caught: unknown) => setError(messageOf(caught)))}>
+                <Button size="xs" variant="outline" disabled={busy} onClick={() => run(quote({ companyId, again: job.jobId as Id<"mediaJobs"> }).then((price) => setAgain({ jobId: job.jobId, quoteId: price.quoteId, fingerprint: price.fingerprint, credits: price.credits })))}>
                   <RotateCcw className="size-3" aria-hidden /> Make another
                 </Button>
               ) : null}
             </span>
           </div>
           <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">“{job.prompt}”</p>
+          {again?.jobId === job.jobId ? (
+            <div role="status" className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-sm text-strong">
+              <span className="mr-auto">Uses exactly {again.credits.toLocaleString("en-US")} credits. Nothing has started.</span>
+              <Button size="xs" variant="ghost" className="max-sm:h-11" onClick={() => setAgain(null)}>Not now</Button>
+              <Button size="xs" variant="primary" className="max-sm:h-11" loading={busy} onClick={() => run(regenerate({ companyId, jobId: job.jobId as Id<"mediaJobs">, quote: { quoteId: again.quoteId, fingerprint: again.fingerprint } }).then(() => setAgain(null)))}>Make it</Button>
+            </div>
+          ) : null}
           {job.error ? <p className="mt-1.5 text-xs text-strong">{job.error}</p> : null}
           {job.outputs.length ? (
             <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Variants to compare">
@@ -723,7 +688,7 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
 
 /** Whether an asset may be used in ads and posts: an Owner or Manager decides. Real work needs permission first. */
 function AdUse({ asset, canDecide, busy, onDecide }: { asset: Asset; canDecide: boolean; busy: boolean; onDecide: (state: "approved" | "not_for_ads" | "undecided") => void }) {
-  const needsPermission = asset.realWork && asset.origin === "original" && !asset.marketingPermission;
+  const needsPermission = asset.realWork && !asset.permitted;
   const state = asset.adApproval?.state ?? null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -762,7 +727,7 @@ function Archived({ canRestore }: { canRestore: boolean }) {
   if (archived.status === "LoadingFirstPage") return null;
   if (!rows.length) return null;
   return (
-    <details className="rounded-2xl border border-border bg-card">
+    <details className="rounded-2xl white-box">
       <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-strong">Archived ({rows.length}{archived.status === "CanLoadMore" ? "+" : ""})</summary>
       <ul className="grid gap-2 border-t border-border p-3 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((asset) => (
@@ -812,7 +777,7 @@ function Archived({ canRestore }: { canRestore: boolean }) {
   );
 }
 
-function useTab(): { tab: Tab; month: string | null; go: (tab: Tab, extra?: Record<string, string>) => void } {
+function useTab(): { tab: Tab; month: string | null; setId: string | null; go: (tab: Tab, extra?: Record<string, string>) => void } {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -821,6 +786,7 @@ function useTab(): { tab: Tab; month: string | null; go: (tab: Tab, extra?: Reco
   return {
     tab: isTab(raw) ? raw : "assets",
     month: month && /^\d{4}-\d{2}$/.test(month) ? month : null,
+    setId: params.get("set") || null,
     go: (next, extra = {}) => {
       const query = new URLSearchParams(next === "assets" ? {} : { view: next, ...extra });
       router.replace(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
@@ -836,11 +802,15 @@ export function CreativeStudio() {
   const { companyId, timezone } = useCompany();
   const allowance = useQuery(api.creative.allowance, { companyId });
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
-  const { tab, month, go } = useTab();
+  const { tab, month, setId, go } = useTab();
+  const sets = useQuery(api.creativeSets.list, { companyId });
+  /** Off, and none made before: the studio is exactly as it was. */
+  const showSets = Boolean(sets && (sets.on || sets.sets.length));
   const [composeFrom, setComposeFrom] = useState<string | null>(null);
   const making = useQuery(api.creative.jobs, { companyId });
   const assets = library.results as Asset[];
   const group = GROUPS.find((row) => row.tabs.some((option) => option.id === tab))!;
+  const tabs = group.tabs.filter((option) => option.id !== "set" || showSets || tab === "set");
   const more = library.status === "CanLoadMore";
   const jobs = (making ?? []).filter((job) => job.state === "queued" || job.state === "running").length;
   const title = tab === "assets" ? (library.status === "LoadingFirstPage" ? "Your pictures" : assets.length ? `${assets.length}${more ? "+" : ""} ${assets.length === 1 ? "picture" : "pictures"} to use.` : "No pictures yet.") : tab === "compose" ? "One photo. Every size." : tab === "generate" ? "Describe it. AI draws it." : tab === "jobs" ? (jobs ? `${jobs} being made.` : "Nothing being made.") : tab === "publishing" ? "Where your posts go." : null;
@@ -867,9 +837,9 @@ export function CreativeStudio() {
         ) : null}
       </div>
       {title ? <Headline over="Creative Studio" title={title} className="mb-0" /> : null}
-      {group.tabs.length > 1 ? (
+      {tabs.length > 1 ? (
         <nav aria-label={group.label} className="flex flex-wrap gap-2">
-          {group.tabs.map((option) => (
+          {tabs.map((option) => (
             <button key={option.id} type="button" aria-current={option.id === tab ? "page" : undefined} onClick={() => go(option.id)} className={cn("inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:h-10", option.id === tab ? "bg-brand-soft text-brand-300" : "text-muted-foreground hover:bg-state-hover hover:text-strong")}>
               {option.label}
             </button>
@@ -878,10 +848,12 @@ export function CreativeStudio() {
       ) : null}
       {tab === "assets" ? (
         <>
+          <LaunchDrafts />
           <Library
             assets={assets}
             canSpend={allowance?.canSpend ?? false}
             jobs={jobs}
+            sets={sets?.on ?? false}
             onGo={go}
             onCompose={(assetId) => {
               setComposeFrom(assetId);
@@ -896,10 +868,12 @@ export function CreativeStudio() {
           <Archived canRestore={allowance?.canSpend ?? false} />
         </>
       ) : null}
+      {tab === "sets" ? <CreativeSets /> : null}
       {tab === "plan" ? <ContentPlanView assets={assets} month={month ?? monthNow(timezone)} onMonth={(next) => go("plan", { month: next })} /> : null}
       {tab === "publishing" ? <PublishingView /> : null}
       {tab === "compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}
       {tab === "generate" && allowance ? <Generator assets={assets} allowance={allowance} /> : null}
+      {tab === "set" ? <SetsView nav={{ setId, open: (next) => go("set", next ? { set: next } : {}) }} library={assets} /> : null}
       {tab === "jobs" ? <Jobs assets={assets} canSpend={allowance?.canSpend ?? false} /> : null}
     </div>
   );

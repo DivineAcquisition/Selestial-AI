@@ -15,6 +15,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { literals } from "../statuses";
+import { blockValidator, holdStateValidator, leadHoursValidator, refusalValidator } from "./holdRules";
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -138,6 +139,17 @@ export const squareEnvironmentValidator = v.union(v.literal("sandbox"), v.litera
 export const STRIPE_ACCOUNT_STATUSES = ["onboarding", "active", "restricted", "disconnected"] as const;
 export type StripeAccountStatus = (typeof STRIPE_ACCOUNT_STATUSES)[number];
 export const stripeAccountStatusValidator = literals(STRIPE_ACCOUNT_STATUSES);
+/** What Stripe last said of a company's account, reduced to what Selestial uses (lib/finance/stripe.ts accountFacts and accountControl). */
+export const stripeFactsValidator = v.object({
+  chargesEnabled: v.boolean(),
+  payoutsEnabled: v.boolean(),
+  detailsSubmitted: v.boolean(),
+  requirementsDue: v.number(),
+  problem: v.optional(v.string()),
+  businessName: v.optional(v.string()),
+  controlled: v.optional(v.boolean()),
+  status: v.union(v.literal("active"), v.literal("restricted"), v.literal("onboarding")),
+});
 
 // ── Shapes ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -186,6 +198,38 @@ export const PAYOUT_STATES = ["reserved", "submitted", "uncertain", "not_found",
 export type PayoutState = (typeof PAYOUT_STATES)[number];
 export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.literal(s)));
 
+/**
+ * One pay run's money over Stripe Connect. ready: approved, the bank not asked yet. asked: asked, no answer yet.
+ * processing: on its way from the bank. held: cleared, waiting out the bank's time to take it back. paying: contractors
+ * are being paid from it. returning: what wasn't used is going back to the company. done, or failed: nobody was paid.
+ */
+export const COLLECTION_STATES = ["ready", "asked", "processing", "held", "paying", "returning", "done", "failed"] as const;
+export const connectCollectionValidator = v.object({
+  /** Where this run was approved, and the Stripe account its money is in. With any other set up, it waits. */
+  mode: v.union(v.literal("test"), v.literal("live")), deployment: v.string(), stripeAccount: v.string(), customer: v.optional(v.string()), bank: v.optional(v.string()), mandate: v.optional(v.string()), last4: v.string(), bankName: v.string(),
+  /** Paid from the balance of the company's own Stripe account, with its own key: no bank is charged, nothing is held and nothing goes back. */
+  own: v.optional(v.literal(true)),
+  /** What the bank is charged: the contractors' pay and `fee`. For an own account, exactly the pay. */
+  cents: v.number(),
+  /** On top of the pay (connectFees.ts): the transfer fee, what Stripe charges to pay these contractors, and what earlier runs left. Selestial's, once the charge clears. */
+  fee: v.object({ cents: v.number(), payoutCents: v.number(), dueCents: v.number() }),
+  state: literals(COLLECTION_STATES),
+  askedAt: v.optional(v.number()), intent: v.optional(v.string()), charge: v.optional(v.string()), clearedAt: v.optional(v.number()),
+  /** Contractors are paid from here on, never before. */
+  payFrom: v.optional(v.number()),
+  /** What Stripe took for the charge. */
+  feeCents: v.optional(v.number()),
+  /** The bank refused the charge, or took it back. `paidOutCents` is what contractors had already been paid: it stays theirs. */
+  bounced: v.optional(v.object({ at: v.number(), reason: v.string(), paidOutCents: v.number() })),
+  returned: v.optional(v.object({ /** Which return this is: a later one, after a payment was reversed at Stripe, has its own key. */ n: v.number(), cents: v.number(), at: v.number(), /** When Stripe was first asked. Absent: it never was, so asking is safe however long ago it was decided. */ askedAt: v.optional(v.number()), ref: v.optional(v.string()), state: v.union(v.literal("asked"), v.literal("pending"), v.literal("succeeded"), v.literal("failed")) })),
+  /** What earlier returns of this run already sent back. */
+  returnedBefore: v.optional(v.number()),
+  /** One worker at a time: a later token makes an earlier worker's answer worthless. */
+  token: v.number(), leaseUntil: v.number(), nextAt: v.number(), checkedAt: v.optional(v.number()),
+  /** Since when Stripe has said that account pays out by itself while this run's money waits in it. Staff are told. */
+  payoutsAutoAt: v.optional(v.number()),
+});
+
 export const financeTables = {
   /** The company's invoice settings. One row per company; absent means the defaults in code. */
   financeSettings: defineTable({
@@ -203,6 +247,8 @@ export const financeTables = {
     invoiceNote: v.optional(v.string()),
     /** Selestial prepares reminder drafts on the schedule (3 days before, then 1, 7 and 14 days after). Absent means on. */
     remindersOn: v.optional(v.boolean()),
+    /** Closing a visit asks for what is left after its deposit (lib/finance/savedCard.ts askForRest). Absent means on. */
+    requestBalance: v.optional(v.boolean()),
     /** Where customers' replies to invoice and reminder emails go. Absent means the Owner's email. */
     replyTo: v.optional(v.string()),
     /** Customers may add a tip on the pay page, all of it for the job's cleaners. Absent means on. */
@@ -238,6 +284,13 @@ export const financeTables = {
     /** Why Stripe has paused the account, in words. */
     problem: v.optional(v.string()),
     businessName: v.optional(v.string()),
+    /**
+     * Whether Selestial's platform controls it, as Stripe says: true for one Selestial opened, which can take payments and can't
+     * pay contractors. False for the company's own, that it signed in with. Absent: not read since this was kept.
+     */
+    controlled: v.optional(v.boolean()),
+    /** The Owner moved new payments to another account. What was paid here is still followed and refunded here. */
+    replacedAt: v.optional(v.number()),
     /** Counts account-creation attempts, so a retried creation reuses the same request key. */
     createAttempt: v.number(),
     /** The latest onboarding link Stripe gave, for the Owner who asked. Single use and short lived. */
@@ -260,6 +313,28 @@ export const financeTables = {
   })
     .index("by_company", ["companyId", "createdAt"])
     .index("by_account", ["accountId"]),
+
+  /**
+   * An Owner signing in with the Stripe account their company already has (convex/stripeSignIn.ts). The state in the address is
+   * kept only as its hash. What Stripe answered waits in `pending` until the Owner who started confirms the business. No token
+   * is ever kept. The row is deleted within the hour, or once Selestial's access to an account nobody kept is ended (two days at most).
+   */
+  stripeSignIns: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    livemode: v.boolean(),
+    stateHash: v.string(),
+    returnOrigin: v.optional(v.string()),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+    pending: v.optional(v.object({ accountId: v.string(), country: v.optional(v.string()), /** What Stripe said of it as the Owner came back. */ facts: stripeFactsValidator, confirmHash: v.string(), until: v.number() })),
+    /** Thrown away, and Selestial's access to the account still to be ended at Stripe: kept until it is, and asked again when a try is lost. */
+    ending: v.optional(v.object({ accountId: v.string(), tries: v.number() })),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_hash", ["stateHash"])
+    .index("by_waiting", ["pending.accountId"])
+    .index("by_confirm", ["pending.confirmHash"]),
 
   /**
    * The company's own Square account, authorized through Square OAuth by the Owner (docs/finance/square.md).
@@ -378,10 +453,17 @@ export const financeTables = {
     createdBy: v.optional(v.id("members")),
     /** The online booking this invoice collects for (convex/lib/booking/payments.ts). */
     bookingSessionId: v.optional(v.id("bookingSessions")),
+    /**
+     * A hold on the customer's card owns what is left to pay (convex/lib/finance/holds.ts). While this is here nothing else asks
+     * for the money: `amountRequested` is zero. scheduled: placed later. held: reserved. settling: the bank's answer is awaited.
+     */
+    protection: v.optional(v.object({ holdId: v.id("paymentHolds"), stage: v.union(v.literal("scheduled"), v.literal("held"), v.literal("settling")) })),
     /** A monthly invoice for a recurring plan: the visits it bills, so none of them is invoiced a second time on its own. */
     coveredJobIds: v.optional(v.array(v.id("jobs"))),
     /** Which line bills which covered visit, so a line taken off a draft frees its visit to be invoiced on its own. */
     coveredLines: v.optional(v.array(v.object({ lineId: v.string(), jobId: v.id("jobs") }))),
+    /** A service plan's later visit, or one of its months: which days it pays for (convex/servicePlans.ts billMonths). It lists no visits. */
+    servicePlan: v.optional(v.object({ planId: v.id("servicePlans"), month: v.optional(v.object({ from: v.string(), through: v.string() })) })),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
     /** A fixed monthly fee: the contract and calendar month it bills (convex/lib/commercial/feeDrafts.ts). It lists no visits. */
@@ -394,9 +476,12 @@ export const financeTables = {
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_issued", ["companyId", "issuedAt"])
+    // Every payment, refund and credit changes its invoice (ledger.ts recompute), so this finds whatever moved.
+    .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_due", ["companyId", "status", "dueAt"])
     .index("by_status_due", ["status", "dueAt"])
-    .index("by_publicId", ["publicId"]),
+    .index("by_publicId", ["publicId"])
+    .index("by_company_service_plan", ["companyId", "servicePlan.planId", "createdAt"]),
 
   /**
    * Money a customer paid, or started to pay. A card payment is created when the customer starts paying
@@ -451,6 +536,11 @@ export const financeTables = {
         feeCents: v.optional(v.number()),
         methodLabel: v.optional(v.string()),
         createTries: v.number(),
+        /**
+         * Paid on the booking page with Square's own card form instead of a link, because the card is also saved for a hold. The
+         * form's one-time token is here from the press until Square has answered for it; `tries` numbers the cards tried.
+         */
+        card: v.optional(v.object({ source: v.optional(v.string()), /** When this card was typed. */ at: v.optional(v.number()), tries: v.number(), asks: v.number(), customerId: v.optional(v.string()) })),
         /** Selestial closed the link (another payment settled the invoice, or it was replaced). */
         linkClosed: v.optional(v.boolean()),
         /** Other Square payments found on the same order, which need checking in Square. */
@@ -466,6 +556,14 @@ export const financeTables = {
         recordedBy: v.id("members"),
       }),
     ),
+    /**
+     * The customer's own permission this payment uses (paymentAuthorizations). On a payment they make themselves it saves
+     * the card for later; with `automatic`, Selestial charges the saved card and no customer is at the page.
+     */
+    authorizationId: v.optional(v.id("paymentAuthorizations")),
+    automatic: v.optional(v.boolean()),
+    /** This payment is the capture of a hold (convex/lib/finance/holds.ts), which is the only thing that settles it. */
+    holdId: v.optional(v.id("paymentHolds")),
     /** Why it failed or could not be confirmed, in words for a person. */
     problem: v.optional(v.string()),
     /** Refunds that went through, so the payment shows what is left to refund. */
@@ -495,6 +593,232 @@ export const financeTables = {
     // Payments that were ever disputed, read directly: a company's deletion check found an open dispute only among its
     // first 2,000 payments (platform review P5-012).
     .index("by_company_dispute", ["companyId", "dispute.status"]),
+
+  /**
+   * Credit a company owes a customer, to use on a booking (lib/booking/credit.ts). What is left is its amount less its uses;
+   * no total is stored, so none can drift.
+   */
+  customerCredits: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    cents: v.number(),
+    reason: v.string(),
+    source: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("referral"), referralId: v.id("referrals") })),
+    expiresAt: v.optional(v.number()),
+    /** Taken back by the Owner. What was already used stays used. */
+    withdrawn: v.optional(v.object({ at: v.number(), by: v.id("members") })),
+    createdAt: v.number(),
+  }).index("by_company_customer", ["companyId", "customerId"]),
+
+  /** Some of one credit, kept for one booking, then applied to its invoice or given back. */
+  creditUses: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    creditId: v.id("customerCredits"),
+    sessionId: v.id("bookingSessions"),
+    invoiceId: v.optional(v.id("invoices")),
+    cents: v.number(),
+    status: v.union(v.literal("reserved"), v.literal("applied"), v.literal("released")),
+    reservedUntil: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "sessionId"])
+    .index("by_company_invoice", ["companyId", "invoiceId"])
+    .index("by_status_until", ["status", "reservedUntil"]),
+
+  /**
+   * A customer's permission to charge the card they paid with again, for one booking's balance or one plan
+   * (autopay.ts). Paying a deposit is never this by itself: it is its own box, ticked beside these exact words. Holds
+   * Stripe's ids for the customer and the card on the company's own account, never a card number.
+   */
+  paymentAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** What it covers. Nothing else is ever charged with it. */
+    scope: v.union(v.object({ kind: v.literal("booking"), sessionId: v.id("bookingSessions") }), v.object({ kind: v.literal("plan"), sessionId: v.id("bookingSessions"), planId: v.optional(v.id("servicePlans")) }), /** A visit the office booked: agreed to on a private page (convex/protect.ts). */ v.object({ kind: v.literal("invoice"), invoiceId: v.id("invoices"), sessionId: v.optional(v.id("bookingSessions")) })),
+    /**
+     * They agreed to a temporary hold before the visit, in these words. Absent on a permission that only covers a charge after
+     * it, which is never read as this. `termsHash` covers the words and everything they are for: the company, customer, quote,
+     * currency, payment account and version of the company's rules.
+     */
+    hold: v.optional(v.object({ leadHours: leadHoursValidator, termsHash: v.string(), policyVersion: v.number(), currency: v.literal("usd"), quoteHash: v.optional(v.string()), companyName: v.string(), customerName: v.string() })),
+    /** The words the customer ticked, and their hash. */
+    words: v.string(),
+    wordsHash: v.string(),
+    /** The most one charge may be. More than this is asked for with a pay link instead. */
+    maxCents: v.number(),
+    /** A plan's first invoice, when what is left of it is another amount. */
+    firstMaxCents: v.optional(v.number()),
+    /** pending: the payment that saves the card hasn't arrived. unavailable: Stripe didn't save the card. */
+    status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("unavailable")),
+    /** The card, at the provider that keeps it: one of these two. */
+    stripe: v.optional(v.object({ accountId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), paymentMethodId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
+    /** Only ever for a hold (lib/finance/holdAccount.ts). */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), merchantId: v.string(), locationId: v.string(), livemode: v.boolean(), customerId: v.optional(v.string()), cardId: v.optional(v.string()), methodLabel: v.optional(v.string()) })),
+    grantedAt: v.number(),
+    /** When its next charge should be looked at. Set by a completed visit or a plan's date, cleared once it is settled. */
+    collectAt: v.optional(v.number()),
+    /** The invoice that look is for. */
+    collectInvoiceId: v.optional(v.id("invoices")),
+    stopped: v.optional(v.object({ at: v.number(), by: v.union(v.literal("customer"), v.id("members")) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_session", ["companyId", "scope.sessionId"])
+    .index("by_company_plan", ["companyId", "scope.planId"])
+    .index("by_company_scope_invoice", ["companyId", "scope.invoiceId"])
+    .index("by_collect", ["collectAt"]),
+
+  /**
+   * Money a customer agreed to have reserved before a visit (docs/finance/payment-protection.md): one row for one visit and the
+   * invoice that bills it. It never counts as received. Written only by convex/lib/finance/holds.ts.
+   */
+  paymentHolds: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** The visit. Its times below are the ones this revision was planned for. */
+    jobId: v.id("jobs"),
+    /** The invoice it is collected on. A later visit of a plan gets one when its hold is due. */
+    invoiceId: v.optional(v.id("invoices")),
+    /** The permission in use. A customer who agrees again replaces it. */
+    authorizationId: v.id("paymentAuthorizations"),
+    state: holdStateValidator,
+    /** Goes up when the visit moves or a new hold is wanted for it. Work planned for an older one does nothing. */
+    revision: v.number(),
+    leadHours: leadHoursValidator,
+    visitStartsAt: v.number(),
+    visitEndsAt: v.number(),
+    /** When the first try is due. */
+    dueAt: v.number(),
+    currency: v.literal("usd"),
+    provider: v.union(v.literal("stripe"), v.literal("square")),
+    /** Stripe's account, or Square's merchant. */
+    accountId: v.string(),
+    livemode: v.boolean(),
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string() })),
+    /** The provider's reservation, and what it said about it last. */
+    intentId: v.optional(v.string()),
+    authorizedCents: v.optional(v.number()),
+    capturableCents: v.optional(v.number()),
+    capturedCents: v.optional(v.number()),
+    captureBefore: v.optional(v.number()),
+    methodLabel: v.optional(v.string()),
+    /** When the provider last confirmed what is written here. */
+    checkedAt: v.optional(v.number()),
+    /** Tries to place it, for this revision. */
+    attempts: v.number(),
+    firstTryAt: v.optional(v.number()),
+    lastTryAt: v.optional(v.number()),
+    refusal: v.optional(refusalValidator),
+    problem: v.optional(v.string()),
+    /** Why it may not be collected now, beside its state. */
+    block: v.optional(v.object({ reason: blockValidator, at: v.number() })),
+    /** The one request to the provider in flight. While it is here nothing else starts. */
+    operationId: v.optional(v.id("holdOperations")),
+    /** A person chose to let it go, and why. It is not placed again by itself. */
+    letGo: v.optional(v.object({ at: v.number(), by: v.optional(v.id("members")), reason: v.string(), thenAsk: v.boolean() })),
+    /** Somebody with the authority said the visit goes ahead without protection. It moves no money. */
+    goAhead: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string(), risk: v.string() })),
+    /** The payment that is its capture. */
+    paymentId: v.optional(v.id("payments")),
+    /** When it has to be looked at next. Every row that still needs something has one. */
+    nextActionAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_invoice", ["companyId", "invoiceId"])
+    .index("by_company_job", ["companyId", "jobId"])
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_state", ["companyId", "state", "visitStartsAt"])
+    .index("by_authorization", ["authorizationId"])
+    .index("by_intent", ["intentId"])
+    .index("by_next", ["nextActionAt"]),
+
+  /** One request to the provider about a hold: written before it is asked, under one key for every try, and kept. */
+  holdOperations: defineTable({
+    companyId: v.id("companies"),
+    holdId: v.id("paymentHolds"),
+    kind: v.union(v.literal("authorize"), v.literal("capture"), v.literal("release")),
+    /** The hold's revision it was for. */
+    revision: v.number(),
+    amountCents: v.number(),
+    /** pending: to be asked. unknown: asked, and the answer was lost. done, refused: the provider answered. */
+    status: v.union(v.literal("pending"), v.literal("unknown"), v.literal("done"), v.literal("refused")),
+    /** The customer approves this one themselves, on their page. */
+    onSession: v.optional(v.boolean()),
+    requestKey: v.string(),
+    accountId: v.string(),
+    livemode: v.boolean(),
+    intentId: v.optional(v.string()),
+    /** Who may answer for it now: a worker that lost its turn is ignored. */
+    lease: v.number(),
+    leaseUntil: v.number(),
+    tries: v.number(),
+    problem: v.optional(v.string()),
+    /** The Owner or member who asked, when it wasn't the system. */
+    by: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_hold", ["companyId", "holdId", "createdAt"])
+    .index("by_status_lease", ["status", "leaseUntil"]),
+
+  /**
+   * One card form a customer opened: to save a card with nothing due today, to change the one a hold uses, or to approve a hold
+   * their bank asked about. Stripe draws the form; Selestial keeps Stripe's ids and never a card number.
+   */
+  cardForms: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    /** What the card is for: a booking still being made, or a hold that exists. */
+    sessionId: v.optional(v.id("bookingSessions")),
+    holdId: v.optional(v.id("paymentHolds")),
+    authorizationId: v.id("paymentAuthorizations"),
+    kind: v.union(v.literal("save"), v.literal("approve")),
+    /** For `approve`: the request to the provider this form finishes. */
+    operationId: v.optional(v.id("holdOperations")),
+    clientKey: v.string(),
+    status: v.union(v.literal("open"), v.literal("done"), v.literal("failed"), v.literal("closed")),
+    accountId: v.string(),
+    livemode: v.boolean(),
+    /**
+     * Square's form gives the page a one-time token, which only this business can use and only once. It is here from the press
+     * until Square has answered for it, and `tries` numbers the cards tried, each asked for under its own key.
+     */
+    square: v.optional(v.object({ connectionId: v.id("squareConnections"), locationId: v.string(), customerId: v.optional(v.string()), source: v.optional(v.string()), tries: v.number(), asks: v.number() })),
+    stripeCustomerId: v.optional(v.string()),
+    /** Stripe's SetupIntent, or the hold's PaymentIntent. */
+    intentId: v.optional(v.string()),
+    /** Only while the form is open. */
+    clientSecret: v.optional(v.string()),
+    createTries: v.number(),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_session", ["companyId", "sessionId", "createdAt"])
+    .index("by_hold", ["holdId", "createdAt"])
+    .index("by_intent", ["intentId"])
+    .index("by_status_updated", ["status", "updatedAt"]),
+
+  /** A private page for one customer and one visit's payment (convex/protect.ts). It ends by itself and can be taken back. */
+  protectionLinks: defineTable({
+    companyId: v.id("companies"),
+    customerId: v.id("customers"),
+    invoiceId: v.id("invoices"),
+    /** 128 random bits. With the deployment's secret it makes the link, which is never stored. */
+    publicId: v.string(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    createdBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+  })
+    .index("by_publicId", ["publicId"])
+    .index("by_company_invoice", ["companyId", "invoiceId", "createdAt"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({
@@ -629,7 +953,7 @@ export const financeTables = {
   /**
    * A payment to a cleaner, for one or more approved earnings. Recorded by the Owner: "started" when the
    * money is on its way (a transfer sent, a check handed over, payroll run), "paid" only when they
-   * confirm it arrived. Selestial does not move this money.
+   * confirm it arrived. An approved ACH run uses the company’s Stripe account.
    */
   teamPayments: defineTable({
     companyId: v.id("companies"),
@@ -653,13 +977,33 @@ export const financeTables = {
     /** The release batch this payment was reviewed in (convex/payRelease.ts). Absent for a payment recorded on its own. */
     batchId: v.optional(v.id("payReleaseBatches")),
     /**
-     * Sent through a payout provider rather than paid outside Selestial. Only the test adapter exists: no live
-     * provider can send a company's money to its cleaners today (docs/cleaners/02-onboarding-and-release.md).
+     * Sent through a payout provider rather than paid outside Selestial. Only opaque provider IDs are stored.
      * `operationKey` is fixed before any call and used for every try, so a retry can never pay twice.
      */
     provider: v.optional(
       v.object({
-        adapter: v.literal("test"),
+        adapter: v.union(v.literal("test"), v.literal("stripe_ach"), v.literal("stripe_connect")),
+        /** For stripe_connect: the contractor's own Stripe account, as it was when the Owner approved. */
+        connect: v.optional(v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), last4: v.string() })),
+        ach: v.optional(v.object({
+          mode: v.union(v.literal("test"), v.literal("live")), account: v.string(),
+          recipient: v.string(), bank: v.string(), preference: v.string(), reserveCents: v.number(),
+          /** The bank account the Owner saw when approving. A different one behind the same method stops the transfer. */
+          last4: v.optional(v.string()),
+        })),
+        achStatus: v.optional(v.string()),
+        /** What Stripe last said, checked against this payment: only "posted" has left the company's account. */
+        achState: v.optional(v.union(v.literal("pending"), v.literal("posted"), v.literal("review"), v.literal("canceled"))),
+        /** It left the account at some point, so a later cancellation is a return, not a payment never sent. */
+        posted: v.optional(v.boolean()),
+        /** Why it stopped, as a code (lib/finance/achWords.ts). Never Stripe's own text. */
+        failureCode: v.optional(v.string()),
+        /** Stripe's estimate when it accepted the payout. The actual charge comes from the company's Stripe statement. */
+        estimatedFeeCents: v.optional(v.number()),
+        /** When Stripe's list was last searched for a lost answer, and whether every payout on it could be read. */
+        searched: v.optional(v.object({ at: v.number(), complete: v.boolean() })),
+        attempts: v.optional(v.number()),
+        leaseUntil: v.optional(v.number()),
         operationKey: v.string(),
         state: payoutStateValidator,
         ref: v.optional(v.string()),
@@ -674,6 +1018,7 @@ export const financeTables = {
     .index("by_company_status", ["companyId", "status", "createdAt"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "createdAt"])
     .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_payout", ["companyId", "provider.state"])
     .index("by_operation", ["provider.operationKey"]),
 
   /**
@@ -685,7 +1030,8 @@ export const financeTables = {
     companyId: v.id("companies"),
     cleanerId: v.id("cleaners"),
     earningIds: v.array(v.id("earnings")),
-    category: v.union(v.literal("disputed_amount"), v.literal("verification"), v.literal("other")),
+    /** returned_payment is made by Selestial when a bank transfer comes back: owed again, but never sent again until reviewed. */
+    category: v.union(v.literal("disputed_amount"), v.literal("verification"), v.literal("other"), v.literal("returned_payment")),
     reason: v.string(),
     reviewerId: v.id("members"),
     /** The day it must be looked at again, on the company's clock. */
@@ -701,11 +1047,14 @@ export const financeTables = {
   /** One reviewed release: the recipients and amounts exactly as the Owner approved them, and how they are paid. */
   payReleaseBatches: defineTable({
     companyId: v.id("companies"),
-    route: v.union(v.literal("outside"), v.literal("test_provider")),
+    route: v.union(v.literal("outside"), v.literal("test_provider"), v.literal("live_provider"), v.literal("connect")),
+    reserveCents: v.optional(v.number()),
+    /** For a run paid over Stripe Connect: the one charge to the company's bank, and where its money is (convex/connectPay.ts). */
+    collection: v.optional(connectCollectionValidator),
     period: v.object({ from: v.string(), to: v.string() }),
     recipients: v.array(v.object({ cleanerId: v.id("cleaners"), paymentId: v.id("teamPayments"), amountCents: v.number(), operationKey: v.string() })),
     totalCents: v.number(),
-    feesCents: v.number(),
+    feesCents: v.optional(v.number()),
     currency: v.literal("usd"),
     /** When it is to be submitted (not when money arrives). */
     scheduledFor: v.number(),
@@ -715,9 +1064,214 @@ export const financeTables = {
     clientKey: v.string(),
     status: v.union(v.literal("scheduled"), v.literal("submitted"), v.literal("canceled")),
     canceled: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
+    /** What was asked for under this clientKey, so the key can never be reused for a different run. */
+    request: v.optional(v.string()),
+    /** For company-funded ACH: the account and deployment the run was approved against. */
+    source: v.optional(v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), deployment: v.string() })),
+    /** When the funding check passed and sending began, and the cleared balance it saw. */
+    startedAt: v.optional(v.number()),
+    availableCents: v.optional(v.number()),
+    /** How many times the funding check was started. A worker that died before sending anything is safe to repeat. */
+    checks: v.optional(v.number()),
+    /** Selestial stopped the whole run before any transfer was requested. */
+    stopped: v.optional(v.object({ code: v.string(), at: v.number(), shortfallCents: v.optional(v.number()) })),
+    /**
+     * Ended before all of it was sent: nothing in it can be requested from the moment this is written. Each unsent
+     * payment is then put back as this says, a few at a time, so a large run never outgrows one transaction.
+     */
+    undo: v.optional(v.object({ state: v.union(v.literal("canceled"), v.literal("failed")), reason: v.string(), code: v.optional(v.string()), by: v.optional(v.id("members")), at: v.number() })),
+    /** Opened by recurring autopay under this exact authorization, for this payday. Absent: an Owner released it. */
+    autopay: v.optional(v.object({ autopayId: v.id("payAutopays"), authorizationId: v.id("payAutopayAuthorizations"), revision: v.number(), dueOn: v.string() })),
+    /** What Stripe actually charged for this run, entered from the company's Stripe statement. Absent: not known. */
+    actualFees: v.optional(v.object({ cents: v.number(), reference: v.string(), by: v.id("members"), at: v.number() })),
   })
     .index("by_company_clientKey", ["companyId", "clientKey"])
-    .index("by_company_approved", ["companyId", "approvedAt"]),
+    .index("by_company_status", ["companyId", "status", "scheduledFor"])
+    .index("by_company_approved", ["companyId", "approvedAt"])
+    .index("by_collection", ["collection.state", "collection.nextAt"])
+    .index("by_charge", ["collection.charge"]),
+
+  /**
+   * Recurring autopay, one per company: where it stands and the next payday. `nextAt` is indexed, so a payday is found
+   * however long the plan has run. What was agreed to is in payAutopayAuthorizations, never here.
+   */
+  payAutopays: defineTable({
+    companyId: v.id("companies"),
+    status: v.union(v.literal("active"), v.literal("paused"), v.literal("canceled"), v.literal("ended")),
+    authorizationId: v.id("payAutopayAuthorizations"),
+    revision: v.number(),
+    /** The next payday on the company's calendar, and its moment. Absent unless active. */
+    nextOn: v.optional(v.string()),
+    nextAt: v.optional(v.number()),
+    /** The payday the Owner asked to skip. */
+    skipOn: v.optional(v.string()),
+    /** Why it is paused, as a code, and who paused it when a person did. */
+    paused: v.optional(v.object({ code: v.string(), at: v.number(), by: v.optional(v.id("members")) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_status_next", ["status", "nextAt"]),
+
+  /**
+   * What an Owner agreed to, word for word. Written once and never changed: an edit or a resume is a new revision. Only
+   * these contractors, at these banks, up to these amounts, from this account.
+   */
+  payAutopayAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    revision: v.number(),
+    cadence: v.union(v.literal("weekly"), v.literal("biweekly"), v.literal("monthly")),
+    firstOn: v.string(),
+    time: v.string(),
+    timezone: v.string(),
+    endOn: v.optional(v.string()),
+    /** Work through the end of the day before each payday, approved by its moment. */
+    cutoff: v.literal("prior_day"),
+    contractors: v.array(v.object({ cleanerId: v.id("cleaners"), capCents: v.number(), binding: v.string(), last4: v.string() })),
+    /** The most one run may need, buffers included. */
+    runLimitCents: v.number(),
+    reserveCents: v.number(),
+    currency: v.literal("usd"),
+    source: v.object({ mode: v.union(v.literal("test"), v.literal("live")), account: v.string(), deployment: v.string() }),
+    words: v.array(v.string()),
+    approvedBy: v.id("members"),
+    approvedAt: v.number(),
+    bindsTo: v.string(),
+    clientKey: v.string(),
+  })
+    .index("by_company_revision", ["companyId", "revision"])
+    .index("by_company_clientKey", ["companyId", "clientKey"]),
+
+  /** What happened on each payday, once. A payday is its moment: one with a row is never worked again. */
+  payAutopayRuns: defineTable({
+    companyId: v.id("companies"),
+    autopayId: v.id("payAutopays"),
+    authorizationId: v.id("payAutopayAuthorizations"),
+    revision: v.number(),
+    dueOn: v.string(),
+    dueAt: v.number(),
+    outcome: v.union(v.literal("released"), v.literal("empty"), v.literal("skipped"), v.literal("blocked"), v.literal("missed")),
+    code: v.optional(v.string()),
+    /** For a payday over a limit: what it would have needed, and the limit. */
+    neededCents: v.optional(v.number()),
+    limitCents: v.optional(v.number()),
+    /** Authorized contractors who were owed something this payday didn't pay, and why. */
+    leftOut: v.array(v.object({ cleanerId: v.id("cleaners"), code: v.string(), cents: v.number() })),
+    batchId: v.optional(v.id("payReleaseBatches")),
+    totalCents: v.optional(v.number()),
+    at: v.number(),
+  })
+    .index("by_autopay_due", ["autopayId", "dueAt"])
+    .index("by_company_due", ["companyId", "dueOn"]),
+
+  /**
+   * Company-funded ACH, one row per company: which funding check or transfer is happening now. One at a time, so two
+   * runs can never spend the same balance and every balance is read after the transfer before it was answered. A
+   * worker that dies loses the lane when `until` passes; `token` stops it acting if it comes back late.
+   */
+  achLanes: defineTable({
+    companyId: v.id("companies"),
+    work: v.union(v.string(), v.null()),
+    token: v.number(),
+    until: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /** The last answer about the company's own Stripe balance. "unavailable" keeps no figure: a balance is never guessed. */
+  achBalances: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    account: v.string(),
+    status: v.union(v.literal("ok"), v.literal("unavailable")),
+    availableCents: v.optional(v.number()),
+    inboundPendingCents: v.optional(v.number()),
+    outboundPendingCents: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    checkedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /**
+   * What Stripe says about paying each contractor by ACH, for the exact recipient, bank method and pay preference it was
+   * asked about. A different one of any of these needs a new answer. Only the bank account's last four digits are kept.
+   */
+  achEnrollments: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    binding: v.string(),
+    status: v.union(v.literal("verified"), v.literal("blocked"), v.literal("unavailable")),
+    code: v.optional(v.string()),
+    last4: v.optional(v.string()),
+    checkedAt: v.number(),
+  }).index("by_company_cleaner", ["companyId", "cleanerId"]),
+
+  /**
+   * The company bank contractor pay is charged to, authorized by an Owner on Stripe's own page (convex/connectPay.ts).
+   * Opaque Stripe IDs, the bank's name and its last four digits. Never an account or routing number.
+   */
+  connectBanks: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    customer: v.optional(v.string()),
+    /** choosing: Stripe's page was opened. ready: can be charged for a run an Owner approves. stopped: it can't, and `problem` says why. */
+    status: v.union(v.literal("choosing"), v.literal("ready"), v.literal("stopped")),
+    problem: v.optional(v.string()),
+    /** Contractors were paid from a charge the bank later took back. Nothing new runs until an operator records it settled. */
+    owedCents: v.optional(v.number()),
+    /** What Stripe charged for this company's refused charges, and for a month no run had paid for, added to its next run. Set aside while a run carries it. */
+    feesDueCents: v.optional(v.number()),
+    bank: v.optional(v.object({ id: v.string(), mandate: v.string(), last4: v.string(), name: v.string(), addedBy: v.id("members"), addedAt: v.number() })),
+    page: v.optional(v.object({ session: v.optional(v.string()), url: v.optional(v.string()), expiresAt: v.optional(v.number()), openedBy: v.id("members") })),
+    attempt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_owed", ["owedCents"]),
+
+  /**
+   * A company's own Stripe account, that its contractors are paid from (convex/ownStripe.ts). One row per company. The
+   * restricted key is sealed the moment it arrives and bound to this company and account; only a server action opens it.
+   */
+  companyStripes: defineTable({
+    companyId: v.id("companies"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    /** Which Stripe account the key belongs to, without "acct_". */
+    account: v.string(),
+    sealedKey: v.string(),
+    /** The key's last four characters, to tell it apart in Stripe. */
+    hint: v.string(),
+    /** checking: Stripe is being asked. ready: it can be used. stopped: it can't, and `problem` says why. */
+    status: v.union(v.literal("checking"), v.literal("ready"), v.literal("stopped")),
+    problem: v.optional(v.string()),
+    /** What could be paid out when Stripe was last asked. */
+    availableCents: v.optional(v.number()),
+    checkedAt: v.optional(v.number()),
+    /** A later key or check makes an earlier check's answer worthless. */
+    attempt: v.number(),
+    connectedBy: v.id("members"),
+    connectedAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_account", ["account"]),
+
+  /** A contractor's own Stripe payout account for one company. Stripe holds who they are, their bank and their tax details. */
+  connectPayees: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    mode: v.union(v.literal("test"), v.literal("live")),
+    /** The company's own Stripe account it was made in. Absent: Selestial's. It can be paid only from there. */
+    home: v.optional(v.string()),
+    account: v.optional(v.string()),
+    status: v.union(v.literal("started"), v.literal("ready"), v.literal("blocked")),
+    code: v.optional(v.string()),
+    last4: v.optional(v.string()),
+    page: v.optional(v.object({ url: v.string(), expiresAt: v.number() })),
+    /** The months ("2027-03") whose $2 this company has been charged for them, by which run, and whether they were really paid in it. */
+    months: v.optional(v.array(v.object({ month: v.string(), batchId: v.id("payReleaseBatches"), paid: v.boolean() }))),
+    askedAt: v.number(),
+    checkedAt: v.optional(v.number()),
+  })
+    .index("by_company_cleaner", ["companyId", "cleanerId"])
+    .index("by_account", ["account"]),
 
   /** When the Owner wants to be reminded to review and pay the team. A reminder never submits anything. */
   payReleaseSettings: defineTable({
@@ -916,6 +1470,7 @@ export const financeTables = {
     createdAt: v.number(),
   })
     .index("by_company_sha", ["companyId", "sha256"])
+    .index("by_reading", ["reading.state", "createdAt"])
     .index("by_storage", ["storageId"]),
 
   /**
@@ -963,7 +1518,9 @@ export const financeTables = {
     reason: v.string(),
     /** The refund this credit came with, when it did. */
     refundId: v.optional(v.id("refunds")),
-    by: v.id("members"),
+    /** The customer's own credit, used on an online booking. No member added it. */
+    customerCredit: v.optional(v.boolean()),
+    by: v.optional(v.id("members")),
     at: v.number(),
     reversed: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
   })

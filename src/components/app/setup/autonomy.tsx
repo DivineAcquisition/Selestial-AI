@@ -19,7 +19,7 @@ import type { OutcomeId } from "../../../../convex/lib/setup/outcomes";
 
 const CHOICES = [
   { name: "Ask me first", example: "Sales writes the reply. You read it, then send, change or skip it." },
-  { name: "Act and notify me", example: "Dispatch sends the reminder, and you get a note saying it did." },
+  { name: "Act and notify me", example: "Dispatch sends the reminder, and it is in your daily recap." },
   { name: "Act automatically", example: "Recruiter emails the application link. You can see it in Activity." },
 ];
 

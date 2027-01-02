@@ -10,17 +10,15 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, lineAction, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, PlaybookWaiting, type PlaybookFlow, type PlaybookSection } from "@/components/app/agentic";
+import { Notice } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { SaveBar } from "@/components/app/settings/save-bar";
 import { MoneyField, NumberField } from "@/components/ui/fields";
 import { changeLines, type ChangeField } from "@/lib/app/agentic";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { Headline, onVioletQuiet } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
-import { AlertTriangle, ArrowUpRight, BellRing, CheckCircle2, ClipboardList, Hand, HistoryIcon, Mail, MessagesSquare, PauseCircleIcon, Play, Workflow as WorkflowIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AlertTriangle, ArrowUpRight, BellRing, CheckCircle2, ClipboardList, Hand, HistoryIcon, Mail, MessagesSquare, Workflow as WorkflowIcon } from "@/components/icons";
 import { CheckboxRow, Select, SwitchRow } from "@/components/ui/selection";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
@@ -140,7 +138,7 @@ function CarePreview({ tone, signature, companyName }: { tone: Voice["tone"]; si
   const first: Voice = { tone, sender: companyName, clientName: "Dana Lee", first: true };
   const options = [{ label: "Just the next visit (Friday)" }, { label: "Every visit from now on" }];
   const text = compose(first, `Got it. Should that apply ${numbered(options)}? Reply with the number.`);
-  const handOff = compose({ ...first, first: false }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
+  const handOff = compose({ ...first, first: false, channel: "email" }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
   const email = signature.trim() ? `${handOff}\n\n${signature.trim()}` : handOff;
   return (
     <div className="mt-4 grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
@@ -165,7 +163,7 @@ function requestFlow(draft: Draft): PlaybookFlow {
       { id: "update", kind: "message", when: `Every ${hours} hours`, title: "The client hears where it stands", summary: "Only while it’s really with the team, at most four times." },
       { id: "you", kind: "person", when: "Then", title: "It comes to you", summary: "A refund, a late change, anything Care has no way to do, or a request still open after its last update." },
     ],
-    action: <a href="#voice" className={onVioletQuiet}>Change the timing</a>,
+    action: <a href="#voice" className={lineAction}>Change the timing</a>,
   };
 }
 
@@ -173,8 +171,6 @@ export function CareSetupScreen() {
   const { companyId, name: companyName } = useCompany();
   const view = useStableQuery(api.clientCare.setup, { companyId });
   const save = useMutation(api.clientCare.saveSetup);
-  const pause = useMutation(api.companies.pauseAgent);
-  const resume = useMutation(api.companies.resumeAgent);
   const { busy, error, run } = useRun();
   // Edits are kept apart from what is saved: until someone changes a field, the form shows the saved settings.
   const [edited, setDraft] = useState<Draft | null>(null);
@@ -183,15 +179,7 @@ export function CareSetupScreen() {
   const draft = edited ?? (view ? draftOf(view) : null);
 
   if (!view || !draft) {
-    return (
-      <>
-        <Headline over="Playbook" title="When a client writes" />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Care’s Playbook">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl" />
-        </div>
-      </>
-    );
+    return <PlaybookWaiting agent="customer-care" />;
   }
   const edit = view.canEdit;
   const dirty = edited !== null && JSON.stringify(edited) !== JSON.stringify(draftOf(view));
@@ -301,7 +289,7 @@ export function CareSetupScreen() {
               Business texting
             </Link>{" "}
             ·{" "}
-            <Link href="/app/settings/integrations?tool=gmail" className="font-medium text-brand-300 hover:underline">
+            <Link href="/app/settings/connected-apps?tool=gmail" className="font-medium text-brand-300 hover:underline">
               Connected inbox
             </Link>
           </p>
@@ -343,18 +331,10 @@ export function CareSetupScreen() {
   return (
     <>
       <div className="grid gap-5">
-        {view.agent.reason ? <Readiness ready={false} words={view.agent.reason} /> : null}
-        <PlaybookSections
+        <PlaybookSections agent="customer-care"
           sections={sections}
-          label="Care Playbook"
-          actions={
-            edit ? (
-              <Button variant="outline" loading={busy} onClick={() => run(() => (view.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
-                {view.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-                {view.agent.paused ? "Resume Care" : "Pause Care"}
-              </Button>
-            ) : null
-          }
+         
+          status={view.agent.reason ? <Notice tone="warning">{view.agent.reason}</Notice> : null}
           how={
             <HowItWorks
               does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Revenue, and keeps the client updated"]}

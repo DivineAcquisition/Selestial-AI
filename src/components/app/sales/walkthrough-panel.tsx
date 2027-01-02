@@ -10,6 +10,7 @@ import { Mic, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { InputNotice } from "@/lib/app/request-error";
 import { Select } from "@/components/ui/selection";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -32,7 +33,7 @@ function SuggestionRow({ item, readingId }: { item: Suggestion; readingId: Id<"w
   const answer = count?.kind === "number" ? Number(value.replace(/,/g, "")) : value.trim();
   const send = (use: boolean) => void run(() => decide({ companyId, readingId, index: item.index, use, ...(use ? { value: answer } : {}) }));
   return (
-    <li className="grid gap-2 rounded-xl border border-border bg-card p-3">
+    <li className="grid gap-2 rounded-xl white-box p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-medium text-strong">{item.label}</span>
         {item.decided ? <Chip tone={item.decided.used ? "success" : "neutral"}>{item.decided.used ? `Used: ${item.decided.value}` : "Set aside"}</Chip> : item.conflict ? <Chip tone="warning">Two answers found</Chip> : null}
@@ -167,7 +168,7 @@ function Transcript({ dictation }: { dictation: NonNullable<View["dictation"]> }
   const { busy, error, run } = useRun();
   const [text, setText] = useState(dictation.transcript ?? "");
   return (
-    <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
+    <div className="grid gap-2 rounded-xl white-box p-3">
       <label className="grid gap-1.5 text-sm">
         <span className="font-medium text-strong">What you said</span>
         <textarea className={fieldClass("min-h-24 py-2")} value={text} onChange={(e) => setText(e.target.value)} />
@@ -197,6 +198,7 @@ export function WalkthroughPanel({ assessmentId }: { assessmentId: Id<"assessmen
   const read = useMutation(api.commercialReading.read);
   const { busy, error, run } = useRun();
   const [typed, setTyped] = useState<string | null>(null);
+  if (view === undefined) return <Skeleton className="h-32 rounded-lg" />;
   if (!view) return null;
   const notes = typed ?? view.notes;
   const saveNotes = async () => {

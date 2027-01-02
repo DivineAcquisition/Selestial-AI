@@ -5,7 +5,7 @@
  * the way Selestial's checkouts are: three short lines of what Recruiter does, the order summary ($0.00 due today), the
  * payment method, one line about the $1 authorization, and one button.
  *
- * The plan is Recruiter Free ($0 a month). Recruiter's paid plan ($49 a month) is only ever an upgrade the Owner
+ * The plan is Recruiter Free ($0 a month). Recruiter's paid plan ($69 a month) is only ever an upgrade the Owner
  * chooses later: nothing here starts a paid plan or schedules one.
  *
  * The payment method:
@@ -140,7 +140,7 @@ export function FreeStartPaywall({ companyId, monthlyCents, freeCredits, card = 
             ) : method === "consent" && onFile ? (
               <>
                 <MethodRow card={onFile} />
-                <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm">
+                <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm">
                   <p className="text-strong">
                     Billing charges your default payment method. A card you add here becomes the default for {DEFAULT_CARD_USES}, in place of {methodName(onFile)}.
                   </p>

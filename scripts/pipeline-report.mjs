@@ -57,6 +57,8 @@ export function ciReport({ run, jobs, needs = {}, history = [] }) {
     stage("Dependencies", setupSteps, "longest Node + node_modules setup"),
     stage("Validation", asRows(VALIDATION_JOBS.flatMap((name) => byName(name))), "lint and both type checks, in parallel"),
     stage("Tests", asRows(byName(/^Tests \(\d+\/\d+\)$/)), "longest test shard"),
+    stage("Browser journeys", asRows(byName(/^Browser journeys \(/)), "longest shard of the owner's and the customer's journeys"),
+    stage("First day", asRows(byName(/^A new owner's first day/)), "the built app, sign-up and backend, start to finish"),
     stage("Compilation", asRows(byName("Build (deploys nothing) and smoke")), "site build and smoke"),
   ];
   const total = release ? seconds(run.run_started_at ?? run.created_at, release.completed_at) : null;

@@ -26,6 +26,9 @@ export function approvedAnswer(questions: string[], answers: Pick<SalesSettings[
   return null;
 }
 
+/** A "thanks" or an "ok" and nothing more: it asks for nothing, so nobody is asked to answer it. */
+export const isAcknowledgement = (text: string): boolean => /^(?:(?:ok(?:ay)?|k|thanks?|thank you|thx|ty|so much|very much|great|perfect|awesome|got it|cool|yes|yep|yeah|sure|sounds good|looks good|will do|you too|have a (?:great|good|nice) (?:day|one|weekend|evening))[\s,.!]*)+$/i.test(text.trim());
+
 /** What `reminderProblem` reads: the opportunity, the reminder and the current quote, as they are at that moment. */
 export type ReminderFacts = {
   stage: Stage;

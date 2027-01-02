@@ -13,6 +13,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { Logo } from "@/components/brand/logo";
 import { InboxLine, PayRing, PeopleLine, TermsDrawing } from "@/components/art/hiring";
 import { KindDrawing } from "@/components/art/kinds";
@@ -27,7 +28,7 @@ import { More, SetupLine } from "@/components/app/setup/frame";
 import { FromSite, KnownValue, StepHeading } from "@/components/app/setup/steps";
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
 import { useWebsite, WebsiteScreen, type Website } from "@/components/app/setup/website";
-import { ArrowLeft, ArrowRight, Check, Lightbulb, LoaderCircle, Mail, Minus, PenLine, Plus } from "@/components/icons";
+import { ArrowLeft, ArrowRight, Check, Lightbulb, LoaderCircle, Minus, PenLine, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -332,7 +333,7 @@ function Flow({ state, details, facts, notice }: { state: Live; details: Details
               />
             ) : at === "inbox" && !state.checklist.inbox.connected ? (
               <Button variant="primary" size="lg" className="min-h-12 sm:min-w-44" onClick={connect} loading={busy}>
-                <Mail aria-hidden />
+                <IntegrationMark id="gmail" size="xs" />
                 {state.checklist.inbox.attention ? "Reconnect Gmail" : "Connect Gmail"}
               </Button>
             ) : (
@@ -620,7 +621,7 @@ function DutiesScreen({ answers, set, suggested, own }: Edit & { suggested: stri
         <span className="relative z-10 mx-auto flex w-fit rounded-full bg-card" style={{ boxShadow: `0 0 0 3px ${THREAD.recruiter}` }}>
           <AgentAvatar agent="recruiter" size="md" />
         </span>
-        <div className="relative -mt-5 grid gap-3 rounded-3xl border border-border bg-card px-4 pt-9 pb-4 shadow-(--panel-shadow) sm:px-7 sm:pb-6">
+        <div className="relative -mt-5 grid gap-3 rounded-3xl white-box px-4 pt-9 pb-4 shadow-(--panel-shadow) sm:px-7 sm:pb-6">
           {fromRecruiter ? (
             <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-brand-300">
               <Lightbulb className="size-3.5" aria-hidden /> Suggested by Recruiter
@@ -710,7 +711,7 @@ function InboxScreen({ state, returned }: { state: Live; returned: URLSearchPara
       />
       {pending ? <div className="mx-auto w-full max-w-2xl"><ConfirmInbox token={pending} /></div> : null}
       {problem ? (
-        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong">
+        <p role="alert" className="mx-auto max-w-2xl rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           {problem}
         </p>
       ) : null}
@@ -803,7 +804,7 @@ function ReviewScreen({ state, details, kept, revise }: { state: Live; details: 
             <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: THREAD.recruiter, opacity: 0.55 }} />
             <button type="button" onClick={() => setShown(row.key)} className="group grid w-full justify-items-center px-1.5 text-center focus-visible:outline-none sm:px-4">
               <span className="mx-auto h-5 w-1" style={{ background: THREAD.recruiter, opacity: 0.55 }} aria-hidden />
-              <span className="grid w-full content-start gap-2 rounded-2xl border border-border bg-card px-3 py-5 shadow-(--panel-shadow) transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transition-none sm:gap-2.5 sm:px-5 sm:py-7" aria-hidden>
+              <span className="grid w-full content-start gap-2 rounded-2xl white-box px-3 py-5 shadow-(--panel-shadow) transition-transform group-hover:-translate-y-1 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand-500 motion-reduce:transition-none sm:gap-2.5 sm:px-5 sm:py-7" aria-hidden>
                 {[70, 96, 84, 100, 62].map((width, i) => (
                   <span key={i} className={cn("block h-1.5 rounded-full", row.tone === "working" && "thread-pulse")} style={{ width: `${width}%`, background: row.tone === "stopped" ? "var(--border)" : THREAD.recruiter, opacity: i === 0 ? 1 : 0.28, animationDelay: `${i * 0.2}s` }} />
                 ))}
@@ -818,7 +819,7 @@ function ReviewScreen({ state, details, kept, revise }: { state: Live; details: 
         ))}
       </ul>
       {details.blockers.length ? (
-        <div role="status" className="mx-auto w-full max-w-xl rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+        <div role="status" className="mx-auto w-full max-w-xl rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm">
           <p className="font-medium text-strong">Before it can open:</p>
           <ul className="mt-1 list-disc pl-5 text-muted-foreground">
             {details.blockers.map((blocker) => (
@@ -854,7 +855,7 @@ function ReviewScreen({ state, details, kept, revise }: { state: Live; details: 
             </Button>
           </div>
         ) : current?.tone === "working" ? (
-          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton data-working className="h-40 rounded-xl" />
         ) : current?.key === "application" && application ? (
           <div className="grid gap-4">
             <p className="text-sm text-muted-foreground">{application.intro}</p>

@@ -14,6 +14,7 @@
  * Each item names who acts (Selestial, the Owner or the vendor), the exact missing requirement, the actions it affects
  * (catalog keys, the same ones Agent Controls, Chat and objectives read), and where to repair it.
  */
+import { otherInboxWords } from "../prospector/mailbox";
 import { companyRefusal, connectionState } from "../mcp/access";
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -23,6 +24,7 @@ import { META_SCOPES, metaApp } from "../marketing/meta";
 import { GRANT_SCOPES, switchedOnHere } from "../marketing/metaCapabilities";
 import { liveGrant } from "../marketing/metaGrants";
 import { PUBLISH_SCOPES } from "../marketing/metaPages";
+import { launchMode } from "../marketing/release";
 import { hunterStatus } from "../prospector/providers/hunter";
 import { GMAIL_SCOPES } from "../recruiter/gmail";
 import { grokConfig } from "../research/grok";
@@ -58,7 +60,7 @@ type Ctx = QueryCtx;
 type Env = Record<string, string | undefined>;
 
 async function grokItem(ctx: Ctx, company: Doc<"companies">, env: Env, presenter: boolean): Promise<ReadinessItem> {
-  const base = { key: "grok_research" as const, label: "Public research (Grok)", affects: ["prospector.research_accounts", "marketing.gather_research"] };
+  const base = { key: "grok_research" as const, label: "Public research", affects: ["prospector.research_accounts", "marketing.gather_research"] };
   const config = grokConfig(env, presenter);
   const card = activeRateCard();
   const priced = card ? priceOf(card, "research_brief", 1) !== null : false;
@@ -98,9 +100,10 @@ function hunterItem(noted: Doc<"prospectorProviders"> | null): ReadinessItem {
 
 async function gmailItem(ctx: Ctx, company: Doc<"companies">): Promise<ReadinessItem> {
   const base = { key: "gmail_outreach" as const, label: "Outreach inbox (Gmail)", affects: ["prospector.send_outreach", "prospector.send_follow_up", "prospector.reply_and_qualify"] };
-  const repair = { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" };
+  const repair = { label: "Connect an outreach inbox", href: "/app/settings/connected-apps?tool=gmail" };
   if (!googleApp()) return { ...base, state: "unavailable", words: "Connecting Google inboxes isn't set up on Selestial yet.", responsible: "selestial", missing: "Selestial's Google OAuth app (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).", repair: null, lastCheckedAt: null };
-  const inboxes = (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20)).filter((row) => (row.purposes ?? []).includes("outreach"));
+  const all = await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20);
+  const inboxes = all.filter((row) => (row.purposes ?? []).includes("outreach"));
   const working = inboxes.find((row) => row.status === "connected" && row.canSend);
   const at = (row: Doc<"mailboxConnections">) => (row as { updatedAt?: number }).updatedAt ?? row._creationTime;
   if (working) return { ...base, state: "successful", words: `${working.address} can send outreach.`, responsible: null, missing: null, repair: null, lastCheckedAt: at(working) };
@@ -108,6 +111,8 @@ async function gmailItem(ctx: Ctx, company: Doc<"companies">): Promise<Readiness
   if (broken) return { ...base, state: "revoked", words: `${broken.address} needs reconnecting before Prospector can send from it.`, responsible: "owner", missing: "Reconnecting the outreach inbox.", repair, lastCheckedAt: at(broken) };
   const readOnly = inboxes.find((row) => row.status === "connected" && !row.canSend);
   if (readOnly) return { ...base, state: "unauthorized", words: `${readOnly.address} is connected without permission to send.`, responsible: "owner", missing: "Reconnecting with permission to send email.", repair, lastCheckedAt: at(readOnly) };
+  const other = all.find((row) => row.provider === "gmail" && row.status === "connected" && row.canSend);
+  if (other) return { ...base, state: "configured", words: `${otherInboxWords(other)} Approving a campaign that sends from it does that too.`, responsible: "owner", missing: "Outreach turned on for the connected Gmail, or a campaign approved.", repair: { ...repair, label: "Turn on Outreach" }, lastCheckedAt: at(other) };
   return { ...base, state: "configured", words: "No inbox is connected for Outreach. Prospector researches and prepares, but doesn't send.", responsible: "owner", missing: "Connecting an inbox for Outreach.", repair, lastCheckedAt: null };
 }
 
@@ -131,9 +136,10 @@ async function metaPublishingItem(ctx: Ctx, company: Doc<"companies">): Promise<
 async function googleItem(ctx: Ctx, company: Doc<"companies">, feature: "business_profile" | "ads", env: Env): Promise<ReadinessItem> {
   const ads = feature === "ads";
   const base = { key: ads ? ("google_ads" as const) : ("google_business" as const), label: ads ? "Google Search Ads" : "Google Business Profile", affects: ads ? ["marketing.create_paused_campaign", "marketing.activate_paid_campaign", "marketing.resume_paid_campaign", "marketing.pause_paid_campaign", "marketing.adjust_budget"] : ["marketing.publish_post", "retention.draft_review_reply"] };
-  const repair = { label: ads ? "Connect Google Ads" : "Connect Google Business Profile", href: `/app/settings/integrations?tool=${feature}` };
+  const repair = { label: ads ? "Connect Google Ads" : "Connect Google Business Profile", href: `/app/settings/connected-apps?tool=${feature}` };
   if (!googleApp()) return { ...base, state: "unavailable", words: "Google isn't set up on Selestial yet.", responsible: "selestial", missing: "Selestial's Google OAuth app (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).", repair: null, lastCheckedAt: null };
-  if (ads && !env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim()) return { ...base, state: "unauthorized", words: "Selestial has no Google Ads developer token, so campaigns can't be created through the API.", responsible: "vendor", missing: "Google's approval of Selestial's Ads developer token (GOOGLE_ADS_DEVELOPER_TOKEN).", repair: null, lastCheckedAt: null };
+  // Google retired the token itself in September 2026: the setting is Selestial's own switch now (lib/google/platform.ts).
+  if (ads && !env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() && launchMode(company._id, env) !== "test") return { ...base, state: "unauthorized", words: "Google Ads isn't turned on for Selestial yet, so campaigns can't be created through the API.", responsible: "vendor", missing: "Google Ads access for Selestial's Google Cloud project at Explorer level or above, then the switch that turns it on (GOOGLE_ADS_DEVELOPER_TOKEN, the retired developer token's setting).", repair: null, lastCheckedAt: null };
   const rows = await ctx.db
     .query("googleConnections")
     .withIndex("by_company_feature", (q) => q.eq("companyId", company._id).eq("feature", feature))
@@ -219,16 +225,16 @@ export function applications(): Application[] {
       requested: [...GMAIL_SCOPES, "https://www.googleapis.com/auth/business.manage", "https://www.googleapis.com/auth/adwords"],
       useCase: "A cleaning company connects its own Gmail inbox so Selestial can send and read the outreach and hiring email it approves, its Business Profile to publish approved posts and draft review replies, and its Google Ads account to create approved Search campaigns paused and turn them on only within an ad-spend authorization the Owner signs.",
       callbackPath: GOOGLE_CALLBACK_PATH,
-      demoSteps: ["Sign in as an Owner and open Settings → Integrations.", "Connect Gmail for Outreach; show the consent screen and the granted scopes.", "Approve a post and publish it to Business Profile; show the post's link.", "Create an approved campaign in Ads paused; show it paused in Google Ads."],
-      evidence: ["Privacy policy and terms URLs", "Demo video of each scope in use", "Data deletion path (Settings → Data)"],
-      pendingDecision: "Google's verification team decides on the restricted Gmail scopes and the Ads developer token.",
+      demoSteps: ["Sign in as an Owner and open Settings → Connected apps.", "Connect Gmail for Outreach; show the consent screen and the granted scopes.", "Approve a post and publish it to Business Profile; show the post's link.", "Create an approved campaign in Ads paused; show it paused in Google Ads."],
+      evidence: ["Privacy policy and terms URLs", "Demo video of each scope in use", "Data deletion path (Settings → Privacy & data)"],
+      pendingDecision: "Google's verification team decides on the restricted Gmail scopes and the Google Cloud project's Google Ads access level.",
     },
     {
       vendor: "Meta (app review: page publishing)",
       requested: [...PUBLISH_SCOPES],
-      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. No ads management is requested.",
+      useCase: "A cleaning company connects its Facebook Page (and linked Instagram account) so Selestial publishes posts the Owner approved, exactly as approved. Advertising is a separate request, with its own consent.",
       callbackPath: "/oauth/meta/pages/callback",
-      demoSteps: ["Connect a Facebook Page from Marketing → Content.", "Approve a post; publish it; show the post on the Page and its link in Selestial."],
+      demoSteps: ["Connect a Facebook Page from Marketing → Creative Studio.", "Approve a post; publish it; show the post on the Page and its link in Selestial."],
       evidence: ["Screen recording of the publish flow", "Privacy policy URL", "Data deletion callback or instructions"],
       pendingDecision: "Meta's app review decides on pages_manage_posts and instagram_content_publish.",
     },

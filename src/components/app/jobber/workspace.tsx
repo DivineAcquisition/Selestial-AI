@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
+import { WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { ActionsPanel } from "./actions";
@@ -152,7 +153,7 @@ function Overview({ status }: { status: JobberStatus }) {
   }
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-[radial-gradient(110%_130%_at_0%_0%,var(--brand-soft),transparent_50%),var(--card)] p-5 sm:p-6">
+    <section className={cn("relative overflow-hidden rounded-3xl p-5 sm:p-6", WHITE)}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <IntegrationMark id="jobber" size="md" />
@@ -193,8 +194,8 @@ function Overview({ status }: { status: JobberStatus }) {
       </div>
 
       {status.problem && status.health !== "connected" ? (
-        <p className="mt-4 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm text-strong">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
           {status.problem}
         </p>
       ) : null}
@@ -202,7 +203,7 @@ function Overview({ status }: { status: JobberStatus }) {
       {status.progress ? (
         <ul className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Import progress">
           {status.progress.map((step) => (
-            <li key={step.kind} className="flex items-center gap-2.5 rounded-xl border border-border bg-card/80 px-3 py-2.5 text-sm">
+            <li key={step.kind} className="flex items-center gap-2.5 rounded-xl white-box px-3 py-2.5 text-sm">
               {step.problem ? <TriangleAlert className="size-4 text-warning-foreground" aria-hidden /> : step.done ? <Check className="size-4 text-success" aria-hidden /> : <Loader2 className="size-4 animate-spin text-brand-500 dark:text-brand-300" aria-hidden />}
               <span className="min-w-0 flex-1 truncate text-strong">{KIND_WORDS[step.kind]}</span>
               <span className="tabular-nums text-xs text-muted-foreground">{step.fetched.toLocaleString()}</span>
@@ -212,7 +213,7 @@ function Overview({ status }: { status: JobberStatus }) {
       ) : counts.length ? (
         <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {counts.map(([kind, n]) => (
-            <div key={kind} className="rounded-xl border border-border bg-card/80 px-3 py-2.5">
+            <div key={kind} className="rounded-xl white-box px-3 py-2.5">
               <dt className="text-xs text-muted-foreground">{KIND_WORDS[kind] ?? kind}</dt>
               <dd className="font-heading text-lg tabular-nums text-strong">{n.toLocaleString()}</dd>
             </div>
@@ -275,7 +276,7 @@ function SettingsPanel({ status }: { status: JobberStatus }) {
   return (
     <div className="grid gap-4">
       {pending ? (
-        <section className="rounded-2xl border border-warning/40 bg-warning/8 p-5">
+        <section className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-5">
           <h3 className="font-heading text-base text-strong">Jobber was disconnected in Jobber</h3>
           <p className="mt-1 text-sm text-muted-foreground">Selestial stopped syncing. Choose what happens to the records that came over.</p>
           <RecordChoice value={records} onChange={setRecords} />
@@ -286,7 +287,7 @@ function SettingsPanel({ status }: { status: JobberStatus }) {
       ) : null}
 
       {status.connected && status.syncing ? (
-        <section className="rounded-2xl border border-border bg-card p-5">
+        <section className="rounded-3xl white-box p-5">
           <h3 className="font-heading text-base text-strong">What comes over, and who uses it</h3>
           <p className="mt-1 text-sm text-muted-foreground">Adding a record type brings its last 12 months in. Turning one off means disconnecting, so nothing goes stale without saying so.</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -330,7 +331,7 @@ function SettingsPanel({ status }: { status: JobberStatus }) {
       ) : null}
 
       {status.canManage && status.connected ? (
-        <section className="rounded-2xl border border-border bg-card p-5">
+        <section className="rounded-3xl white-box p-5">
           <h3 className="font-heading text-base text-strong">Disconnect Jobber</h3>
           <p className="mt-1 text-sm text-muted-foreground">Selestial stops at once and removes itself from your Jobber account. Nothing in Jobber is deleted.</p>
           <Button variant="destructive-outline" size="sm" className="mt-3" onClick={() => setLeaving(true)}>

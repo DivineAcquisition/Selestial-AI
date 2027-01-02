@@ -14,6 +14,7 @@ import { setStripeTransportForTests } from "./lib/finance/stripe";
 import { mockEmails } from "./lib/messaging/email";
 import { upsertProspect } from "./lib/prospects/records";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const SECRET = "public-form-secret-for-tests-0123456789";
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -56,7 +57,7 @@ async function saveRules(as: As, companyId: Id<"companies">, options: { mode?: "
     handle: "alpha-clean",
     profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff", ...(options.mailingAddress ? { mailingAddress: options.mailingAddress } : {}) },
     scheduling: { mode: options.mode ?? "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-    paymentPolicies: [],
+    paymentPolicies: [PAY_LATER],
     agreements: [],
   } as never);
 }
@@ -70,6 +71,7 @@ async function setup(options: { cleaners?: number; mode?: "capacity" | "request"
   for (let i = 0; i < (options.cleaners ?? 1); i += 1) cleanerIds.push(await dispatchCleaner(as, companyId, `Cleaner ${i + 1}`));
   await saveRules(as, companyId, options);
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   const got = await as.query(api.bookingExperiences.get, { companyId, experienceId });
   await as.mutation(api.bookingExperiences.publish, { companyId, experienceId, expectedRevision: got.experience.draftRevision });
   return { t, as, companyId, serviceKey, experienceId, cleanerIds, slug: got.experience.slug as string };

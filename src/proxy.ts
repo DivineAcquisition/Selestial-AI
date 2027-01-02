@@ -6,6 +6,7 @@ import { assistantRequestIn, continuePath } from "@/lib/mcp/sign-in-request";
 import { protectPrivateLink } from "@/lib/auth/private-links";
 import { decide, HQ_PREFIXES, hostMap } from "@/lib/hosts";
 import { presenterDemoServes } from "@/lib/app/presenter-demo";
+import { movedAddress } from "@/lib/app/chat/moved";
 import { internalBuild } from "@/lib/app/internal-build";
 import { isProductionDeployment } from "@/lib/seo/crawlers";
 import { recordReferral, referralVisit } from "@/lib/seo/referrals";
@@ -29,6 +30,9 @@ const withSession = clerkMiddleware(
     if (signedInPage(pathname) && !userId) {
       return NextResponse.redirect(new URL(withNext(AUTH.login, `${pathname}${search}`), request.url));
     }
+    // Chat's old addresses, and pages whose address changed, are sent on here, before a page is opened.
+    const moved = movedAddress(pathname, searchParams);
+    if (moved) return NextResponse.redirect(new URL(moved, request.url));
     // Approving an assistant needs the person's own sign-in. Coming back goes through the sign-in service again, so the
     // approval page is always a fresh page load (it must keep its own referrer policy).
     if (under(pathname, CONNECT_ASSISTANT) && !userId) {

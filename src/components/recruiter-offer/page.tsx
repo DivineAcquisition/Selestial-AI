@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { CookiePreferencesLink } from "@/components/consent/banner";
+import { ConsentControls, CookiePreferencesLink } from "@/components/consent/banner";
+import type { TrackingTool } from "@/lib/consent/tools";
 import { Logo } from "@/components/brand/logo";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { hostMap, hrefFor } from "@/lib/hosts";
@@ -415,7 +416,7 @@ function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInH
 }
 
 /** Selestial Recruiter, the standalone offer: one focused page, one primary action. */
-export function RecruiterOfferPage({ places = null }: { /** The free places when the page was rendered; null when unknown, and then no count is shown. */ places?: PublicFreePlaces | null }) {
+export function RecruiterOfferPage({ places = null, tools = [] }: { /** The free places when the page was rendered; null when unknown, and then no count is shown. */ places?: PublicFreePlaces | null; tools?: TrackingTool[] }) {
   const hosts = hostMap(process.env);
   // Each link points at the host that serves it (sign-in and the workspace live on the app host).
   // Once the last free place is taken, the page is the paid offer.
@@ -432,6 +433,7 @@ export function RecruiterOfferPage({ places = null }: { /** The free places when
         Skip to content
       </a>
       <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} ctaLabel={free ? RECRUITER_FREE_CTA : undefined} />
+      <ConsentControls tools={tools} />
       <main id="content">
         <Hero ctaHref={ctaHref} free={free} />
         <Problem />

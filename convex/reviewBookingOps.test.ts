@@ -18,6 +18,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { payToken } from "./lib/finance/payLinks";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -221,10 +222,11 @@ async function publicBookingCompany(t: T) {
     handle: "alpha-clean",
     profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
     scheduling: { mode: "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-    paymentPolicies: [],
+    paymentPolicies: [PAY_LATER],
     agreements: [],
   } as never);
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   const got = await as.query(api.bookingExperiences.get, { companyId, experienceId });
   await as.mutation(api.bookingExperiences.publish, { companyId, experienceId, expectedRevision: got.experience.draftRevision });
   return { as, companyId, serviceKey, slug: (await as.query(api.bookingExperiences.get, { companyId, experienceId })).experience.slug };

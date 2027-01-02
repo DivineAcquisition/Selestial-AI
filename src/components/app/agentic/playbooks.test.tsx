@@ -76,7 +76,7 @@ describe("the Dispatch Playbook", () => {
   it("shows each checklist as rooms with their tasks and photo counts, from the stored items", () => {
     const page = html(<DispatchPlaybookScreen />);
     keep("dispatch", page);
-    expectLayout(page, ["Step by step", "Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Connections", "Workflows", "Change history"]);
+    expectLayout(page, ["Step by step", "Visits at homes", "Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Connections", "Workflows", "Change history"]);
     const words = text(page);
     for (const line of ["Move-out clean", "Kitchen", "Bathroom", "Wipe counters", "Scrub tub and shower"]) expect(words, line).toContain(line);
     expect(words).toContain("3 rooms · 4 tasks · 2 with a photo");
@@ -119,7 +119,8 @@ describe("the shared pieces", () => {
     keep("checklist", page);
     const words = text(page);
     expect(words).toContain("Require photo");
-    expect(page.match(/role="switch"/g)?.length).toBe(2);
+    // One per task, and the room's own two: before and after photos, and the lead's confirmation.
+    expect(page.match(/role="switch"/g)?.length).toBe(4);
     expect(page).toMatch(/aria-checked="true"/);
     expect(words).toContain("Add a task");
     expect(words).toContain("Add a room");

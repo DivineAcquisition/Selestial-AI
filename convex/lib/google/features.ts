@@ -45,7 +45,7 @@ export const FEATURE_INFO: Record<Feature, { label: string; scopes: readonly str
   calendar: {
     label: "Google Calendar",
     scopes: [SCOPE.calendarList, SCOPE.calendarEvents, SCOPE.calendarFreeBusy],
-    does: "Visits and interviews appear on the calendar you choose, and busy times on your calendars are respected when scheduling.",
+    does: "Events on your main Google calendar appear on Selestial's Calendar for you and your Managers; you choose which other calendars do too. Visits and interviews go to the calendar you choose, and busy times on the calendars you choose are respected when scheduling.",
   },
   business_profile: {
     label: "Google Business Profile",

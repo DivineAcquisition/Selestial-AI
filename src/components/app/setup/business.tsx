@@ -14,6 +14,7 @@ import { ArrowUpRight, CheckCircle2, CircleAlertIcon, LoaderCircle, RefreshCw, S
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Frame } from "@/components/app/setup/launch/shared";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -93,7 +94,7 @@ function OutputCard({ card, canEdit }: { card: Card; canEdit: boolean }) {
           This couldn&apos;t be prepared: {card.error ?? "something went wrong"}. Everything else is unaffected.
         </p>
       ) : null}
-      {card.changed ? <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">Your answers changed since this was prepared. Prepare it again to update the drafts you haven&apos;t changed.</p> : null}
+      {card.changed ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Your answers changed since this was prepared. Prepare it again to update the drafts you haven&apos;t changed.</p> : null}
 
       {card.items.length ? (
         <ul className="grid gap-1.5">
@@ -235,6 +236,11 @@ export function PrepareBusiness({ showLink = true }: { showLink?: boolean }) {
             Review your business setup
           </Button>
         ) : null}
+        {view.canEdit && view.started && !preparing ? (
+          <Button variant="outline" size="sm" render={<Link href="/app/setup/launch" />}>
+            Review and launch
+          </Button>
+        ) : null}
       </div>
       {!view.canEdit ? <p className="text-xs text-muted-foreground">Only the Owner can prepare the business setup.</p> : null}
       <FormError message={error} />
@@ -247,12 +253,12 @@ export function BusinessSetup() {
   const view = useQuery(api.configure.workspace, { companyId });
   if (view === undefined) return <Skeleton className="mx-auto mt-8 h-96 w-full max-w-4xl rounded-2xl" />;
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-5 px-4 py-6 sm:px-6 sm:py-10">
-      <header className="grid gap-2">
-        <p className="text-xs font-medium text-brand-300">Your business setup</p>
-        <h1 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">Review what Selestial prepared</h1>
-        <p className="text-sm text-muted-foreground">Each card is read from the records it made, right now. Drafts become live only when you publish or approve them, and anything you change is never overwritten.</p>
-      </header>
+    <Frame
+      eyebrow="Your business setup"
+      title="Review what Selestial prepared"
+      lead="Each card is read from the records it made, right now. Drafts become live only when you publish or approve them, and anything you change is never overwritten."
+      back={{ label: "Home", href: "/app" }}
+    >
       <PrepareBusiness showLink={false} />
       {view.started ? (
         <div className="grid gap-4">
@@ -264,6 +270,6 @@ export function BusinessSetup() {
       <h2 className="mt-2 text-lg font-semibold text-strong">Your answers</h2>
       <p className="-mt-3 text-sm text-muted-foreground">Change any of these and the drafts you haven&apos;t edited are prepared again to match.</p>
       <BusinessInputs />
-    </div>
+    </Frame>
   );
 }

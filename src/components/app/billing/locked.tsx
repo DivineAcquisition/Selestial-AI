@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { CardForm } from "@/components/app/billing/card-form";
-import { useRun } from "@/components/app/form";
+import { FormError, useRun } from "@/components/app/form";
 import { LockedHelp } from "@/components/app/help/locked";
 import { useNow } from "@/components/app/use-now";
 import { UserMenu, useSignOut } from "@/components/auth/user-menu";
@@ -15,6 +15,7 @@ import { Logo } from "@/components/brand/logo";
 import { CalendarIcon, Check, CheckCircle2, Lock, PauseCircleIcon, RefreshCw, ShieldCheck, Wallet, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { useFrameRead } from "@/lib/app/frame-read";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -107,7 +108,7 @@ function LockedExport({ companyId }: { companyId: Id<"companies"> }) {
   const { busy, error, run } = useRun();
   const latest = rows?.find((row) => row.status === "ready" || row.status === "preparing") ?? null;
   return (
-    <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-export">
+    <section className="rounded-3xl white-box p-6" aria-labelledby="locked-export">
       <h2 id="locked-export" className="text-sm font-semibold text-strong">
         Your records are still yours
       </h2>
@@ -176,9 +177,9 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
 
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 sm:px-6">
         <div className="mx-auto mt-4 grid max-w-4xl gap-5 lg:mt-10 lg:grid-cols-[1.25fr_1fr]">
-          <section className="rounded-3xl border border-border bg-card p-6 shadow-[0_30px_80px_-40px_rgba(41,20,110,0.45)] sm:p-8" aria-labelledby="locked-title">
+          <section className="rounded-3xl white-box p-6 sm:p-8" aria-labelledby="locked-title">
             <div className="flex items-center gap-3">
-              <span className="relative flex size-12 items-center justify-center rounded-2xl border border-brand-500/30 bg-gradient-to-b from-brand-500/20 to-brand-500/5 text-brand-300" aria-hidden>
+              <span className="relative flex size-12 items-center justify-center rounded-2xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20" aria-hidden>
                 <Lock className="size-6" />
                 <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-destructive text-white dark:text-background">
                   <XCircle className="size-3" />
@@ -204,7 +205,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                   <span className="mt-1 block font-heading text-4xl tracking-tight text-strong tabular-nums">{amount}</span>
                 </span>
                 {daysLeft !== null ? (
-                  <span className="rounded-xl border border-border bg-card px-3 py-2 text-right">
+                  <span className="rounded-xl white-box px-3 py-2 text-right">
                     <span className="block text-xs text-muted-foreground">Agents stop in</span>
                     <span className="block text-sm font-semibold text-strong tabular-nums">
                       {daysLeft} day{daysLeft === 1 ? "" : "s"}
@@ -251,7 +252,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
           </section>
 
           <aside className="grid content-start gap-5">
-            <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-timeline">
+            <section className="rounded-3xl white-box p-6" aria-labelledby="locked-timeline">
               <h2 id="locked-timeline" className="text-sm font-semibold text-strong">
                 What happened
               </h2>
@@ -260,7 +261,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
               </div>
             </section>
 
-            <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="locked-running">
+            <section className="rounded-3xl white-box p-6" aria-labelledby="locked-running">
               <h2 id="locked-running" className="text-sm font-semibold text-strong">
                 While it&rsquo;s locked
               </h2>
@@ -313,9 +314,9 @@ export function LockedGate({ companyId, businesses, onSwitch, fallback }: { comp
  * the amount, the next try and the one thing to do. Nobody else sees it.
  */
 export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
-  const status = useQuery(api.billingLock.status, { companyId });
+  const status = useFrameRead(api.billingLock.status, { companyId });
   const card = useCardUpdate(companyId);
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const warning = status?.warning;
   // A bank payment still settling: open (provisionally, if it was locked), never called paid, nothing to pay again.
   if (status?.owner && status.processing && !status.locked) {
@@ -351,6 +352,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
           Update card
         </Button>
       </span>
+      {error || card.problem ? <FormError message={error ?? card.problem} onRetry={error ? again : () => void run(card.start)} busy={busy || card.waiting} className="basis-full" /> : null}
       {card.form ? <div className="basis-full">{card.form}</div> : null}
     </div>
   );

@@ -11,12 +11,12 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { VioletPanel } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { whenLabel } from "@/lib/app/format";
 import { recordHref } from "@/lib/app/record-link";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, FIGURE, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -69,8 +70,9 @@ function AllCampaigns() {
   const currency = data.account.currency;
   return (
     <div className="grid min-w-0 gap-5">
-      <section aria-label="The ad account" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
-        <div className="min-w-0 flex-[1_1_16rem]">
+      <section aria-label="The ad account" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-3xl white-box p-4 sm:p-5">
+        <IntegrationMark id="meta" />
+        <div className="min-w-0 flex-[1_1_12rem]">
           <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{data.account.name || data.account.id}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {data.reading ? "Reading now." : data.readAt && now ? `Read ${whenLabel(data.readAt, now, timezone)}.` : "Not read yet."} {data.reported ? `${spent(data.reported.spendCents, currency)} across the whole account since ${dayWords(data.since)}.` : "Meta has reported no spending in the last 30 days."}
@@ -93,7 +95,7 @@ function AllCampaigns() {
           <ul className="grid gap-3 @2xl/main:grid-cols-2">
             {followed.map((c) => (
               <li key={c.externalId} className="min-w-0">
-                <Link href={`${META_CAMPAIGNS_PATH}&campaign=${c.campaignId}`} className="group grid h-full gap-2.5 rounded-[1.35rem] border border-border bg-card p-4 shadow-(--elevation-xs) transition-colors hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                <Link href={`${META_CAMPAIGNS_PATH}&campaign=${c.campaignId}`} className="group grid h-full gap-2.5 rounded-2xl white-box p-4 transition-colors hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
                   <span className="flex flex-wrap items-start justify-between gap-2">
                     <span className="min-w-0 flex-1 text-base leading-tight font-semibold text-strong [overflow-wrap:anywhere]">{c.name}</span>
                     <StatusPill tone={statusTone(c.status)} label={c.statusWords} />
@@ -122,7 +124,7 @@ function Follow({ rows, currency, canEdit, first }: { rows: Row[]; currency: str
   const [picked, setPicked] = useState<Record<string, { channel: Channel; alias: string }>>({});
   const chosen = Object.entries(picked);
   return (
-    <section aria-labelledby="found" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <section aria-labelledby="found" className="min-w-0 rounded-3xl white-box">
       <div className="p-4 sm:p-5">
         <h3 id="found" className="text-base font-semibold text-strong">{first ? "Campaigns in your account" : "Not followed"}</h3>
         <p className="mt-0.5 text-sm text-muted-foreground">Following counts who asked, booked and paid. It changes nothing in Meta. Spending of the others is never mixed in.</p>
@@ -204,7 +206,7 @@ function Ignored({ rows, canEdit }: { rows: Row[]; canEdit: boolean }) {
   const ignore = useMutation(api.marketingAdCampaigns.ignore);
   const { busy, error, run } = useRun();
   return (
-    <details className="rounded-[1.35rem] border border-border bg-card px-4 py-1.5">
+    <details className="rounded-2xl white-box px-4 py-1.5">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-strong">Set aside ({rows.length})</summary>
       <ul className="grid gap-1 pb-3">
         {rows.map((c) => (
@@ -271,6 +273,7 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
         <div className="min-w-0 flex-[1_1_12rem]">
           <h3 className="text-xl leading-tight font-semibold tracking-[-0.03em] text-strong [overflow-wrap:anywhere]">{c.name}</h3>
           <p className="text-sm text-muted-foreground">
+            <BrandMark words={c.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {c.channelWords}
             {r.firstDay ? `. ${dayWords(r.firstDay)} to ${dayWords(r.lastDay!)}` : ""}
             {r.readAt && now ? `. Read ${whenLabel(r.readAt, now, timezone)}` : ""}
@@ -290,24 +293,24 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           />
         ) : null}
       </div>
-      <VioletPanel label="From cost to paid work" className="p-5 sm:p-7 @3xl/main:p-9">
-        <p className="font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @2xl/main:text-[2.9rem]">{headline(d)}</p>
-        <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 @2xl/main:grid-cols-5">
+      <Glass label="From cost to paid work" className="p-5 sm:p-6">
+        <p className={BIG}>{headline(d)}</p>
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 @2xl/main:grid-cols-5">
           {stats.map((s) => (
-            <div key={s.label} className="min-w-0 border-t border-white/35 pt-2.5">
-              <dt className="text-sm font-medium">{s.label}</dt>
-              <dd className="mt-0.5 font-heading text-2xl font-semibold tracking-[-0.04em] tabular-nums">{s.value}</dd>
-              <dd className="text-xs text-white/85">{s.from}</dd>
+            <div key={s.label} className="min-w-0 border-t border-border pt-2.5">
+              <dt className="text-sm font-medium text-strong">{s.label}</dt>
+              <dd className={cn(FIGURE, "my-1.5 text-2xl")}>{s.value}</dd>
+              <dd className="text-xs text-muted-foreground">{s.from}</dd>
             </div>
           ))}
         </dl>
-      </VioletPanel>
-      {r.mixed ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">Spending was recorded in more than one currency, so it isn&apos;t added up and no cost is worked out.</p> : null}
+      </Glass>
+      {r.mixed ? <p className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm text-strong dark:bg-brand-500/15">Spending was recorded in more than one currency, so it isn&apos;t added up and no cost is worked out.</p> : null}
       {d.signals.length ? (
         <ul aria-label="Worth acting on" className="grid gap-2.5">
           {d.signals.map((s) => (
-            <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+            <li key={s.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm text-strong dark:bg-brand-500/15">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
               <span className="min-w-0 flex-1">
                 <b className="font-semibold">{s.says}</b> {s.do}{" "}
                 <Link href={s.href} className="font-medium text-brand-300 underline underline-offset-2">Open</Link>
@@ -316,7 +319,7 @@ function OneCampaign({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           ))}
         </ul>
       ) : null}
-      <section aria-labelledby="figures" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+      <section aria-labelledby="figures" className="rounded-3xl white-box p-4 sm:p-6">
         <h4 id="figures" className="text-base font-semibold text-strong">What it costs you</h4>
         <dl className="mt-3 grid gap-x-8 gap-y-3.5 @2xl/main:grid-cols-2">
           {d.figures.map((f) => (
@@ -345,7 +348,7 @@ function People({ d, timezone }: { d: Detail; timezone: string }) {
   const people = d.people.filter((p) => p.kind === "inquiry" || p.requested || p.bookings.length > 0);
   const lookers = d.people.length - people.length;
   return (
-    <section aria-labelledby="people" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+    <section aria-labelledby="people" className="min-w-0 rounded-3xl white-box">
       <div className="p-4 sm:px-6 sm:py-5">
         <h4 id="people" className="text-base font-semibold text-strong">The people behind the numbers</h4>
         <p className="text-sm text-muted-foreground">
@@ -393,7 +396,7 @@ function LinkAndSettings({ d, campaignId }: { d: Detail; campaignId: Id<"marketi
   const [saved, setSaved] = useState(false);
   if (d.campaign.channel !== "meta_to_booking") return null;
   return (
-    <section aria-labelledby="link" className="grid min-w-0 gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="link" className="grid min-w-0 gap-4 rounded-3xl white-box p-4 sm:p-6">
       <div>
         <h4 id="link" className="text-base font-semibold text-strong">The tracked link</h4>
         <p className="text-sm text-muted-foreground">Bookings and walkthrough requests count for this campaign when people arrive through it.</p>
@@ -416,7 +419,7 @@ function LinkAndSettings({ d, campaignId }: { d: Detail; campaignId: Id<"marketi
         </dl>
       ) : (
         <p className="text-sm text-strong">
-          You have no published booking page to send people to. <Link href="/app/agents/sales/booking-forms" className="font-medium text-brand-300 underline underline-offset-2">Open booking pages</Link>
+          You have no published booking form to send people to. <Link href="/app/agents/sales/booking-forms" className="font-medium text-brand-300 underline underline-offset-2">Open Booking Forms</Link>
         </p>
       )}
       {d.canEdit ? (
@@ -461,7 +464,7 @@ function Parts({ d }: { d: Detail }) {
       </div>
     ) : null;
   return (
-    <details className="rounded-[1.75rem] border border-border bg-card px-4 py-2 shadow-(--elevation-xs) sm:px-6">
+    <details className="rounded-3xl white-box px-4 py-2 sm:px-6">
       <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-strong">Ad sets and ads, as Meta reports them</summary>
       <div className="grid gap-5 pb-4">
         {table("Ad sets", d.adSets)}

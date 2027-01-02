@@ -17,6 +17,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { StateBadge } from "./shared";
 import { NeedHelp } from "@/components/app/help/need-help";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 export function ActivationReview({ focus, secondary }: { focus?: Priority | null; secondary?: Priority[] }) {
   const { companyId } = useCompany();
@@ -35,7 +36,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
   const later = preview.tasks.filter((t) => t.state !== "queued");
   return (
     <div className="grid gap-4">
-      <div className="rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/10 via-brand-500/5 to-transparent p-4">
+      <div className={cn("rounded-2xl p-4", WHITE, TRACE)}>
         <p className="text-xs font-semibold text-brand-600">Your focus</p>
         <p className="mt-1 font-display text-lg font-semibold text-strong">{preview.focus.words}</p>
         <p className="mt-1 text-sm text-muted-foreground">{preview.focus.lead}</p>
@@ -45,7 +46,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
       {later.length ? <TaskGroup title={`Prepared, but waiting on something · ${later.length}`} tasks={later} muted /> : null}
 
       {preview.budget ? (
-        <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3.5 text-sm">
+        <div className="grid gap-1.5 rounded-xl white-box p-3.5 text-sm">
           <p className="flex items-center gap-2 font-medium text-strong">
             <Coins className="size-4 text-brand-600" aria-hidden />
             What this may use
@@ -55,12 +56,12 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
         </div>
       ) : null}
 
-      <div className="grid gap-1.5 rounded-xl border border-border bg-card p-3.5 text-sm text-muted-foreground">
+      <div className="grid gap-1.5 rounded-xl white-box p-3.5 text-sm text-muted-foreground">
         <p className="flex items-center gap-2 font-medium text-strong">
           <ShieldCheck className="size-4 text-brand-600" aria-hidden />
           What stays yours
         </p>
-        <p>Creating a draft, publishing it and sending it are separate. Selestial creates drafts; publishing a service, a booking page or a role, changing a price, or issuing a refund still needs you. Anything an agent sends follows the permissions you set, and is checked again at the moment it goes.</p>
+        <p>Creating a draft, publishing it and sending it are separate. Selestial creates drafts; publishing a service, a booking form or a role, changing a price, or issuing a refund still needs you. Anything an agent sends follows the permissions you set, and is checked again at the moment it goes.</p>
       </div>
 
       {preview.notBuilt.length ? (
@@ -82,7 +83,7 @@ function TaskGroup({ title, tasks, muted }: { title: string; tasks: PreviewTask[
       <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       <ul className="grid gap-2">
         {tasks.map((task) => (
-          <li key={task.template} className={cn("grid gap-2 rounded-xl border border-border bg-card p-3.5", muted && "bg-muted/30")}>
+          <li key={task.template} className={cn("grid gap-2 rounded-xl white-box p-3.5", muted && "bg-muted/30")}>
             <div className="flex flex-wrap items-start gap-3">
               <AgentAvatar agent={task.agent as AgentId} size="sm" />
               <div className="min-w-0 flex-1">

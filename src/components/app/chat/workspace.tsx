@@ -62,7 +62,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
 
   const content = doc?.version?.content ?? "";
   const lines = useMemo(() => (older?.version && doc?.version ? diffLines(older.version.content, doc.version.content) : []), [older, doc]);
-  if (doc === undefined) return <div className="p-6 text-sm text-muted-foreground">Opening the draft…</div>;
+  if (doc === undefined) return <div data-loading className="p-6 text-sm text-muted-foreground">Opening the draft…</div>;
   const latest = doc.version?.version === doc.currentVersion;
   const unresolved = doc.version?.unresolved ?? [];
   const next = doc.state === "signed" ? null : NEXT_STATE[doc.state];
@@ -141,7 +141,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
           </p>
         ) : null}
         {unresolved.length > 0 && mode === "read" ? (
-          <p className="mb-3 flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning-foreground">
+          <p className="mb-3 flex items-start gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs leading-relaxed text-strong">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             {unresolved.length} term{unresolved.length === 1 ? " is" : "s are"} still to confirm: {unresolved.slice(0, 4).join("; ")}
             {unresolved.length > 4 ? "…" : ""}

@@ -15,6 +15,7 @@
  * beyond its status and error code.
  */
 import { environment } from "./environment";
+import { accountInStripeKey } from "./finance/stripe";
 
 export type KeyState = "passed" | "failed" | "warning" | "not_set" | "untestable";
 export type KeyResult = { key: string; label: string; group: KeyGroup; names: string[]; state: KeyState; detail: string };
@@ -138,6 +139,8 @@ export const KEY_CHECKS: readonly Check[] = [
       if (result.state !== "passed") return result;
       if (!publishable) return warn(`Stripe accepted the ${live ? "live" : "test"} secret key, but STRIPE_PUBLISHABLE_KEY isn't set, so the pay page can't take cards.`);
       if (mismatch) return fail(`Stripe accepted the secret key, but STRIPE_PUBLISHABLE_KEY is a ${live ? "test" : "live"} key while the secret is ${live ? "live" : "test"}. Both must be the same mode.`);
+      const [secretAccount, publicAccount] = [accountInStripeKey(secret), accountInStripeKey(publishable)];
+      if (secretAccount && publicAccount && secretAccount !== publicAccount) return fail("STRIPE_PUBLISHABLE_KEY and STRIPE_SECRET_KEY are from two different Stripe accounts, so card forms can't load. Copy both from the same account in Stripe, under Developers, API keys.");
       // Autumn charges through this same Stripe account: its sandbox goes with Stripe's test mode, its live key with live.
       // In-app card forms stay off while they differ (lib/billing/card.ts cardReadable), so say why.
       const autumn = val(env, "AUTUMN_SECRET_KEY");
@@ -216,7 +219,7 @@ export const KEY_CHECKS: readonly Check[] = [
       return response.status === 400 ? pass("Google accepted the key for the Routes API (an empty request, refused before anything was billed).") : warn(`Google answered ${response.status}; the key couldn't be confirmed.`);
     },
   },
-  { key: "google_ads", label: "Google Ads developer token", group: "google", names: ["GOOGLE_ADS_DEVELOPER_TOKEN"], run: async (env) => (val(env, "GOOGLE_ADS_DEVELOPER_TOKEN") ? untestable("Set. Google checks it only together with a company's connected Google account, so it is proven the first time a company links Ads.") : missing(["GOOGLE_ADS_DEVELOPER_TOKEN"])) },
+  { key: "google_ads", label: "Google Ads developer token", group: "google", names: ["GOOGLE_ADS_DEVELOPER_TOKEN"], run: async (env) => (val(env, "GOOGLE_ADS_DEVELOPER_TOKEN") ? untestable("Set, so Google Ads is on. Google retired the token in September 2026 and ignores the value. Access is the Google Cloud project's own level, proven the first time a company links Ads.") : missing(["GOOGLE_ADS_DEVELOPER_TOKEN"])) },
 
   // ── CRM, scheduling and ads ────────────────────────────────────────────────────────────────────────────────
   {

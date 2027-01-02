@@ -1,6 +1,6 @@
 /**
  * Google Calendar for a company: visits and interviews on the calendar the Owner chose, busy times from
- * the calendars the Owner chose, and notice when an event Selestial made is moved or deleted in Google.
+ * the calendars the Owner chose, the events on the calendars they chose to show on Calendar, and notice when an event Selestial made is moved or deleted in Google.
  *
  * Selestial is the source of truth for visits. A change made in Google is never applied to a visit: it
  * opens a task for a person, and the next sync puts Selestial's version back only after the person acts.
@@ -15,12 +15,14 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { notFound } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isNonProduction } from "./lib/environment";
-import { changes, draftHash, eventIdFor, freeBusy, stopChannel, watch, type EventDraft } from "./lib/google/calendar";
+import { changes, draftHash, eventIdFor, eventsBetween, freeBusy, stopChannel, watch, type EventDraft } from "./lib/google/calendar";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enquire } from "./lib/google/enquire";
+import { GoogleError } from "./lib/google/http";
 import { endpoints } from "./lib/google/platform";
 import { hashToken, randomToken } from "./lib/recruiter/secrets";
+import { localInstant } from "./lib/sales/cadence";
 import { openTask, setTaskState } from "./lib/taskState";
 
 const DAY = 86_400_000;
@@ -64,7 +66,10 @@ export const syncNow = managerMutation({
   args: {},
   handler: async (ctx) => {
     const connection = await requireFeature(ctx, ctx.companyId, "calendar");
-    return enquire(ctx, ctx.companyId, connection._id, "calendar_sync", `calendar_sync:${Math.floor(Date.now() / 60_000)}`, {}, ctx.member._id);
+    const asked = await enquire(ctx, ctx.companyId, connection._id, "calendar_sync", `calendar_sync:${Math.floor(Date.now() / 60_000)}`, {}, ctx.member._id);
+    // Both ways: Selestial's own to Google, and Google's events to Calendar. Once a minute at most.
+    if (!asked.repeated) await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshEvents, { companyId: ctx.companyId });
+    return asked;
   },
 });
 
@@ -96,7 +101,8 @@ export const plan = internalQuery({
       const location = property ? `${property.address.line1}, ${property.address.city}, ${property.address.region} ${property.address.postalCode}` : undefined;
       desired.push({ id: eventIdFor(args.companyId, target.externalId, job._id), summary: `${job.serviceType} for ${customer?.name ?? "a customer"}`, description: `Visit in Selestial. Change it in Selestial, not here: changes made here are flagged for review and not applied.\n\n${job.scope.slice(0, 1500)}`, location, startsAt: job.startsAt, endsAt: job.endsAt, timeZone: company.timezone, subjectId: job._id, subject: { table: "jobs", id: job._id } });
     }
-    const interviews = await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", args.companyId)).take(500);
+    // By the time they are at, like visits: a company's first 500 interviews ever used to be read, so later ones never reached the calendar.
+    const interviews = await ctx.db.query("interviews").withIndex("by_company_start", (q) => q.eq("companyId", args.companyId).gte("startsAt", now - 2 * DAY)).take(500);
     for (const interview of interviews) {
       if (interview.status !== "confirmed" || !interview.startsAt || !interview.endsAt || interview.endsAt < now - DAY) continue;
       desired.push({ id: eventIdFor(args.companyId, target.externalId, interview._id), summary: "Interview (Selestial)", description: `Interview scheduled in Selestial${interview.how ? `: ${interview.how}` : ""}. Change it in Selestial.`, startsAt: interview.startsAt, endsAt: interview.endsAt, timeZone: company.timezone, subjectId: interview._id, subject: { table: "interviews", id: interview._id } });
@@ -183,7 +189,7 @@ export const externalChange = internalMutation({
       // Whose queue: visits are Dispatch's, interviews and training Recruiter's, inspections Quality's.
       agent: link.subject.table === "interviews" || own?.kind === "training" ? "recruiter" : own?.kind === "inspection" ? "quality" : "dispatch",
       title: `A ${what}'s Google Calendar event was ${args.change} outside Selestial`,
-      nextAction: `Check the ${what} in Selestial. Selestial did not change it. If the new time is right, change the ${what} in Selestial; the calendar then follows. If not, choose "Put Selestial's time back" under Integrations › Google Calendar.`,
+      nextAction: `Check the ${what} in Selestial. Selestial did not change it. If the new time is right, change the ${what} in Selestial; the calendar then follows. If not, choose "Put Selestial's time back" under Settings › Connected apps › Google Calendar.`,
       dueAt: Date.now() + 2 * 3600_000,
       completionCondition: `The ${what} in Selestial and the calendar agree.`,
       key: `calendar-change:${link._id}:${args.change}:${Math.floor(Date.now() / 3_600_000)}`,
@@ -210,7 +216,7 @@ export const overBusy = companyQuery({
     const out: { what: "visit" | "interview"; id: string; startsAt: number; endsAt: number }[] = [];
     const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", now).lt("startsAt", to)).take(1000);
     for (const job of jobs) if (job.status !== "cancelled" && isBusy(busy, job)) out.push({ what: "visit", id: job._id, startsAt: job.startsAt, endsAt: job.endsAt });
-    const interviews = await ctx.db.query("interviews").withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId)).take(500);
+    const interviews = await ctx.db.query("interviews").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", now - DAY).lte("startsAt", to)).take(500);
     for (const interview of interviews) {
       if (interview.status !== "confirmed" || !interview.startsAt || !interview.endsAt || interview.endsAt < now || interview.startsAt > to) continue;
       if (isBusy(busy, { startsAt: interview.startsAt, endsAt: interview.endsAt })) out.push({ what: "interview", id: interview._id, startsAt: interview.startsAt, endsAt: interview.endsAt });
@@ -417,7 +423,61 @@ export const refreshBusy = internalAction({
   },
 });
 
-/** Every few minutes: sync, busy times, watch renewal, and a catch-up read in case a notification was missed. */
+/** How far back and ahead events are read, so last month and the next three open with them already there. */
+const SHOWN_BACK = 31 * DAY;
+const SHOWN_AHEAD = 92 * DAY;
+
+const shownValidator = v.object({ id: v.string(), title: v.string(), place: v.optional(v.string()), startsAt: v.number(), endsAt: v.number(), allDay: v.optional(v.string()), private: v.optional(v.boolean()), link: v.optional(v.string()) });
+
+/** The calendars whose events are shown on Calendar. */
+export const eventTargets = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    const connection = await activeConnection(ctx, args.companyId, "calendar");
+    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", args.companyId).eq("kind", "calendar_show")).take(20);
+    return company && connection?.status === "connected" ? { connectionId: connection._id, timezone: company.timezone, calendars: rows.filter((r) => r.access !== "lost" && r.connectionId === connection._id).map((r) => r.externalId) } : null;
+  },
+});
+
+/** Keeps what was read, unless the calendar was turned off or Google disconnected while it was being read. */
+export const storeEvents = internalMutation({
+  args: { companyId: v.id("companies"), connectionId: v.id("googleConnections"), calendarId: v.string(), from: v.number(), to: v.number(), events: v.array(shownValidator), more: v.optional(v.boolean()), problem: v.optional(v.string()) },
+  handler: async (ctx, { connectionId, ...row }) => {
+    const chosen = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", row.companyId).eq("kind", "calendar_show")).take(20)).some((r) => r.externalId === row.calendarId && r.connectionId === connectionId);
+    if (!chosen) return null;
+    for (const old of await ctx.db.query("googleEvents").withIndex("by_company_calendar", (q) => q.eq("companyId", row.companyId).eq("calendarId", row.calendarId)).take(5)) await ctx.db.delete(old._id);
+    await ctx.db.insert("googleEvents", { ...row, fetchedAt: Date.now() });
+    return null;
+  },
+});
+
+/** Reads the events on each calendar shown. One that can't be read says so and never stops the others. */
+export const refreshEvents = internalAction({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args): Promise<null> => {
+    const targets = await ctx.runQuery(internal.googleCalendar.eventTargets, args);
+    if (!targets || targets.calendars.length === 0) return null;
+    const access = await accessTokenFor(ctx, targets.connectionId);
+    if (!access.ok) return null;
+    const from = Date.now() - SHOWN_BACK;
+    const to = Date.now() + SHOWN_AHEAD;
+    for (const calendarId of targets.calendars) {
+      const row = { companyId: args.companyId, connectionId: targets.connectionId, calendarId, from, to };
+      try {
+        const { events, more } = await eventsBetween(access.token, calendarId, { from, to, dayStart: (date) => localInstant(date, 0, targets.timezone) });
+        await ctx.runMutation(internal.googleCalendar.storeEvents, { ...row, events, ...(more ? { more } : {}) });
+      } catch (error) {
+        // No longer shared, or deleted: what was read before is not shown as if it still held. Anything else is Google
+        // having a moment, and the last read stays until the next one.
+        if (error instanceof GoogleError && (error.kind === "not_found" || error.kind === "forbidden")) await ctx.runMutation(internal.googleCalendar.storeEvents, { ...row, events: [], problem: error.message });
+      }
+    }
+    return null;
+  },
+});
+
+/** Every few minutes: sync, busy times, events shown, watch renewal, and a catch-up read in case a notification was missed. */
 // Companies a page at a time (later pages as their own steps, in the same ten minutes), so every company with a
 // calendar is reached (platform review P5-007: it read the first 2,000 Google resource rows of all companies, of every
 // kind, and a company past them never synced).
@@ -429,7 +489,7 @@ export const sweep = internalMutation({
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleCalendar.sweep, { cursor: page.continueCursor, bucket });
     const companies: Id<"companies">[] = [];
     for (const company of page.page) {
-      for (const kind of ["calendar_sync", "calendar_busy"] as const) {
+      for (const kind of ["calendar_sync", "calendar_busy", "calendar_show"] as const) {
         const found = await ctx.db
           .query("googleResources")
           .withIndex("by_company_kind", (q) => q.eq("companyId", company._id).eq("kind", kind))
@@ -445,6 +505,7 @@ export const sweep = internalMutation({
       if (!connection || connection.status !== "connected") continue;
       await enquire(ctx, companyId, connection._id, "calendar_sync", `calendar_sync:auto:${bucket}`, {});
       await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshBusy, { companyId });
+      await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshEvents, { companyId });
       await ctx.scheduler.runAfter(0, internal.googleCalendar.ensureWatch, { companyId });
       await ctx.scheduler.runAfter(0, internal.googleCalendar.pullChanges, { companyId });
     }

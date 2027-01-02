@@ -207,7 +207,7 @@ export const retrieve = internalAction({
     const app = appFor(claimed);
     const token = app ? await unseal(claimed.sealedPageToken, grantBinding(claimed.grantId)) : null;
     if (!app || !token) {
-      await fail(app ? "The stored access to this Page can't be opened here. The Owner reconnects it." : "Selestial's Meta app isn't set up on this deployment.", false, Boolean(app));
+      await fail(app ? "The stored access to this Page can't be opened here. The Owner reconnects it." : "Selestial's Meta app isn't set up yet.", false, Boolean(app));
       return null;
     }
     const fetcher = fetcherFor(claimed);
@@ -310,6 +310,12 @@ export const file = internalMutation({
   },
 });
 
+/** The campaign Selestial made this very ad for: known from its own records when Meta names only the ad. */
+async function campaignWithAd(ctx: MutationCtx, companyId: Id<"companies">, adId: string): Promise<Doc<"marketingCampaigns"> | null> {
+  const launched = await ctx.db.query("marketingCampaigns").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "launched")).take(200);
+  return launched.find((c) => c.execution?.meta?.adId === adId) ?? null;
+}
+
 type Filed = { created: boolean; opportunityId: Id<"salesOpportunities">; campaignId: Id<"marketingCampaigns"> | null; origin: "ad" | "organic" | "unknown"; review: string[] };
 
 async function fileLead(ctx: MutationCtx, input: { company: Doc<"companies">; form: Form; lead: RawLead; source: LeadSource; how: Delivery["how"]; receivedAt: number }): Promise<Filed> {
@@ -318,9 +324,9 @@ async function fileLead(ctx: MutationCtx, input: { company: Doc<"companies">; fo
   const receivedAt = Math.min(input.receivedAt, now);
   const mapped = mapLead(lead, { mapping: form.mapping, questions: form.questions, kind: form.kind ?? "residential", at: receivedAt });
   const consent = consentFrom(form, lead, mapped);
-  // Only Meta's own campaign id finds a campaign. A lead Meta calls organic is credited to none.
+  // Only Meta's own campaign or ad id finds a campaign. A lead Meta calls organic is credited to none.
   const origin = source.organic === true ? "organic" : source.campaignId || source.adId ? "ad" : "unknown";
-  const campaign = origin === "ad" && source.campaignId ? ((await campaignsLaunchedAs(ctx, company._id, source.campaignId))[0] ?? null) : null;
+  const campaign = origin !== "ad" ? null : source.campaignId ? ((await campaignsLaunchedAs(ctx, company._id, source.campaignId))[0] ?? null) : await campaignWithAd(ctx, company._id, source.adId!);
   const { opportunity, created } = await fileMetaLead(ctx, company, {
     leadId: lead.id,
     how: input.how,
@@ -737,6 +743,18 @@ export const sweep = internalMutation({
         again += 1;
       }
     }
+    // A lead no reader ever took: its job died before it began. Within a day it is read now. After that a person decides, from
+    // the list of leads that need someone, because reading it may write to someone who asked long ago.
+    const waiting = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "queued")).take(200);
+    for (const row of waiting) {
+      if (row.updatedAt >= now - 20 * MINUTE) continue;
+      if (now - row.updatedAt > DAY) {
+        await settle(ctx, row, "failed", "Selestial never read this lead. Try again to read it now.");
+        continue;
+      }
+      await ctx.scheduler.runAfter(0, internal.marketingLeadDelivery.retrieve, { deliveryId: row._id });
+      again += 1;
+    }
     const old = await ctx.db.query("marketingLeadDeliveries").order("asc").take(100);
     for (const row of old) if (now - row.updatedAt > KEEP && ["done", "test", "failed", "unassigned", "held"].includes(row.state)) await ctx.db.delete(row._id);
     return { again };
@@ -747,11 +765,12 @@ export const sweep = internalMutation({
  * Leads that were held (the Page was disconnected, the plan had lapsed, delivery was switched off) go on by themselves once nothing
  * holds them. They waited, so a person answers them: nobody is written to on their own days late.
  */
-async function releaseHeld(ctx: MutationCtx, now: number): Promise<number> {
-  const rows = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "held")).take(500);
+async function releaseHeld(ctx: MutationCtx, now: number, cursor: string | null): Promise<number> {
+  // A lead stays held for as long as its company's Page is disconnected or its plan is off: the list is read to the end, a page at a time.
+  const rows = await ctx.db.query("marketingLeadDeliveries").withIndex("by_state_next", (q) => q.eq("state", "held")).paginate({ cursor, numItems: 100 });
+  if (!rows.isDone) await ctx.scheduler.runAfter(0, internal.marketingLeadDelivery.releaseMore, { cursor: rows.continueCursor });
   let released = 0;
-  for (const row of rows) {
-    if (released >= 100) break;
+  for (const row of rows.page) {
     const company = await ctx.db.get(row.companyId);
     if (!company || company.deletedAt || company.closingAt || company.suspendedAt || !workspaceState(company).ok) continue;
     const grant = (await grantsOnPage(ctx, row.pageId)).find((g) => g.companyId === row.companyId);
@@ -763,13 +782,18 @@ async function releaseHeld(ctx: MutationCtx, now: number): Promise<number> {
   return released;
 }
 
+export const releaseMore = internalMutation({
+  args: { cursor: v.string() },
+  handler: async (ctx, args): Promise<number> => releaseHeld(ctx, Date.now(), args.cursor),
+});
+
 /** Once a day per form in use: Meta's list for the last three days against what arrived, so a missed notice isn't a lost lead. */
 export const reconcileSweep = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (!switchedOnHere("leads")) return { queued: 0, released: 0 };
     const now = Date.now();
-    const released = await releaseHeld(ctx, now);
+    const released = await releaseHeld(ctx, now, null);
     let queued = 0;
     for (const state of ["active", "needs_review"] as const) {
       const due = await ctx.db.query("marketingLeadForms").withIndex("by_state", (q) => q.eq("state", state).lt("reconciledAt", now - 20 * HOUR)).take(50);

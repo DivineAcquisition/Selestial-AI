@@ -19,25 +19,30 @@ import { localParts } from "../availability";
 import { dayName } from "../time";
 import { recordEvent, type Actor } from "../events";
 import { offerRecurring } from "./growth";
-import { firstFeedbackMessage } from "./messages";
+import { firstFeedbackMessage, laterFeedbackMessage } from "./messages";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, correctionSlots, prepareAction, submitAction, whenWords } from "./actions";
 import { agentConsult, workContext } from "../knowledge/use";
 import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, moveCase, openCase, propertyName, RETENTION, seriousReason, sharedAreas, SYSTEM } from "./cases";
+import { earlyReport } from "./early";
 import { DIAGNOSIS_WORDS, diagnoseByRule, retentionModel } from "./diagnose";
 import { gatherEvidence, statements, type Evidence } from "./evidence";
 import { enqueueRun } from "./runs";
 import { enqueueQualityRun } from "../quality/runs";
 import { raiseSignal, attachSignal } from "./signals";
+import { openConcernsFor } from "./concerns";
+import { noticesReleased } from "../notices/settings";
 import { followUpFor, followUpWords } from "./returnOfferRule";
 import { workflowHeld, workflowsOn } from "../dispatch/coverRule";
 import { retentionSettings } from "./settings";
 import type { Diagnosis } from "./schema";
+import { greetingName } from "../greeting";
+import { customerFacingName } from "../booking/settings";
 
 type Case = Doc<"retentionCases">;
 /** A rating at or below this is never read as a satisfied customer. */
 const LOW_RATING = 2;
 
-const first = (name: string) => name.trim().split(/\s+/)[0] || name;
+const first = greetingName;
 /** What went wrong, without the lead-in the approvals queue adds. */
 const plain = (detail: string) => detail.replace(/^Not carried out\. /, "").replace(/^The (text|email) was not sent: /, "");
 
@@ -82,7 +87,12 @@ export async function openRecovery(ctx: MutationCtx, company: Doc<"companies">, 
   const day = localParts(Date.now(), tz).day;
   const key = job ? `recovery:${job._id}` : `recovery:${customer._id}:${property?._id ?? "account"}:${day}`;
   const areas = cleanAreas([...(concern.areas ?? []), ...areasIn(concern.words)]);
-  const existing = await caseByKey(ctx, company._id, key);
+  const byVisit = await caseByKey(ctx, company._id, key);
+  // They may have written about this visit already, before it was closed.
+  const early = job && (!byVisit || byVisit.status === "closed") ? await earlyReport(ctx, company, job, concern.actor) : null;
+  const existing = early?.row ?? byVisit;
+  // Now the visit is known, Quality looks at it, once.
+  if (early?.tied) await enqueueQualityRun(ctx, { companyId: company._id, kind: "feedback_submitted", key: `feedback:${early.row._id}`, jobId: job!._id, payload: { retentionCaseId: early.row._id } });
   if (existing && existing.status !== "closed") {
     // The same service, reported again: one case, with the new words added to its history.
     await addEntry(ctx, existing, { kind: "evidence", basis: "customer_stated", text: "The customer reported this service again.", quote: concern.words, actor: concern.actor });
@@ -275,7 +285,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
         summary: `Explain to ${customer.name} that "${excluded}" was not part of the service booked, and offer to add it`,
         reason: row.diagnosis.reasons.join(" "),
         permission: "retention.send_case_message",
-        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us. We looked at the service that was booked for your visit. "${excluded}" was not part of it, which is why it was not done. We are sorry that was not clear. If you would like it included in future visits, reply here and we will tell you what that would involve. - ${company.name}` },
+        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us. We looked at the service that was booked for your visit. "${excluded}" was not part of it, which is why it was not done. We are sorry that was not clear. If you would like it included in future visits, reply here and we will tell you what that would involve. - ${await customerFacingName(ctx, company)}` },
         actor: RETENTION,
       });
     }
@@ -299,7 +309,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
         summary: `Ask ${customer.name} which part of the service the concern is about`,
         reason: "The customer has not said which task or area was affected, so there is nothing yet to correct.",
         permission: "retention.send_case_message",
-        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us about your recent service. So we can put it right, could you tell us which rooms or tasks were not as expected? You can describe it here: {link} - ${company.name}`, linkPurpose: "issue" },
+        message: { channel, subject: channel === "email" ? "About your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for telling us about your recent service. So we can put it right, could you tell us which rooms or tasks were not as expected? You can describe it here: {link} - ${await customerFacingName(ctx, company)}`, linkPurpose: "issue" },
         actor: RETENTION,
       });
       const routed = await submitAction(ctx, company, action._id, RETENTION);
@@ -422,7 +432,6 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   let row = await ctx.db.get(job.recovery.caseId);
   if (!row || row.status === "closed") return;
   if (row.verification?.correctionCompletedAt !== undefined) return;
-  const customer = (await ctx.db.get(row.customerId))!;
   const what = row.areas.join(", ") || "the reported work";
   row = await moveCase(ctx, row, {
     status: "monitoring",
@@ -435,6 +444,21 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   // Quality verifies the work against its acceptance criteria, separately from the customer's answer.
   await enqueueQualityRun(ctx, { companyId: company._id, kind: "correction_completed", key: `correction:${job._id}`, jobId: job._id, payload: { retentionCaseId: row._id } });
   if (row.serious || row.heldBy) return;
+  await askWhetherCorrected(ctx, company, row, job._id);
+}
+
+/** Whether the customer was asked about the correction: the question went out, or is on its way. */
+const askedAbout = (action: Pick<Doc<"retentionActions">, "kind" | "status">) => action.kind === "confirm_correction" && (action.status === "underway" || action.status === "done");
+
+/**
+ * Asks the customer whether the correction worked, once. A person who had the case when the visit was done, or before the
+ * question went, is why this can come later: when they hand it back (retentionAgent.handBack).
+ */
+export async function askWhetherCorrected(ctx: MutationCtx, company: Doc<"companies">, row: Case, jobId: Id<"jobs">): Promise<void> {
+  const customer = (await ctx.db.get(row.customerId))!;
+  const what = row.areas.join(", ") || "the reported work";
+  const before = (await actionsOf(ctx, row)).filter((a) => a.kind === "confirm_correction");
+  if (before.some((a) => a.status !== "cancelled")) return;
   const channel = await careChannel(ctx, customer);
   if (!channel) {
     await moveCase(ctx, row, { status: "needs_attention", needs: "The correction is done, and there is no phone or email on file to ask the customer whether it worked. Ask them another way and record the answer." }, SYSTEM);
@@ -442,11 +466,11 @@ export async function correctionCompleted(ctx: MutationCtx, company: Doc<"compan
   }
   const action = await prepareAction(ctx, row, {
     kind: "confirm_correction",
-    key: `confirm:${job._id}`,
+    key: `confirm:${jobId}${before.length ? `:${before.length}` : ""}`,
     summary: `Ask ${customer.name} whether the correction addressed ${what}`,
     reason: "A completed correction is not a recovered relationship until the customer says so.",
     permission: "retention.send_case_message",
-    message: { channel, subject: channel === "email" ? "Did we put it right?" : undefined, body: `Hi ${first(customer.name)}, we came back to take care of ${what}. Did that put it right? Tell us here, yes or no: {link} - ${company.name}`, linkPurpose: "confirm" },
+    message: { channel, subject: channel === "email" ? "Did we put it right?" : undefined, body: `Hi ${first(customer.name)}, we came back to take care of ${what}. Did that put it right? Tell us here, yes or no: {link} - ${await customerFacingName(ctx, company)}`, linkPurpose: "confirm" },
     actor: RETENTION,
   });
   const routed = await submitAction(ctx, company, action._id, RETENTION);
@@ -528,7 +552,7 @@ export async function followUpOffer(ctx: MutationCtx, company: Doc<"companies">,
   if (followUpFor(company, row) === null || !first?.message || actions.some((a) => a.key.endsWith(":offer-2"))) return false;
   const customer = await ctx.db.get(row.customerId);
   if (!customer) return false;
-  const body = followUpWords({ name: customer.name, company: company.name });
+  const body = followUpWords({ name: customer.name, company: await customerFacingName(ctx, company) });
   const action = await prepareAction(ctx, row, { kind: "return_offer", key: "offer-2", summary: `Send ${customer.name} one follow-up to the return offer`, reason: `No answer to the return offer. “Invite former customers back” (revision ${row.returnOfferRule?.revision ?? "?"}) sends one follow-up.`, permission: "retention.reactivation_offer", message: { channel: first.message.channel, subject: first.message.subject, body }, actor: RETENTION });
   await moveCase(ctx, row, { status: "action_underway", doing: "A follow-up to the return offer is prepared." }, SYSTEM);
   const routed = await submitAction(ctx, company, action._id, RETENTION);
@@ -548,7 +572,10 @@ export async function closeQuiet(ctx: MutationCtx, company: Doc<"companies">, no
       const pending = (await actionsOf(ctx, row)).some((a) => a.status === "awaiting_approval" || (a.status === "underway" && a.handoff?.status === "open"));
       if (pending) continue;
       if (row.kind === "recovery") {
-        if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer) {
+        if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer && !(await actionsOf(ctx, row)).some(askedAbout)) {
+          // Never closed as "the customer did not answer" when nobody asked them.
+          await moveCase(ctx, row, { status: "needs_attention", needs: "The correction is done, and the customer has not been asked whether it worked. Ask them and record the answer, or close the case with what you know." }, SYSTEM);
+        } else if (row.verification?.correctionCompletedAt && !row.verification.customerAnswer) {
           await closeCase(ctx, row, "correction_done_unconfirmed", SYSTEM, "The customer was asked and did not answer.");
           closed += 1;
         } else if (status === "waiting_on_customer") {
@@ -578,17 +605,75 @@ async function isFirstVerifiedService(ctx: MutationCtx, job: Doc<"jobs">): Promi
   return !all.some((other) => other._id !== job._id && other.status === "completed" && !other.recovery);
 }
 
+/** Asked this many times in a row with no answer, a customer isn't asked again by itself. Whether they opened one is never recorded, so it isn't guessed at. */
+const UNANSWERED_LIMIT = 3;
+
+/** Whether a later visit is one the company's rule asks about. A plain sentence, for the case, or null. */
+async function askAboutLater(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">): Promise<string | null> {
+  const settings = retentionSettings(company);
+  if (settings.feedbackLater === "none" || !noticesReleased()) return null;
+  if (job.status !== "completed" || job.completionReview?.decision !== "closed" || job.recovery) return null;
+  const asked = (
+    await ctx.db
+      .query("retentionCases")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", job.customerId))
+      .order("desc")
+      .take(60)
+  ).filter((row) => row.kind === "follow_through");
+  // One request at a time: an open one is still theirs to answer.
+  if (asked.some((row) => row.status !== "closed")) return null;
+  const recent = asked.slice(0, UNANSWERED_LIMIT);
+  if (recent.length === UNANSWERED_LIMIT && recent.every((row) => row.outcome?.code === "no_response")) return null;
+  if (settings.feedbackLater === "every") return "Your rule asks after every visit.";
+  if (settings.feedbackLater === "periodic") return !asked.length || Date.now() - asked[0].createdAt >= settings.feedbackEveryDays * DAY ? `Your rule asks at most once in ${settings.feedbackEveryDays} days.` : null;
+  const before = (
+    await ctx.db
+      .query("jobs")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", job.customerId))
+      .take(200)
+  )
+    .filter((other) => other._id !== job._id && other.status === "completed" && !other.recovery && other.startsAt < job.startsAt)
+    .sort((a, b) => b.startsAt - a.startsAt)[0];
+  const named = (one: Doc<"jobs">) => one.serviceSnapshot?.name ?? one.serviceType;
+  return before && named(before) !== named(job) ? `The service changed from ${named(before)} to ${named(job)}.` : null;
+}
+
+/** Asks how a later visit went, when the company's own rule says to. The same request, permission and link as the first one. */
+async function askLater(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, customer: Doc<"customers">, why: string): Promise<Case | null> {
+  const channel = await careChannel(ctx, customer);
+  if (!channel) return null;
+  const service = job.serviceSnapshot?.name ?? job.serviceType;
+  const day = dayName(job.startsAt, company.timezone);
+  // The same key as a person's own request about this visit, so it is asked about once however it starts.
+  const opened = await openCase(ctx, { companyId: company._id, kind: "follow_through", key: `feedback:${job._id}`, status: "action_underway", customer, property: await ctx.db.get(job.propertyId), jobId: job._id, title: `${customer.name}: feedback on ${day}`, happened: `The ${service} for ${customer.name} was completed and reviewed on ${day}. ${why}`, doing: "Asking how the service went.", origin: "service_completed", dueAt: Date.now() + retentionSettings(company).linkDays * DAY, actor: RETENTION });
+  if (!opened.created) return opened.row;
+  const action = await prepareAction(ctx, opened.row, { kind: "request_feedback", key: "feedback-1", summary: `Ask ${customer.name} how the service went`, reason: why, permission: "retention.request_feedback", message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: laterFeedbackMessage({ customerName: customer.name, companyName: await customerFacingName(ctx, company), service }), linkPurpose: "feedback" }, actor: RETENTION });
+  const routed = await submitAction(ctx, company, action._id, RETENTION);
+  const row = (await ctx.db.get(opened.row._id))!;
+  if (row.status === "closed" || row.status === "waiting_on_customer") return row;
+  if (routed.status === "awaiting_approval") return moveCase(ctx, row, { status: "needs_attention", needs: "Approve the feedback request.", doing: "A feedback request is drafted and waiting for approval." }, RETENTION);
+  if (routed.status === "blocked") return moveCase(ctx, row, { status: "needs_attention", needs: `The feedback request was not sent: ${plain(routed.detail)}` }, RETENTION);
+  return row;
+}
+
 /**
  * New-customer follow-through, once per customer: check that what was agreed and what matters to them is
  * on record, ask for feedback once, and confirm the next service where a recurring plan exists. Later
- * visits are not surveyed unless a person asks.
+ * visits are not surveyed unless a person asks, or the company's own rule says to (`askAboutLater`).
+ *
+ * Nobody is asked how it went while a concern of theirs is open: the person handling it already knows, and asks when it is
+ * resolved.
  */
 export async function followThrough(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">): Promise<Case | null> {
   const settings = retentionSettings(company);
-  if (!settings.feedbackAfterFirstService || !(await isFirstVerifiedService(ctx, job))) return null;
   const customer = await ctx.db.get(job.customerId);
   const property = await ctx.db.get(job.propertyId);
-  if (!customer || customer.status !== "active") return null;
+  if (!customer || customer.status !== "active" || (await openConcernsFor(ctx, company._id, customer._id)).count > 0) return null;
+  if (!(await isFirstVerifiedService(ctx, job))) {
+    const why = await askAboutLater(ctx, company, job);
+    return why ? askLater(ctx, company, job, customer, why) : null;
+  }
+  if (!settings.feedbackAfterFirstService) return null;
   const tz = company.timezone;
   const opened = await openCase(ctx, {
     companyId: company._id,
@@ -640,7 +725,7 @@ export async function followThrough(ctx: MutationCtx, company: Doc<"companies">,
       summary: `Ask ${customer.name} how their first service went`,
       reason: "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
       permission: "retention.request_feedback",
-      message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: firstFeedbackMessage({ customerName: customer.name, companyName: company.name }), linkPurpose: "feedback" },
+      message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: firstFeedbackMessage({ customerName: customer.name, companyName: await customerFacingName(ctx, company) }), linkPurpose: "feedback" },
       actor: RETENTION,
     });
     const routed = await submitAction(ctx, company, action._id, RETENTION);

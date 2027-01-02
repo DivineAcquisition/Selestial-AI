@@ -19,7 +19,7 @@ what a person does there. Neither is the real app with a signed-in company: see 
 | Where | Real source | Rendered | Driven |
 |---|---|---|---|
 | Home: decisions and what came of them (`decision-result.tsx`) | `approvals.decide`, `overview.*` | yes | `workforce.mjs`, unit |
-| Agent home header (`agent-profile.tsx`) | `overview.team`, `overview.decisions`, `agentOutcomes.recent` (Owners and Managers) | yes | unit |
+| Every agent's Home (`agent-home/frame.tsx`, [12](12-agent-pages.md)) | each agent's own overview | yes | `agent-pages.journey.ts` |
 | Run timeline (`agent-runtime/runs.tsx`) | `agentRuntime.run`, `runs` | yes | `app.mjs live`, unit |
 | Search and go to (`command-palette.tsx`, `lib/app/palette.ts`) | navigation access, `clients.find` | yes | `workforce.mjs`, unit |
 | Dispatch board and schedule (`dispatch/shared.tsx`) | `dispatchViews.board`, `dispatchViews.schedule` | yes | unit |

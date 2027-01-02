@@ -13,6 +13,7 @@ import { Check, CircleDashed, Loader2, RotateCcw, Rocket, ShieldCheck, TriangleA
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { KIND_LABELS, type FileKind } from "../../../../convex/lib/migration/rules";
@@ -43,7 +44,7 @@ export function ActivationReview() {
         {review.workflows.filter((w) => w.count > 0 || w.released).map((w) => {
           const on = pick(w.id);
           return (
-            <div key={w.id} className={cn("grid gap-3 rounded-2xl border p-4", w.released ? "border-success/40 bg-success/5" : on ? "border-brand-500 bg-brand-500/[0.05]" : "border-border bg-card")}>
+            <div key={w.id} className={cn("grid gap-3 rounded-2xl border p-4", w.released ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : on ? "border-brand-500 bg-brand-500/[0.05]" : "border-border bg-card")}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="grid gap-0.5">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong">
@@ -118,7 +119,7 @@ export function ActivationReview() {
         </ul>
         {waiting.length ? (
           review.canRelease ? (
-            <div className="grid gap-2 rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.06] to-transparent p-4">
+            <div className={cn("grid gap-2 rounded-2xl p-4", WHITE, TRACE)}>
               <p className="text-sm text-strong">
                 {picked.length ? (
                   <>

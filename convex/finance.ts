@@ -1,7 +1,7 @@
 /**
  * Company → Finance: invoices, payments, credits and refunds, and the overview that reads them
- * (docs/finance/00-plan.md). The Owner only (navigation.ts; the owner's decision of November 15, 2026),
- * and each call also names the finance capability it uses (convex/lib/finance/authority.ts).
+ * (docs/finance/00-plan.md). The Owner, and for the few functions on booksQuery and booksMutation anyone the Owner gave
+ * Revenue to. Each call also names the finance capability it uses (convex/lib/finance/authority.ts).
  *
  * Stripe calls happen in convex/financeStripe.ts; this file only records what a person decided and
  * schedules the call, so a page always shows the true state of the call while it runs.
@@ -12,14 +12,23 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { areaBuilders, booksMutation, booksQuery, type MemberAccess } from "./lib/builders";
+import { readOnce } from "./lib/readOnce";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { requireFinance } from "./lib/finance/authority";
+import { holds, requireFinance } from "./lib/finance/authority";
+import { stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { findings } from "./lib/finance/findings";
-import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
-import { emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
+import { findings, type FindingInput } from "./lib/finance/findings";
+import { capabilityOn } from "./lib/booking/capabilities";
+import { settingsRow as bookingSettingsRow } from "./lib/booking/settings";
+import { holdForInvoice, holdsReady, look } from "./lib/finance/holds";
+import { HOLD_HISTORY, invoiceHold } from "./lib/finance/holdStaff";
+import { amountRequested, depositOutstanding, disputeState, disputeStopsRefund, inDepositStage, invoiceState, keptCents, STATE_WORDS } from "./lib/finance/invoiceState";
+import { releaseForInvoice } from "./lib/booking/credit";
+import { sharesOf } from "./lib/booking/purchase";
+import { savedCardView } from "./lib/finance/savedCard";
+import { cancelStartedPayments, closeOversizedPayments, emptyTotals, invoiceRows, liveInvoiceForJob, paidByFee, recompute, REFUND_COUNTS, REFUND_IN_FLIGHT } from "./lib/finance/ledger";
 import { cleanLines, dollars, LIMITS, linesTotal, percentLabel } from "./lib/finance/money";
 import { newPublicId, payLinksConfigured, payToken, payUrl } from "./lib/finance/payLinks";
 import { invoiceLineValidator, MANUAL_METHODS, paymentMethodValidator, type InvoiceLine, type PaymentMethod } from "./lib/finance/schema";
@@ -30,6 +39,8 @@ import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+
+export { cancelStartedPayments, closeOversizedPayments };
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
@@ -106,15 +117,27 @@ function invoiceRow(invoice: Doc<"invoices">, customer: string, now: number) {
   };
 }
 
+/**
+ * The newest invoices, and every one still open or still a draft however old it is, newest first. Read by age alone, an
+ * unpaid invoice left what is owed, what is overdue and every list as soon as enough newer ones existed.
+ */
 async function companyInvoices(ctx: QueryCtx, companyId: Id<"companies">, limit = 500): Promise<Doc<"invoices">[]> {
-  return ctx.db
+  const unfinished = (status: "open" | "draft", most: number) =>
+    ctx.db
+      .query("invoices")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(most);
+  const newest = await ctx.db
     .query("invoices")
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(limit);
+  if (newest.length < limit) return newest;
+  const rows = new Map([...newest, ...(await unfinished("open", 2000)), ...(await unfinished("draft", 300))].map((invoice) => [invoice._id, invoice]));
+  return [...rows.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Completed visits with a price that have no invoice yet (or only void ones), most recent first. */
 /**
  * Team pay as the Overview needs it: what is waiting on the Owner (for the findings) and the period's
  * figures. Amounts are the recorded earnings and payments; nothing is estimated.
@@ -126,7 +149,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       .query("earnings")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
       .order("desc")
-      .take(400);
+      .take(1500);
   const review = [...(await byStatus("calculated")), ...(await byStatus("needs_review"))];
   const approved = await byStatus("approved");
   const started = await ctx.db
@@ -137,7 +160,7 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
     .query("teamPayments")
     .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", range.from - 62 * DAY))
     .take(1000);
-  const paidInPeriod = paid.filter((p) => (p.paidAt ?? p.createdAt) >= range.from && (p.paidAt ?? p.createdAt) <= range.to);
+  const paidInPeriod = paid.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= range.from && (p.paidAt ?? p.createdAt) <= range.to);
   const cleaners = new Map<string, Doc<"cleaners"> | null>();
   const cleanerRow = async (id: Id<"cleaners">) => {
     if (!cleaners.has(id)) cleaners.set(id, await ctx.db.get(id));
@@ -154,8 +177,10 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
   for (const e of review) if (e.method === "none" && (await cleanerRow(e.cleanerId))?.engagement !== "subcontractor") noPay.set(e.cleanerId, (noPay.get(e.cleanerId) ?? 0) + 1);
   const reviewRows = [];
   for (const e of review.slice(0, 50)) reviewRows.push(await describe(e));
+  // As for the review list: the total is of everything unpaid, though only the first ones are described.
   const unpaidRows = [];
   for (const e of unpaid.slice(0, 50)) unpaidRows.push(await describe(e));
+  for (const earning of unpaid.slice(50)) unpaidRows.push({ earning, cleaner: "Cleaner", job: "Job" });
   const startedRows = [];
   for (const p of started.filter((p) => now - p.startedAt > 3 * DAY)) startedRows.push({ payment: p, cleaner: await cleanerName(p.cleanerId) });
   const noPayRows = [];
@@ -176,6 +201,13 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
     },
   };
 }
+
+const NO_TEAM_PAY: Awaited<ReturnType<typeof teamPayWaiting>> = {
+  findings: { review: [], unpaid: [], started: [], noPay: [] },
+  metric: { reviewCents: 0, reviewCount: 0, reviewMissing: 0, approvedUnpaidCents: 0, approvedCount: 0, startedCents: 0, paidInPeriodCents: 0, paidInPeriodCount: 0, any: false },
+};
+/** What the Overview finds that someone who keeps the books can finish themselves. */
+const BOOKS_FINDINGS = new Set(["uninvoiced", "expense_repeats", "expenses_review"]);
 
 /** Expenses as the Overview needs them: the period's recorded spending, and what waits on the Owner. */
 async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; company: Doc<"companies"> }, now: number, range: { from: number; to: number }) {
@@ -207,26 +239,41 @@ async function expensesSummary(ctx: QueryCtx & { companyId: Id<"companies">; com
   };
 }
 
-async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number) {
+/**
+ * Completed visits of the last 60 days with a price that have no invoice yet (or only void ones), most recent first.
+ * `known`: invoices already read, so a visit they bill is passed over without looking for its invoice again. The 200
+ * counted are visits still to invoice: ones already billed used to fill those places and hide the rest.
+ */
+async function uninvoicedJobs(ctx: QueryCtx, companyId: Id<"companies">, now: number, known: readonly Doc<"invoices">[]) {
+  const billed = new Set(known.filter((invoice) => invoice.status !== "void").flatMap((invoice) => [...(invoice.jobId ? [invoice.jobId] : []), ...(invoice.coveredJobIds ?? [])]));
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", now - 60 * DAY))
     .order("desc")
-    .take(200);
+    .take(1500);
   const out: Doc<"jobs">[] = [];
+  // The same few contracts cover most of what is left, and one call may only look so many things up.
+  const once = readOnce(ctx);
+  let looked = 0;
   for (const job of jobs) {
-    if (job.priceCents === undefined) continue;
+    if (out.length >= 200 || looked >= 600) break;
+    if (job.priceCents === undefined || billed.has(job._id)) continue;
     // A correction visit is at no charge to the customer: its price is only the basis the crew is paid from.
     if (job.recovery) continue;
     // Its own invoice, or a monthly plan invoice that lists it: either way it is already billed.
-    if (await paidByFee(ctx, job)) continue;
-    if (!(await liveInvoiceForJob(ctx, job))) out.push(job);
+    looked += 1;
+    if (await paidByFee(once, job)) continue;
+    if (!(await liveInvoiceForJob(once, job))) out.push(job);
   }
   return out;
 }
 
+/** The most payments and invoices one page adds up. A company with more in the period is told so (`complete`). */
+const PAYMENTS_ADDED_UP = 5000;
+const INVOICES_ADDED_UP = 3000;
+
 /** The overview: where the money stands, what changed in the period and what needs the Owner. */
-export const overview = ownerQuery({
+export const overview = booksQuery({
   args: { period: periodValidator },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -235,32 +282,7 @@ export const overview = ownerQuery({
     const range = periodRange(args.period, now, tz);
 
     const invoices = await companyInvoices(ctx, ctx.companyId);
-    const names = await namesFor(ctx, invoices.map((invoice) => invoice.customerId));
-    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
     const open = invoices.filter((invoice) => invoice.status === "open");
-
-    // Money in during the period: payments that succeeded, by the day they arrived.
-    const received = await ctx.db
-      .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", range.from).lte("succeededAt", range.to))
-      .take(2000);
-    const counted = received.filter((p) => p.status === "succeeded");
-    const refundRows = await ctx.db
-      .query("refunds")
-      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
-      .take(2000);
-    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
-    const issued = await ctx.db
-      .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", range.from).lte("issuedAt", range.to))
-      .take(2000);
-    const invoicedRows = issued.filter((invoice) => invoice.status !== "void" && invoice.status !== "draft");
-
-    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
-    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
-    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
-    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
-    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
 
     // Eight weeks, Monday to Sunday on the company's clock, ending with this week.
     const todayStart = startOfLocalDay(now, tz);
@@ -270,44 +292,78 @@ export const overview = ownerQuery({
       const from = addLocalDays(thisWeek, (i - 7) * 7, tz);
       return { from, to: addLocalDays(from, 7, tz) - 1 };
     });
-    const trendPayments = await ctx.db
+    // The period and the eight weeks are read together, newest first. Read from the oldest, a busy company's year stopped
+    // growing at its first two thousand payments, and nothing said so.
+    const since = Math.min(range.from, weeks[0].from);
+    const during = (at: number | undefined) => at !== undefined && at >= range.from && at <= range.to;
+
+    // Money in during the period: payments that succeeded, by the day they arrived.
+    const arrived = await ctx.db
       .query("payments")
-      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", weeks[0].from))
-      .take(4000);
-    const trendIssued = await ctx.db
+      .withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", since))
+      .order("desc")
+      .take(PAYMENTS_ADDED_UP);
+    const received = arrived.filter((p) => during(p.succeededAt));
+    const counted = received.filter((p) => p.status === "succeeded");
+    const refundRows = await ctx.db
+      .query("refunds")
+      .withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", range.from).lte("settledAt", range.to))
+      .take(2000);
+    const refunded = refundRows.filter((r) => REFUND_COUNTS.includes(r.status));
+    const issued = await ctx.db
       .query("invoices")
-      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", weeks[0].from))
-      .take(4000);
+      .withIndex("by_company_issued", (q) => q.eq("companyId", ctx.companyId).gte("issuedAt", since))
+      .order("desc")
+      .take(INVOICES_ADDED_UP);
+    const invoicedRows = issued.filter((invoice) => during(invoice.issuedAt) && invoice.status !== "void" && invoice.status !== "draft");
+
+    const outstanding = open.filter((invoice) => invoice.totals.balanceCents > 0);
+    const overdue = open.filter((invoice) => invoiceState(invoice, now) === "overdue");
+    // Fees are known only from the provider's own record; a fee it hasn't reported is counted as missing, never as zero.
+    const feeKnown = counted.filter((p) => p.source === "stripe" || p.source === "square");
+    const feeOf = (p: Doc<"payments">) => p.stripe?.feeCents ?? p.square?.feeCents;
+
     const trend = weeks.map((week) => ({
       from: week.from,
       label: new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(week.from)),
-      collectedCents: trendPayments.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + p.amountCents, 0),
-      invoicedCents: trendIssued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
+      collectedCents: arrived.filter((p) => p.status === "succeeded" && p.succeededAt! >= week.from && p.succeededAt! <= week.to).reduce((s, p) => s + keptCents(p), 0),
+      invoicedCents: issued.filter((invoice) => invoice.status !== "void" && invoice.issuedAt! >= week.from && invoice.issuedAt! <= week.to).reduce((s, invoice) => s + invoice.totals.totalCents, 0),
     }));
 
     const upcoming = open
       .filter((invoice) => invoice.dueAt !== undefined && invoice.dueAt >= now && invoice.dueAt <= now + 14 * DAY && amountRequested(invoice) > 0)
       .sort((a, b) => a.dueAt! - b.dueAt!)
-      .slice(0, 6)
-      .map((invoice) => invoiceRow(invoice, name(invoice.customerId), now));
+      .slice(0, 6);
 
-    const troubled = (
+    const recent = (
       await Promise.all(
-        (["failed", "checking", "succeeded"] as const).map((status) =>
+        (["failed", "checking"] as const).map((status) =>
           ctx.db
             .query("payments")
             .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("updatedAt", now - 30 * DAY))
+            .order("desc")
             .take(300),
         ),
       )
-    )
-      .flat()
-      .filter((p) => (p.status === "succeeded" ? p.dispute !== undefined || (p.source === "square" && Boolean(p.problem)) : true))
-      .filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId));
+    ).flat();
+    // A dispute has a deadline, so it is asked for by itself and for as long as it is open. Looked for among the month's
+    // received payments, it was past the first 300 at a busy company and nobody was told.
+    const disputes = await ctx.db
+      .query("payments")
+      .withIndex("by_company_dispute", (q) => q.eq("companyId", ctx.companyId).gte("dispute.status", ""))
+      .order("desc")
+      .take(1000);
+    const troubled = [
+      ...recent.filter((p) => p.status !== "failed" || open.some((invoice) => invoice._id === p.invoiceId)),
+      ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "open"),
+      // A lost one until its invoice is paid another way, credited or voided.
+      ...disputes.filter((p) => p.status === "succeeded" && disputeState(p) === "lost" && open.some((invoice) => invoice._id === p.invoiceId)),
+      ...arrived.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem) && !p.dispute && p.succeededAt! >= now - 30 * DAY),
+    ];
     // A failed attempt that was followed by a successful one is not a problem any more.
     const failedStill = troubled.filter((p) => p.status !== "failed" || !received.some((r) => r.invoiceId === p.invoiceId && r.createdAt > p.createdAt));
 
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, [...invoices, ...issued]);
     const jobNames = await namesFor(ctx, jobs.map((job) => job.customerId));
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -319,20 +375,34 @@ export const overview = ownerQuery({
       .take(2000);
     const sentByMessage = new Set<string>();
     const scheduleDone = new Set<string>();
+    const dueNow = new Map(invoices.map((invoice) => [invoice._id, invoice]));
     for (const row of approvedMessages) {
       if (row.kind === "invoice") sentByMessage.add(row.invoiceId);
-      if (row.stage === "overdue_14") scheduleDone.add(row.invoiceId);
+      const about = dueNow.get(row.invoiceId);
+      if (row.stage === "overdue_14" && about && stepOfNow(row, about)) scheduleDone.add(row.invoiceId);
     }
-    const teamPay = await teamPayWaiting(ctx, now, range);
+    // Cleaner pay, and what waits for a decision only the Owner can make, are left out for someone who keeps the books.
+    const full = ctx.role === "owner";
+    const teamPay = full ? await teamPayWaiting(ctx, now, range) : NO_TEAM_PAY;
     const expenses = await expensesSummary(ctx, now, range);
-    const found = findings({
+    // Where the visit of each paid deposit stands. One call may look up only so many: past those, nothing is said about them.
+    const visitOf = new Map<string, "ahead" | "cancelled" | "unread">();
+    for (const [i, invoice] of invoices.filter((row) => invoiceState(row, now) === "deposit_paid").entries()) {
+      const jobIds = invoice.coveredJobIds ?? (invoice.jobId ? [invoice.jobId] : []);
+      const states = i < 300 ? await Promise.all(jobIds.map(async (jobId) => (await ctx.db.get(jobId))?.status)) : [];
+      if (i >= 300) visitOf.set(invoice._id, "unread");
+      else if (states.some((state) => state && state !== "completed" && state !== "cancelled")) visitOf.set(invoice._id, "ahead");
+      else if (states.length && states.every((state) => state === "cancelled")) visitOf.set(invoice._id, "cancelled");
+    }
+    const input = (customerName: FindingInput["customerName"]): FindingInput => ({
+      visitOf,
       expenses: expenses.findings,
       sentByMessage,
       scheduleDone,
       teamPay: teamPay.findings,
       now,
       invoices,
-      customerName: name,
+      customerName,
       uninvoicedJobs: jobs.map((job) => ({ job, customer: jobNames.get(job.customerId) ?? "Customer", label: jobLabel(job, tz) })),
       troubledPayments: failedStill.filter((p) => !(p.status === "succeeded" && p.source === "square" && !p.dispute)),
       squareExceptions: failedStill.filter((p) => p.status === "succeeded" && p.source === "square" && Boolean(p.problem)),
@@ -341,27 +411,33 @@ export const overview = ownerQuery({
       square: { state: square.state, problem: square.problem, locationProblem: square.locationProblem, openLinksAtLoss: square.openLinksAtLoss },
       money: dollars,
     });
+    // Only the customers the page names are read: one call may look up only so many, and a busy company has thousands.
+    const named = new Set(upcoming.map((invoice) => invoice.customerId));
+    findings(input((id) => (named.add(id), "")));
+    const names = await namesFor(ctx, named);
+    const name = (id: Id<"customers">) => names.get(id) ?? "Customer";
+    const found = findings(input(name)).filter((row) => full || BOOKS_FINDINGS.has(row.id));
 
     const events = await ctx.db
       .query("events")
       .withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
       .take(400);
-    const activity = events.filter((event) => FINANCE_EVENT.test(event.type)).slice(0, 12);
+    const activity = events.filter((event) => FINANCE_EVENT.test(event.type) && (full || !event.type.startsWith("team_payment."))).slice(0, 12);
     const activityRows = [];
     for (const event of activity) activityRows.push(await activityRow(ctx, event));
 
     return {
       period: { id: args.period, label: range.label, from: range.from, to: range.to },
       metrics: {
-        collected: { cents: counted.reduce((s, p) => s + p.amountCents, 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length },
+        collected: { cents: counted.reduce((s, p) => s + keptCents(p), 0), count: counted.length, feesCents: feeKnown.reduce((s, p) => s + (feeOf(p) ?? 0), 0), feesMissing: feeKnown.filter((p) => feeOf(p) === undefined).length, complete: arrived.length < PAYMENTS_ADDED_UP || arrived[arrived.length - 1]!.succeededAt! < range.from },
         refunded: { cents: refunded.reduce((s, r) => s + r.amountCents, 0), count: refunded.length },
-        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length },
+        invoiced: { cents: invoicedRows.reduce((s, invoice) => s + invoice.totals.totalCents, 0), count: invoicedRows.length, complete: issued.length < INVOICES_ADDED_UP || issued[issued.length - 1]!.issuedAt! < range.from },
         outstanding: { cents: outstanding.reduce((s, invoice) => s + invoice.totals.balanceCents, 0), count: outstanding.length, processingCents: open.reduce((s, invoice) => s + invoice.totals.processingCents, 0) },
         overdue: { cents: overdue.reduce((s, invoice) => s + amountRequested(invoice), 0), count: overdue.length },
       },
       trend,
-      upcoming,
+      upcoming: upcoming.map((invoice) => invoiceRow(invoice, name(invoice.customerId), now)),
       teamPay: teamPay.metric,
       expenses: expenses.metric,
       findings: found,
@@ -373,9 +449,10 @@ export const overview = ownerQuery({
   },
 });
 
-const FINANCE_EVENT = /^(?:(?:invoice|payment|refund|credit|stripe|square|finance_settings|collection|team_payment|tip)\.|expense\.(?:recorded|filed_by_rule|edited|voided|repaid|imported)$)/;
+const FINANCE_EVENT = /^(?:(?:invoice|payment|payment_hold|refund|credit|stripe|square|finance_settings|collection|team_payment|tip)\.|expense\.(?:recorded|filed_by_rule|edited|voided|repaid|imported)$)/;
 
 const EVENT_WORDS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(HOLD_HISTORY).map(([name, words]) => [`payment_hold.${name}`, words])),
   "invoice.created": "Draft invoice created",
   "invoice.issued": "Invoice issued",
   "invoice.shared": "Pay link shared",
@@ -400,6 +477,7 @@ const EVENT_WORDS: Record<string, string> = {
   "stripe.connect_started": "Stripe setup started",
   "stripe.connected": "Stripe connected",
   "stripe.updated": "Stripe account updated",
+  "stripe.connect_refused": "Stripe account refused: connected to another business",
   "payment.recheck_requested": "Asked the provider about payments in flight",
   "square.connect_started": "Square authorization started",
   "square.connected": "Square connected",
@@ -415,6 +493,13 @@ const EVENT_WORDS: Record<string, string> = {
   "team_payment.started": "Team payment started",
   "team_payment.paid": "Team payment recorded as paid",
   "team_payment.canceled": "Team payment canceled",
+  "team_payment.failed": "Team payment not sent",
+  "team_payment.returned": "Team payment came back",
+  "team_payment.ach_requested": "Bank transfer requested from Stripe",
+  "team_payment.ach_checked": "Bank transfer status updated",
+  "team_payment.ach_link_requested": "Asked Selestial to match a Stripe payout",
+  "team_payment.ach_stop_requested": "Asked Stripe to stop a failed transfer",
+  "team_payment.ach_released": "Transfer with no answer released after Stripe confirmed it",
   "tip.received": "Tip received on the pay page",
   "tip.recorded": "Tip recorded",
   "expense.recorded": "Expense recorded",
@@ -428,9 +513,9 @@ const EVENT_WORDS: Record<string, string> = {
   "collection.skipped": "Prepared message skipped",
 };
 
-/** Who did it, in a word: the Owner, Stripe (what its notices changed) or Selestial (its schedule and checks). */
-function whoDid(event: Doc<"events">): string {
-  if (event.actor.kind === "member") return "You";
+/** Who did it, in a word: the person, Stripe (what its notices changed) or Selestial (its schedule and checks). */
+async function whoDid(ctx: QueryCtx & Pick<MemberAccess, "member">, event: Doc<"events">): Promise<string> {
+  if (event.actor.kind === "member") return event.actor.memberId === ctx.member._id ? "You" : ((await ctx.db.get(event.actor.memberId))?.name ?? "A team member");
   if (event.type === "payment.started") return "Customer";
   if (event.actor.kind === "system" && /^square\./.test(event.type)) return "Square";
   if (event.actor.kind === "system" && /^(payment|refund|invoice\.paid)/.test(event.type) && (event.data as { provider?: string } | undefined)?.provider === "square") return "Square";
@@ -438,7 +523,7 @@ function whoDid(event: Doc<"events">): string {
   return "Selestial";
 }
 
-async function activityRow(ctx: QueryCtx, event: Doc<"events">) {
+async function activityRow(ctx: QueryCtx & Pick<MemberAccess, "member">, event: Doc<"events">) {
   let invoiceId: Id<"invoices"> | null = null;
   if (event.subject.table === "invoices") invoiceId = event.subject.id;
   if (event.subject.table === "payments" || event.subject.table === "refunds" || event.subject.table === "invoiceCredits" || event.subject.table === "financeMessages" || event.subject.table === "tips") {
@@ -457,12 +542,12 @@ async function activityRow(ctx: QueryCtx, event: Doc<"events">) {
   const invoice = invoiceId ? await ctx.db.get(invoiceId) : null;
   const customer = invoice ? await ctx.db.get(invoice.customerId) : null;
   const amount = typeof event.data?.amountCents === "number" ? event.data.amountCents : null;
-  const by = whoDid(event);
+  const by = await whoDid(ctx, event);
   return { id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Revenue updated", invoiceId, invoiceNumber: invoice?.number ?? null, customer: customer?.name ?? cleaner, amountCents: amount, by };
 }
 
 /** The invoice list, with the filters the Invoices & Payments tab offers. */
-export const invoices = ownerQuery({
+export const invoices = booksQuery({
   args: { filter: v.union(v.literal("all"), v.literal("outstanding"), v.literal("overdue"), v.literal("drafts"), v.literal("paid"), v.literal("void")) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -516,6 +601,8 @@ function paymentView(payment: Doc<"payments">, timezone: string) {
     refundedCents: payment.refundedCents,
     refundableCents: Math.max(0, refundable),
     dispute: payment.dispute ?? null,
+    /** "open", or how it ended: "kept" (won, or closed without a chargeback) or "lost". */
+    disputeState: disputeState(payment),
     voided: payment.voided ? { at: payment.voided.at, reason: payment.voided.reason } : null,
     createdAt: payment.createdAt,
     succeededAt: payment.succeededAt ?? null,
@@ -523,8 +610,15 @@ function paymentView(payment: Doc<"payments">, timezone: string) {
   };
 }
 
+async function unfinishedBooking(ctx: Ctx, invoice: Doc<"invoices">) {
+  const session = invoice.bookingSessionId && !invoice.jobId && invoice.status === "open" ? await ctx.db.get(invoice.bookingSessionId) : null;
+  if (!session || session.status !== "active" || !session.schedule) return null;
+  const times = [session.schedule, ...(session.quote?.pair && session.followUp ? [session.followUp] : [])].map((time) => time.startsAt);
+  return { neededCents: amountRequested(invoice), times, detailsMissing: session.answersState !== "complete" };
+}
+
 /** One invoice with everything that happened to it, for the invoice drawer. */
-export const invoice = ownerQuery({
+export const invoice = booksQuery({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -536,7 +630,8 @@ export const invoice = ownerQuery({
     const job = invoice.jobId ? await ctx.db.get(invoice.jobId) : null;
     const rows = await invoiceRows(ctx, invoice);
     const settings = settingsOf(await settingsRow(ctx, ctx.companyId));
-    const token = invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
+    // The link is what a customer is sent, so only someone who may send has it.
+    const token = holds(ctx, "send") && invoice.status !== "draft" && invoice.status !== "void" ? await payToken(invoice) : null;
     const history = await ctx.db
       .query("events")
       .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", invoice._id))
@@ -556,10 +651,10 @@ export const invoice = ownerQuery({
           .take(20)),
       );
     }
-    const timeline = [...history, ...childEvents]
+    const timeline = await Promise.all([...history, ...childEvents]
       .sort((a, b) => b.at - a.at)
       .slice(0, 40)
-      .map((event) => ({ id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Updated", amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null, by: whoDid(event) }));
+      .map(async (event) => ({ id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Updated", amountCents: typeof event.data?.amountCents === "number" ? event.data.amountCents : null, by: await whoDid(ctx, event) })));
     const state = invoiceState(invoice, now);
     const stripe = await stripeState(ctx, ctx.companyId);
     const square = await squareState(ctx, ctx.companyId, await secretsConfigured());
@@ -601,6 +696,22 @@ export const invoice = ownerQuery({
       timeline,
       taxSettings: { rateBps: settings.taxRateBps, label: settings.taxLabel },
       termsDueDate: localDateKey(dueAfterDays(now, settings.paymentTermsDays, tz), tz),
+      /** The customer agreed to have the rest charged to the card they paid with (lib/finance/savedCard.ts). */
+      savedCard: await savedCardView(ctx, invoice, rows.payments),
+      /** The hold on the customer's card for this visit, with what may be done about it (lib/finance/holds.ts). */
+      hold: await invoiceHold(ctx, invoice),
+      /** The customer can be asked for a hold on a private page: one visit still to come, and the company can place one now. */
+      canProtect: invoice.status === "open" && job?.status === "scheduled" && job.startsAt > now && (invoice.coveredJobIds?.length ?? 1) < 2 && invoice.totals.balanceCents > 0 && capabilityOn(await bookingSettingsRow(ctx, ctx.companyId), "holds") && (await holdsReady(ctx, ctx.company, settings.paymentProvider)).ready,
+      /** An online booking the customer left at its payment. Recording that much finishes it: its visits are made and confirmed to them. */
+      unfinishedBooking: await unfinishedBooking(ctx, invoice),
+      /** Several visits bought together: each one's share of this invoice, tax included. Empty for one visit. */
+      visits:
+        invoice.bookingSessionId && (invoice.coveredJobIds?.length ?? 0) > 1
+          ? await Promise.all(sharesOf(invoice).map(async (share) => {
+              const visit = await ctx.db.get(share.jobId);
+              return { id: share.jobId, label: visit ? jobLabel(visit, tz) : "A visit", status: visit?.status ?? "cancelled", totalCents: share.totalCents };
+            }))
+          : [],
       taxableServiceIds: settings.taxableServiceIds,
       cardPayments: onlineReady,
       /** Who takes the customer's next online payment on this invoice, and whether they can now. */
@@ -612,7 +723,7 @@ export const invoice = ownerQuery({
 });
 
 /** Everything a customer was charged, paid, refunded and credited, with the running balance. */
-export const statement = ownerQuery({
+export const statement = booksQuery({
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "read");
@@ -624,7 +735,7 @@ export const statement = ownerQuery({
         .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
         .take(500)
     ).filter((invoice) => invoice.status !== "draft");
-    type Entry = { at: number; kind: "charge" | "payment" | "refund" | "credit" | "void"; label: string; invoiceId: Id<"invoices">; chargeCents: number; paidCents: number; pending: boolean };
+    type Entry = { at: number; kind: "charge" | "payment" | "refund" | "dispute" | "credit" | "void"; label: string; invoiceId: Id<"invoices">; chargeCents: number; paidCents: number; pending: boolean };
     const entries: Entry[] = [];
     for (const invoice of invoices) {
       const number = invoice.number ?? "Invoice";
@@ -637,6 +748,7 @@ export const statement = ownerQuery({
       if (invoice.voided) entries.push({ at: invoice.voided.at, kind: "void", label: `${number} voided`, invoiceId: invoice._id, chargeCents: -(charged - credited), paidCents: 0, pending: false });
       for (const p of rows.payments) {
         if (p.status === "succeeded") entries.push({ at: p.succeededAt ?? p.createdAt, kind: "payment", label: `Payment · ${p.stripe?.methodLabel ?? p.square?.methodLabel ?? METHOD_WORDS[p.method]} · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: p.amountCents, pending: false });
+        if (p.status === "succeeded" && disputeState(p) === "lost") entries.push({ at: p.dispute!.at, kind: "dispute", label: `Dispute lost, taken back by the bank · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: keptCents(p) - p.amountCents, pending: false });
         if (p.status === "processing") entries.push({ at: p.createdAt, kind: "payment", label: `Payment processing · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: 0, pending: true });
       }
       for (const r of rows.refunds) {
@@ -648,7 +760,7 @@ export const statement = ownerQuery({
       }
     }
     // Oldest first; on the same moment a charge comes before what paid it.
-    const order = { charge: 0, payment: 1, credit: 2, refund: 3, void: 4 } as const;
+    const order = { charge: 0, payment: 1, credit: 2, refund: 3, dispute: 4, void: 5 } as const;
     entries.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
     let balance = 0;
     const lines = entries.map((entry) => {
@@ -669,7 +781,7 @@ export const statement = ownerQuery({
 });
 
 /** What the Owner picks from when starting an invoice: customers with properties, and visits not invoiced yet. */
-export const invoiceSources = ownerQuery({
+export const invoiceSources = booksQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -678,7 +790,7 @@ export const invoiceSources = ownerQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active"))
       .take(500);
-    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now);
+    const jobs = await uninvoicedJobs(ctx, ctx.companyId, now, await companyInvoices(ctx, ctx.companyId, 1500));
     const names = await namesFor(ctx, jobs.map((job) => job.customerId));
     return {
       customers: customers.map((c) => ({ id: c._id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -687,7 +799,7 @@ export const invoiceSources = ownerQuery({
   },
 });
 
-export const settings = ownerQuery({
+export const settings = booksQuery({
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -696,7 +808,8 @@ export const settings = ownerQuery({
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
       .take(500);
-    const tiers = (ctx.company.payTiers ?? []).filter((t) => !t.archived).map((t) => ({ ...t, cleaners: cleaners.filter((c) => c.pay?.kind === "tier" && c.pay.tierId === t.id).length }));
+    // What cleaners are paid is the Owner's.
+    const tiers = (ctx.role === "owner" ? (ctx.company.payTiers ?? []) : []).filter((t) => !t.archived).map((t) => ({ ...t, cleaners: cleaners.filter((c) => c.pay?.kind === "tier" && c.pay.tierId === t.id).length }));
     return { settings: settingsOf(await settingsRow(ctx, ctx.companyId)), services, tiers, stripe: await stripeState(ctx, ctx.companyId), square: await squareState(ctx, ctx.companyId, await secretsConfigured()), payLinksConfigured: payLinksConfigured(), cardsConfigured: stripeConfig() !== null };
   },
 });
@@ -833,7 +946,7 @@ function lineId(): string {
 }
 
 /** Starts a draft from a completed visit (its price and service) or for a customer with no visit. */
-export const createInvoice = ownerMutation({
+export const createInvoice = booksMutation({
   fullPlan: true,
   args: { jobId: v.optional(v.id("jobs")), customerId: v.optional(v.id("customers")) },
   handler: async (ctx, args) => {
@@ -893,7 +1006,7 @@ async function draft(ctx: Ctx, invoiceId: Id<"invoices">, revision: number): Pro
 }
 
 /** Saves a draft. Amounts are worked out again on the server; the browser's arithmetic is never trusted. */
-export const saveDraft = ownerMutation({
+export const saveDraft = booksMutation({
   fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
@@ -994,6 +1107,7 @@ export const requestBalance = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
     const invoice = await owned(ctx, args.invoiceId);
+    if (invoice.protection) throw userError("The rest is a card hold's to collect, after the finished visit is reviewed. To ask for it another way, release the hold on this invoice first.");
     if (invoice.status !== "open" || !inDepositStage(invoice)) throw userError("This invoice isn't waiting to request its balance.");
     const now = Date.now();
     const tz = ctx.company.timezone;
@@ -1013,11 +1127,12 @@ async function voidFacts(ctx: Ctx, invoice: Doc<"invoices">) {
   return { invoice: invoice._id, status: invoice.status, total: invoice.totals.totalCents, netPaid, live, credited: invoice.totals.creditedCents };
 }
 
-export const voidPreview = ownerQuery({
+export const voidPreview = booksQuery({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
+    // A draft nobody has seen can be thrown away by whoever may write one.
+    requireFinance(ctx, invoice.status === "draft" ? "draft" : "edit");
     const facts = await voidFacts(ctx, invoice);
     const customer = await ctx.db.get(invoice.customerId);
     const blocked = facts.live > 0 ? "A payment on this invoice is still processing. Wait for it to finish." : facts.netPaid > 0 ? `The customer has paid ${dollars(facts.netPaid)} on this invoice. Refund it first, then void.` : null;
@@ -1029,12 +1144,13 @@ export const voidPreview = ownerQuery({
   },
 });
 
-export const voidInvoice = ownerMutation({
+export const voidInvoice = booksMutation({
   fullPlan: true,
   args: { invoiceId: v.id("invoices"), reason: v.string(), bindsTo: v.string() },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
+    // A draft nobody has seen can be thrown away by whoever may write one.
+    requireFinance(ctx, invoice.status === "draft" ? "draft" : "edit");
     if (invoice.status === "void") return { already: true };
     const facts = await voidFacts(ctx, invoice);
     await requireSame(args.bindsTo, "void_invoice", facts);
@@ -1045,48 +1161,19 @@ export const voidInvoice = ownerMutation({
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(invoice._id, { status: "void", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
     await cancelStartedPayments(ctx, invoice._id);
+    // Nothing is owed on it any more, so nothing stays held on the customer's card for it.
+    const hold = await holdForInvoice(ctx, invoice);
+    if (hold) await look(ctx, hold._id, byMember(ctx));
+    await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: invoice.status === "draft" ? "invoice.discarded" : "invoice.voided", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: invoice.totals.totalCents } });
     return { already: false };
   },
 });
 
-/**
- * Payments a customer started and never finished are stopped, so they can't complete for money no longer
- * owed. A declined card payment counts: Stripe keeps it open for another try, so a tab left open could
- * still pay it after a new payment was started. It is cancelled at Stripe like an unfinished one.
- */
-export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"invoices">, except?: Id<"payments">) {
-  const invoice = (await ctx.db.get(invoiceId))!;
-  const started = await ctx.db
-    .query("payments")
-    .withIndex("by_company_invoice", (q) => q.eq("companyId", invoice.companyId).eq("invoiceId", invoiceId))
-    .take(200);
-  for (const payment of started) {
-    if (payment._id === except) continue;
-    const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
-    // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
-    const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
-    // A card payment whose start Stripe never clearly answered: its retry would hand the customer a second live
-    // payment (platform review). Canceled now; the retry still learns which payment Stripe made and cancels it there.
-    if (payment.source !== "square" && payment.status === "checking" && payment.stripe && !payment.stripe.paymentIntentId) {
-      await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe, clientSecret: undefined } });
-      continue;
-    }
-    if (payment.status !== "awaiting_customer" && !declinedButOpen && !squareOpen) continue;
-    if (payment.source === "square") {
-      // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).
-      if (!payment.square?.linkId) await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now() });
-      await ctx.scheduler.runAfter(0, internal.financeSquarePay.closeLink, { paymentId: payment._id });
-      continue;
-    }
-    await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
-  }
-}
-
 // ── Payments recorded by hand ────────────────────────────────────────────────────────────────────
 
 /** The Owner records money they received outside Selestial. They confirm it arrived; it is never assumed. */
-export const recordPayment = ownerMutation({
+export const recordPayment = booksMutation({
   fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
@@ -1099,7 +1186,7 @@ export const recordPayment = ownerMutation({
     clientKey: v.string(),
   },
   handler: async (ctx, args) => {
-    requireFinance(ctx, "edit");
+    requireFinance(ctx, "record");
     if (!args.confirmedReceived) throw userError("Confirm that you received this money.");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
     const repeat = await ctx.db
@@ -1142,10 +1229,16 @@ export const recordPayment = ownerMutation({
     if (after.status === "paid") {
       await recordEvent(ctx, { companyId: ctx.companyId, type: "invoice.paid", actor: byMember(ctx), subject: { table: "invoices", id: invoice._id }, data: { amountCents: after.totals.totalCents } });
       await cancelStartedPayments(ctx, invoice._id);
-    }
+    } else await closeOversizedPayments(ctx, invoice._id);
+    await tellBooking(ctx, invoice, paymentId);
     return { paymentId, repeated: false };
   },
 });
+
+/** A customer left an online booking at its payment, and the company was paid another way: the booking follows that money too. */
+async function tellBooking(ctx: MutationCtx, invoice: Doc<"invoices">, paymentId: Id<"payments">) {
+  if (invoice.bookingSessionId && !invoice.jobId) await ctx.scheduler.runAfter(0, internal.bookingOps.recorded, { paymentId });
+}
 
 async function paymentVoidFacts(payment: Doc<"payments">) {
   return { payment: payment._id, status: payment.status, amount: payment.amountCents, refunded: payment.refundedCents, source: payment.source };
@@ -1181,7 +1274,7 @@ export const voidPayment = ownerMutation({
     if (!reason) throw userError("Say why, so the history makes sense later.");
     if (reason.length > LIMITS.reason) throw userError("Keep the reason under 500 characters.");
     await ctx.db.patch(payment._id, { status: "voided", voided: { at: Date.now(), by: ctx.member._id, reason }, updatedAt: Date.now() });
-    await recompute(ctx, payment.invoiceId);
+    await tellBooking(ctx, await recompute(ctx, payment.invoiceId), payment._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "payment.voided", actor: byMember(ctx), subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents } });
     return { ok: true };
   },
@@ -1233,6 +1326,7 @@ export async function applyCredit(ctx: MutationCtx & MemberAccess, args: { invoi
     const after = await recompute(ctx, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.added", actor: byMember(ctx), subject: { table: "invoiceCredits", id: creditId }, data: { amountCents: args.amountCents } });
     if (after.status === "paid") await cancelStartedPayments(ctx, invoice._id);
+    else await closeOversizedPayments(ctx, invoice._id);
     return { creditId };
 }
 
@@ -1249,6 +1343,7 @@ export const reverseCredit = ownerMutation({
     const reason = args.reason.trim();
     if (!reason) throw userError("Say why, so the history makes sense later.");
     await ctx.db.patch(credit._id, { reversed: { at: Date.now(), by: ctx.member._id, reason: reason.slice(0, LIMITS.reason) } });
+    if (credit.customerCredit) await releaseForInvoice(ctx, ctx.companyId, invoice._id);
     await recompute(ctx, invoice._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.reversed", actor: byMember(ctx), subject: { table: "invoiceCredits", id: credit._id }, data: { amountCents: credit.amountCents } });
     return { already: false };
@@ -1264,7 +1359,7 @@ async function refundFacts(ctx: Ctx, payment: Doc<"payments">, amountCents: numb
     .take(100);
   const inFlight = refunds.filter((r) => REFUND_IN_FLIGHT.includes(r.status)).reduce((s, r) => s + r.amountCents, 0);
   const invoice = (await ctx.db.get(payment.invoiceId))!;
-  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: payment.dispute !== undefined };
+  return { payment: payment._id, status: payment.status, amount: amountCents, refunded: payment.refundedCents, inFlight, alsoCredit, balance: invoice.totals.balanceCents, disputed: disputeStopsRefund(payment) !== null };
 }
 
 function refundRoom(payment: Doc<"payments">, inFlight: number): number {
@@ -1289,8 +1384,8 @@ export async function refundPlan(ctx: Ctx, args: { paymentId: Id<"payments">; am
     const blocked =
       payment.status !== "succeeded"
         ? "Only a payment that was received can be refunded."
-        : payment.dispute
-          ? "This payment is disputed. Handle it in your Stripe Dashboard instead."
+        : disputeStopsRefund(payment)
+          ? disputeStopsRefund(payment)
           : payment.source === "square" && !payment.square?.paymentId
             ? "Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes."
           : !Number.isInteger(args.amountCents) || args.amountCents <= 0
@@ -1339,7 +1434,8 @@ export async function startRefund(ctx: MutationCtx & MemberAccess, args: { payme
     const facts = await refundFacts(ctx, payment, args.amountCents, args.alsoCredit);
     await requireSame(args.bindsTo, "refund", facts);
     if (payment.status !== "succeeded") throw userError("Only a payment that was received can be refunded.");
-    if (payment.dispute) throw userError("This payment is disputed. Handle it in your Stripe Dashboard instead.");
+    const disputed = disputeStopsRefund(payment);
+    if (disputed) throw userError(disputed);
     if (payment.source === "square" && !payment.square?.paymentId) throw userError("Selestial doesn't have Square's reference for this payment yet. Try again in a few minutes.");
     if (!Number.isInteger(args.amountCents) || args.amountCents <= 0 || args.amountCents > refundRoom(payment, facts.inFlight)) throw userError("That amount can't be refunded from this payment.");
     const reason = args.reason.trim();

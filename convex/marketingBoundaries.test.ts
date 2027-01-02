@@ -3,8 +3,8 @@
  * publishes, launches or spends. Since the Owner's decision of December 18, 2026, Marketing may do those things
  * where the company authorized them. What is checked here:
  *
- *  - Exactly one module, convex/marketingExecution.ts, reaches a write path: Meta publishing, the Google Ads
- *    paused-campaign path, or the marketing_post and marketing_ads jobs. Every worker there, and every executor in
+ *  - One module, convex/marketingExecution.ts, reaches Meta publishing, the Google Ads paused-campaign path and the
+ *    marketing_post and marketing_ads jobs; one other, convex/marketingMetaAds.ts, reaches the paid Meta adapter. Every worker there, and every executor in
  *    googleExecutors.ts, calls `claim` before it asks a platform anything.
  *  - Reading stays reading: meta.ts is GET-only with ads_read, Google reports are queries, website checks are GET.
  *  - One file can build or change a Meta campaign, lib/marketing/metaAds.ts, and one module uses it, convex/marketingMetaAds.ts.
@@ -12,6 +12,8 @@
  *    Marketing code names ads_management or a Meta budget (docs/marketing/04-meta-ads.md).
  *  - Anything else Marketing sends Meta goes through lib/marketing/metaWrite.ts, whose three users are named here: a Page's lead
  *    notices, an outcome for the company's own dataset, and that campaign adapter.
+ *  - A combined launch adds no second way to spend: the Owner approves and authorizes in two separate Owner-only
+ *    functions, and every channel's step still goes through `prepareStep`.
  *  - The permissions: publishing starts on Ask me first, and anything that spends starts on Off and is a money
  *    action. No permission approves a budget: only the Owner's ad-spend authorization does that.
  *  - Chat reaches external steps only through `prepareStep`, the path the agent uses itself.
@@ -61,16 +63,17 @@ const WRITES: { pattern: RegExp; only: string[] }[] = [
   { pattern: /from\s+["'][./]*googleAds["']/, only: ["convex/marketingExecution.ts"] },
   { pattern: /\b(publishToPage|publishToInstagram)\(/, only: ["convex/marketingExecution.ts", "convex/lib/marketing/metaPages.ts"] },
   { pattern: /\bpages_manage_posts\b|\binstagram_content_publish\b/, only: ["convex/lib/marketing/metaPages.ts", "convex/marketingPublishing.ts", "convex/lib/marketing/execution.ts", "src/components/app/marketing/publishing.tsx"] },
+  { pattern: /\bprepareStep\(/, only: ["convex/lib/marketing/execution.ts", "convex/marketingExecution.ts", "convex/marketingMetaAds.ts", "convex/marketingLaunches.ts", "convex/lib/chat/marketingTools.ts"] },
+  { pattern: /insert\("marketingAdAuthorizations"/, only: ["convex/marketingSpend.ts"] },
   { pattern: /"marketing_post"|"marketing_ads"/, only: ["convex/marketingExecution.ts", "convex/lib/marketing/execution.ts"] },
 ];
 /** The gated Meta campaign adapter: the one file that may name these. */
 const META_ADS = "convex/lib/marketing/metaAds.ts";
 /** The sandbox's made-up Meta answers reads about campaigns that don't exist, and takes no change to one. */
 const SIMULATOR = "convex/lib/marketing/metaSimulator.ts";
-const META_ONLY = [/\bads_management\b/, /\bdaily_budget\b/, /act_\$\{[^}]*\}\/(campaigns|adsets|ads|adcreatives)\b/, /\/(campaigns|adsets|ads|adcreatives)`,\s*params\b/, /special_ad_categories|OUTCOME_LEADS"|"ACTIVE" \| "PAUSED"/];
-/** Never anywhere in Marketing: open-ended Meta budgets, and the older Google Ads screen's functions. */
+const META_ONLY = [/\bads_management\b/, /\bdaily_budget\b/, /\blifetime_budget\b/, /act_\$\{[^}]*\}\/(campaigns|adsets|ads|adcreatives)\b/, /\/(campaigns|adsets|ads|adcreatives)`,\s*params\b/, /special_ad_categories|OUTCOME_LEADS"|"ACTIVE" \| "PAUSED"/];
+/** Never anywhere in Marketing: video publishing, and the older Google Ads screen's functions. */
 const NEVER = [
-  /\blifetime_budget\b/,
   /\bpublish_video\b/,
   /\bapproveCampaign\b/,
   /googleAds\.(draftCampaign|approve|activate|campaignCreated|campaignActivated)/,
@@ -84,7 +87,7 @@ describe("Marketing's boundaries", () => {
     for (const path of ["convex/marketing.ts", "convex/marketingWork.ts", "convex/marketingExecution.ts", "convex/marketingSpend.ts", "convex/lib/marketing/execution.ts"]) expect(MARKETING).toContain(path);
   });
 
-  it("reaches a write path from one module only, and never builds Meta campaigns or budgets", () => {
+  it("reaches each write path from the one module it belongs to", () => {
     const found: string[] = [];
     for (const path of MARKETING) {
       const text = read(path);
@@ -119,6 +122,22 @@ describe("Marketing's boundaries", () => {
     for (const check of ["controlsChanged", "checkStep", "stampOf", "spendCheck"]) expect(claim, check).toContain(check);
     // Posts go out while the company is suspended only if they were never held: marketing_post is a public write.
     expect(read("convex/googleWork.ts")).toMatch(/const PUBLIC_WRITES[^\n]*"marketing_post"/);
+  });
+
+  it("a launch across channels is two Owner decisions, and drafting, Chat and the workers can make neither", () => {
+    const launches = read("convex/marketingLaunches.ts");
+    for (const name of ["approve", "authorize", "continueWith", "changeBudget", "prepareAgain"]) expect(launches, name).toMatch(new RegExp(`export const ${name} = ownerMutation\\(`));
+    for (const name of ["start", "edit", "revise", "sendToOwner", "pause", "stop"]) expect(launches, name).toMatch(new RegExp(`export const ${name} = managerMutation\\(`));
+    // Approving never writes an authorization; authorizing checks the approval, the read-back and every channel first.
+    expect(between(launches, "export const approve = ownerMutation(", "export const prepareAgain")).not.toMatch(/insertAuthorization|"activate"|"resume"/);
+    const authorize = between(launches, "export const authorize = ownerMutation(", "export const pause");
+    for (const check of ["approvalProblem", "readback?.matches", "readinessOf", "wholeProblems", "terms.summary !== args.summary"]) expect(authorize.indexOf(check), check).toBeGreaterThan(0);
+    expect(authorize.indexOf("insertAuthorization")).toBeGreaterThan(authorize.indexOf("terms.summary !== args.summary"));
+    // Drafting reaches no ad platform and no permission to spend.
+    expect(read("convex/lib/marketing/launches.ts")).not.toMatch(/prepareStep|insertAuthorization|scheduler|internal\./);
+    const chat = read("convex/lib/chat/marketingTools.ts");
+    expect(chat).toMatch(/import \{ reviseLaunch, sendLaunch, stopLaunch \} from "\.\.\/\.\.\/marketingLaunches";/);
+    expect(chat).not.toMatch(/insertAuthorization|approveVersion/);
   });
 
   it("sends Meta anything but a read through one door, used by three files for three things", () => {
@@ -161,6 +180,11 @@ describe("Marketing's boundaries", () => {
     // The authorization's end is set in Meta before anything is turned on, and the campaign is turned on last.
     const on = change.slice(change.indexOf("await setEnd("));
     expect([...on.matchAll(/setStatus\(app, token, claimed\.(\w+), "ACTIVE"/g)].map((m) => m[1])).toEqual(["adId", "adSetId", "campaignId"]);
+    // Someone may press Stop after the claim: looked at again before the first change, and before the campaign itself.
+    expect(change.indexOf("await allowed();")).toBeLessThan(change.indexOf("await setDailyBudget("));
+    expect(change.slice(change.indexOf('claimed.adSetId, "ACTIVE"'), change.indexOf('claimed.campaignId, "ACTIVE"'))).toContain("await allowed();");
+    // One from a launch is compared with everything its Owner approved before it can be turned on.
+    expect(change.indexOf("compareWith(")).toBeLessThan(change.indexOf('"ACTIVE"'));
     // Making one never turns it on.
     expect(between(worker, "export const build = internalAction", "// ── Turning on")).not.toMatch(/"ACTIVE"/);
     // No other path in the backend reaches it.
@@ -231,8 +255,12 @@ describe("Marketing's boundaries", () => {
     expect(byName.get("draft_google_ads_campaign")?.kind).toBe("unavailable");
     const marketing = ALL_TOOLS.filter((tool) => tool.specialist === "marketing" && tool.kind !== "unavailable").map((tool) => tool.name).sort();
     expect(marketing).toEqual([
+      "ad_launch_status",
+      // Approving a post is the Content page's own approval (marketingContent.approveItem); it publishes nothing.
+      "approve_marketing_post",
       "draft_marketing_campaign",
       "google_ads_results",
+      "list_marketing_posts",
       "marketing_campaign",
       "marketing_campaign_step",
       "marketing_capacity",
@@ -241,11 +269,15 @@ describe("Marketing's boundaries", () => {
       "marketing_results",
       "marketing_spend_status",
       "plan_marketing_content",
+      "prepare_ad_launch",
       "publish_marketing_post",
       "request_creative",
+      "revise_ad_launch",
+      "send_ad_launch_to_owner",
       "start_marketing_campaign",
+      "stop_ad_launch",
     ]);
-    for (const name of ["publish_marketing_post", "marketing_campaign_step"]) expect(byName.get(name), name).toMatchObject({ kind: "write", confirm: true });
+    for (const name of ["approve_marketing_post", "publish_marketing_post", "marketing_campaign_step", "stop_ad_launch"]) expect(byName.get(name), name).toMatchObject({ kind: "write", confirm: true });
     const tools = read("convex/lib/chat/marketingTools.ts");
     expect(tools).toMatch(/const MARKETING: Actor = \{ kind: "agent", agent: "marketing" \}/);
     expect(tools).not.toMatch(/person:\s*\{/);

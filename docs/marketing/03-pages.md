@@ -6,6 +6,7 @@ ad a customer will see (`src/components/app/marketing/look.tsx`).
 | Page | Address | It answers | One press away |
 | --- | --- | --- | --- |
 | Home | `/app/agents/marketing` | Which of the next 7 days have room, and the ad that could fill them | Ads waiting on you, money to jobs, campaigns, posts, ideas with their evidence, what Marketing did |
+| Launch ads | `/launch`, `/launch/<id>` | What work do you want more of? Then the ads, then the two decisions, then where they stand ([`07-launch.md`](./07-launch.md)) | Every change in words, the words and searches, earlier versions |
 | Campaigns | `/campaigns` | What needs your yes, or what is running | Offers, results, archived |
 | New campaign | `/campaigns?view=new` | What do you want more of? | |
 | One campaign | `/campaigns/<id>` | Depends on where it is, see below | Its other pages, always at the foot |
@@ -37,7 +38,7 @@ The ad because what an ad needs depends on where it runs. `limit` is the Owner's
   (`public/art/rooms`) are never shown as the company's work. AI pictures say so wherever they appear.
 - **Reported and matched stay apart.** Every bar, card and column says which it is. Spend that nobody reported is "Not known", never $0. Home shows
   spend and earnings side by side and never one taken from the other, and only to Owners and Managers.
-- **A billboard is lit only when the ad platform says the ad is on.** "Launched by you" is a person's record.
+- **A launched ad's picture is in full color only when the ad platform says the ad is on.** "Launched by you" is a person's record.
 - **A best ad is named only when it is clearly ahead** by jobs booked in the company's records.
 - **Approving says it launches and spends nothing.** Allowing spending is a separate page: the Owner reads the exact terms and holds the button.
   The server refuses terms that changed since. Stop advertising is on Home whenever anything can spend.

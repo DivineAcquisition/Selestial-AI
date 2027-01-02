@@ -34,7 +34,7 @@ export function MetaDemo() {
   if (!state) return null;
   const act = (work: () => Promise<unknown>, words: string) => void run(async () => { await work(); setSaid(words); });
   return (
-    <section aria-labelledby="meta-demo" className="grid gap-3 rounded-2xl border border-dashed border-brand-500/50 bg-card p-4">
+    <section aria-labelledby="meta-demo" className="grid gap-3 rounded-2xl white-box border-brand-500/50 p-4">
       <div>
         <h3 id="meta-demo" className="text-sm font-semibold text-strong">Sandbox: a simulated Meta</h3>
         <p className="text-sm text-muted-foreground">Made-up campaigns, forms and people. Nothing reaches Meta or anyone real.</p>

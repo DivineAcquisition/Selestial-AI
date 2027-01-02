@@ -18,6 +18,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { internal } from "../../_generated/api";
+import { isCode } from "../messaging/codes";
+import { dueIn } from "../messaging/planning";
 import { openByKey } from "./incidents";
 
 const MINUTE = 60_000;
@@ -42,7 +44,7 @@ export function reconcilable(message: Pick<Doc<"messages">, "status" | "channel"
     message.status === "unconfirmed" &&
     (message.channel ?? "sms") === "sms" &&
     REPLAYING.has(message.provider ?? "") &&
-    message.purpose !== "verification_code" &&
+    !isCode(message) &&
     message.purpose !== "member_notice" &&
     message.reviewedAt === undefined &&
     first !== undefined &&
@@ -61,7 +63,7 @@ export async function startReconcile(ctx: MutationCtx, message: Doc<"messages">,
   if (message.reconcile) return false;
   if (!reconcilable(message, now)) throw new Error("This message can't be checked with the provider any more.");
   const by = actor.kind === "member" ? `member:${actor.memberId}` : actor.kind === "support" ? `staff:${actor.staffId}:session:${actor.sessionId}` : "system";
-  await ctx.db.patch(message._id, { status: "queued", reconcile: { requestedAt: now, deadline: (firstAttempt(message) ?? now) + RECONCILE_WINDOW_MS, by }, problem: "Checking with the texting provider whether this went." });
+  await ctx.db.patch(message._id, { status: "queued", ...dueIn(0), reconcile: { requestedAt: now, deadline: (firstAttempt(message) ?? now) + RECONCILE_WINDOW_MS, by }, problem: "Checking with the texting provider whether this went." });
   await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId: message._id });
   const incident = await openByKey(ctx, `message_unconfirmed:${message.companyId}`);
   if (incident) {

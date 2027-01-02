@@ -13,12 +13,12 @@ import { ChevronRight } from "@/components/icons";
 function Related() {
   const { role } = useCompany();
   const rows = [
-    { href: "/app/settings/integrations", label: "Connected apps", detail: "Your texting number's provider, Gmail and other connections." },
+    { href: "/app/settings/connected-apps", label: "Connected apps", detail: "Your texting number's provider, Gmail and other connections." },
     ...(role === "owner" ? [{ href: "/app/settings/billing?tab=messaging", label: "Messaging charges", detail: "Your messaging balance, top-ups and what texts cost, in Plan & usage." }] : []),
     { href: "/app/settings/business#identity", label: "Legal details", detail: "The legal name, address and representative your registration uses, in Company profile." },
   ];
   return (
-    <section aria-labelledby="messaging-related" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="messaging-related" className="rounded-2xl white-box">
       <h2 id="messaging-related" className="border-b border-border px-4 py-2.5 text-sm font-semibold text-strong sm:px-5">
         Related
       </h2>

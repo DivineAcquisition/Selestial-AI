@@ -32,6 +32,7 @@ import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { possibleDuplicates, refreshClient } from "./lib/clients/directory";
+import { customerNumberChanged } from "./lib/compliance/permissions";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 import { ConnectorError, type Fetcher } from "./lib/connectors/common";
 import { jobberApp, jobberNumber, jobberRedirect } from "./lib/connectors/jobber";
@@ -96,11 +97,35 @@ export const usable = (c: Doc<"connectorConnections"> | null): c is Doc<"connect
 
 const SYNC_STEPS = RECORD_KINDS.filter(listable);
 
+type Sync = NonNullable<Doc<"connectorConnections">["sync"]>;
+
+/**
+ * The record types whose history still has to be read once this run is over. A long look back that stopped part way (an
+ * outage, a sign-in that ended) left pages nobody reads again: the usual check looks back 30 days only, and used to clear
+ * the reason and say the account was in sync. They are kept here until one reads the whole twelve months.
+ */
+function unreadAfter(sync: Sync, run: Pick<Doc<"jobberSyncRuns">, "steps" | "since" | "startedAt">): RecordKind[] | undefined {
+  const lookedBack = run.startedAt - run.since;
+  const left = new Set<RecordKind>(sync.unread ?? []);
+  for (const step of run.steps) {
+    if (step.done && !step.stopped) {
+      if (lookedBack > HISTORY - DAY) left.delete(step.kind);
+    } else if (lookedBack > RECONCILE_WINDOW + DAY) left.add(step.kind);
+  }
+  return left.size ? [...left] : undefined;
+}
+
+/** How far back a check that runs by itself looks: 30 days, to before the last one when that is longer ago, or everything still unread. */
+function checkSince(sync: Sync, now: number): number {
+  if (sync.unread?.length) return now - HISTORY;
+  return Math.max(now - HISTORY, Math.min(now - RECONCILE_WINDOW, (sync.lastSyncAt ?? now) - DAY));
+}
+
 async function createRun(ctx: MutationCtx, connection: Doc<"connectorConnections">, kind: "initial" | "reconcile", since: number, startedBy?: Id<"members">, only?: RecordKind[]) {
   const now = Date.now();
   // Only what the Owner chose to bring over is read.
   const chosen = new Set(only ?? kindsOf(connection.jobberSetup));
-  const steps = (kind === "initial" ? SYNC_STEPS : SYNC_STEPS.filter((k) => k !== "user")).filter((k) => chosen.has(k)).map((k) => ({ kind: k, cursor: null, done: false, fetched: 0 }));
+  const steps = (kind === "initial" ? SYNC_STEPS : SYNC_STEPS.filter((k) => k !== "user" || connection.sync?.unread?.includes("user"))).filter((k) => chosen.has(k)).map((k) => ({ kind: k, cursor: null, done: false, fetched: 0 }));
   const runId = await ctx.db.insert("jobberSyncRuns", { companyId: connection.companyId, connectionId: connection._id, kind, status: "running", steps, since, leaseUntil: 0, attempts: 0, startedBy, startedAt: now });
   await ctx.scheduler.runAfter(0, internal.jobberSync.step, { runId });
   return runId;
@@ -186,14 +211,14 @@ export const claimStep = internalMutation({
 });
 
 export const advance = internalMutation({
-  args: { runId: v.id("jobberSyncRuns"), kind: recordKindValidator, cursor: v.union(v.string(), v.null()), fetched: v.number(), problem: v.optional(v.string()), retryIn: v.optional(v.number()) },
+  args: { runId: v.id("jobberSyncRuns"), kind: recordKindValidator, cursor: v.union(v.string(), v.null()), fetched: v.number(), problem: v.optional(v.string()), stopped: v.optional(v.boolean()), retryIn: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return null;
     const steps = run.steps.map((s) =>
       s.kind !== args.kind || s.done
         ? s
-        : { ...s, cursor: args.cursor, done: args.retryIn === undefined && args.cursor === null, fetched: s.fetched + args.fetched, ...(args.problem ? { problem: args.problem } : {}) },
+        : { ...s, cursor: args.cursor, done: args.retryIn === undefined && args.cursor === null, fetched: s.fetched + args.fetched, ...(args.problem ? { problem: args.problem } : {}), ...(args.stopped ? { stopped: true } : {}) },
     );
     await ctx.db.patch(run._id, { steps, leaseUntil: 0, attempts: args.retryIn === undefined ? 0 : run.attempts });
     await ctx.scheduler.runAfter(args.retryIn ?? 0, internal.jobberSync.step, { runId: run._id });
@@ -237,7 +262,7 @@ export const step = internalAction({
         return null;
       }
       // This record type stops here with the reason shown; the other types still sync.
-      await ctx.runMutation(internal.jobberSync.advance, { runId: args.runId, kind, cursor: null, fetched: 0, problem: known?.message ?? `Jobber's ${kind}s couldn't be read.` });
+      await ctx.runMutation(internal.jobberSync.advance, { runId: args.runId, kind, cursor: null, fetched: 0, stopped: true, problem: known?.message ?? `Jobber's ${kind}s couldn't be read.` });
     }
     return null;
   },
@@ -292,7 +317,7 @@ export const failRun = internalMutation({
     if (!run || run.status !== "running") return null;
     await ctx.db.patch(run._id, { status: "failed", problem: args.problem, finishedAt: Date.now(), leaseUntil: 0 });
     const connection = await ctx.db.get(run.connectionId);
-    if (connection?.sync) await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "attention", problem: args.problem } });
+    if (connection?.sync) await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "attention", problem: args.problem, unread: unreadAfter(connection.sync, run) } });
     return null;
   },
 });
@@ -307,11 +332,13 @@ export const finishRun = internalMutation({
     await ctx.db.patch(run._id, { status: problems.length ? "partial" : "done", finishedAt: now, leaseUntil: 0 });
     const connection = await ctx.db.get(run.connectionId);
     if (!connection?.sync) return null;
+    const unread = unreadAfter(connection.sync, run);
     await ctx.db.patch(connection._id, {
       sync: {
         ...connection.sync,
-        state: problems.length ? "partial" : "connected",
-        problem: problems.length ? problems.map((s) => s.problem).join(" ") : undefined,
+        unread,
+        state: problems.length || unread ? "partial" : "connected",
+        problem: problems.length ? problems.map((s) => s.problem).join(" ") : unread ? connection.sync.problem : undefined,
         initialDoneAt: connection.sync.initialDoneAt ?? now,
         lastSyncAt: now,
       },
@@ -323,7 +350,7 @@ export const finishRun = internalMutation({
     if (run.kind === "reconcile") {
       const missing = await ctx.db
         .query("jobberRecords")
-        .withIndex("by_company_kind_start", (q) => q.eq("companyId", run.companyId).eq("kind", "visit").gte("startsAt", run.since))
+        .withIndex("by_company_kind_start", (q) => q.eq("companyId", run.companyId).eq("kind", "visit").gte("startsAt", Math.max(run.since, run.startedAt - RECONCILE_WINDOW)))
         .take(2000);
       let queued = 0;
       for (const record of missing) {
@@ -485,6 +512,7 @@ async function writeClientFields(ctx: MutationCtx, customer: Doc<"customers">, r
   if (!Object.keys(patch).length) return;
   // A save names the revision it started from: an edit begun before this change is refused, not overwritten.
   await ctx.db.patch(customer._id, { ...patch, revision: (customer.revision ?? 0) + 1, updatedAt: Date.now() });
+  if (patch.phone !== undefined) await customerNumberChanged(ctx, { companyId: customer.companyId, customerId: customer._id, before: customer.phone, after: patch.phone, actor: { kind: "system" } });
   await refreshClient(ctx, customer._id);
 }
 
@@ -808,11 +836,40 @@ export const recordForVerify = internalQuery({
 
 // ── Recovery and reconciliation ──────────────────────────────────────────────────────────────────
 
-/** Every few minutes: resumes runs whose worker stopped, retries deliveries stuck in "received", and starts reconciliations. */
+/**
+ * Starts the first import again after the sign-in ended before it finished and the Owner connected the same account again
+ * (convex/connectors.ts). Without it nothing ever read the account: checks start only once a first import is done.
+ */
+export const resume = internalMutation({
+  args: { connectionId: v.id("connectorConnections") },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (!usable(connection) || !connection.sync || connection.sync.initialDoneAt || (await runningRun(ctx, connection._id))) return null;
+    await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "importing", problem: undefined } });
+    await createRun(ctx, connection, "initial", connection.sync.since);
+    return null;
+  },
+});
+
+/**
+ * Every few minutes: resumes runs whose worker stopped, retries deliveries stuck in "received", and starts reconciliations.
+ * Connections are read a page at a time, later pages as their own steps, so every account is reached.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<null> => {
     const now = Date.now();
+    const page = await ctx.db
+      .query("connectorConnections")
+      .withIndex("by_status", (q) => q.eq("status", "connected"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const connection of page.page) {
+      if (!usable(connection) || !connection.sync?.initialDoneAt || (connection.sync.lastSyncAt ?? 0) > now - RECONCILE_EVERY) continue;
+      if (await runningRun(ctx, connection._id)) continue;
+      await createRun(ctx, connection, "reconcile", checkSince(connection.sync, now));
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.jobberSync.sweep, { cursor: page.continueCursor });
+    if (args.cursor) return null;
     const stuck = await ctx.db
       .query("jobberSyncRuns")
       .withIndex("by_status_lease", (q) => q.eq("status", "running").lt("leaseUntil", now))
@@ -821,7 +878,7 @@ export const sweep = internalMutation({
       if (run.attempts >= 10) {
         await ctx.db.patch(run._id, { status: "failed", finishedAt: now, problem: "The sync stopped repeatedly and was halted. Start it again." });
         const connection = await ctx.db.get(run.connectionId);
-        if (connection?.sync) await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "attention", problem: "The sync stopped repeatedly." } });
+        if (connection?.sync) await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "attention", problem: "The sync stopped repeatedly.", unread: unreadAfter(connection.sync, run) } });
       } else if (run.startedAt < now - 60_000) await ctx.scheduler.runAfter(0, internal.jobberSync.step, { runId: run._id });
     }
     const waiting = await ctx.db
@@ -829,15 +886,6 @@ export const sweep = internalMutation({
       .withIndex("by_status_received", (q) => q.eq("status", "received").lt("receivedAt", now - 15 * 60_000))
       .take(50);
     for (const event of waiting) await ctx.scheduler.runAfter(0, internal.jobberSync.processEvent, { eventId: event._id });
-    const connections = await ctx.db
-      .query("connectorConnections")
-      .withIndex("by_status", (q) => q.eq("status", "connected"))
-      .take(500);
-    for (const connection of connections) {
-      if (!usable(connection) || !connection.sync?.initialDoneAt || (connection.sync.lastSyncAt ?? 0) > now - RECONCILE_EVERY) continue;
-      if (await runningRun(ctx, connection._id)) continue;
-      await createRun(ctx, connection, "reconcile", now - RECONCILE_WINDOW);
-    }
     return null;
   },
 });
@@ -855,7 +903,12 @@ async function stopWorkIn(ctx: MutationCtx, connectionId: Id<"connectorConnectio
     .withIndex("by_connection_started", (q) => q.eq("connectionId", connectionId))
     .order("desc")
     .take(20);
-  for (const run of runs) if (run.status === "running") await ctx.db.patch(run._id, { status: "cancelled", finishedAt: now, problem: reason, leaseUntil: 0 });
+  for (const run of runs) {
+    if (run.status !== "running") continue;
+    await ctx.db.patch(run._id, { status: "cancelled", finishedAt: now, problem: reason, leaseUntil: 0 });
+    const synced = await ctx.db.get(connectionId);
+    if (synced?.sync) await ctx.db.patch(synced._id, { sync: { ...synced.sync, unread: unreadAfter(synced.sync, run) } });
+  }
   const events = await ctx.db
     .query("jobberWebhookEvents")
     .withIndex("by_connection_status", (q) => q.eq("connectionId", connectionId).eq("status", "received"))
@@ -1018,22 +1071,28 @@ export const applyRecordChoice = internalMutation({
 
 export type JobberHealth = "not_connected" | "connected" | "importing" | "partially_synced" | "needs_attention" | "reconnect_required" | "disconnected";
 
+/** A company's Jobber connection and where it stands, for its own page and for Integrations. */
+export async function jobberHealth(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">) {
+  const connection = await jobberConnection(ctx, companyId);
+  const running = connection ? await runningRun(ctx, connection._id) : null;
+  let health: JobberHealth = "not_connected";
+  if (connection) {
+    if (connection.status === "expired") health = "reconnect_required";
+    else if (connection.status === "disconnected") health = connection.recordChoice === "pending" ? "needs_attention" : "disconnected";
+    else if (connection.status === "connected") {
+      const state = connection.sync?.state;
+      health = running || state === "importing" ? "importing" : state === "partial" ? "partially_synced" : state === "attention" ? "needs_attention" : "connected";
+      if (connection.sync?.toReview && health === "connected") health = "needs_attention";
+    }
+  }
+  return { connection, running, health };
+}
+
 /** Where Jobber stands, in the states the owner sees. Counts come from what was actually kept. */
 export const status = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const connection = await jobberConnection(ctx, ctx.companyId);
-    const running = connection ? await runningRun(ctx, connection._id) : null;
-    let health: JobberHealth = "not_connected";
-    if (connection) {
-      if (connection.status === "expired") health = "reconnect_required";
-      else if (connection.status === "disconnected") health = connection.recordChoice === "pending" ? "needs_attention" : "disconnected";
-      else if (connection.status === "connected") {
-        const state = connection.sync?.state;
-        health = running || state === "importing" ? "importing" : state === "partial" ? "partially_synced" : state === "attention" ? "needs_attention" : "connected";
-        if (connection.sync?.toReview && health === "connected") health = "needs_attention";
-      }
-    }
+    const { connection, running, health } = await jobberHealth(ctx, ctx.companyId);
     const plan = verifiedPlan(ctx.company);
     return {
       health,

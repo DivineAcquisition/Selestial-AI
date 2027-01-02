@@ -88,6 +88,11 @@ export const supportRequestTables = {
     references: v.array(referenceValidator),
     /** The incident it is about: an issue card's Contact support, or staff linking a shared outage. */
     incidentId: v.optional(v.id("incidents")),
+    /**
+     * Stage "assistant" only: the issue card this private conversation was started from. It becomes `incidentId` when the
+     * person sends it to the team, so nothing that posts to an incident's requests ever reads a conversation nobody sent.
+     */
+    aboutIncidentId: v.optional(v.id("incidents")),
     /** An earlier request this one follows (asked again after the reopen window closed). */
     followsId: v.optional(v.id("supportRequests")),
     /** The browser's key for this send, so a double click or a retry is the same request. */
@@ -103,12 +108,16 @@ export const supportRequestTables = {
     firstStaffReplyAt: v.optional(v.number()),
     lastCustomerAt: v.optional(v.number()),
     lastStaffAt: v.optional(v.number()),
+    /** When the email support agent's last reply appeared here. Not a staff reply, and never counted as one. */
+    lastAiAt: v.optional(v.number()),
     resolvedAt: v.optional(v.number()),
     /** What fixed it, written by staff (or the customer's "This solved it"). Shown to the customer. */
     resolution: v.optional(v.object({ summary: v.string(), by: v.union(v.literal("staff"), v.literal("customer")), at: v.number() })),
     reopenedCount: v.number(),
     /** Set while it waits for staff to read a customer's message: cleared by a staff reply or a state change. */
     awaitingStaff: v.boolean(),
+    /** Since when it has waited for a reply, and how many reminders staff have had about that wait (convex/supportMail.ts). */
+    waitingAlert: v.optional(v.object({ since: v.number(), step: v.number() })),
     /** When the requester last opened it, so a Selestial reply since then shows as new. */
     customerSeenAt: v.optional(v.number()),
     /** Stage "assistant": the summary being prepared for "Talk to our team", before the person sends it. */
@@ -150,6 +159,8 @@ export const supportRequestTables = {
      * only if the person chose to share the conversation (`escalation.shareConversation`).
      */
     phase: v.optional(v.literal("assistant")),
+    /** Written and sent by the email support agent (lib/support/emailCase.ts), to the team's own thread. */
+    ai: v.optional(v.literal(true)),
     /** An assistant answer: still being written, finished, stopped or failed. */
     state: v.optional(v.union(v.literal("writing"), v.literal("done"), v.literal("stopped"), v.literal("failed"))),
     /** An assistant answer: cards built by code from what its tools read (lib/support/assistantSchema.ts). */
@@ -225,7 +236,9 @@ export const supportRequestTables = {
 
   /** STAFF ONLY: see the header. Mail kept for a person to read; nothing in it is shown to a company or acted on. */
   supportInbox: defineTable({
-    kind: v.union(v.literal("help_address"), v.literal("unverified_reply")),
+    kind: v.union(v.literal("help_address"), v.literal("unverified_reply"), v.literal("own_address")),
+    /** The address of Selestial's it was sent to, for own_address. */
+    to: v.optional(v.string()),
     /** The request the reply address named, for an unverified reply. The sender is not shown it. */
     requestId: v.optional(v.id("supportRequests")),
     from: v.string(),
@@ -258,7 +271,7 @@ export const supportRequestTables = {
   supportAlerts: defineTable({
     requestId: v.optional(v.id("supportRequests")),
     inboxId: v.optional(v.id("supportInbox")),
-    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox")),
+    reason: v.union(v.literal("new"), v.literal("customer_replied"), v.literal("reopened"), v.literal("email_inbox"), v.literal("ai_handoff"), v.literal("ai_delivery"), v.literal("overdue"), v.literal("waiting")),
     /** Text the staff with a confirmed alert phone too: a blocking or urgent request. */
     urgent: v.boolean(),
     at: v.number(),

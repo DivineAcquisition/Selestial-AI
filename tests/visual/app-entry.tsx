@@ -9,10 +9,20 @@ import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { RunDetail } from "@/components/app/agent-runtime/runs";
+import { AgreementDetail } from "@/components/app/agreements/detail";
+import { AgreementsLayout } from "@/components/app/agreements/layout";
+import { Library, type Preset } from "@/components/app/agreements/library";
+import { NewAgreement } from "@/components/app/agreements/new";
+import { AgreementsOverview } from "@/components/app/agreements/overview";
+import { TemplateEditor } from "@/components/app/agreements/template";
+import { Templates } from "@/components/app/agreements/templates";
+import { DocumentsTab } from "@/components/app/clients/documents";
+import { SignPage } from "@/components/public/sign-page";
 import { AgentChatDock } from "@/components/app/agent-dock";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { Comparison, CurrentPlan, IntentDialog, PlanBilling } from "@/components/app/settings/billing";
+import { EmailBranding } from "@/components/app/settings/email-branding";
 import { SettingsOverview } from "@/components/app/settings/overview";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -20,7 +30,6 @@ import { EarlyOfferNote } from "@/components/app/billing/early-offer";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { FreeUpgrade } from "@/components/app/recruiter-start";
 import AgentWorkspace from "@/components/app/agent-workspace/workspace";
-import { AgentFacts, AgentProfileHeader } from "@/components/app/agent-profile";
 import { AgentSummary } from "@/components/app/screens/agent-controls";
 import { NoDecisions } from "@/components/app/overview/decision-card";
 import { Recovery } from "@/components/app/recovery";
@@ -29,12 +38,15 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ExperienceBuilder } from "@/components/app/booking/builder";
 import { ClientsScreen } from "@/components/app/clients/directory";
+import { NewClientScreen } from "@/components/app/clients/add-client";
+import { EveryoneScreen } from "@/components/app/clients/everyone";
 import { ClientProfileScreen } from "@/components/app/clients/profile";
+import type { TabId } from "@/lib/app/clients";
 import { CleanerProfileScreen } from "@/components/app/cleaners/profile-screen";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { LiveRun } from "@/components/app/live-run";
 import { MoneyBand } from "@/components/app/performance/money-flow";
-import { YearRing } from "@/components/art/year-ring";
+import { YearLine } from "@/components/app/clients/year-line";
 import { DetailProvider } from "@/components/app/detail-panel";
 import { HelpProvider } from "@/components/app/help/context";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -60,6 +72,7 @@ import { OnboardingHome } from "@/components/app/cleaners/onboarding-home";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
 import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
+import { StaffingRequestsScreen } from "@/components/app/screens/recruiter/staffing";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -80,7 +93,13 @@ import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook
 import { SalesOverviewScreen } from "@/components/app/screens/sales-agent/overview";
 import { SalesHome } from "@/components/app/screens/sales-agent/home";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
+import retentionScreens from "../fixtures/retentionScreens.json";
+import { RetentionAttentionScreen } from "@/components/app/screens/retention/attention";
+import { RetentionContinuityScreen } from "@/components/app/screens/retention/continuity";
+import { RetentionOverviewScreen } from "@/components/app/screens/retention/overview";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
+import { RetentionRecoveryScreen } from "@/components/app/screens/retention/recovery";
+import { RetentionReengagementScreen } from "@/components/app/screens/retention/reengagement";
 import { CareSetupScreen } from "@/components/app/screens/care/setup";
 import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
 import { MarketingSetupScreen } from "@/components/app/marketing/setup";
@@ -90,6 +109,7 @@ import playbookAnswers from "../fixtures/playbookScreens.json";
 import { bookingData, draftId as bookingDraftId } from "../fixtures/salesBooking";
 import { InternalBookingScreen } from "@/components/app/sales/internal-booking-screen";
 import { BookingFormsHome } from "@/components/app/booking/home";
+import { brandingAnswers } from "./branding-fixture";
 import { bookingDrafts, salesAnswers } from "./sales-fixture";
 import { marketingAnswers } from "./marketing-fixture";
 import { RunInMeta } from "@/components/app/marketing/meta-launch";
@@ -110,6 +130,10 @@ import { QualityInsightsScreen } from "@/components/app/screens/quality/insights
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, checkoutScreens, effectiveAccess, hostedScreens, moveDownScreens, operateMoves, nextRunStep, teamState, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { buildingAnswers, buildingCalls, buildingIds } from "./buildings-fixture";
+import { serviceAnswers, serviceCalls, ServicesApp, softLinks } from "./services-fixture";
+import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
+import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
 import { inboxAnswers } from "./inbox-fixture";
@@ -125,6 +149,7 @@ import { ProspectorConversationsScreen } from "@/components/app/prospector/conve
 import { ProspectorStrategyScreen } from "@/components/app/prospector/strategy";
 import prospectorAnswers from "../fixtures/prospectorScreens.json";
 import touchAnswers from "../fixtures/prospectorTouches.json";
+import { spottedAnswer } from "../fixtures/prospectorSpotted";
 import { SalesWorkspace } from "@/components/app/sales/workspace";
 import { SetupDetail } from "@/components/app/sales/setup-detail";
 import { AssessPage } from "@/components/public/assess-page";
@@ -135,13 +160,13 @@ import contractAnswers from "../fixtures/contractScreens.json";
 import expandAnswers from "../fixtures/expandScreens.json";
 import branchAnswers from "../fixtures/branchScreens.json";
 import { PeopleAccess } from "@/components/app/settings/people";
-import { ContractsScreen } from "@/components/app/clients/contracts";
+import { ContractsScreen } from "@/components/app/buildings/contracts";
 import { PortfolioScreen } from "@/components/app/clients/portfolio";
 import { SuppliesScreen } from "@/components/app/clients/supplies";
 import { FacilityPage } from "@/components/public/facility-page";
 import { SupervisorWorkspace } from "@/components/app/supervisor";
 import { BranchSwitch } from "@/components/app/branch-switch";
-import { BuildingsScreen } from "@/components/app/clients/buildings";
+import { BuildingsScreen } from "@/components/app/buildings/front";
 import { HomeScreen } from "@/components/app/screens/home";
 import { Onboarding } from "@/components/app/gate";
 
@@ -179,6 +204,20 @@ const screen = params.get("screen") ?? "home";
 // The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
 const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch", "home-launch": "launch", "waitlist-joined": "launch", "plan-moments": "launch", "limit-popup": "launch", "notices-empty": "launch", "notices-low": "launch" };
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
+// Retention, as the test backend answered it (convex/retentionScreens.test.ts); `retention-clear` has nothing waiting.
+if (screen.startsWith("retention-")) {
+  const { overview, signals, continuity, reengagement, outcomes, cases, details } = retentionScreens;
+  const clear = screen === "retention-clear";
+  Object.assign((window as HarnessWindow).__answers!, {
+    "retentionAgent:overview": clear ? { ...overview, state: "clear", needsOwner: [], working: [], overdue: [], renewals: [], outcomes: [], counts: { ...overview.counts, needsOwner: 0, working: 0, overdue: 0, signals: 0, renewals: 0, open: 0, recovering: 0, firstVisits: 0 } } : overview,
+    "retentionAgent:signals": clear ? [] : signals,
+    "retentionAgent:continuity": continuity,
+    "retentionAgent:reengagement": reengagement,
+    "retentionAgent:outcomes": outcomes,
+    "retentionAgent:cases": (args: { view: keyof typeof cases }) => cases[args.view],
+    "retentionAgent:caseDetail": (args: { caseId: keyof typeof details }) => details[args.caseId],
+  });
+}
 // `?state=` puts the whole team in one state (./app-fixture.ts teamState); `?plan=launch` locks what that plan leaves out.
 if (params.get("state")) teamState(params.get("state")!, (window as HarnessWindow).__answers!);
 if (params.get("plan")) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[params.get("plan") as keyof typeof planScreens];
@@ -207,6 +246,7 @@ if (screen === "settings-overview" && params.get("shows")) {
     },
   });
 }
+if (screen === "settings-email-branding") Object.assign((window as HarnessWindow).__answers!, brandingAnswers(params.get("shows"), params.get("role") ?? "owner"));
 // Settings as cards, and Plan & usage in each state a company's own plan can be in.
 if (screen === "plan-tab") {
   const shown = params.get("shows");
@@ -220,7 +260,7 @@ if (screen === "plan-tab") {
   const base = { ...planMomentsData, env: "live", problem: null, rateCard: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, launchTrialDays: null, holidayOffer: null, operateOffer: null };
   Object.assign((window as HarnessWindow).__answers!, {
     "billing:planAndUsage": shown === "none" ? { ...base, plan: null, account: null, moves: [], moveDownBlocked: null } : shown === "launch" ? { ...base, account: { ...account, plan: "essentials" }, moves: [{ plan: "operate", when: "now" }], moveDownBlocked: null } : { ...base, plan: "operate", catalog: { ...planMomentsData.catalog, ...operateMoves.catalog }, account, moves: operateMoves.moves, moveDownBlocked: null },
-    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } : { kind: "none" },
+    "earlyOffer:mine": shown === "none" ? { kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } : { kind: "none" },
     "subscriptions:teamOnPlan": (planChangeScreens["plan-team"] as Record<string, unknown>)["subscriptions:teamOnPlan"],
     "enterprise:mine": null, "cancellation:status": null, "billingIntents:open": [],
   });
@@ -260,6 +300,8 @@ if (screen.startsWith("prospector-")) {
   if (screen === "prospector-setup") answers["prospector:onboarding"] = { ...(first["prospector:onboarding"] as object), status: "draft" };
   if (screen === "prospector-visits-later") Object.assign(answers, later);
   if (screen === "prospector-nobody") Object.assign(answers, { "prospectorTouches:calls": { ...(first["prospectorTouches:calls"] as object), today: [], more: [], later: [], past: [], never: [], noNumber: 3 } });
+  // What the watches found, made up here (spotted.tsx): running, and before any is turned on.
+  answers["prospectorWatches:view"] = spottedAnswer(touchAnswers.recordedAt, screen === "prospector-spotted");
   if (screen === "prospector-replies" || screen === "prospector-conversations") {
     const campaign = structuredClone(answers["prospectorCampaigns:campaign"]) as { name: string; results: { key: string; count: number; records: { organizationId: string; name: string; at: number; detail: string }[] }[] };
     const at = touchAnswers.recordedAt;
@@ -292,44 +334,8 @@ if (screen === "booking-steps") {
 }
 if (COMMERCIAL_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, commercialAnswers[COMMERCIAL_STAGES[screen]] as Record<string, unknown>);
 if (screen === "commercial-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialBids:list": { allowed: false, why: "Commercial bid estimates isn't part of the Launch plan.", appliedId: null, visitsPerWeek: 3, walkthrough: null, bids: [] }, "sales:draft": { ...commercialAnswers.proposal["sales:draft"], commercial: { scope: false, bids: true } } });
-/** The recorded board with more buildings on it, made up here: a full week, a place asked for, two still open, a second shift in a day. */
-function buildingsWeek(board: { days: string[]; rows: { week: object[] }[] }) {
-  const [north, harbor] = board.rows;
-  const at = (day: number, hour: number) => Date.parse(`${board.days[day]}T00:00:00-06:00`) + hour * 3_600_000;
-  const shift = (day: number, from: number, to: number, who: string, required = 0) => {
-    const people = who.split(",").filter(Boolean).map((name) => ({ cleanerId: name, name: name.replace("?", ""), stage: name.endsWith("?") ? "offered" : "accepted" }));
-    const on = people.filter((row) => row.stage === "accepted").length;
-    const places = Math.max(required, people.length);
-    return { jobId: `${who}${day}${from}`, date: board.days[day], startsAt: at(day, from), endsAt: at(day, to), required: places, open: places - on, offersOut: people.length - on, people };
-  };
-  const building = (from: object, name: string, id: string, week: ReturnType<typeof shift>[]) => {
-    const short = week.filter((row) => row.open > row.offersOut);
-    return { ...from, name, propertyId: id, week, shifts: week.length, covered: week.filter((row) => row.open === 0).length, waiting: week.filter((row) => row.open > 0 && row.open <= row.offersOut).length, short: short.length, firstShort: short[0]?.startsAt ?? null, next: week[0] ? { startsAt: week[0].startsAt, endsAt: week[0].endsAt } : null };
-  };
-  return {
-    ...board,
-    rows: [
-      building(north, "Northwind HQ", "b1", [shift(0, 18, 20, "Lena Voss,Rosa Mendez"), shift(1, 18, 20, "Lena Voss", 2), shift(2, 18, 20, "Lena Voss,Rosa Mendez"), shift(4, 18, 20.67, "", 2)]),
-      building(harbor, "Harbor Clinic", "b2", [shift(0, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(2, 19, 22, "Rosa Mendez,Ana Ruiz"), shift(4, 19, 22, "Rosa Mendez,Mia Kerr?")]),
-      building(harbor, "Pulse Gym", "b3", [0, 1, 2, 3].map((day) => shift(day, 21, 24, "Bea Thompson"))),
-      building(harbor, "First Mutual", "b4", [shift(1, 18.5, 21, "Mia Kerr"), shift(3, 6, 8, "Mia Kerr"), shift(3, 18.5, 21, "Mia Kerr"), shift(5, 9, 12, "Mia Kerr")]),
-      building(harbor, "Lakeside School District Office", "b5", [0, 1, 2, 3, 4].map((day) => shift(day, 24, 28, "Jo Park"))),
-    ],
-  };
-}
-
-// Buildings, from convex/commercialFacilities.test.ts with FACILITY_SCREENS_OUT.
-if (screen.startsWith("commercial-building")) Object.assign((window as HarnessWindow).__answers!, facilityAnswers as Record<string, unknown>);
 // A contract's money, report, renewal and inspections, from convex/commercialMoney.test.ts with CONTRACT_SCREENS_OUT.
 if (screen === "commercial-money" || screen === "commercial-contracts") Object.assign((window as HarnessWindow).__answers!, contractAnswers as Record<string, unknown>);
-if (screen === "commercial-building") {
-  Object.assign((window as HarnessWindow).__answers!, { "commercialInspections:forProperty": contractAnswers["commercialInspections:forProperty"], "commercialInspections:forJob": contractAnswers["commercialInspections:forJob"] });
-  // The contract behind it, so its tasks and calendar are the ones the contract test recorded.
-  const answers = (window as HarnessWindow).__answers!;
-  Object.assign(answers, commercialAnswers.contract);
-  Object.assign(answers, { "commercialFacilities:view": { ...facilityAnswers["commercialFacilities:view"], contract: { setupId: commercialAnswers.setupId, siteKey: "hq", title: "Nightly cleaning, Northwind HQ", status: "active" } } });
-}
-if (screen === "commercial-buildings") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:board": buildingsWeek(facilityAnswers["commercialFacilities:board"] as never) });
 // Branches and the Supervisor's workspace, from convex/branches.test.ts with BRANCH_SCREENS_OUT.
 if (screen.startsWith("branch-")) Object.assign((window as HarnessWindow).__answers!, branchAnswers as Record<string, unknown>, screen.startsWith("branch-supervisor") ? branchAnswers.supervisor : {});
 // Expand's unreleased commercial screens, from convex/commercialExpand.test.ts with EXPAND_SCREENS_OUT.
@@ -337,7 +343,6 @@ if (screen.startsWith("expand-")) {
   const base = screen === "expand-commitments" ? contractAnswers : screen === "expand-site" || screen === "expand-portal-access" ? facilityAnswers : {};
   Object.assign((window as HarnessWindow).__answers!, base, expandAnswers as Record<string, unknown>, { "commercialSupplies:forPlace": expandAnswers.places[screen === "expand-site" ? "place:hq" : "place:store"] });
 }
-if (screen === "commercial-building-launch") Object.assign((window as HarnessWindow).__answers!, { "commercialFacilities:view": { allowed: false, why: "Building crews and shift coverage isn't part of the Launch plan." } });
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 // Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
 // that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
@@ -458,27 +463,22 @@ function PlanMomentsScreen() {
       <PageHeader title="Plan & usage" />
       <ContinueAfterUpgrade />
       <CurrentPlan data={planMomentsData as never} onIntent={() => undefined} />
-      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } as never} />
+      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 24_900, fullCents: 34_900 } as never} />
     </div>
   );
 }
 
-const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 69_00, credits: 500 } };
 
 const controlRow = (agent: string, responsibility: string, levels: { execute: number; execute_and_report: number; propose: number; off: number }) => ({
   agent, responsibility, levels, paused: false, plan: { ok: true, words: "" }, setupRequired: 0, limitReached: 0, unavailable: 0, awaitingApproval: 1,
   work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
 });
 
-/** The agent-card art in the workspace: an agent's profile header, Agent Controls rows, and an all-clear empty state. */
+/** The agent-card art in the workspace: Agent Controls rows, and an all-clear empty state. */
 function AgentArtScreen() {
   return (
     <div className="grid max-w-4xl gap-5">
-      {(["sales", "dispatch"] as const).map((agent) => (
-        <AgentProfileHeader key={agent} agent={agent} title={agent === "sales" ? "Sales" : "Dispatch"} lead={agent === "sales" ? "Answers inquiries, prepares quotes and follows up." : "Offers open visits and covers call-outs."} actions={<Button variant="outline" size="sm">Operations</Button>}>
-          <AgentFacts agent={agent} />
-        </AgentProfileHeader>
-      ))}
       <ul className="grid gap-3">
         <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
         <AgentSummary agent={controlRow("dispatch", "Offers open visits and covers call-outs.", { execute: 1, execute_and_report: 2, propose: 5, off: 1 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
@@ -489,7 +489,39 @@ function AgentArtScreen() {
   );
 }
 
+// Clients, as the test backend answered them (./clients-fixture.ts).
+if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answers!, clientAnswers(role, params));
+// Buildings, as the test backend answered them (./buildings-fixture.ts).
+if (screen.startsWith("building")) Object.assign((window as HarnessWindow).__answers!, buildingAnswers(role, params));
+const buildingPlace = buildingIds.places[params.get("place") ?? ""] ?? buildingIds.propertyId;
+// Services, as the test backend answered them (./services-fixture.tsx).
+if (screen === "services") {
+  Object.assign((window as HarnessWindow).__answers!, serviceAnswers(role, params));
+  softLinks();
+}
+// The Supervisor's workspace shows the same buildings, as a Supervisor is answered.
+if (screen.startsWith("branch-supervisor")) {
+  const read = buildingAnswers("office", new URLSearchParams("at=supervisor"));
+  Object.assign((window as HarnessWindow).__answers!, Object.fromEntries(Object.entries(read).filter(([name]) => /^commercial(Facilities|Inspections|Contracts):/.test(name))));
+}
+// Agreements, as the test backend answered them (./agreements-fixture.ts).
+if (screen.startsWith("agreement")) Object.assign((window as HarnessWindow).__answers!, agreementAnswers(role, params), { "sign:view": signingAnswer(params) });
+const inAgreements = (page: React.ReactNode) => <AgreementsLayout>{page}</AgreementsLayout>;
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "agreements": () => inAgreements(<AgreementsOverview />),
+  "agreements-list": () => inAgreements(<Library preset={(params.get("preset") ?? "all") as Preset} />),
+  "agreements-new": () => inAgreements(<NewAgreement />),
+  "agreements-templates": () => inAgreements(<Templates />),
+  "agreements-template": () => inAgreements(<TemplateEditor templateId={agreementTemplates[(params.get("which") ?? "homes") as "homes"]} />),
+  "agreements-one": () => inAgreements(<AgreementDetail agreementId={agreementIds[params.get("who") ?? "priya"]} />),
+  "agreements-client": () => <DocumentsTab profile={{ id: "customer_visual", name: "Hannah Morales" } as never} />,
+  "retention-home": () => <RetentionOverviewScreen />,
+  "retention-clear": () => <RetentionOverviewScreen />,
+  "retention-operations": () => <RetentionOverviewScreen />,
+  "retention-attention": () => <RetentionAttentionScreen />,
+  "retention-recovery": () => <RetentionRecoveryScreen />,
+  "retention-plans": () => <RetentionContinuityScreen />,
+  "retention-back": () => <RetentionReengagementScreen />,
   "agent-home": () => <AgentWorkspace agent="dispatch">{null}</AgentWorkspace>,
   "agent-art": () => <AgentArtScreen />,
   "plan-compare": () => (
@@ -524,6 +556,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
   "plan-tab": () => <SettingsLayout><SectionPage id="billing"><PlanBilling /></SectionPage></SettingsLayout>,
+  "settings-email-branding": () => <SettingsLayout><SectionPage id="email-branding"><EmailBranding /></SectionPage></SettingsLayout>,
   "settings-overview": () => <SettingsLayout><SettingsOverview /></SettingsLayout>,
   "limit-popup": () => <LimitPopupScreen />,
   "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,
@@ -567,15 +600,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "commercial-money": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "commercial-contracts": () => <ContractsScreen />,
   "branch-settings": () => <PeopleAccess />,
-  "branch-client": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
+  "branch-client": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="details" propertyId={null} />,
   "expand-supplies": () => <SuppliesScreen />,
   "expand-portfolio": () => <PortfolioScreen />,
   "expand-commitments": () => <SetupDetail setupId={contractAnswers.setupId as never} />,
   "expand-site": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
-  "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="overview" propertyId={null} />,
-  "commercial-buildings": () => <BuildingsScreen />,
-  "commercial-building": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
-  "commercial-building-launch": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="properties" propertyId={facilityAnswers.propertyId} />,
+  "expand-portal-access": () => <ClientProfileScreen customerId={facilityAnswers.customerId} tab="details" propertyId={null} />,
   "commercial-contract": () => <SetupDetail setupId={commercialAnswers.setupId as never} />,
   "prospector-first": () => <ProspectorHome />,
   "prospector-today": () => <ProspectorHome />,
@@ -590,6 +620,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-visits-later": () => <ProspectorAccountsScreen />,
   "prospector-door": () => <ProspectorAccountsScreen />,
   "prospector-accounts": () => <ProspectorAccountsScreen />,
+  "prospector-spotted": () => <ProspectorAccountsScreen />,
+  "prospector-spotted-new": () => <ProspectorAccountsScreen />,
   "prospector-conversations": () => <ProspectorConversationsScreen />,
   "prospector-playbook": () => <ProspectorStrategyScreen />,
   "prospector-setup": () => <ProspectorStrategyScreen />,
@@ -602,7 +634,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
-  // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
+  // The visits table and its switch as Dispatch's schedule draws it.
   "schedule-lanes": () => <DispatchScheduleScreen />,
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
@@ -620,6 +652,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
   "recruiter-interviews": () => <InterviewsScreen />,
+  "recruiter-staffing": () => <StaffingRequestsScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">
@@ -660,7 +693,19 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "booking-forms": () => <BookingFormsHome />,
   "booking-builder": () => <ExperienceBuilder experienceId={"experience_1" as never} />,
   clients: () => <ClientsScreen />,
-  "client-profile": () => <ClientProfileScreen customerId="customer_hannah" tab="overview" propertyId={null} />,
+  "clients-all": () => <EveryoneScreen />,
+  "services": () => <ServicesApp />,
+  "buildings": () => <BuildingsScreen />,
+  "buildings-contracts": () => <ContractsScreen />,
+  "building": () => <ClientProfileScreen customerId={buildingIds.customerId} tab="properties" propertyId={buildingPlace} />,
+  "client-new": () => <NewClientScreen />,
+  // One client: `who` whose page, `part` which part of it (services, conversations, documents, billing, properties, details).
+  "client-profile": () => {
+    const who = clientIds[params.get("who") ?? "hannah"];
+    const part = (params.get("part") ?? "overview") as TabId;
+    const places = (clientAnswers(role, params)["clients:profile"] as (args: object) => { properties: { id: string }[] })({ customerId: who }).properties;
+    return <ClientProfileScreen customerId={who} tab={part} propertyId={part === "properties" && !params.get("list") ? (places[0]?.id ?? null) : null} />;
+  },
   "cleaner-profile": () => <CleanerProfileScreen cleanerId="cleaner_jo" section={(params.get("section") ?? "overview") as "overview"} />,
   controls: () => <Controls />,
   // The drawings with little to show yet (docs/design-system/06-threads.md): a finished run, a client's first weeks, a period with no quotes.
@@ -671,8 +716,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
     return (
       <div className="grid gap-6">
         <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5"><LiveRun steps={LIVE_RUN.map((step) => ({ ...step, state: "done" })) as never} /></div>
-        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [], nextAt: at + 3 * 86_400_000 }} /></div>
-        <div className="rounded-2xl border border-border bg-card p-5"><YearRing name="Dana" timezone="America/Chicago" year={{ ...year, visits: [at - 20 * 86_400_000, at - 6 * 86_400_000], nextAt: null }} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearLine who="Dana" timezone="America/Chicago" year={{ ...year, visits: [], nextAt: at + 3 * 86_400_000 }} /></div>
+        <div className="rounded-2xl border border-border bg-card p-5"><YearLine who="Dana" timezone="America/Chicago" year={{ ...year, visits: [at - 20 * 86_400_000, at - 6 * 86_400_000], nextAt: null }} /></div>
         <MoneyBand flow={{ quoted: none, booked: none, paid: none, waiting: none, period: { label: "Dec 1–14" } as never, complete: true }} />
       </div>
     );
@@ -734,10 +779,14 @@ function SiteButtons() {
 // An agent's home reads the address (a thread, a filter): the harness's own parameters are taken off it first.
 // The preview's test booking has no server here: it starts with no session, so the draft is drawn on its own.
 (window as Window & { __afterCall?: Record<string, unknown> }).__afterCall = {
+  ...(screen.startsWith("agreement") ? agreementCalls : {}),
+  ...(screen.startsWith("client") ? clientCalls : {}),
+  ...(screen.startsWith("building") ? buildingCalls : {}),
+  ...(screen === "services" ? serviceCalls : {}),
   "bookingExperiences:startTest": () => ({ token: null }),
   "prospectorTouches:record": (_answers: unknown, args: { outcome: string }) => ({ opportunityId: args.outcome === "walkthrough" ? "opp1" : null, againAt: null }),
 };
-if (screen === "agent-home") window.history.replaceState(null, "", window.location.pathname);
+if (screen === "agent-home" || screen === "retention-home" || screen === "retention-clear") window.history.replaceState(null, "", window.location.pathname);
 
 /** The header, the sidebar and Home read one count, as gate.tsx gives it them. */
 function Decisions({ children }: { children: (count: number) => React.ReactNode }) {
@@ -747,11 +796,12 @@ function Decisions({ children }: { children: (count: number) => React.ReactNode 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   screen === "company-form" ? <Onboarding /> :
+  screen === "agreement-sign" ? <SignPage token="visual" /> :
   // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
   screen === "commercial-walkthrough" ? <AssessPage token="visual" /> :
   screen === "commercial-client" ? <ProposalPage token="visual" /> :
   screen === "expand-portal" ? <FacilityPage token="visual" /> :
-  screen.startsWith("branch-supervisor") ? <SupervisorWorkspace companyId={"company_visual" as never} userId="visual" businesses={[]} onSwitch={() => undefined} onSignOut={() => undefined} loading={null} /> :
+  screen.startsWith("branch-supervisor") || params.get("as") === "supervisor" ? <SupervisorWorkspace companyId={"company_visual" as never} userId="visual" businesses={[]} onSwitch={() => undefined} onSignOut={() => undefined} loading={null} /> :
   screen === "prospector-visit" ? <VisitPage token="visual" /> :
   screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>

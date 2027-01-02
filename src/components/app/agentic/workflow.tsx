@@ -165,7 +165,7 @@ export function MessagePreview({ body, channel, note, linkLabel = "link" }: { bo
         {channel === "sms" ? <MessageSquareText aria-hidden className="size-3.5" /> : <Mail aria-hidden className="size-3.5" />}
         Preview of the {channel === "sms" ? "text" : "email"} · nothing is sent from here
       </figcaption>
-      <blockquote className={cn("max-w-md rounded-2xl border border-border bg-card px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line text-strong", channel === "sms" ? "rounded-bl-md" : "")}>
+      <blockquote className={cn("max-w-md rounded-2xl white-box px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line text-strong", channel === "sms" ? "rounded-bl-md" : "")}>
         {parts.map((part, index) =>
           part === "{link}" || part === "{qualityLink}" ? (
             <span key={index} className="mx-0.5 inline-flex items-center rounded-md bg-brand-500/10 px-1.5 text-xs font-medium text-brand-300">

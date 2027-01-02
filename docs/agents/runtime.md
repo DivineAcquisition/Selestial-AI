@@ -11,6 +11,10 @@ workflows handle everything as before.
 1. **Start.** An event in the agent's lane (`convex/agents/triggers/events.ts`) or a daily sweep
    (`triggers/schedule.ts`) calls `enqueueAgentRun` (`runtime/runs.ts`). One event starts at most one run (its id is
    the dedup key). An event about a record an agent is already working on joins that run's inbox instead.
+   What a customer or cleaner did starts its run right after it, in a step of its own (`STARTS_AFTER`,
+   `triggers/after.ts`): a start writes the agent's usage for the day, one row all its starts and model calls share, so
+   people acting at the same moment undid each other. Dispatch's and Recruiter's events start with the event, because
+   the older checks in the same change stand aside only for a run that is already there (`runtime/unfinished.ts`).
 2. **Loop.** `runtime/loop.ts` runs model turns in an action. Each tool call is its own mutation through the gate.
    A checkpoint before each turn checks: the kill switches, pause, plan, the step limit (12), the run's budget, the
    timeout (8 minutes) and the agent's daily budget.
@@ -36,6 +40,8 @@ workflows handle everything as before.
    action's owner and level (an approval satisfies Ask me first once; it never overrides Off, a pause or an unavailable
    action), what the tool needs connected, both agents' send caps, the schema, and the review, bound to the preview
    (`bindsTo`), the recipient (`recipientKey`, a fingerprint, never the address) and the amount the person saw.
+   Every tool that sends says what its words rest on: an offer its time and pay, an answer the conversation as it stood
+   and the client's next visits, a quote its price. Once that changed, nothing goes and the run looks again.
    The run then resumes with the outcome.
    A decline with a note becomes a `rejection` memory.
 
@@ -73,6 +79,13 @@ And only while the runtime can work (`whoWorks`): the agent isn't switched off, 
 credits) and today's spend is under the company's $20. Otherwise the workflow does the work as before, and no event
 run is opened. The kill switches stop both. The runtime's calls carry their run on the context and are not affected;
 queries are not affected either, so pages show levels as before.
+
+### A visit booked far ahead
+
+A plan or contract books weeks of visits at once. A visit booked further ahead than the company has Dispatch look
+(`lookAheadDays`, 7 unless the Owner changes it) starts no run when it is booked. Dispatch's fifteen-minute check starts
+its one run once the visit is within that many days, and only if it still needs a cleaner (`runForVisitInRange` in
+`triggers/events.ts`). Nobody could be asked before then, and each finished run costs the company a credit.
 
 ### What the older checks finish (`runtime/unfinished.ts`)
 
@@ -119,7 +132,8 @@ them sends a message or moves money):
 | `prepare_draft` | internal write | Every Company Chat drafting tool, saved drafts and agreements included (recorded as the agent's, `lib/chat/origin.ts`), and Recruiter's role, application and message wording. A draft sends nothing. |
 | `view_visit_photos` | read | Ten of a visit's photos at a time (after-photos first, `from` for the next ones) with its checklist, shown to the model. Off when the Owner switched photo review off. |
 | `search_saved_drafts` | read | Words in the title or text of the acting person's saved drafts. Off when document search is off. |
-| `ask_agent` | internal write | Starts a run of another agent, Prospector included, with a task (`trigger.name` `agent.ask`), for the same person. Work can be passed on at most 3 times (`MAX_ASK_DEPTH`). |
+| `ask_agent` | internal write | Starts a run of another agent, Prospector included, with a task (`trigger.name` `agent.ask`), for the same person. Work can be passed on at most 3 times (`MAX_ASK_DEPTH`). With `needAnswer`, while agents may work together, it waits for the answer and goes on in the same chat: see [collaboration.md](collaboration.md). |
+| `reply_to_agent`, `request_clarification`, `share_context`, `get_shared_context`, `get_agent_activity`, `get_agent_status`, `subscribe_to_event`, `list_subscriptions`, `cancel_subscription` | read or internal write | Agents working together. Offered only while it is on for the company ([collaboration.md](collaboration.md)). |
 | `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
 | `repeat_work`, `stop_repeating` | internal write | Repeats work on a schedule a person asked for (daily to monthly, up to a year, at most 104 times; `agentRoutines`, `runtime/routines.ts`). Each time a run starts for the same person under every run check; if the agent can't start then, that time is skipped. Listed with a Stop button in Settings › Agents; 25 per company at most. |
 
@@ -127,8 +141,8 @@ Not offered (`NOT_FOR_AGENTS`): reading or handing work to agent chats (that is 
 video review, Company Chat's photo review and document search (the agent looks and searches itself, above), and
 the configuration plan.
 The prompt treats the lane as a focus, not a script: plan the steps, use any tool that fits, and say what is left
-when no tool covers it. A run a person asked for, and every run started from it, gets at least 24 steps
-(`PERSON_STEPS`).
+when no tool covers it. A run a person asked for, and every run started from it, gets at least 60 steps
+(`PERSON_STEPS`). An action may run ten minutes at most, so longer work is handed to a new one between turns (`loop.handOver`).
 
 Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up recruiter_setup_state`, then
 `prepare_draft save_role_draft / edit_application / save_message_wording`, asking the Owner for pay, engagement
@@ -239,6 +253,18 @@ An agent's lane is what it usually works on, not a limit:
   | switched off | none | workflow |
   | any | company or global | nobody (`stopped`); workflows read the agent as paused; agent messages refused at send |
   | any | agent paused | nobody for that agent; the policy refuses its messages (`agent_paused`) |
+
+## Learning from decisions
+
+Before a run starts, the agent reads how people decided its own recent proposals (`decisionLessons`,
+`convex/lib/controls/trust.ts`): for each action, how many were approved as proposed, and the last 8 reasons people gave
+for a no or a change. This holds for every agent on the runtime. It is read from the approvals of the last 60 days each
+time, so nothing is stored and nothing goes stale.
+
+- Reasons are redacted (phone numbers, email addresses) and marked as being about one piece of work. The proposal's own
+  words, which can carry a customer's details, are not included.
+- It changes how the agent writes and what it proposes. It never changes what the agent may do: see "Earned trust" in
+  `docs/foundation/07-agent-controls.md`.
 
 ## Memory
 

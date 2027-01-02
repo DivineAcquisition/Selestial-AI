@@ -14,12 +14,14 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { companyMutation, companyQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { mayRead } from "./lib/agreements/access";
-import { signingProvider, signingStatus } from "./lib/agreements/signing";
+import { can, mayRead } from "./lib/agreements/access";
+import { HOSTED, signingProvider, signingStatus } from "./lib/agreements/signing";
 import { sha256Bytes } from "./lib/agreements/hash";
 import { load, versionRow } from "./lib/agreements/store";
-import { applyEvent, expireDue, markDispatchFailed, markDispatched, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
+import { applyEvent, expireDue, markDispatchFailed, markDispatched, openRequest, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
 import { eventSchema } from "./lib/agreements/eventSchema";
+import { isEmailAddress } from "./lib/agreements/validators";
+import { restoredAt } from "./lib/operations/restored";
 import { copyToDrive } from "./googleDrive";
 import { fileUrl } from "./lib/files/intake";
 
@@ -92,6 +94,33 @@ export const dispatch = internalAction({
     const result = await provider.createRequest({ agreementId: data.agreementId, version: data.version, hash: data.hash, title: data.title, markdown: data.markdown, signers: data.signers, expiresAt: data.expiresAt, idempotencyKey: `agreement-request-${args.requestId}` });
     await ctx.runMutation(internal.agreementSigning.dispatchResult, result.ok ? { requestId: args.requestId, providerRequestId: result.providerRequestId } : { requestId: args.requestId, problem: result.problem });
     return null;
+  },
+});
+
+/** This long after it was made, no job is coming for a request that hasn't gone to the signing service. */
+const LOST_AFTER = 10 * 60 * 1000;
+/** And this long after it, it is said to have failed instead: the agreement can be sent again from its page. */
+const TOO_LATE = 24 * 60 * 60 * 1000;
+
+/**
+ * Run on a schedule: a request still waiting to be handed over well after it was made. Its one job can be lost, and until this
+ * looked for it the agreement read "sent" while nobody had been emailed, and a new cleaner waited for a link that never came.
+ * Selestial's own signing is asked again: it sends nothing itself, and only a request still waiting becomes "sent", once. An
+ * outside service may already have taken it, so there it is said to have failed and a person decides.
+ */
+export const sweepWaiting = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const since = await restoredAt(ctx);
+    if (since === null) return 0;
+    const now = Date.now();
+    const waiting = (await ctx.db.query("agreementSignatureRequests").withIndex("by_status_expires", (q) => q.eq("status", "queued").gt("expiresAt", now)).take(500)).filter((row) => row.createdAt < now - LOST_AFTER && row.createdAt >= since).slice(0, 50);
+    for (const request of waiting) {
+      const ours = request.provider === HOSTED;
+      if (ours && now - request.createdAt < TOO_LATE) await ctx.scheduler.runAfter(0, internal.agreementSigning.dispatch, { requestId: request._id });
+      else await markDispatchFailed(ctx, request._id, ours ? "The job that was to send it was lost, so nobody was asked to sign. Send it again." : "The job that was to send it was lost. Check with the signing service whether it took the request before sending it again.");
+    }
+    return waiting.length;
   },
 });
 
@@ -170,6 +199,37 @@ export const replace = companyMutation({
   },
 });
 
+/**
+ * A signer's email never arrived: their address is corrected, the same text is approved again and new links go out, in one
+ * press. Who signs is part of what was approved, so the person pressing approves it again and must be allowed to. Everyone
+ * signs the new request, including anyone who had signed the old one.
+ */
+export const fixAddress = companyMutation({
+  args: { agreementId: v.string(), wrong: v.string(), right: v.string(), expiresInDays: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const agreement = await load(ctx, args.agreementId);
+    if (!can(ctx.role, "approve") || (agreement.access === "restricted" && ctx.role !== "owner")) throw userError("Your role cannot approve this document.", "not_allowed");
+    if (agreement.requiresSecondApproval) throw userError("This one needs two people to approve it. Change the address under Who signs, then approve and send it again.");
+    const wrong = args.wrong.trim().toLowerCase();
+    const right = args.right.trim().toLowerCase();
+    if (!isEmailAddress(right)) throw userError("That isn't a full email address.");
+    if (right === wrong) throw userError("That is the address that didn't work.");
+    const request = await openRequest(ctx, agreement);
+    const signer = request?.signers.find((row) => row.email === wrong);
+    if (!request || !signer) throw userError("This request has changed since you opened it. Look again before sending.");
+    if (signer.status !== "bounced") throw userError(`${signer.name}'s email isn't known to have failed, so nothing was changed.`);
+    const old = await withdraw(ctx, agreement, `${signer.name}'s address was wrong`);
+    if (old?.providerRequestId) await ctx.scheduler.runAfter(0, internal.agreementSigning.withdrawAtProvider, { requestId: old._id });
+    const now = Date.now();
+    await ctx.db.patch(agreement._id, { parties: agreement.parties.map((party) => (party.signer && party.email?.trim().toLowerCase() === wrong ? { ...party, email: right } : party)), approvedBy: ctx.member._id, approvedAt: now, updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement.address_fixed", actor: byMember(ctx), subject: { table: "agreements", id: agreement._id }, data: { version: agreement.currentVersion } });
+    const requestId = await startRequest(ctx, await load(ctx, args.agreementId), { expiresInDays: args.expiresInDays });
+    if (old) await ctx.db.patch(old._id, { replacedBy: requestId });
+    await ctx.scheduler.runAfter(0, internal.agreementSigning.dispatch, { requestId });
+    return requestId;
+  },
+});
+
 // ── The provider's reports ───────────────────────────────────────────────────────────────────────
 
 /** Applies one verified report. Called only by the webhook. A report delivered twice is applied once. */
@@ -242,6 +302,7 @@ export const retrySigned = companyMutation({
 
 /** A short-lived link to the exact document the provider completed. The download is recorded. */
 export const signedDownload = companyMutation({
+  anyArea: true,
   args: { agreementId: v.string() },
   handler: async (ctx, args) => {
     const agreement = await load(ctx, args.agreementId);

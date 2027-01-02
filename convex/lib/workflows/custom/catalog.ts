@@ -273,7 +273,7 @@ export type ActionStatus = (typeof ACTION_STATUS)[number];
 export type ActionInput =
   | { key: string; label: string; type: "text"; required: boolean; max: number; hint?: string }
   | { key: string; label: string; type: "number"; required: boolean; min: number; max: number; preset: number; unit?: string; hint?: string }
-  | { key: string; label: string; type: "choice"; required: boolean; choices: readonly { value: string; label: string }[]; preset?: string; hint?: string };
+  | { key: string; label: string; type: "choice"; required: boolean; choices: readonly { value: string; label: string }[]; preset?: string; /** What a step saved without it does. */ absent?: string; hint?: string };
 
 export type ActionDef = {
   key: string;
@@ -512,6 +512,20 @@ export const ACTIONS: readonly ActionDef[] = [
         ],
       },
       { key: "note", label: "What you want done", type: "text", required: true, max: 600 },
+      {
+        key: "then",
+        label: "Before the next step",
+        type: "choice",
+        required: false,
+        choices: [
+          { value: "wait", label: "Wait until the agent has finished" },
+          { value: "go_on", label: "Go on straight away" },
+        ],
+        preset: "wait",
+        // Steps published before December 2026 have no answer here, and keep doing what they did.
+        absent: "go_on",
+        hint: "Waiting covers what it asks other agents and you. After 3 days without an end, the step counts as failed.",
+      },
     ],
     cost: "ai",
     writer: "agents/runtime/runs.ts enqueueAgentRun",

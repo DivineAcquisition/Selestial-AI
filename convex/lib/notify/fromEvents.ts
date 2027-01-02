@@ -27,6 +27,9 @@ export const NOTICE_EVENT_TYPES = new Set([
   "member.removed",
   "company.deletion_requested",
   "export.ready",
+  "security.sso_on",
+  "security.sso_off",
+  "security.sso_certificate_ending",
   "approval.requested",
   "assignment.no_check_in_alerted",
   "assignment.no_show_suspected",
@@ -159,6 +162,15 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       if (!row) return;
       const requester = await ctx.db.get(row.requestedBy);
       await notifyMembers(ctx, { ...base, event: "security_change", key: `export:${row._id}`, facts: { kind: "export_ready", expiresAt: row.expiresAt, byName: requester?.name ?? "Someone in your company", at }, ...(requester ? { also: [requester._id] } : {}) });
+      return;
+    }
+    case "security.sso_on":
+    case "security.sso_off": {
+      await notifyMembers(ctx, { ...base, event: "security_change", key: `sso:${event.id}`, facts: { kind: event.type === "security.sso_on" ? "sso_on" : "sso_off", domain: String(event.data?.domain ?? ""), byName: await actorName(ctx, event.actor), at } });
+      return;
+    }
+    case "security.sso_certificate_ending": {
+      await notifyMembers(ctx, { ...base, event: "security_change", key: `sso_certificate:${event.id}`, facts: { kind: "sso_certificate", domain: String(event.data?.domain ?? ""), endsAt: Number(event.data?.endsAt ?? 0), byName: "Selestial", at } });
       return;
     }
     case "approval.requested": {

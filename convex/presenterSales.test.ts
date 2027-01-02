@@ -4,7 +4,7 @@
  * a quote the Owner approves, the customer accepts on the quote page, and the visit is booked and staffed, every
  * step through the product's own doors and every message only in the demo outbox.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -100,6 +100,8 @@ describe("the Sales scenario", () => {
       if (step === "approve") await approveSales(t, made.companyId);
     };
     await playScenario(t, "sales", approve);
+    // The next prospect writes the next day: the same day, both would choose the same time and one crew can't take both.
+    vi.advanceTimersByTime(24 * 60 * 60_000);
     await playScenario(t, "sales", approve);
     const after = await salesRecords(t, made.companyId);
     const agentDeals = after.opportunities.filter((row) => row.intake !== undefined);

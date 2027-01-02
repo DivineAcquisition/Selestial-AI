@@ -10,6 +10,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { jobEvidence } from "../checklist/records";
 import { recordEvent, type Actor } from "../events";
 import { notifyMembers } from "../notify/route";
 import { isOwner, type Role } from "../roles";
@@ -223,6 +224,26 @@ export async function moveCase(ctx: MutationCtx, row: Case, move: CaseMove, acto
   return (await ctx.db.get(row._id))!;
 }
 
+/**
+ * A request that ends before anybody decided on it takes its question off Approvals with it: approving it would send
+ * nothing, so nobody is asked, reminded or counted for it.
+ */
+export async function closeDecision(ctx: MutationCtx, request: Doc<"qualityRequests">, note: string): Promise<void> {
+  const approval = request.approvalId ? await ctx.db.get(request.approvalId) : null;
+  if (approval?.status !== "pending") return;
+  await ctx.db.patch(approval._id, { status: "expired", note });
+  await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: SYSTEM, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, cause: "overtaken" } });
+}
+
+/** Ends requests nobody has been sent yet, and the questions about them. */
+export async function endUnsent(ctx: MutationCtx, requests: Doc<"qualityRequests">[], result: string): Promise<void> {
+  for (const r of requests) {
+    if (r.status !== "prepared" && r.status !== "awaiting_approval") continue;
+    await ctx.db.patch(r._id, { status: "cancelled", result, updatedAt: Date.now() });
+    await closeDecision(ctx, r, result);
+  }
+}
+
 /** Closes with what actually happened. Open links stop working; prepared steps that never went anywhere end with it. */
 export async function closeCase(ctx: MutationCtx, row: Case, code: CaseClosure, actor: Actor, note?: string): Promise<Case> {
   if (row.stage === "closed") return row;
@@ -235,8 +256,8 @@ export async function closeCase(ctx: MutationCtx, row: Case, code: CaseClosure, 
     .query("qualityRequests")
     .withIndex("by_company_case", (q) => q.eq("companyId", row.companyId).eq("caseId", row._id))
     .take(50);
+  await endUnsent(ctx, requests, "The case was closed first.");
   for (const r of requests) {
-    if (r.status === "prepared" || r.status === "awaiting_approval") await ctx.db.patch(r._id, { status: "cancelled", result: "The case was closed first.", updatedAt: now });
     if (r.publicId && r.revokedAt === undefined && r.status !== "answered") await ctx.db.patch(r._id, { revokedAt: now, revokeReason: "The case was closed." });
   }
   await syncTask(ctx, fresh, actor);
@@ -271,7 +292,7 @@ export async function markSerious(ctx: MutationCtx, row: Case, reason: string, a
     .query("qualityRequests")
     .withIndex("by_company_case", (q) => q.eq("companyId", row.companyId).eq("caseId", row._id))
     .take(50);
-  for (const r of requests) if (r.status === "prepared" || r.status === "awaiting_approval") await ctx.db.patch(r._id, { status: "cancelled", result: "A serious concern was recognised. A person decides who is asked what.", updatedAt: now });
+  await endUnsent(ctx, requests, "A serious concern was recognised. A person decides who is asked what.");
   await recordEvent(ctx, { companyId: row.companyId, type: "quality_case.serious", actor, subject: { table: "qualityCases", id: row._id }, data: {} });
   await notifyMembers(ctx, { companyId: row.companyId, event: "quality_serious", ref: row._id, key: `quality_serious:${row._id}`, facts: { title: fresh.title } });
   fresh = (await ctx.db.get(row._id))!;
@@ -298,10 +319,7 @@ export async function preserveJobEvidence(ctx: MutationCtx, row: Case, actor: Ac
     await ctx.db.insert("qualityEvidence", { companyId: row.companyId, caseId: row._id, kind, source, receivedAt, access: "available", preserved: true, addedBy: actor, addedAt: Date.now() });
     pinned += 1;
   };
-  const photos = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(500);
+  const photos = await jobEvidence(ctx, job);
   for (const p of photos) await pin("photo", { table: "evidence", id: p._id, label: `${p.kind} photo`, at: p.uploadedAt }, p.uploadedAt);
   const reports = await ctx.db
     .query("jobReports")

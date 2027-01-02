@@ -45,9 +45,9 @@ export const cleaners = internalMutation({
   },
 });
 
-/** Visits spread over `days` days from `from`, for the given properties. */
+/** Visits spread over `days` days from `from`, for the given properties. `held` gives every one of them a cleaner. */
 export const jobs = internalMutation({
-  args: { companyId: v.id("companies"), places: v.array(v.object({ customerId: v.id("customers"), propertyId: v.id("properties") })), offset: v.number(), count: v.number(), from: v.number(), days: v.number() },
+  args: { companyId: v.id("companies"), places: v.array(v.object({ customerId: v.id("customers"), propertyId: v.id("properties") })), offset: v.number(), count: v.number(), from: v.number(), days: v.number(), held: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     refuseProduction();
     const now = Date.now();
@@ -58,7 +58,7 @@ export const jobs = internalMutation({
       const place = args.places[i % args.places.length];
       const startsAt = args.from + (i % args.days) * 86_400_000 + (8 + (i % 9)) * 3_600_000;
       const jobId = await ctx.db.insert("jobs", { companyId: args.companyId, customerId: place.customerId, propertyId: place.propertyId, serviceType: "standard", scope: "Synthetic visit", requiredSkills: ["standard"], startsAt, endsAt: startsAt + 2 * 3_600_000, status: startsAt < now ? "completed" : "scheduled", createdAt: now });
-      if (team.length > 0 && i % 10 !== 0) {
+      if (team.length > 0 && (args.held || i % 10 !== 0)) {
         await ctx.db.insert("assignments", { companyId: args.companyId, jobId, cleanerId: team[Math.floor(i / args.days) % team.length]._id, status: "accepted", scope: "Synthetic visit", payCents: 6000, offeredAt: now, respondBy: now, respondedAt: now, jobStartsAt: startsAt });
       }
     }

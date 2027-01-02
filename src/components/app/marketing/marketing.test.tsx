@@ -254,7 +254,7 @@ describe("Marketing screens", () => {
     expect(words).toContain("$105 per booked job");
     expect(words).toContain("Your targets: $50 per qualified lead, $150 per booked job");
     expect(words).toContain("settles about two weeks in");
-    expect(words).toContain("12 days, 2026-11-20 to 2026-12-01, from entered by hand.");
+    expect(words).toContain("12 days, Nov 20, 2026 to Dec 1, 2026, from entered by hand.");
   });
 
   it("says where customers come from, from the company's own records only", () => {
@@ -399,8 +399,8 @@ describe("Marketing screens", () => {
     expect(words).toContain("Import a results file");
     expect(words).toContain("ads-manager.csv");
     expect(words).toContain("Import leads from a Meta instant form");
-    expect(html).toContain('aria-label="Remove 2026-12-02 (Imported file)"');
-    expect(html).not.toContain('aria-label="Remove 2026-12-03');
+    expect(html).toContain('aria-label="Remove Dec 2, 2026 (Imported file)"');
+    expect(html).not.toContain('aria-label="Remove Dec 3, 2026');
     expect(mutate).not.toHaveBeenCalled();
   });
 });
@@ -495,7 +495,7 @@ const research = {
   briefs: [{ id: "brief1" as Id<"researchBriefs">, question: "What do deep cleans cost in Austin?", geography: "Austin, TX", findings: 4, finishedAt: Date.UTC(2026, 11, 1) }],
   website: "https://cedar.example.com/",
   reviewCount: 32,
-  keywords: { ok: false, why: "Connect Google Ads under Settings › Integrations and confirm an ad account to ask Keyword Planner." },
+  keywords: { ok: false, why: "Connect Google Ads under Settings › Connected apps and confirm an ad account to ask Keyword Planner." },
   canEdit: true,
   agent: ok,
 } satisfies Research;

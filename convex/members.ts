@@ -14,9 +14,10 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { invitationOfMember, invitationState, joinByInvitation, revokeInvitation } from "./lib/invitations";
 import { grantableRoleValidator, roleOf } from "./lib/roles";
-import { areaValidator, AREAS } from "./lib/areas";
+import { type Area, areaValidator, AREAS } from "./lib/areas";
 import { powersOf, WORKFLOW_POWERS, workflowPowerValidator } from "./lib/workflows/powers";
 import { requireRecentSignIn } from "./lib/recentSignIn";
+import { ownerChanged } from "./singleSignOn";
 
 export const list = companyQuery({
   args: {},
@@ -117,8 +118,8 @@ export const remove = ownerMutation({
 // ── Functional areas (convex/lib/areas.ts) ─────────────────────────────────────────────────────────
 
 /**
- * Limits where a Manager or Office member works. `null` puts them back to every area their role reaches.
- * There is no screen for this yet (docs/foundation/09-organization-model.md); it is enforced on every call.
+ * Where a Manager or Office member works, chosen under Settings › Office team & access (lib/areas.ts JOBS). `null` puts
+ * them back to every area their role reaches. Enforced on every call.
  */
 export const setAreas = ownerMutation({
   args: { memberId: v.id("members"), areas: v.union(v.array(areaValidator), v.null()) },
@@ -129,6 +130,11 @@ export const setAreas = ownerMutation({
     if (roleOf(target.role) === "owner") throw userError("The Owner works in every area.");
     const areas = args.areas ? AREAS.filter((area) => args.areas!.includes(area)) : null;
     if (areas && areas.length === 0) throw userError("Choose at least one area, or remove the member.");
+    if (areas?.includes("finance") && target.scope) throw userError("Revenue covers every branch, so someone limited to some branches can't have it. Give them every branch first.");
+    // Giving someone more than they have now widens what they reach, so it needs the Owner at the keyboard. Taking away never asks.
+    // No limit has never held Revenue (lib/finance/authority.ts), so naming it is always more.
+    const reach = (set: readonly Area[] | null | undefined) => set ?? AREAS.filter((area) => area !== "finance");
+    if (reach(areas).some((area) => !reach(target.areas).includes(area))) await requireRecentSignIn(ctx, "give someone more access");
     await ctx.db.patch(target._id, { areas: areas ?? undefined });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.areas_changed", actor: byMember(ctx), subject: { table: "members", id: target._id }, data: { areas: areas ? areas.join(",") : "all" } });
     return null;
@@ -189,6 +195,7 @@ export const cancelOwnershipOffer = ownerMutation({
  * in one step. Areas are cleared for the new Owner. Recorded, with both people.
  */
 export const acceptOwnership = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (ctx.support) notFound();
@@ -202,6 +209,7 @@ export const acceptOwnership = companyMutation({
     await ctx.db.patch(previous._id, { role: "manager" });
     await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined, workflowPowers: undefined, scope: undefined });
     await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
+    await ownerChanged(ctx, ctx.companyId);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_transferred", actor: byMember(ctx), subject: { table: "members", id: ctx.member._id }, data: { from: previous._id } });
     return null;
   },

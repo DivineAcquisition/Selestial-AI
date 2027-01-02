@@ -18,7 +18,7 @@ const initial: State = { busy: false, checkOnly: false, problem: null };
 
 /** Once confirmation could have reached the bank, only refresh the same attempt.
  * A new attempt needs a fresh form. Never replay a payment on a transport failure. */
-export function paymentConfirmation(update: (state: State) => void) {
+export function paymentConfirmation(update: (state: State) => void, onFault?: (fault: unknown) => void) {
   let busy = false;
   let checkOnly = false;
   return async (confirm: () => Promise<Result>, check: () => Promise<unknown>) => {
@@ -38,6 +38,7 @@ export function paymentConfirmation(update: (state: State) => void) {
           return;
         }
         if (error) {
+          onFault?.(new Error(error.type ?? "unknown"));
           problem = "We couldn’t confirm the result. Check the status before trying again.";
           return;
         }
@@ -46,7 +47,8 @@ export function paymentConfirmation(update: (state: State) => void) {
       if (result && typeof result === "object" && "ok" in result && result.ok === false) {
         problem = "Status is unavailable. Wait a moment and check again. If this continues, contact support.";
       }
-    } catch {
+    } catch (caught) {
+      onFault?.(caught);
       problem = "We couldn’t confirm the result. Check the status before trying again.";
     } finally {
       busy = false;
@@ -55,8 +57,9 @@ export function paymentConfirmation(update: (state: State) => void) {
   };
 }
 
-export function usePaymentConfirmation() {
+/** `onFault` hears what wasn't about the card itself: the result is unknown, and someone should look. */
+export function usePaymentConfirmation(onFault?: (fault: unknown) => void) {
   const [state, setState] = useState(initial);
-  const [submit] = useState(() => paymentConfirmation(setState));
+  const [submit] = useState(() => paymentConfirmation(setState, onFault));
   return { ...state, submit };
 }

@@ -11,10 +11,12 @@ import { addMember, company, dispatchPlace, NOW, refusal, start, type T } from "
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { allowedUrl } from "./lib/ai/http";
+import { generateImage } from "./lib/ai/openai";
 import { fromOpenAi, toOpenAi } from "./lib/ai/openrouter";
-import { resolve } from "./lib/ai/registry";
+import { REGISTRY, resolve } from "./lib/ai/registry";
 import { mockChat, ModelError } from "./lib/chat/model";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
+import { allowed } from "../tests/paid";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const MP4 = btoa("not really an mp4, but bytes");
@@ -109,7 +111,7 @@ describe("the AI layer", () => {
       const view = await as.query(api.chat.thread, { companyId, conversationId: sent.conversationId });
       expect(view.run?.status).toBe("completed");
       const words = JSON.stringify(view.messages.at(-1)!.parts);
-      expect(words).toContain("a backup model (mock-fallback) continued this answer");
+      expect(words).toContain("a backup model continued this answer");
       expect(words).toContain("The task is in place.");
       // The backup saw the completed tool result, and the task exists once.
       expect(JSON.stringify(mockChat.fallbackSeen[0].messages)).toContain("Created the task");
@@ -219,12 +221,12 @@ describe("the AI layer", () => {
       expect((await as.query(api.ai.overview, { companyId })).features.otherChatModels).toBe(false);
     });
 
-    it("sends uploaded PDFs and images to every model, using OpenRouter's own text reader only where a model has no PDF input", async () => {
+    it("answers a message with a PDF or a picture with Claude when the chosen model's cost for files isn't known, and says so", async () => {
       const { t, as, companyId } = await setup();
       delete process.env.CHAT_MODEL;
       process.env.OPENROUTER_API_KEY = "test";
       process.env.ANTHROPIC_API_KEY = "test";
-      respond = (call) => (call.url === "https://openrouter.ai/api/v1/chat/completions" ? json(200, { choices: [{ finish_reason: "stop", message: { content: "I read it." } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }) : new Response("{}", { status: 404 }));
+      respond = (call) => (call.url.includes("api.anthropic.com") && call.url.endsWith("/count_tokens") ? json(200, { input_tokens: 900 }) : new Response("{}", { status: 404 }));
       const member = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!);
       const upload = async (bytes: BlobPart, type: string) =>
         t.run(async (ctx) => {
@@ -237,25 +239,24 @@ describe("the AI layer", () => {
         calls = [];
         const pdf = await upload("%PDF-1.4 terms", "application/pdf");
         const photo = await upload(png, "image/png");
-        await as.mutation(api.chat.send, { companyId, text: "What do these say?", clientKey: key(), model, attachments: [{ storageId: pdf, name: "terms.pdf" }, { storageId: photo, name: "kitchen.png" }] });
-        await settle(t);
-        return JSON.parse(calls[0].body);
+        const sent = await as.mutation(api.chat.send, { companyId, text: "What do these say?", clientKey: key(), model, attachments: [{ storageId: pdf, name: "terms.pdf" }, { storageId: photo, name: "kitchen.png" }] });
+        await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(100));
+        const { conversationId } = sent;
+        return { messages: calls.filter((call) => /\/v1\/messages(\?|$)/.test(call.url)).map((call) => JSON.parse(call.body)), others: calls.filter((call) => call.url.includes("openrouter.ai")).map((call) => JSON.parse(call.body)), view: await as.query(api.chat.thread, { companyId, conversationId }) };
       };
-      // GPT reads the PDF natively: the file goes as a file, with no parser asked for.
-      const gpt = await sentTo("gpt-6.1-sol");
-      const gptParts = gpt.messages.find((row: { role: string; content: unknown }) => row.role === "user" && Array.isArray(row.content)).content;
-      expect(gptParts.map((part: { type: string }) => part.type)).toEqual(["file", "image_url", "text"]);
-      expect(gptParts[0].file).toMatchObject({ filename: "terms.pdf", file_data: expect.stringMatching(/^data:application\/pdf;base64,/) });
-      expect(gptParts[1].image_url.url).toMatch(/^data:image\/png;base64,/);
-      expect(gpt.plugins).toBeUndefined();
-      // DeepSeek has no PDF input: OpenRouter's own text reader is named, never an outside OCR service.
-      const deepseek = await sentTo("deepseek-v4.1-flash");
-      expect(deepseek.plugins).toEqual([{ id: "file-parser", pdf: { engine: "pdf-text" } }]);
-      expect(JSON.stringify(deepseek.messages)).toContain("data:image/png;base64,");
+      for (const model of ["gpt-6.1-sol", "deepseek-v4.1-flash"]) {
+        const { messages, others, view } = await sentTo(model);
+        expect(messages[0].model).toBe("claude-sonnet-5-5");
+        const parts = messages[0].messages.find((row: { role: string; content: unknown }) => row.role === "user" && Array.isArray(row.content)).content;
+        expect(parts.map((part: { type: string }) => part.type)).toEqual(["document", "image", "text"]);
+        // The chosen model's maker never gets the file.
+        expect(others.every((body: { model: string }) => body.model.startsWith("anthropic/"))).toBe(true);
+        expect(JSON.stringify(view.messages.at(-1))).toContain("Claude Sonnet 5.5 answered this, because the model you chose can't open files here.");
+      }
 
       // An unsupported file type is still refused with a reason.
       const zip = await upload("PK", "application/zip");
-      expect(await refusal(as.mutation(api.chat.send, { companyId, text: "Open this", clientKey: key(), model: "kimi-k3.1-pro", attachments: [{ storageId: zip, name: "archive.zip" }] }))).toMatch(/PDFs, Word files, images and text files/);
+      expect(await refusal(as.mutation(api.chat.send, { companyId, text: "Open this", clientKey: key(), model: "kimi-k3.1-pro", attachments: [{ storageId: zip, name: "archive.zip" }] }))).toMatch(/PDFs, Word and Excel files, images and text files/);
     });
 
     it("lists only the six makers' models, and fails honestly if a model is withdrawn mid-chat", async () => {
@@ -292,8 +293,10 @@ describe("the AI layer", () => {
       const job = await t.run((ctx) => ctx.db.get(jobId));
       expect(job).toMatchObject({ state: "completed", provider: "openai", model: "gpt-image-2.6-sunburst" });
       const [asset] = (await as.query(api.creative.library, { companyId, paginationOpts: { numItems: 10, cursor: null } })).page;
-      expect(asset).toMatchObject({ origin: "generated", realWork: false, generation: { model: "gpt-image-2.6-sunburst", prompt: "A tidy kitchen illustration" } });
-      expect(asset.generation?.provenance).toMatch(/Generated by OpenAI/);
+      expect(asset).toMatchObject({ origin: "generated", realWork: false, generation: { prompt: "A tidy kitchen illustration" } });
+      // Who made it is kept on the record and isn't shown to the company (docs/marketing/09-creative-sets.md, "Who may do what").
+      expect(JSON.stringify(asset)).not.toMatch(/gpt-image|openai/i);
+      expect((await t.run((ctx) => ctx.db.get(asset.assetId)))!.generation).toMatchObject({ model: "gpt-image-2.6-sunburst", provenance: expect.stringMatching(/Generated by OpenAI/) });
       expect((await as.query(api.creative.allowance, { companyId })).images).toMatchObject({ used: 1, reserved: 0 });
       expect(JSON.parse(calls[0].body)).toMatchObject({ model: "gpt-image-2.6-sunburst", size: "1024x1024", n: 1 });
       // A late, repeated completion is ignored: the job stays as it was.
@@ -313,6 +316,45 @@ describe("the AI layer", () => {
       expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ state: "uncertain", errorKind: "uncertain" });
       expect(calls.filter((call) => call.url.includes("images/generations"))).toHaveLength(1);
       expect((await as.query(api.creative.allowance, { companyId })).images).toMatchObject({ used: 1, reserved: 0 });
+    });
+
+    it("says the provider account needs fixing, once, when it is out of credit", async () => {
+      const { t, as, companyId } = await setup();
+      process.env.OPENAI_API_KEY = "test";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      respond = () => json(429, { error: { type: "insufficient_quota", code: "credit_balance_exhausted", message: "Organization org-secret has no credit" } });
+      const jobId = await as.mutation(api.creative.generate, { companyId, kind: "image_generate", prompt: "A tidy hallway", params: {} });
+      await settle(t);
+      const job = await t.run((ctx) => ctx.db.get(jobId));
+      expect(job).toMatchObject({ state: "failed", errorKind: "provider_account" });
+      expect(job?.error).toMatch(/Trying again won’t help/);
+      expect(calls).toHaveLength(1);
+      // The logs name the cause, and never the provider's message.
+      const lines = logged.mock.calls.flat().join("\n");
+      expect(lines).toContain("openai 429 credit_balance_exhausted");
+      expect(lines + job?.error).not.toContain("org-secret");
+      expect((await as.query(api.creative.allowance, { companyId })).images).toMatchObject({ used: 0, reserved: 0 });
+      logged.mockRestore();
+    });
+
+    it("waits as long as a busy provider asks, then makes the image; gives up when the wait is too long", async () => {
+      process.env.OPENAI_API_KEY = "test";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const model = REGISTRY.image_generate.primary;
+      const busy = (seconds: string) => new Response(JSON.stringify({ error: { type: "rate_limit_error", code: "slow_down" } }), { status: 429, headers: { "retry-after": seconds } });
+      respond = () => (calls.length === 1 ? busy("12") : json(200, { data: [{ b64_json: PNG }] }));
+      const made = generateImage(allowed(), model, { prompt: "A clean porch", size: "1024x1024" });
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect((await made).images).toHaveLength(1);
+      expect(calls).toHaveLength(2);
+
+      calls = [];
+      respond = () => busy("600");
+      await expect(generateImage(allowed(), model, { prompt: "A clean porch", size: "1024x1024" })).rejects.toMatchObject({ kind: "rate_limited" });
+      expect(calls).toHaveLength(1);
+      logged.mockRestore();
     });
 
     it("refuses past the plan's allowance, and lets nothing start once it is reached", async () => {
@@ -376,7 +418,7 @@ describe("the AI layer", () => {
       expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
       const [video] = (await as.query(api.creative.library, { companyId, paginationOpts: { numItems: 10, cursor: null } })).page;
       expect(video).toMatchObject({ kind: "video", origin: "generated" });
-      expect(video.generation?.provenance).toMatch(/SynthID/);
+      expect((await t.run((ctx) => ctx.db.get(video.assetId)))!.generation!.provenance).toMatch(/SynthID/);
       expect((await as.query(api.creative.allowance, { companyId })).videos).toMatchObject({ used: 1, reserved: 0, limit: 15 });
     });
 

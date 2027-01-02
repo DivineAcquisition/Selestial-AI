@@ -57,6 +57,8 @@ const PRIVATE_SAMPLES = [
   "/staff/operations",
   "/sales",
   "/sales/contacts",
+  "/releases",
+  "/releases/settings",
   "/login",
   "/login?next=/app",
   "/signup",
@@ -80,6 +82,8 @@ const PRIVATE_SAMPLES = [
   "/webhooks/crm",
   "/api/address",
   "/api/founding/status",
+  "/demo",
+  "/demo?cid=abc12345",
   "/demo/confirmed",
   "/demo/confirmation",
   "/quickbooks/disconnected",
@@ -234,7 +238,7 @@ describe("the sitemap", () => {
   it("never lists a private address", () => {
     for (const entry of entries) {
       const { pathname, host } = new URL(entry.url);
-      expect(["www.example.test", "docs.example.test", "access.example.test", "partners.example.test"]).toContain(host);
+      expect(["www.example.test", "docs.example.test", "updates.example.test", "access.example.test", "partners.example.test"]).toContain(host);
       for (const sample of PRIVATE_SAMPLES) expect(pathname === sample.split("?")[0] || pathname.startsWith(`${sample}/`), `${entry.url} looks like ${sample}`).toBe(false);
     }
   });

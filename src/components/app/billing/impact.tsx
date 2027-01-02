@@ -95,7 +95,7 @@ export function ImpactTab() {
       <PeriodPicker kind={kind} custom={custom} onChange={go} view={data ?? null} />
 
       {kind === "custom" && !custom ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">Choose a start and end date to see this period.</p>
+        <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">Choose a start and end date to see this period.</p>
       ) : !data ? (
         <div className="grid gap-4">
           <Skeleton className="h-28 rounded-2xl" />
@@ -165,7 +165,7 @@ function PeriodPicker({ kind, custom, onChange, view }: { kind: PeriodKind; cust
   const problem = !from || !to ? null : to < from ? "The end date is before the start date." : Date.parse(to) - Date.parse(from) > 366 * DAY ? "Choose a period of a year or less." : from > todayIso() ? "The start date is in the future." : null;
   const period = view?.period;
   return (
-    <section aria-label="Period" className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-label="Period" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div role="radiogroup" aria-label="Period" className="flex flex-wrap gap-1.5">
         {PERIODS.map((row) => (
           <button
@@ -299,7 +299,7 @@ function StaffPay({ view }: { view: View }) {
   const changed = Object.entries(parsed).some(([role, cents]) => cents !== pay.find((row) => row.role === role)?.cents);
   const anyEntered = pay.some((row) => row.entered);
   return (
-    <section aria-labelledby="impact-pay" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="impact-pay" className="rounded-3xl white-box p-4 sm:p-5">
       <h3 id="impact-pay" className="text-base font-semibold text-strong">
         What you pay your staff
       </h3>
@@ -414,7 +414,7 @@ function Agents({ view, onActivity }: { view: View; onActivity: (agent: string) 
           const total = agent.tasks.reduce((sum, task) => sum + task.quantity, 0);
           return (
             <li key={agent.agent}>
-              <details className="group rounded-2xl border border-border bg-card">
+              <details className="group rounded-2xl white-box">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                   <AgentMark avatar={agent.avatar} name={agent.name} />
                   <span className="min-w-0 flex-1">
@@ -479,7 +479,7 @@ function Comparison({ view, onAssumptions }: { view: View; onAssumptions: () => 
   );
   if ("suppressed" in comparison) {
     return (
-      <section aria-labelledby="impact-compare" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby="impact-compare" className="rounded-3xl white-box p-4 sm:p-5">
         <h3 id="impact-compare" className="flex items-center gap-2 text-base font-semibold text-strong">
           <BarChart3 aria-hidden className="size-4 text-brand-600" />
           Estimated labor and what you paid
@@ -493,7 +493,7 @@ function Comparison({ view, onAssumptions }: { view: View; onAssumptions: () => 
   const basis = comparison.basis === "attributed" ? "Cost attributed to this period" : "Payments made in this period";
   const more = comparison.differenceCents >= 0;
   return (
-    <section aria-labelledby="impact-compare" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="impact-compare" className="rounded-3xl white-box p-4 sm:p-5">
       <h3 id="impact-compare" className="flex items-center gap-2 text-base font-semibold text-strong">
         <BarChart3 aria-hidden className="size-4 text-brand-600" />
         Estimated labor and what you paid
@@ -532,7 +532,7 @@ function Spending({ view }: { view: View }) {
   const spending = view.spending;
   if (!spending.available) {
     return (
-      <section aria-labelledby="impact-spend" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby="impact-spend" className="rounded-3xl white-box p-4 sm:p-5">
         <h3 id="impact-spend" className="text-base font-semibold text-strong">
           What you paid Selestial
         </h3>
@@ -543,7 +543,7 @@ function Spending({ view }: { view: View }) {
   const p = spending.payments;
   const a = spending.attributed;
   return (
-    <section aria-labelledby="impact-spend" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="impact-spend" className="rounded-3xl white-box p-4 sm:p-5">
       <h3 id="impact-spend" className="text-base font-semibold text-strong">
         What you paid Selestial
       </h3>
@@ -610,7 +610,7 @@ function Activity({ view, agent, onAgent }: { view: View; agent: string | null; 
   const listed = usePaginatedQuery(api.impact.activity, { companyId, from: view.period.from, to: view.period.to, ...(agent ? { agent } : {}) }, { initialNumItems: PAGE });
   const agents = view.agents;
   return (
-    <section id="impact-activity" aria-labelledby="impact-activity-title" className="scroll-mt-24 rounded-2xl border border-border bg-card">
+    <section id="impact-activity" aria-labelledby="impact-activity-title" className="scroll-mt-24 rounded-2xl white-box">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <h3 id="impact-activity-title" className="text-base font-semibold text-strong">
           Supporting activity
@@ -718,7 +718,7 @@ function NextSteps({ steps }: { steps: View["nextSteps"] }) {
       <ul className="grid gap-2 sm:grid-cols-3">
         {steps.map((step) => (
           <li key={step.id}>
-            <Link href={step.href} className="flex h-full flex-col gap-1 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-brand-500/40">
+            <Link href={step.href} className="flex h-full flex-col gap-1 rounded-2xl white-box p-4 transition-colors hover:border-brand-500/40">
               <span className="text-sm font-semibold text-strong">{step.title}</span>
               <span className="text-xs text-muted-foreground">{step.detail}</span>
               <span className="mt-auto inline-flex items-center gap-1 pt-2 text-xs font-medium text-brand-600">

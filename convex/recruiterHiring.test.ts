@@ -3,12 +3,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchJob, dispatchPlace, refusal } from "../tests/harness";
+import { company, dispatchJob, dispatchPlace, finishFileChecks, refusal } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, later, MONDAY_10AM, NEED, recruiterTestEnv, setup, submitted, tokenFor, type Setup } from "../tests/recruiterHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { handOff } from "./lib/dispatch/handoffs";
+import { admitFile } from "./lib/files/intake";
 import { mockEmails } from "./lib/messaging/email";
 import { mockCalendar } from "./lib/recruiter/calendar";
 import { TOOL_NAMES } from "./lib/recruiter/tools";
@@ -68,6 +69,25 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(offer?.agreement).toMatchObject({ status: "completed", envelopeId: "env-1" });
     // Delivered twice: the second is ignored.
     expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "docusign", envelopeId: "env-1" })).toBe("ignored");
+  });
+
+  it("an offer nobody approved in time is a draft again, says so, and can be asked for again", async () => {
+    const s = await setup();
+    const { applicationId } = await submitted(s);
+    await s.as.mutation(api.hiringNeeds.setCompensation, { companyId: s.companyId, needId: s.needId, pay: { kind: "share", shareBps: 4500 } });
+    await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId, decision: "offer" });
+    const offerId = await s.as.mutation(api.hiringOffers.draft, { companyId: s.companyId, applicationId, startConditions: "After onboarding is complete.", expectations: "Two weekdays." });
+    const approvalId = await s.as.mutation(api.hiringOffers.requestSend, { companyId: s.companyId, offerId });
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    await s.t.mutation(internal.approvals.expireDue, {});
+    await flush(s.t);
+    expect((await s.t.run((ctx) => ctx.db.get(approvalId)))?.status).toBe("expired");
+    const application = await s.t.run((ctx) => ctx.db.get(applicationId));
+    expect(application?.nextAction?.what).toMatch(/^Nobody decided on the offer in time/);
+    const again = await s.as.mutation(api.hiringOffers.requestSend, { companyId: s.companyId, offerId });
+    expect(again).not.toBe(approvalId);
+    await s.approveAll();
+    expect((await s.t.run((ctx) => ctx.db.get(offerId)))?.status).toBe("sent");
   });
 
   it("shows each criterion with the answer as evidence, names contradictions, and gives no score", async () => {
@@ -503,7 +523,12 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(mockEmails).toHaveLength(before);
     const [approval] = await s.approvals();
     expect(approval).toMatchObject({ action: "recruiter.urgent_outreach", taskId });
+    // The screen shows who has already been asked, so nobody is asked twice by accident.
+    expect(await s.as.query(api.recruiter.urgentRequest, { companyId: s.companyId, taskId })).toMatchObject({ kind: "urgent_hire", outreach: { [maria.applicationId]: "pending" } });
+    expect(await s.as.mutation(api.recruiter.prepareUrgentOutreach, { companyId: s.companyId, taskId, applicationIds: [maria.applicationId] })).toEqual([expect.objectContaining({ ok: true, detail: "Already waiting for approval." })]);
+    expect(await s.approvals()).toHaveLength(1);
     await s.approveAll();
+    expect((await s.as.query(api.recruiter.urgentRequest, { companyId: s.companyId, taskId })).outreach[maria.applicationId]).toBe("approved");
     const sent = emailsTo(MARIA).at(-1)!;
     expect(sent.text).toContain("This is not an offer of work. The usual application and onboarding steps still apply.");
     // Nothing moved: the applicant is still in screening, nobody was hired, and no worker exists to be dispatched.
@@ -580,6 +605,27 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     await later(s.t, 2 * DAY);
     await s.t.mutation(internal.recruiter.retention, {});
     expect(await s.detail(lee.applicationId)).toMatchObject({ name: null, detailsRemoved: true, stage: "closed", closure: { reason: "not_selected" } });
+  });
+
+  it("removes everyone's details when the retention period ends, past an applicant whose file was quarantined and deleted long before", async () => {
+    const s = await setup();
+    const maria = await submitted(s);
+    // Maria's file wasn't the PDF it said it was: held at once, and its contents deleted 30 days later. Her record still names it.
+    const storageId = await s.t.run((ctx) => ctx.storage.store(new Blob(["<html>not a resume</html>"], { type: "application/pdf" })));
+    await s.t.run(async (ctx) => {
+      await ctx.db.insert("applicantAttachments", { companyId: s.companyId, applicationId: maria.applicationId, kind: "resume", storageId, fileName: "resume.pdf", contentType: "application/pdf", size: 25, clientKey: "file-0001", uploadedAt: Date.now() });
+      await admitFile(ctx, { storageId, policy: "document", source: "applicant.file", companyId: s.companyId, fromLink: true });
+    });
+    await finishFileChecks(s.t);
+    await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId: maria.applicationId, reason: "not_selected" });
+    const lee = await submitted(s, { ...ANSWERS, fullName: "Lee Wong", email: "lee.wong@example.test", phone: "5125550199" }, second("Lee Wong", "lee.wong@example.test", "IND-2"));
+    await s.as.mutation(api.applications.close, { companyId: s.companyId, applicationId: lee.applicationId, reason: "not_selected" });
+    await later(s.t, 31 * DAY);
+    await s.t.mutation(internal.fileChecks.sweep, {});
+    expect(await s.t.run((ctx) => ctx.db.system.get(storageId))).toBeNull();
+    await later(s.t, 335 * DAY);
+    await s.t.mutation(internal.recruiter.retention, {});
+    for (const row of [maria, lee]) expect(await s.detail(row.applicationId)).toMatchObject({ name: null, detailsRemoved: true });
   });
 
   it("gives the agent bounded tools: text from email is marked as data, repeats do nothing twice, and tokens are never returned", async () => {

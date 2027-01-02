@@ -102,16 +102,16 @@ describe("the shared list toolbar", () => {
 });
 
 describe("Clients", () => {
-  it("has one toolbar row (views, then search, then filters and sort) and one Add menu", () => {
-    answers = { "clients:directory": [] };
+  it("has the search first, then the way to narrow it, then the views, and one press for a new client", () => {
+    answers = { "clients:directory": [], "clients:needYou": { total: 0, rows: [] } };
     const html = page(<ClientsScreen />);
-    inOrder(html, 'aria-label="Client views"', 'aria-label="Search clients"', 'aria-haspopup="dialog"');
-    expect(html).toContain('aria-label="Add"');
-    expect(html).not.toContain("Add client<");
+    inOrder(html, 'aria-label="Search clients"', 'aria-label="Narrow it"', 'aria-label="Client views"');
+    expect(html.match(/href="\/app\/clients\/new"/g)?.length).toBeGreaterThan(0);
+    expect(html).toContain('aria-label="New client"');
   });
 
   it("arrives searched from ?q=, sends the search to the server, and says Nobody matches rather than No clients yet", () => {
-    answers = { "clients:directory": [] };
+    answers = { "clients:directory": [], "clients:needYou": { total: 0, rows: [] }, "clients:overview": { counts: { all: 0, prospects: 0, archived: 0 }, cap: 999, attention: [], owners: [], needsPrepare: false, role: "owner", canManage: true } };
     const searched = page(<ClientsScreen />, "q=dana&view=recurring");
     expect(searched).toContain('value="dana"');
     expect(asked["clients:directory"]).toMatchObject({ q: "dana" });
@@ -182,11 +182,11 @@ describe("Retention › Recovery", () => {
 describe("Agreements › All", () => {
   const empty = { rows: [], total: 0, offset: 0, limit: 20, nextOffset: null, capped: false };
 
-  it("has the views as tabs, then search, then one Filters button", () => {
+  it("splits by whose turn it is, then search, then one button for the finer ways to narrow it", () => {
     answers = { "companyAgreements:list": empty, "companyAgreements:catalog": { capabilities: ["view", "draft"], types: [] } };
     const html = page(<Library preset="all" />);
-    inOrder(html, 'aria-label="Show"', "Search agreements", "Filters");
-    for (const label of ["All", "Drafts", "To review", "Out for signature", "Delivery failed", "Starting soon", "Renewals &amp; expiries"]) expect(html, label).toContain(label);
+    inOrder(html, 'aria-label="Whose turn"', "Search agreements", 'aria-label="Narrow it"');
+    for (const label of ["All", "You", "Them", "Signed", "Put away"]) expect(html, label).toContain(label);
     expect(text(html)).toContain("No agreements yet");
   });
 
@@ -199,9 +199,11 @@ describe("Agreements › All", () => {
     expect(text(html)).not.toContain("Nothing here");
   });
 
-  it("gives a view Home links to, but the tabs don't list, its own tab", () => {
+  it("says which view an address opened, when the tabs don't list it, with a way back to all", () => {
     answers = { "companyAgreements:list": empty, "companyAgreements:catalog": { capabilities: ["view"], types: [] } };
-    expect(page(<Library preset="all" />, "view=missing")).toContain("Missing answers");
+    const html = page(<Library preset="all" />, "view=missing");
+    expect(html).toContain("Answers missing");
+    expect(html).toContain('aria-label="Show all instead"');
   });
 });
 

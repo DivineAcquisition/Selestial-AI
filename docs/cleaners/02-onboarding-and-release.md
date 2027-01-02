@@ -22,7 +22,7 @@ the same rule (`convex/lib/builders.ts`). "Test" names the suite that covers the
 | `/app/cleaners/onboarding/checklist` | (moved) restore defaults, edit any rule live | **Live checklist**, marked "applies at once". Kept for rare corrections | Owner edits | `cleanersOnboarding.test.ts` |
 | `/app/cleaners/crews` | Create crew, crew builder | Unchanged under the single Cleaners heading + nav | Manager, Owner | `crews` existing |
 | `/app/cleaners/subcontractors` | Add company, access | Unchanged under the single Cleaners heading + nav | Manager, Owner | `subcontractors` existing |
-| `/app/finance?tab=team-pay` | Approve, record payment, confirm paid, cancel | **Jobs to approve** (unchanged) | Owner | `teamPay.test.ts` |
+| `/app/finance?tab=team-pay` | Approve, record payment, confirm paid, cancel | **Team pay**, the front page of the pay pages ([pay-run-page.md](../finance/pay-run-page.md)); approving is under **To check** | Owner | `teamPay.test.ts` |
 | `/app/finance?tab=team-pay&view=run` | (new) | **Pay run**: period, totals, pause and resume, review-bound approval, reminder, recent runs | Owner | `teamPayRelease.test.ts` |
 
 Writes and when they take effect:
@@ -70,6 +70,10 @@ Writes and when they take effect:
   clock. It opens a reminder; it never selects, approves or pays.
 
 ### The processor (Stripe), and why live sending is off
+
+> Since December 28, 2026 a company can also fund ACH from its **own** Stripe Global Payouts account, off by default:
+> [docs/finance/company-ach.md](../finance/company-ach.md). What follows is why the Connect account that takes customer
+> payments still can't pay anyone.
 
 Traced in `convex/lib/finance/stripe.ts`: customer payments are **direct charges on the company's own connected
 account** (`Stripe-Account` header; the company is merchant of record and holds the funds). In Stripe Connect,

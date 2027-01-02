@@ -55,7 +55,7 @@ function GroupCard({ group, before, setups, failed }: { group: Group; before: Gr
   const wasValue = before ? before.value.value + before.undividedCents : null;
   const change = before && before.loaded === before.sites.length ? { margin: <Change now={group.margin.percent} before={before.margin.percent} unit="points" />, value: <Change now={value} before={wasValue} unit="money" /> } : null;
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+    <li className="grid gap-3 rounded-2xl white-box p-4">
       <div className="min-w-0">
         <h2 className="text-sm font-semibold text-strong">{group.name}</h2>
         <p className="text-xs text-muted-foreground">{group.detail ?? `${group.sites.length} ${group.sites.length === 1 ? "site" : "sites"}`}</p>

@@ -194,7 +194,8 @@ describe("Texts through HighLevel", () => {
   });
 
   it("history and contacts waiting for review never reach an agent; a person's decision releases recent texts", async () => {
-    const { s } = await connected();
+    // Sales may not use HighLevel here: with it, a text from an unknown number is its new inquiry (highlevelGrant.test.ts).
+    const { s } = await connected({ agents: ["customer-care"] });
     const stranger = "+15125550147";
     await post(s, hlEvent({ messageId: "HL-S1", contactId: "CT9", body: "Is someone still coming today?", from: stranger, to: LOCATION_NUMBER, webhookId: "wh-s1" }));
     await flush(s.t);

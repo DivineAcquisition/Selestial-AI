@@ -181,7 +181,7 @@ export async function snapshotOf(ctx: Ctx, company: Doc<"companies">, now: numbe
     sales: {
       activeServices: active.length,
       draftServiceId: preparedService?.status === "draft" ? preparedService._id : (drafts[0]?._id ?? null),
-      bookingPageId: preparedPage ? preparedPage._id : (pages.find((row) => row.status !== "archived")?._id ?? null),
+      bookingPageId: preparedPage && preparedPage.status !== "archived" ? preparedPage._id : (pages.find((row) => row.status !== "archived")?._id ?? null),
       agreementId: preparedAgreement ? preparedAgreement._id : null,
       openInquiries,
       inquiryIds: inquiries,

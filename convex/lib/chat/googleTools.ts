@@ -1,16 +1,19 @@
 /**
- * Chat's tools for Google. Each is thin: it calls the same functions Settings › Integrations (each Google card) uses, as the
+ * Chat's tools for Google. Each is thin: it calls the same functions Settings › Connected apps (each Google card) uses, as the
  * member chatting, with their role and the agent's permission as they are right now. Reads return the
  * records Selestial holds (as last read from Google, with when). Writes return the job that will carry
  * them out: a queued export, draft or reply is reported as queued or drafted, never as done.
  */
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { approveAndQueue } from "../../googleBusiness";
+import { setPurposesAs } from "../../inboxes";
 import { queueAgreementExport } from "../../googleDrive";
 import { authorityFor } from "../authority";
 import { activeConnections, requireFeature } from "../google/connection";
 import { enabledFeatures, FEATURE_INFO, FEATURES } from "../google/features";
 import { enqueue } from "../google/jobs";
+import { inboxesOf, inboxWords, PURPOSE_INFO, purposesOf } from "../inbox/mailboxes";
+import { INBOX_PURPOSES, type InboxPurpose } from "../recruiter/schema";
 import { reviewLinkFor } from "../google/reviewLink";
 import { allow } from "../rateLimit";
 import { localParts } from "../availability";
@@ -20,7 +23,7 @@ import type { ChatTool, Outcome, ToolCtx } from "./tools";
 const ID = (description: string): Field => ({ type: "string", description, max: 64 });
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
 const say = (error: unknown, fallback: string) => (error as { data?: { message?: string } }).data?.message ?? fallback;
-const SETTINGS = { href: "/app/settings/integrations", label: "Open Settings › Integrations" };
+const SETTINGS = { href: "/app/settings/connected-apps", label: "Open Settings › Connected apps" };
 const when = (at: number, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
 
 async function paced(ctx: ToolCtx, what: string): Promise<boolean> {
@@ -29,16 +32,31 @@ async function paced(ctx: ToolCtx, what: string): Promise<boolean> {
 
 async function agentMay(ctx: ToolCtx, action: string, agentName: string): Promise<Outcome | null> {
   const authority = await authorityFor(ctx, ctx.company._id, action);
-  if (authority.kind === "paused") return refused(`${agentName} is paused, so it cannot do this now.`);
-  if (authority.kind !== "level" || authority.level === "off") return refused(`${agentName} is not allowed to do this (the permission is off in Agent permissions).`);
+  if (authority.kind === "paused") return refused(`${agentName} is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.`);
+  if (authority.kind !== "level" || authority.level === "off") return refused(`${agentName} is not allowed to do this: the permission is off (${action}). The Owner can change it with set_agent_permission.`);
   return null;
+}
+
+/** Which connected Gmail, and what it would be used for that it isn't already. */
+async function sharePlan(ctx: ToolCtx, args: Record<string, unknown>): Promise<{ row: Doc<"mailboxConnections">; added: InboxPurpose[] } | { why: string }> {
+  const rows = (await inboxesOf(ctx, ctx.company._id)).filter((row) => row.provider === "gmail");
+  const wanted = typeof args.address === "string" ? args.address.trim().toLowerCase() : "";
+  const matches = wanted ? rows.filter((row) => row.address.toLowerCase() === wanted) : rows;
+  if (!rows.length) return { why: "No Gmail is connected. The Owner connects it under Settings › Connected apps › Gmail; Google asks them to sign in, so it can't be done from chat." };
+  if (!matches.length) return { why: `That address isn't connected. Connected: ${rows.map((row) => row.address).join(", ")}.` };
+  if (matches.length > 1) return { why: `More than one Gmail is connected (${matches.map((row) => row.address).join(", ")}). Ask which one.` };
+  const row = matches[0]!;
+  if (row.status !== "connected") return { why: `${row.address} needs reconnecting first, under Settings › Connected apps › Gmail.` };
+  const asked = Array.isArray(args.purposes) && args.purposes.length ? INBOX_PURPOSES.filter((p) => (args.purposes as unknown[]).includes(p)) : INBOX_PURPOSES;
+  const added = asked.filter((p) => !purposesOf(row).includes(p));
+  return added.length ? { row, added } : { why: `${row.address} is already used for ${asked.map((p) => PURPOSE_INFO[p].label).join(", ")}.` };
 }
 
 export const GOOGLE_TOOLS: ChatTool[] = [
   {
     name: "google_status",
     label: "Checking the Google connection",
-    description: "Which Google features the company granted, which files, calendars, locations and ad accounts the Owner authorized (and whether Selestial confirmed access), and Google work that failed or is uncertain.",
+    description: "Whether Gmail is connected, which agents may use it and whether they may send from it; which other Google features the company granted, which files, calendars, locations and ad accounts the Owner authorized (and whether Selestial confirmed access), and Google work that failed or is uncertain.",
     kind: "read",
     minimumRole: "office",
     input: { type: "object", properties: {} },
@@ -52,12 +70,57 @@ export const GOOGLE_TOOLS: ChatTool[] = [
         tools.push({ tool: FEATURE_INFO[feature].label, status: connection ? connection.status : "not connected", account: connection?.email ?? null, granted: Boolean(connection && enabledFeatures(connection.grantedScopes).includes(feature)), authorized: resources.map((r) => ({ kind: r.kind, label: r.label, purpose: r.purpose ?? null, access: r.access, note: r.accessNote ?? null })) });
       }
       const on = tools.filter((t) => t.status === "connected");
+      // Gmail is connected as an inbox, not as a Google tool (convex/inboxes.ts), and is as much a part of the answer.
+      const inboxes = (await inboxesOf(ctx, ctx.company._id)).filter((row) => row.provider !== "microsoft");
+      const names = [...inboxes.filter((row) => row.status === "connected").map((row) => `Gmail (${row.address})`), ...on.map((t) => t.tool)];
       return {
         status: "done",
-        summary: on.length ? `Google tools connected: ${on.map((t) => t.tool).join(", ")}` : "No Google tool is connected",
-        data: { connected: on.length > 0, tools, note: "Each Google tool is connected on its own by the Owner under Settings › Integrations.", problems: problems.map((j) => ({ kind: j.kind, status: j.status, error: j.lastError ?? null, at: when(j.updatedAt, ctx.company.timezone) })) },
+        summary: names.length ? `Google tools connected: ${names.join(", ")}` : "No Google tool is connected",
+        data: {
+          connected: names.length > 0,
+          gmail: inboxes.map((row) => ({ inboxId: row._id, address: row.address, status: row.status, maySend: row.canSend === true, usedFor: purposesOf(row).map((p) => PURPOSE_INFO[p].label), notUsedFor: INBOX_PURPOSES.filter((p) => !purposesOf(row).includes(p)).map((p) => PURPOSE_INFO[p].label), words: inboxWords(row) })),
+          tools,
+          note: "Gmail and each Google tool are connected on their own by the Owner under Settings › Connected apps. A connected Gmail can be opened to more agents here with share_gmail_with_agents.", problems: problems.map((j) => ({ kind: j.kind, status: j.status, error: j.lastError ?? null, at: when(j.updatedAt, ctx.company.timezone) })),
+        },
         link: SETTINGS,
       };
+    },
+  },
+  {
+    name: "share_gmail_with_agents",
+    label: "Letting agents use Gmail",
+    description: "Let more agents use a Gmail the company already connected: all of them, or the ones named. The Owner approves what each will do with it. Nothing is reconnected, and each agent still acts only as its own permissions allow.",
+    kind: "write",
+    minimumRole: "owner",
+    confirm: true,
+    input: {
+      type: "object",
+      properties: {
+        address: { type: "string", max: 200, optional: true, description: "Which Gmail, when more than one is connected." },
+        purposes: { type: "array", items: { type: "string", enum: [...INBOX_PURPOSES] }, maxItems: INBOX_PURPOSES.length, optional: true, description: "What to add. Leave out for every agent." },
+      },
+    },
+    preview: async (ctx, args) => {
+      const plan = await sharePlan(ctx, args);
+      if ("why" in plan) return refused(plan.why);
+      return {
+        status: "needs_approval",
+        preview: {
+          summary: `Let ${plan.added.map((p) => PURPOSE_INFO[p].agentName).join(", ")} use ${plan.row.address}`,
+          lines: [
+            ...plan.added.map((p) => `${PURPOSE_INFO[p].label}: ${PURPOSE_INFO[p].does}`),
+            ...(plan.row.canSend ? [] : ["This Gmail is connected for reading only, so nothing is sent from it until it is reconnected with sending allowed."]),
+            "Each agent still acts only as its own permissions allow. You can take any of these back in Settings › Connected apps › Gmail.",
+          ],
+          bindsTo: stableHash({ inbox: plan.row._id, before: purposesOf(plan.row), added: plan.added, canSend: plan.row.canSend === true }),
+        },
+      };
+    },
+    run: async (ctx, args) => {
+      const plan = await sharePlan(ctx, args);
+      if ("why" in plan) return refused(plan.why);
+      const purposes = await setPurposesAs(Object.assign(ctx, { companyId: ctx.company._id }), plan.row, [...purposesOf(plan.row), ...plan.added], "chat");
+      return { status: "done", summary: `${plan.row.address} is now used for ${purposes.map((p) => PURPOSE_INFO[p].label).join(", ")}`, data: { address: plan.row.address, usedFor: purposes }, link: { href: "/app/settings/connected-apps?tool=gmail", label: "Open Gmail" } };
     },
   },
   {
@@ -89,7 +152,7 @@ export const GOOGLE_TOOLS: ChatTool[] = [
       try {
         const connection = await requireFeature(ctx, ctx.company._id, "drive");
         const folder = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.company._id).eq("kind", "drive_output")).take(50)).find((r) => r.purpose === "reports" && r.access !== "lost");
-        if (!folder) return refused("No Drive folder is chosen for reports. The Owner chooses one under Settings › Integrations (each Google card).");
+        if (!folder) return refused("No Drive folder is chosen for reports. The Owner chooses one under Settings › Connected apps (each Google card).");
         const now = Date.now();
         const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", ctx.company._id).gte("startsAt", now).lt("startsAt", now + 14 * 86_400_000)).take(500);
         const tz = ctx.company.timezone;
@@ -168,7 +231,7 @@ export const GOOGLE_TOOLS: ChatTool[] = [
     input: { type: "object", properties: { customerId: ID("The customer.") } },
     run: async (ctx, args) => {
       const customer = await ctx.db.get(String(args.customerId) as Id<"customers">).catch(() => null);
-      if (!customer || customer.companyId !== ctx.company._id) return refused("That customer was not found.");
+      if (!customer || customer.companyId !== ctx.company._id) return refused("That client was not found.");
       const reasons: string[] = [];
       if (!(await reviewLinkFor(ctx, ctx.company))) reasons.push("There is no review link yet: connect and verify a Business Profile location, or add a review link in the Retention Playbook.");
       const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).order("desc").take(50);
@@ -214,9 +277,9 @@ export const GOOGLE_TOOLS: ChatTool[] = [
     minimumRole: "manager",
     specialist: "marketing",
     input: { type: "object", properties: { name: { type: "string", max: 80, optional: true } } },
-    // Walled off (docs/marketing/00-architecture.md): Marketing never creates, activates or budgets a campaign in
-    // Google Ads. The older draft-and-create path stays in convex/googleAds.ts for drafts made before, unused here.
-    run: async () => ({ status: "unavailable", why: "Google Search campaigns are prepared in Marketing › Campaigns now: start one with start_marketing_campaign, and once it is approved its launch package has the headlines, descriptions, keywords and settings to copy into Google Ads. Selestial does not create campaigns in Google Ads. Nothing was created or spent." }),
+    // The older draft-and-create path stays in convex/googleAds.ts for drafts made before. Chat plans ads through
+    // Marketing (lib/chat/marketingTools.ts), which has one approval and one spending rule for every channel.
+    run: async () => ({ status: "unavailable", why: "Google Search campaigns are prepared in Marketing › Campaigns now: start one with start_marketing_campaign, and once it is approved the Owner has it made paused and turned on from its own page. To launch ads from a sentence, use prepare_ad_launch. Nothing was created or spent." }),
   },
   {
     name: "calendar_busy_times",

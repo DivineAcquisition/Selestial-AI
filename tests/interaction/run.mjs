@@ -1,7 +1,7 @@
 /**
  * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality,
  * Care, Marketing and Recruiter Playbooks, pricing setup, service coverage, payments setup, Quality's
- * standards editor, the shared recovery components (save status, reconnecting, partly done work, a connection to fix, steps taken), the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * standards editor, the shared recovery components (save status, reconnecting, partly done work, a connection to fix, steps taken), an error shown far from its button, the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
  * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
@@ -82,7 +82,15 @@ const runningTest = {
   id: "test-1", revision: 1, label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer", status: "running", startedAt: Date.UTC(2026, 11, 1, 15), startedBy: "Owner A", endedAt: null, endWords: null, guardWords: null, promotedAt: null, days: 60,
   results: { a: side(30, 4, 20, 4, 2, 5, 24), b: side(28, 3, 21, 2, 2, 9, 23), comparison: { newer: 1, older: 1, differencePoints: 18.3, low: -6.1, high: 42.7, clear: false, words: "Came back: no clear difference between the change and what is live yet (9 of 23 against 5 of 24)." }, guard: null, thin: null },
 };
+// ?answers=quickbooks-setup and quickbooks-on: copying to QuickBooks before it is on and once it is, shaped as quickbooks.status
+// and quickbooksSync.status return them. Made-up names only.
+const qbConnection = { "quickbooks:status": { available: true, environment: "production", canManage: true, connection: { status: "connected", companyName: "Elm Books", environment: "production", realmId: "9130", problem: null, connectedAt: Date.UTC(2026, 11, 1, 15), lastCheckedAt: Date.UTC(2026, 11, 31, 15), lastError: null } } };
+const qbAccounts = [["1", "Services", "income"], ["5", "Services:Deep cleaning", "income"], ["2", "Undeposited Funds", "deposit"], ["6", "Checking 4410", "deposit"], ["3", "Sales Tax Payable", "tax"]].map(([id, name, kind]) => ({ id, name, kind }));
+const qbView = { offered: true, canManage: true, accounts: qbAccounts, sync: null, waiting: 0, problems: [], problemCount: 0 };
+const qbOn = { on: true, from: "2026-12-01", income: { id: "1", name: "Services" }, deposit: { id: "2", name: "Undeposited Funds" }, tax: null, lastRunAt: Date.UTC(2026, 11, 31, 15), running: false };
 const variants = {
+  "quickbooks-setup": { ...qbConnection, "quickbooksSync:status": qbView },
+  "quickbooks-on": { ...qbConnection, "quickbooksSync:status": { ...qbView, sync: qbOn, waiting: 3, problemCount: 2, problems: [{ id: "a", kind: "invoice", label: "INV-1042 · Dana Whitfield", words: "It has sales tax. Choose the account sales tax goes to, then try again.", canRetry: true, at: 0 }, { id: "b", kind: "refund", label: "Refund on INV-1007", words: "$20.00 was refunded on Dec 12, 2026 and the customer still owes it. Record that in QuickBooks by hand.", canRetry: false, at: 0 }] } },
   "no-plan": { "marketing:setup": marketing },
   results: { "workflowsResults:results": resultsSample },
   "tests-ready": { "workflowsTests:state": { ...testsBase, candidate: { draftVersion: 3, liveRevision: 1, field: "followUpDays", label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer" } } },
@@ -96,8 +104,8 @@ const overview = {
   workflows: [
     { name: "callout_cover", title: "Callout cover", agent: "Dispatch", href: "/app/agents/dispatch/playbook#workflows", reaches: "Your cleaners, by text", liveRevision: 3, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 visit is being covered under revision 3." }, running: [{ kind: "cover", id: "job-1", who: "Dana Lee", when: AT, revision: 3, withPerson: false, next: "Dispatch is finding cover for this visit." }] },
     { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2.", canSkip: true, wording: { subject: "Your quote from {company}", body: "Hi {first_name}! Checking in on your {service} quote ({price}). It's open until {valid_until}: {link}", edited: false, editedBy: null } }] },
-    { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
-    { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/care-setup#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
+    { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/playbook#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
+    { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/playbook#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
     { name: "return_offers", title: "Invite former customers back", agent: "Retention", href: "/app/agents/retention/playbook#workflows", reaches: "Former customers, after you approve each message", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 return offer in progress is running under a published revision and will finish on it." }, running: [{ kind: "return_offer", id: "case-1", who: "Sam Rivers (fictional)", when: AT, revision: 1, withPerson: false, next: "Waiting for your approval in Approvals." }] },
   ],
   playbookOnly: [],
@@ -783,7 +791,11 @@ await check("record a payment: focus starts in the amount and returns to the but
   await amount.fill("200");
   truthy(await dialog.getByText("That's more than the $180.00 owed.").isVisible(), "an amount over what is owed should be refused in words");
   same(await amount.getAttribute("aria-invalid"), "true", "the amount is marked invalid");
+  // The invoice of an online booking left at its payment: what the amount does to the booking is said before it is recorded.
+  await amount.fill("40");
+  truthy(await dialog.getByText("It is booked once $90.00 is recorded. With less, it waits for the rest.").isVisible(), "too little should say the booking waits");
   await amount.fill("120.50");
+  truthy(await dialog.getByText("This books their visit on Mar 2, 9:00 AM, and sends them the confirmation.").isVisible(), "enough should say the visit is booked");
   const record = dialog.getByRole("button", { name: "Record $120.50" });
   same(await record.isDisabled(), true, "Record before confirming the money arrived");
   await dialog.getByRole("checkbox").click();
@@ -1768,8 +1780,10 @@ await check("marketing Playbook: a chosen goal says it is unsaved, Confirm sends
   same(sent.name, "marketing:saveSetup", "the function called");
   same(sent.args.goals.length, 1, "goals sent");
   await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. once the new revision is in");
-  await page.getByText("Confirmed").first().waitFor();
   same(await page.getByRole("group", { name: "Goals" }).getByRole("checkbox", { checked: true }).count(), 1, "goals chosen after saving");
+  // Who confirmed it, and when, stands on the Playbook's first page.
+  await page.getByRole("button", { name: "Back to the Playbook" }).click();
+  await page.getByText("Confirmed").first().waitFor();
 });
 
 await check("marketing Playbook without a plan: every section still opens to read, and its answers are locked", async (page) => {
@@ -1814,26 +1828,37 @@ await check("recruiter hiring answers: Save is off until they change, an edit sa
   same(await page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 0, "Saved. after another edit");
 });
 
-await check("pricing setup: an answer says it is unsaved, Save sends it once, and saved stays said after the new revision arrives", async (page) => {
+await check("your costs: nothing is saved until the questions are finished, then an answer saves itself once and saved stays said after the new revision arrives", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {
       "services:saveProfile": (answers, args) => {
         const profile = answers["services:profile"];
-        answers["services:profile"] = { ...profile, exists: true, revision: profile.revision + 1, context: args.context, costs: args.costs, strategy: args.strategy, positioning: args.positioning, researchDuringSetup: args.researchDuringSetup };
+        answers["services:profile"] = { ...profile, exists: true, revision: profile.revision + 1, setupCompletedAt: 1, context: args.context, costs: args.costs, strategy: args.strategy, positioning: args.positioning, researchDuringSetup: args.researchDuringSetup };
+        return { revision: profile.revision + 1, research: null };
       },
     };
   });
   await page.goto(`${base}?screen=pricing`);
+  await page.getByLabel("What do you pay a cleaner?").fill("20");
+  for (const press of ["Next", ...Array(5).fill("I’m not sure")]) await page.getByRole("button", { name: press, exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "That’s all of them." }).waitFor();
+  same((await calls(page)).length, 0, "calls before Finish");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await settles(async () => (await calls(page)).length, 1, "calls after Finish");
+  await page.getByRole("heading", { level: 1, name: "What a job costs you." }).waitFor();
+  await page.getByRole("button", { name: /^About your business/ }).click();
   const sells = page.getByRole("textbox", { name: "What you sell today" });
   await sells.fill("Standard clean from $150");
-  await page.getByText("You have unsaved changes.").waitFor();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await settles(async () => (await calls(page)).length, 1, "calls after saving");
-  same((await calls(page))[0].name, "services:saveProfile", "the function called");
-  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. once the new revision is in");
+  await settles(async () => (await calls(page)).length, 2, "calls after an answer");
+  const sent = await calls(page);
+  same(sent.map((call) => call.name), ["services:saveProfile", "services:saveProfile"], "the functions called");
+  same(sent.map((call) => call.args.expectedRevision), [0, 1], "the revision each save started from");
+  same(sent[1].args.context.currentServices, "Standard clean from $150", "what was sent");
+  await page.getByText("Saved", { exact: true }).first().waitFor({ state: "attached" });
   same(await sells.inputValue(), "Standard clean from $150", "the answer after saving");
   await sells.fill("Standard clean from $160");
-  await page.getByText("You have unsaved changes.").waitFor();
+  await settles(async () => (await calls(page)).at(-1).args.expectedRevision, 2, "the next save's revision");
+  same((await calls(page)).length, 3, "calls after another answer");
 });
 
 // --- Beyond the Playbooks: settings and editors with their own Save -------------------------------------
@@ -1888,6 +1913,103 @@ await check("payments setup: a save button is off until its form changes, and sa
   await settles(async () => (await calls(page)).map((c) => c.name), ["finance:saveSettings"], "calls");
   await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after saving");
   same(await save.isDisabled(), true, "Save right after saving");
+});
+
+await check("payments setup: asking for the rest when a visit is closed has a switch of its own, on until it is turned off", async (page) => {
+  await page.goto(`${base}?screen=payments-setup`);
+  const rest = page.getByRole("checkbox", { name: /^Ask for the rest when a visit is closed/ });
+  await rest.waitFor();
+  same(await rest.isChecked(), true, "the switch before anybody touched it");
+  if (shots) await page.locator("form").filter({ has: rest }).screenshot({ path: path.join(shots, "ask-for-the-rest.png") });
+  await rest.click();
+  await page.locator("form").filter({ has: rest }).getByRole("button", { name: "Save" }).click();
+  await settles(async () => (await calls(page)).map((c) => [c.name, c.args.requestBalance, c.args.remindersOn]), [["financeMessages:saveReminders", false, true]], "what Save sends");
+});
+
+// Signing in with the Stripe account a company already has (docs/finance/stripe-sign-in.md). What the backend decides is in
+// convex/stripeSignIn.test.ts; here, what an Owner reads and presses.
+const STRIPE_NOW = { state: "not_connected", testMode: false, canPayByCard: false, businessName: null, payoutsEnabled: false, requirementsDue: 0, problem: null, canSignIn: true, openedHere: null, paysTeam: false, checkedAt: null, onboarding: null };
+const SIGNED_IN = { businessName: "Alpha Cleaning Co.", ending: "4Kq7", testMode: false, refused: null, same: false, moving: null, held: 0, cannotPay: false };
+const stripeSetup = async (page, { stripe = {}, pending, at = "" } = {}) => {
+  await page.addInitScript(([now, waiting]) => {
+    let kept;
+    Object.defineProperty(window, "__answers", { configurable: true, get: () => kept, set: (all) => { kept = { ...all, "finance:settings": { ...all["finance:settings"], stripe: now }, ...(waiting === undefined ? {} : { "stripeSignIn:pendingSignIn": waiting }) }; } });
+    window.__afterCall = { "stripeSignIn:start": () => ({ url: "https://connect.stripe.com/oauth/authorize?state=x" }), "stripeSignIn:confirm": () => ({ result: "connected" }) };
+  }, [{ ...STRIPE_NOW, ...stripe }, pending]);
+  await page.goto(`${base}?screen=payments-setup${at}`);
+  await page.getByText("Through your own Stripe account").waitFor();
+};
+const stripeCard = (page) => page.locator("#stripe");
+
+await check("payments setup: a company chooses between its own Stripe account and a new one, and its own is signed in to at Stripe", async (page) => {
+  await page.route("https://connect.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Stripe</h1>" }));
+  await stripeSetup(page);
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Use my Stripe account", "Open a new Stripe account"], "the choices");
+  if (shots) await stripeCard(page).screenshot({ path: path.join(shots, "stripe-choose.png") });
+  await page.evaluate(() => { const go = window.__calls; addEventListener("pagehide", () => sessionStorage.setItem("sent", JSON.stringify(go))); });
+  await stripeCard(page).getByRole("button", { name: "Use my Stripe account" }).click();
+  await page.waitForURL("https://connect.stripe.com/**");
+  await page.goBack();
+  same(await page.evaluate(() => JSON.parse(sessionStorage.getItem("sent")).map((c) => [c.name, c.args.returnTo])), [["stripeSignIn:start", new URL(base).origin]], "what was sent");
+});
+
+await check("payments setup: without Selestial's Stripe client ID, connecting is what it was", async (page) => {
+  await stripeSetup(page, { stripe: { canSignIn: false } });
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Connect Stripe"], "the one button");
+  await stripeSetup(page, { stripe: { canSignIn: false, state: "active", businessName: "Alpha Cleaning Co.", canPayByCard: true } });
+  same(await stripeCard(page).getByRole("button").count(), 0, "buttons once it takes payments");
+});
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  await check(`payments setup: back from Stripe, the Owner reads what changes and says yes (${viewport.width})`, async (page) => {
+    const now = { state: "active", canPayByCard: true, payoutsEnabled: true, businessName: "Alpha Cleaning", openedHere: true };
+    await stripeSetup(page, { stripe: now, pending: { ...SIGNED_IN, moving: { from: "Alpha Cleaning", savedCards: 3 } }, at: "&own=confirm&s=token-1" });
+    const dialog = page.getByRole("dialog", { name: "Is this your business?" });
+    await dialog.waitFor();
+    same(await dialog.getByRole("listitem").allInnerTexts(), [
+      "New customer payments go to this account.",
+      "Payments already made stay in Alpha Cleaning. You can still refund them here.",
+      "3 customers have a card saved in Alpha Cleaning. A saved card can’t move, so they pay by link until they save one again.",
+    ], "what changes");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    same(wide <= 1, true, "no sideways scrolling");
+    if (shots) await page.screenshot({ path: path.join(shots, `stripe-confirm-${viewport.width}.png`) });
+    same(await calls(page), [], "sent before the Owner says yes");
+    await dialog.getByRole("button", { name: "Yes, use this account" }).click();
+    await dialog.getByText("Stripe is connected").waitFor();
+    same((await calls(page)).map((c) => [c.name, c.args.token]), [["stripeSignIn:confirm", "token-1"]], "what was sent");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await dialog.waitFor({ state: "detached" });
+    same(new URL(page.url()).searchParams.get("s"), null, "the one-time part left in the address");
+  }, { viewport });
+}
+
+await check("payments setup: an account that can't be used says why, and can't be said yes to", async (page) => {
+  for (const [refused, words] of [["taken", "Another company on Selestial uses this account"], ["paid_into", "Someone is paid into this account on Selestial"], ["not_ready", "This account can’t take payments yet"], ["expired", "This sign-in expired"], ["country", "This account isn’t in the United States"], ["selestial", "This isn’t your company’s account"]]) {
+    await stripeSetup(page, { pending: { ...SIGNED_IN, refused }, at: "&own=confirm&s=t" });
+    await page.getByRole("alert").getByText(words).waitFor();
+    same(await page.getByRole("button", { name: "Yes, use this account" }).isDisabled(), true, `yes while ${refused}`);
+  }
+  await stripeSetup(page, { stripe: { state: "active", openedHere: true }, pending: { ...SIGNED_IN, held: 2, moving: { from: "Alpha", savedCards: 0 } }, at: "&own=confirm&s=t" });
+  await page.getByText("2 customers’ cards have money on hold in your current account.").waitFor();
+  same(await page.getByRole("button", { name: "Yes, use this account" }).isDisabled(), true, "yes while money is held");
+  if (shots) await page.screenshot({ path: path.join(shots, "stripe-held.png") });
+  await page.getByRole("button", { name: "Not this one" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["stripeSignIn:cancel"], "what Not this one sends");
+});
+
+await check("payments setup: a company on the account Selestial opened can change to its own, and its own is finished at Stripe", async (page) => {
+  await stripeSetup(page, { stripe: { state: "active", canPayByCard: true, businessName: "Alpha Cleaning", openedHere: true, payoutsEnabled: true }, at: "&own=declined" });
+  await page.getByText("You chose not to allow Selestial in Stripe. Nothing changed.").waitFor();
+  same(await stripeCard(page).getByRole("button").allInnerTexts(), ["Use my own Stripe account"], "the way to change");
+  if (shots) await stripeCard(page).screenshot({ path: path.join(shots, "stripe-opened-here.png") });
+  // Contractor pay is only spoken of to a company that has it.
+  await stripeCard(page).getByText("Selestial opened this account. You can use one your company already has instead.").waitFor();
+  await stripeSetup(page, { stripe: { state: "active", openedHere: true, paysTeam: true } });
+  await stripeCard(page).getByText("Selestial opened this account, and Stripe doesn’t let it pay contractors. One your company opened itself can do both.").waitFor();
+  await stripeSetup(page, { stripe: { state: "restricted", businessName: "Alpha Cleaning Co.", openedHere: false, problem: "Stripe needs more information before payments can continue." } });
+  same(await stripeCard(page).getByRole("link", { name: /Finish in Stripe/ }).getAttribute("href"), "https://dashboard.stripe.com", "where it is finished");
+  same(await stripeCard(page).getByRole("button", { name: "Continue in Stripe" }).count(), 0, "Selestial's own set-up pages for it");
 });
 
 await check("expense categories: a new category saved twice is kept as one, and typing during a save is kept", async (page) => {
@@ -1996,7 +2118,7 @@ await check(
     await open(page, "sales");
     const tab = await page.getByRole("tab").first().evaluate((node) => getComputedStyle(node).transitionProperty);
     same(tab, "none", "a tab's transition");
-    const step = await page.getByRole("button", { name: /Reminder 1/ }).first().evaluate((node) => getComputedStyle(node).transitionProperty);
+    const step = await page.getByRole("button", { name: /Reminder 1/ }).first().evaluate((node) => getComputedStyle(node.firstElementChild).transitionProperty);
     same(step, "none", "a step's transition");
   },
   { reducedMotion: "reduce" },
@@ -2054,6 +2176,48 @@ await check("recovery: a connection that needs fixing says what is paused, and i
   await button.focus();
   await page.keyboard.press("Enter");
   same(await page.evaluate(() => window.__reconnect), 1, "Enter on the action runs it once");
+});
+
+await check("QuickBooks: nothing can be turned on until the accounts are chosen, and turning it on sends exactly those", async (page) => {
+  await open(page, "quickbooks&answers=quickbooks-setup");
+  const on = page.getByRole("button", { name: "Turn on copying" });
+  same(await on.isDisabled(), true, "no accounts chosen yet");
+  for (const [label, name] of [["Sales go to", "Services"], ["Money received goes to", "Undeposited Funds"]]) {
+    await page.getByLabel(label).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  }
+  await page.getByLabel("Copy invoices issued from").fill("2026-12-01");
+  if (shots) await page.screenshot({ path: path.join(shots, "quickbooks-setup.png"), fullPage: true });
+  await on.click();
+  const sent = await page.evaluate(() => window.__calls.find((call) => call.name === "quickbooksSync:turnOn").args);
+  same([sent.incomeId, sent.depositId, sent.taxId, sent.from], ["1", "2", null, "2026-12-01"], "what turning on sends");
+});
+
+for (const [name, viewport] of [["a desk", { width: 1280, height: 900 }], ["a phone", { width: 390, height: 844 }]])
+  await check(`QuickBooks: what wasn't copied says why and what to do, on ${name}`, async (page) => {
+    await open(page, "quickbooks&answers=quickbooks-on");
+    const list = page.getByRole("region", { name: "Not copied" });
+    await list.getByText("Choose the account sales tax goes to").waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, `quickbooks-on-${viewport.width}.png`), fullPage: true });
+    await list.getByRole("button", { name: "Try them again" }).click();
+    same(await page.evaluate(() => window.__calls.some((call) => call.name === "quickbooksSync:tryAgain")), true, "asks again");
+    same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the width");
+  }, { viewport });
+
+await check("recovery: an error far below the button that caused it is brought into view, and one in view moves nothing", async (page) => {
+  await open(page, "recovery");
+  const press = page.getByRole("button", { name: "Choose a number" });
+  const error = page.getByText("Quo didn't accept that number");
+  await press.click();
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="alert"]')].some((node) => { const box = node.getBoundingClientRect(); return /Quo didn't accept/.test(node.textContent) && box.top >= 0 && box.bottom <= innerHeight; }), null, { timeout: 5000 });
+  // Cleared and shown again while in view: the page stays where it is.
+  const at = await page.evaluate(() => scrollY);
+  await press.evaluate((node) => node.click());
+  await error.waitFor({ state: "detached" });
+  await press.evaluate((node) => node.click());
+  await error.waitFor();
+  await page.waitForTimeout(300);
+  same(Math.abs((await page.evaluate(() => scrollY)) - at) < 60, true, "an error already in view moves nothing");
 });
 
 await check("recovery: steps taken are read aloud by what happened, never as a percentage", async (page) => {
@@ -2148,6 +2312,12 @@ const { checkSidebar } = await import("./check-sidebar.mjs");
 await checkSidebar({ check, base, shots });
 const { checkTestingCenter } = await import("./check-testing-center.mjs");
 await checkTestingCenter({ check, base, shots });
+const { checkSupport } = await import("./check-support.mjs");
+await checkSupport({ check, base, shots });
+const { checkSupportEmail } = await import("./check-support-email.mjs");
+await checkSupportEmail({ check, base, shots });
+const { checkReleases } = await import("./check-releases.mjs");
+await checkReleases({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

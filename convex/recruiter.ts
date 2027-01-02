@@ -19,7 +19,7 @@ import { messagingProvider } from "./lib/messaging/provider";
 import { calendarProvider } from "./lib/recruiter/calendar";
 import { automate } from "./lib/recruiter/act";
 import { reminderSweep } from "./lib/recruiter/interviews";
-import { followUpSweep, routeApplication } from "./lib/recruiter/invitations";
+import { followUpSome, followUpSweep, routeApplication } from "./lib/recruiter/invitations";
 import { googleApp } from "./lib/recruiter/gmail";
 import { connectorFor } from "./lib/recruiter/mailbox";
 import { hiringModel } from "./lib/recruiter/model";
@@ -27,7 +27,7 @@ import { reminderPinFor } from "./lib/recruiter/reminderRule";
 import { redactDue } from "./lib/recruiter/retention";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { discoveryOf } from "./lib/recruiter/boundary";
-import { ACTIVE_STAGES, recruiterSettingsValidator, sourceValidator, type Stage } from "./lib/recruiter/schema";
+import { ACTIVE_STAGES, recruiterSettingsValidator, sourceValidator, stageValidator, type Stage } from "./lib/recruiter/schema";
 
 const discoveryValidator = v.union(v.literal("hiring_inbox"), v.literal("label"), v.literal("search"));
 import { DAY, HOUR, recruiterSettings } from "./lib/recruiter/settings";
@@ -301,7 +301,15 @@ export const urgentRequest = managerQuery({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
     const task = await owned(ctx, args.taskId);
-    return { title: task.title, dueAt: task.dueAt, ...(await urgentCandidates(ctx, task)) };
+    // What has already been asked for each applicant under this request, so nobody is asked twice by accident.
+    const approvals = await ctx.db
+      .query("approvals")
+      .withIndex("by_company_task", (q) => q.eq("companyId", ctx.companyId).eq("taskId", task._id))
+      .take(200);
+    const outreach: Record<string, string> = {};
+    for (const row of approvals) if (row.proposal?.kind === "urgent_outreach") outreach[row.proposal.applicationId] = row.status;
+    const kind = task.key?.startsWith("recruiter.staffing_gap:") ? ("staffing_gap" as const) : ("urgent_hire" as const);
+    return { title: task.title, kind, status: task.status, what: task.nextAction ?? task.openQuestion ?? null, dueAt: task.dueAt, outreach, ...(await urgentCandidates(ctx, task)) };
   },
 });
 
@@ -318,15 +326,57 @@ export const prepareUrgentOutreach = managerMutation({
 
 // ── Kept on a schedule ───────────────────────────────────────────────────────────────────────────
 
-export const followUps = internalMutation({ args: {}, handler: async (ctx) => followUpSweep(ctx, Date.now()) });
-export const interviewReminders = internalMutation({
-  args: {},
-  handler: async (ctx) =>
-    reminderSweep(ctx, Date.now(), async (applicationId) => {
-      await automate(ctx, applicationId);
-    }),
+export const followUps = internalMutation({
+  args: { place: v.optional(v.object({ stage: stageValidator, cursor: v.union(v.string(), v.null()) })) },
+  handler: async (ctx, args): Promise<number> => {
+    const { applicationIds, next } = await followUpSweep(ctx, args.place);
+    if (next) await ctx.scheduler.runAfter(0, internal.recruiter.followUps, { place: next });
+    if (!applicationIds.length) return 0;
+    try {
+      return await ctx.runMutation(internal.recruiter.followUpThese, { applicationIds });
+    } catch {
+      // One application's trouble stays its own: each is tried again in a step of its own, where its error is seen.
+      for (const applicationId of applicationIds) await ctx.scheduler.runAfter(0, internal.recruiter.followUpThese, { applicationIds: [applicationId] });
+      return 0;
+    }
+  },
 });
-export const retention = internalMutation({ args: {}, handler: async (ctx) => redactDue(ctx, Date.now()) });
+
+export const followUpThese = internalMutation({
+  args: { applicationIds: v.array(v.id("applications")) },
+  handler: async (ctx, args): Promise<number> => followUpSome(ctx, args.applicationIds, Date.now()),
+});
+
+export const interviewReminders = internalMutation({
+  args: { cursor: v.optional(v.string()), asOf: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const asOf = args.asOf ?? Date.now();
+    const { applicationIds, next } = await reminderSweep(ctx, Date.now(), asOf, args.cursor ?? null);
+    if (next) await ctx.scheduler.runAfter(0, internal.recruiter.interviewReminders, { cursor: next, asOf });
+    for (const applicationId of applicationIds) {
+      try {
+        await ctx.runMutation(internal.recruiter.remindOfInterview, { applicationId });
+      } catch {
+        await ctx.scheduler.runAfter(0, internal.recruiter.remindOfInterview, { applicationId });
+      }
+    }
+    return applicationIds.length;
+  },
+});
+
+export const remindOfInterview = internalMutation({
+  args: { applicationId: v.id("applications") },
+  handler: async (ctx, args): Promise<void> => void (await automate(ctx, args.applicationId)),
+});
+
+export const retention = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const { done, more } = await redactDue(ctx, Date.now());
+    if (more) await ctx.scheduler.runAfter(0, internal.recruiter.retention, {});
+    return done;
+  },
+});
 
 // ── Background work: runs and summaries ─────────────────────────────────────────────────────────────
 

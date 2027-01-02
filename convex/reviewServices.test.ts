@@ -11,6 +11,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { RESERVED } from "./lib/booking/settings";
 import { blankSpec, defaultModifiers, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const notice = { required: false, note: "" };
 const DAY = 24 * 60 * 60 * 1000;
@@ -134,8 +135,9 @@ describe("archiving a service", () => {
     await t.run(async (ctx) => ctx.db.patch(companyId, { plan: "operate" }));
     const serviceId = await publishNew(as, companyId, homeSpec());
     const rules = await as.query(api.bookingExperiences.rules, { companyId });
-    await as.mutation(api.bookingExperiences.saveRules, { companyId, expectedRevision: rules.revision, handle: "alpha-clean", profile: { displayName: "Alpha Cleaning", brandColor: "#1f6feb", accentColor: "#8e5bff" }, scheduling: { mode: "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 }, paymentPolicies: [], agreements: [] });
+    await as.mutation(api.bookingExperiences.saveRules, { companyId, expectedRevision: rules.revision, handle: "alpha-clean", profile: { displayName: "Alpha Cleaning", brandColor: "#1f6feb", accentColor: "#8e5bff" }, scheduling: { mode: "capacity", noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 }, paymentPolicies: [PAY_LATER], agreements: [] });
     const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name: "Spring special" });
+    await choosePayLater(t, experienceId);
     const got = await as.query(api.bookingExperiences.get, { companyId, experienceId });
     await as.mutation(api.bookingExperiences.publish, { companyId, experienceId, expectedRevision: got.experience.draftRevision });
     // Publishing a change to the service names the live form; archiving it (which empties that form) should too.
@@ -208,6 +210,7 @@ describe("booking page addresses", () => {
     await t.run(async (ctx) => ctx.db.patch(companyId, { plan: "operate" }));
     for (const name of ["Texts", "Legal"]) {
       const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: "residential", name });
+      await choosePayLater(t, experienceId);
       const { experience } = await as.query(api.bookingExperiences.get, { companyId, experienceId });
       expect(RESERVED.has(experience.slug) ? experience.slug : null).toBeNull();
     }

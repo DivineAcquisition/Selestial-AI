@@ -1,0 +1,55 @@
+/**
+ * @vitest-environment edge-runtime
+ */
+import { writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dispatchTestEnv } from "../tests/dispatchHarness";
+import { CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, qualitySetup } from "../tests/qualityHarness";
+import { api, internal } from "./_generated/api";
+import { mockQuo, type QuoApi } from "./lib/quality/comms/quo";
+import { fakeQuo as sharedFakeQuo, QUO_NUMBER as SHARED } from "../tests/fakeQuo";
+
+let undo: () => void;
+beforeEach(() => { undo = dispatchTestEnv(); });
+afterEach(() => { undo(); mockQuo.api = null; vi.unstubAllGlobals(); });
+
+it("builds the reel's case", async () => {
+  const s = await qualitySetup(); const { companyId, as } = s;
+  const requirements = [
+    { id: "checklist-complete", kind: "checklist_completion" as const, label: "Every checklist item is marked done", level: "required" as const, responsible: "crew" as const, phase: "completion" as const },
+    { id: "after-photos", kind: "required_evidence" as const, label: "At least 3 after photos (kitchen, bathroom, shower)", level: "required" as const, responsible: "crew" as const, phase: "completion" as const, evidence: { photoKind: "after" as const, minPhotos: 3 } },
+  ];
+  await s.publishCompany(requirements as never); await s.trustRequests();
+  process.env.MAILBOX_TOKEN_KEY = btoa("k".repeat(32)); process.env.CONVEX_SITE_URL = "https://example.convex.site";
+  mockQuo.api = { numbers: async () => [{ id: "PN1", number: SHARED.phoneNumber, name: "Office" }], calls: async () => ({ calls: [], next: null }), transcripts: async () => [], createWebhook: async () => ({ id: "WH1", key: `whsec_${btoa("0123456789abcdef0123456789abcdef")}` }), deleteWebhook: async () => {} } as unknown as QuoApi;
+  const shared = sharedFakeQuo(); vi.stubGlobal("fetch", shared.fetcher);
+  await as.mutation(api.quo.connect, { companyId, apiKey: shared.state.key }); await flush(s.t);
+  await as.mutation(api.quo.selectNumbers, { companyId, numberIds: [SHARED.id] }); await flush(s.t);
+  const connectionId = (await s.t.run(async (ctx) => ctx.db.query("quoConnections").collect()))[0]._id;
+  await as.mutation(api.quality.saveSettings, { companyId, settings: { readPhonePlatform: true } });
+  await as.mutation(api.qualityComms.startQuoReading, { companyId, readDays: 30 }); await flush(s.t);
+  let n = 0;
+  const text = async (dir: "incoming" | "outgoing", body: string) => {
+    n += 1; const from = dir === "incoming" ? CUSTOMER_PHONE : SHARED.phoneNumber, to = dir === "incoming" ? SHARED.phoneNumber : CUSTOMER_PHONE;
+    await s.t.mutation(internal.quo.ingest, { connectionId, eventId: `m${n}`, event: JSON.stringify({ id: `EV-m${n}`, type: dir === "incoming" ? "message.received" : "message.delivered", apiVersion: "2026-03-30", createdAt: new Date().toISOString(), data: { resource: { id: `MS${n}`, direction: dir, from, to: [to], text: body, createdAt: new Date().toISOString(), conversationId: "CN1" }, context: { phoneNumberId: SHARED.id, orgId: "OR1", senderIdentifier: from, recipientIdentifiers: [to], conversationId: "CN1" } } }) });
+    await flush(s.t);
+  };
+  const jobId = await s.submitted({ checklist: ["Clean the shower", "Wipe kitchen counters", "Vacuum and mop floors"].map((label) => ({ label, state: "done" as const })), before: 1, after: 2 });
+  await s.t.run(async (ctx) => { await ctx.db.patch(jobId, { scope: "A full clean of the home.\n- Clean the shower\n- Wipe kitchen counters\n- Vacuum and mop floors" }); });
+  await s.later(25 * 60_000);
+  const grab = async () => { const reviews = await as.query(api.quality.reviews, { companyId }); return { reviews, review: await as.query(api.quality.review, { companyId, reviewId: reviews[0].id }) }; };
+  const missing = await grab();
+  await s.addPhoto(jobId); await s.later(25 * 60_000);
+  const met = await grab();
+  await text("incoming", "Hi, it's Dana at 12 Elm St. The kitchen looks great, thank you!");
+  vi.setSystemTime(JOB_START + DAY - 30 * 60_000);
+  await text("incoming", "Hi, this is Dana at 12 Elm St. The shower was not cleaned yesterday. I want to dispute the charge.");
+  vi.setSystemTime(JOB_START + DAY - 12 * 60_000);
+  await text("outgoing", "Hi Dana, thanks for telling us. We're checking yesterday's visit at 12 Elm St and will get back to you today.");
+  await s.later(11 * 60_000);
+  const qcases = await s.qcases(); console.log(qcases.map((c) => [c.origin, c.stage, c.title]));
+  const caseDetail = await s.caseDetail(qcases[0]._id);
+  const cases = await as.query(api.quality.cases, { companyId, stage: "open" });
+  writeFileSync(process.env.REEL_OUT!, JSON.stringify({ now: Date.now(), missing, met, caseDetail, cases, associations: await as.query(api.qualityComms.associations, { companyId }) }, null, 1));
+  expect(qcases.length).toBeGreaterThan(0); void HOUR;
+}, 60_000);

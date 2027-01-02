@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -31,6 +32,9 @@ function gmailUrl(connection: Doc<"mailboxConnections">, messageId: string): str
   if (connection.provider !== "gmail") return null;
   return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(connection.address)}#all/${encodeURIComponent(messageId)}`;
 }
+
+/** Longer than any reading can run. */
+const READING_OVER_MS = 15 * 60_000;
 
 /** What is left of a message nobody included: its id and "unrelated", nothing about who sent it or what it said. */
 const CLEARED = { classification: "unrelated" as const, fromAddress: undefined, replyTo: undefined, subject: undefined, reason: undefined, threadId: undefined, source: undefined, expiresAt: undefined, flag: undefined };
@@ -78,6 +82,9 @@ export const include = managerMutation({
     await ctx.db.patch(row._id, { decision: { outcome: "included", by: ctx.member._id, at: Date.now() } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_included", actor: byMember(ctx), subject: { table: "mailboxConnections", id: connection._id }, data: {} });
     await ctx.scheduler.runAfter(0, internal.recruiterPossible.read, { sourceMessageId: row._id });
+    // Filing it takes this placeholder away. One still here once the reading must be over was cut off part way (a deploy, a
+    // failure): it goes back on the list, or nobody would ever see that person again.
+    await ctx.scheduler.runAfter(READING_OVER_MS, internal.recruiterPossible.couldNotRead, { sourceMessageId: row._id });
     return null;
   },
 });
@@ -121,7 +128,7 @@ export const read = internalAction({
       await ctx.runMutation(internal.recruiterPossible.couldNotRead, { sourceMessageId: args.sourceMessageId });
       return null;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: start.companyId }, agent: "recruiter", what: "recruiter.hiring_email_read" }));
     const input = await readMessage(ctx, start.connectionId, hiringModel(meter), message, message, { classification: "new_application", source: start.source, reason: "Included by a person from the possibly hiring-related list." }, start.ours);
     // A person chose to include it: a reading that finds nothing still files it, as an inquiry for a person to look at.
     const filed: IngestInput = input.read ? input : { ...input, verdict: { ...input.verdict, classification: "employment_inquiry" }, read: { classification: "employment_inquiry", source: start.source ?? "direct", reason: "Included by a person.", addresses: [], forwarded: false, readBy: "rule" } };

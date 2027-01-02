@@ -10,18 +10,22 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
 import { availability, mayUse, readableThread, sentBefore, startAgentChat, type Access } from "./agents/chat/start";
-import { withdrawRunProposals } from "./agents/runtime/approvals";
-import { finish } from "./agents/runtime/loop";
+import { cancelConversation } from "./agents/collab/deliver";
+import { eraseConversation } from "./agents/collab/erase";
+import { openFromThread } from "./agents/collab/store";
+import { withdrawRunProposals } from "./agents/runtime/withdraw";
+import { finish } from "./agents/runtime/finish";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import { pendingLabels, stepWords, type StepWords } from "./agents/runtime/stepWords";
-import type { Display } from "./agents/runtime/tool";
+import { wholeOf, type Display } from "./agents/runtime/tool";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { checkedContext } from "./lib/chat/context";
+import { plainLine, plainReply } from "./lib/chat/plain";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
 import { fileUrl, fileView, requireAdmitted, type FileGate } from "./lib/files/intake";
@@ -72,10 +76,10 @@ export const agents = companyQuery({
         why: state.ok ? null : state.why,
         fix: state.ok ? null : (state.fix ?? null),
         feedId: feed?._id ?? null,
-        feedPreview: feed?.preview ?? null,
+        feedPreview: plainLine(feed?.preview ?? null),
         unread: feed ? feed.lastAt > (await readAt(ctx, feed._id)) && feed.preview !== undefined : false,
         /** What the agent is doing now: the orb's state. */
-        activity: working.some((run) => run.status === "running" || run.status === "queued") ? ("working" as const) : working.some((run) => run.status === "waiting_approval") ? ("waiting" as const) : ("idle" as const),
+        activity: working.some((run) => run.status === "running" || run.status === "queued") ? ("working" as const) : working.some((run) => run.status === "waiting_approval" || run.status === "waiting_reply") ? ("waiting" as const) : ("idle" as const),
       });
     }
     return out;
@@ -95,7 +99,7 @@ export const threads = companyQuery({
     for (const thread of rows) {
       if (args.agent && thread.agent !== args.agent) continue;
       if (!mayUse(ctx, thread.agent)) continue;
-      out.push({ id: thread._id, agent: thread.agent, title: thread.title, preview: thread.preview ?? null, lastAt: thread.lastAt, unread: thread.lastAt > (await readAt(ctx, thread._id)) });
+      out.push({ id: thread._id, agent: thread.agent, title: thread.title, preview: plainLine(thread.preview ?? null), lastAt: thread.lastAt, unread: thread.lastAt > (await readAt(ctx, thread._id)) });
       if (out.length >= 40) break;
     }
     return out;
@@ -149,15 +153,12 @@ type Step = {
   text: string | null;
   tool: string | null;
   decision: string | null;
-  why: string | null;
-  input: string | null;
-  output: string | null;
   display: (Exclude<Display, { kind: "images" }> | { kind: "images"; title?: string; urls: string[] })[];
   /** `carriedOut` is what came of an approved proposal: null while it is still to happen, which is not the same as done. */
-  approval: { id: Id<"approvals">; status: string; summary: string; carriedOut: { ok: boolean; detail: string } | null } | null;
+  approval: { id: Id<"approvals">; status: string; summary: string; /** Everything it approves, when that is more than the summary (an email in full). */ whole: string | null; carriedOut: { ok: boolean; detail: string } | null } | null;
   at: number;
   /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
-  words: StepWords | null;
+  words: (StepWords & { /** Always empty: a page opened before December 30, 2026 still reads them, and breaks without. */ inputFacts: never[]; resultFacts: never[] }) | null;
   /** A model turn: the actions it asked for, by their plain labels, so the view can say what is running. */
   asked: string[];
 };
@@ -174,7 +175,7 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
   if (!Array.isArray(parsed)) return [];
   for (const item of parsed) {
     if (item.kind !== "images") {
-      if (["records", "stats", "chart", "plan"].includes(item.kind)) out.push(item);
+      if (["records", "stats", "chart", "plan", "collab"].includes(item.kind)) out.push(inWords(item));
       continue;
     }
     const urls: string[] = [];
@@ -185,6 +186,20 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
     if (urls.length) out.push({ kind: "images", title: item.title, urls });
   }
   return out;
+}
+
+/** A card's own words. A stage or a status a tool showed as it is stored ("not_qualified") is said in words. */
+function inWords<T extends Display>(item: T): T {
+  if (item.kind === "records") return { ...item, items: item.items.map((row) => ({ ...row, title: plainLine(row.title), ...(row.subtitle ? { subtitle: plainReply(row.subtitle) } : {}), ...(row.badge ? { badge: plainLine(row.badge) } : {}) })) };
+  if (item.kind === "stats") return { ...item, items: item.items.map((row) => ({ label: plainLine(row.label), value: plainLine(row.value) })) };
+  return item;
+}
+
+/** Why an answer ended without finishing, for the person who asked. What went wrong inside stays in the log. */
+function whyItEnded(run: Doc<"agentRuns">): string | null {
+  if (!run.error) return null;
+  if (run.endReason === "provider" || run.endReason === "interrupted") return "the connection dropped before the work was done. What was already done is kept. Send “continue” and I'll go on from there.";
+  return plainLine(run.error);
 }
 
 async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"agentRuns">) {
@@ -199,21 +214,18 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     let approval: Step["approval"] = null;
     if (step.approvalId) {
       const row = await ctx.db.get(step.approvalId);
-      if (row) approval = { id: row._id, status: row.status, summary: row.summary, carriedOut: row.carriedOut ? { ok: row.carriedOut.ok, detail: row.carriedOut.detail } : null };
+      if (row) approval = { id: row._id, status: row.status, summary: row.summary, whole: wholeOf(row.authorizes), carriedOut: row.carriedOut ? { ok: row.carriedOut.ok, detail: plainLine(row.carriedOut.detail) } : null };
     }
     steps.push({
       id: step._id,
       kind: step.kind,
-      text: step.text ?? null,
+      text: plainLine(step.text ?? null),
       tool: step.tool ?? null,
       decision: step.decision ?? null,
-      why: step.why ?? null,
-      input: step.input ?? null,
-      output: step.output ?? null,
       display: await displayOf(ctx, step.display),
       approval,
       at: step.at,
-      words: step.kind === "tool" ? stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: step.input ?? null, output: step.output ?? null }) : null,
+      words: step.kind === "tool" ? { ...stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: step.input ?? null, output: step.output ?? null }), inputFacts: [], resultFacts: [] } : null,
       asked: step.kind === "model" ? pendingLabels(step.output ?? null) : [],
     });
   }
@@ -221,13 +233,15 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
     id: run._id,
     status: run.status,
     trigger: run.trigger.kind,
-    result: run.result ?? null,
-    error: run.error ?? null,
+    result: run.result ? plainReply(run.result) : null,
+    error: whyItEnded(run),
     // The words the model is writing now, while it writes them (agents/runtime/loop.ts writeLive).
-    live: run.status === "running" ? (run.live?.text ?? null) : null,
+    live: run.status === "running" ? (run.live ? plainReply(run.live.text, true) || null : null) : null,
     startedAt: run.startedAt ?? run.createdAt,
     finishedAt: run.finishedAt ?? null,
     steps,
+    /** The shared work this run is part of, for its card (convex/agentCollab.ts `card` checks who may read it). */
+    collabId: run.collab?.conversationId ?? null,
   };
 }
 
@@ -268,7 +282,7 @@ export const thread = companyQuery({
         run = await runView(ctx, ctx.companyId, message.runId);
         runs.set(message.runId, run);
       }
-      messages.push({ id: message._id, role: message.role, via: message.via ?? null, text: message.text, images, files, held, context: message.context ?? null, contextRefs: message.contextRefs ?? [], createdAt: message.createdAt, run });
+      messages.push({ id: message._id, role: message.role, via: message.via ?? null, text: message.role === "agent" ? plainReply(message.text) : message.text, images, files, held, context: message.context ?? null, contextRefs: message.contextRefs ?? [], createdAt: message.createdAt, collabId: message.collabId ?? null, run });
     }
     const state = await availability(ctx, ctx, thread.agent);
     // The conversation that handed this work over, while the person still has it.
@@ -295,6 +309,7 @@ export const thread = companyQuery({
 // ── Talking ──────────────────────────────────────────────────────────────────────────────────────
 
 export const send = companyMutation({
+  anyArea: true,
   // Company Chat reads across every branch, so it isn't open to someone limited to some of them.
   wholeCompany: true,
   args: {
@@ -323,13 +338,18 @@ export const send = companyMutation({
 
 /** Stops the agent's work on this thread. What it already did stays done. */
 export const stop = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
     if (!thread || thread.kind !== "chat") notFound();
     const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
-    if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) return null;
     const who = ctx.member.name || "a team member";
+    // Nothing working here, but it waits for other agents: stopping ends that too.
+    if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) {
+      for (const conversation of await openFromThread(ctx, ctx.companyId, thread._id)) await cancelConversation(ctx, conversation, ctx.member, `Stopped by ${who}.`);
+      return null;
+    }
     await finish(ctx, run, "stopped", `Stopped by ${who}.`, "cancelled");
     // What it proposed and nobody has decided yet is withdrawn too: stopping means none of it happens.
     await withdrawRunProposals(ctx, run, ctx.member, `Withdrawn: ${who} stopped this work before anyone decided.`);
@@ -347,6 +367,7 @@ async function markRead(ctx: MutationCtx & Access, threadId: Id<"agentThreads">,
 }
 
 export const read = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -358,6 +379,7 @@ export const read = companyMutation({
 
 /** Opens (creating if needed) the agent's feed, so the person can read what it did on its own. */
 export const openFeed = companyMutation({
+  anyArea: true,
   args: { agent: agentValidator },
   handler: async (ctx, args) => {
     if (!mayUse(ctx, args.agent) || ctx.role === "office") notFound();
@@ -367,6 +389,7 @@ export const openFeed = companyMutation({
 
 /** The person's own name for one of their chats. Nothing in the conversation or its runs changes. */
 export const rename = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads"), title: v.string() },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -377,6 +400,7 @@ export const rename = companyMutation({
 });
 
 export const setPinned = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads"), pinned: v.boolean() },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -387,6 +411,7 @@ export const setPinned = companyMutation({
 });
 
 export const remove = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -401,6 +426,16 @@ export const remove = companyMutation({
       .order("desc")
       .take(50);
     for (const row of runs) if (row.waitingOn?.length) await withdrawRunProposals(ctx, row, ctx.member, `Withdrawn: ${ctx.member.name || "a team member"} deleted the chat this came from.`);
+    // What it asked other agents ends with it, and goes with its words.
+    for (;;) {
+      const shared = await ctx.db
+        .query("agentConversations")
+        .withIndex("by_thread", (q) => q.eq("origin.threadId", thread._id))
+        .first();
+      if (!shared || shared.companyId !== ctx.companyId) break;
+      await cancelConversation(ctx, shared, ctx.member, "The chat it came from was deleted.");
+      await eraseConversation(ctx, shared._id);
+    }
     // The runs stay in the run log; only the conversation goes.
     const messages = await ctx.db
       .query("agentThreadMessages")
@@ -420,6 +455,7 @@ export const remove = companyMutation({
 // ── Pictures ─────────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   handler: async (ctx) => {
     if (!(await allow(ctx, `agentChat.upload:${ctx.member._id}`, 20, WINDOW_MS))) throw userError("Too many uploads in a few minutes. Wait a moment.", "limit");
@@ -429,6 +465,7 @@ export const uploadUrl = companyMutation({
 
 /** Claims a picture or document just uploaded for this person, after the file checks. Only they can attach it. */
 export const registerUpload = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const existing = await ctx.db

@@ -7,10 +7,12 @@
 import { useState } from "react";
 
 import { AgentAvatar, AGENT_NAME } from "@/components/app/agent";
+import { ConversationCard } from "@/components/app/agent-collab/card";
 import { useCompany } from "@/components/app/company";
 import { FileHold } from "@/components/app/file-hold";
 import { useNow } from "@/components/app/use-now";
 import { FileText, MapPin, Paperclip } from "@/components/icons";
+import { Arrivals, Arrive } from "@/components/motion/arrive";
 import { saidAt } from "@/lib/app/chat/history";
 
 import type { Agent } from "../../../../convex/lib/statuses";
@@ -37,7 +39,7 @@ function Said({ message }: { message: Message }) {
   const handed = message.via === "selestial";
   const text = handed ? message.text.replace(/^Selestial AI: /, "") : message.text;
   return (
-    <div className="ml-auto flex max-w-[min(36rem,88%)] flex-col items-end gap-1.5">
+    <Arrive className="chat-from-me ml-auto flex max-w-[min(36rem,88%)] flex-col items-end gap-1.5">
       <p className="flex items-baseline gap-2 text-xs">
         <span className="font-semibold text-strong">{handed ? "Selestial AI, for you" : "You"}</span>
         <Time at={message.createdAt} />
@@ -59,7 +61,7 @@ function Said({ message }: { message: Message }) {
         <ul className="flex flex-wrap justify-end gap-1.5">
           {message.files.map((file, index) => (
             <li key={file.url}>
-              <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500">
+              <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl white-box px-3 text-sm text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500">
                 <FileText className="size-3.5 text-muted-foreground" aria-hidden />
                 {file.contentType === "application/pdf" ? "PDF" : file.contentType.startsWith("text/") ? "Text file" : "Word file"} {message.files.length > 1 ? index + 1 : ""}
               </a>
@@ -83,14 +85,16 @@ function Said({ message }: { message: Message }) {
         </ul>
       ) : null}
       {open !== null ? <Lightbox urls={message.images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} /> : null}
-    </div>
+    </Arrive>
   );
 }
 
-function Reply({ agent, at, children }: { agent: Agent; at: number | null; children: React.ReactNode }) {
+function Reply({ agent, at, working = false, children }: { agent: Agent; at: number | null; /** A light goes round its face while it is at work. */ working?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex gap-3">
-      <AgentAvatar agent={agent} size="md" className="max-sm:size-7" />
+    <Arrive className="flex gap-3">
+      <span className="chat-face" data-activity={working ? "working" : "idle"}>
+        <AgentAvatar agent={agent} size="md" className="max-sm:size-7" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="mb-1.5 flex min-h-7 items-center gap-2 text-sm">
           <span className="font-semibold text-strong">{AGENT_NAME[agent]}</span>
@@ -98,16 +102,29 @@ function Reply({ agent, at, children }: { agent: Agent; at: number | null; child
         </p>
         {children}
       </div>
-    </div>
+    </Arrive>
   );
 }
 
-const STATUS: Record<string, string> = { queued: "is starting on it.", running: "is working on it.", waiting_approval: "needs your approval.", done: "has answered.", failed: "couldn't finish.", stopped: "stopped." };
+const STATUS: Record<string, string> = { queued: "is starting on it.", running: "is working on it.", waiting_approval: "needs your approval.", waiting_reply: "is waiting for another agent.", done: "has answered.", failed: "couldn't finish.", stopped: "stopped." };
+
+/** The agents' shared work a message belongs to, when it does. */
+const sharedOf = (message: Message): string | null => message.collabId ?? message.run?.collabId ?? null;
 
 export function AgentMessages({ view }: { view: ThreadView }) {
   const last = view.messages.findLast((message) => message.run)?.run;
+  // One card for each piece of shared work, under the latest thing said about it: never the same one twice in a chat.
+  const latest = new Map(view.messages.flatMap((message) => (sharedOf(message) ? [[sharedOf(message)!, message.id] as const] : [])));
+  const card = (message: Message) => {
+    const id = sharedOf(message);
+    return id && latest.get(id) === message.id ? (
+      <div className="mt-3">
+        <ConversationCard conversationId={id} />
+      </div>
+    ) : null;
+  };
   return (
-    <>
+    <Arrivals key={view.id} fresh={view.messages.length === 1 && (last?.status === "queued" || last?.status === "running")}>
       <ol className="grid gap-7 py-6">
         {view.messages.map((message) => (
           <li key={message.id} className="grid gap-7">
@@ -115,14 +132,16 @@ export function AgentMessages({ view }: { view: ThreadView }) {
               <>
                 <Said message={message} />
                 {message.run ? (
-                  <Reply agent={view.agent} at={message.run.finishedAt ?? message.run.steps.at(-1)?.at ?? null}>
+                  <Reply agent={view.agent} at={message.run.finishedAt ?? message.run.steps.at(-1)?.at ?? null} working={message.run.status === "queued" || message.run.status === "running"}>
                     <RunBlock run={message.run} />
+                    {card(message)}
                   </Reply>
                 ) : null}
               </>
             ) : (
               <Reply agent={view.agent} at={message.createdAt}>
                 {message.run ? <RunBlock run={{ ...message.run, result: message.run.result ?? message.text }} /> : <p className="text-base leading-relaxed text-foreground">{message.text}</p>}
+                {card(message)}
               </Reply>
             )}
           </li>
@@ -131,6 +150,6 @@ export function AgentMessages({ view }: { view: ThreadView }) {
       <p className="sr-only" aria-live="polite">
         {last && view.kind === "chat" ? `${AGENT_NAME[view.agent]} ${STATUS[last.status] ?? ""}` : ""}
       </p>
-    </>
+    </Arrivals>
   );
 }

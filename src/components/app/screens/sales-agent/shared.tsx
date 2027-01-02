@@ -5,6 +5,7 @@
  * Sales prepared and on what evidence, what a quote says, what a booking still needs. Nothing here
  * animates unless a run is really in progress, and nothing shows a prompt, an id or a model's reasoning.
  */
+import { BrandMark } from "@/components/app/integration-mark";
 import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
 import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
@@ -151,14 +152,14 @@ export function OpportunityCard({ card, now, onOpen, timezone, dense }: { card: 
       className={cn(
         "group grid w-full gap-1.5 rounded-xl border bg-background text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
         dense ? "px-3 py-2.5" : "px-3.5 py-3",
-        card.attention === "needs_review" || card.attention === "blocked" ? "border-warning/40" : "border-border",
+        card.attention === "needs_review" || card.attention === "blocked" ? "border-brand-500/35" : "border-border",
       )}
     >
       <span className="flex items-start justify-between gap-2">
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-strong">{card.customer}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {card.service ?? card.kindWords} · {card.sourceWords}
+            {card.service ?? card.kindWords} · <BrandMark words={card.sourceWords} className="mr-1 -mt-0.5 inline-flex align-middle" />{card.sourceWords}
           </span>
         </span>
         {card.quote ? <span className="shrink-0 text-sm font-semibold text-strong tabular-nums">{money(card.quote.totalCents)}</span> : null}

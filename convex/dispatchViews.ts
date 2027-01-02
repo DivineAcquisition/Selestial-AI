@@ -16,12 +16,18 @@ import { jobCoverageRequests } from "./lib/dispatch/coverage";
 import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { linkState } from "./lib/dispatch/links";
+import { jobAreas } from "./lib/checklist/records";
+import { arrivalClock, askState, inCycle } from "./lib/dispatch/arrival";
 import { affectedLaterJobs, arrivalEndsAt, jobChecklist, jobEvidence, noShowConditions } from "./lib/dispatch/live";
 import { isManager } from "./lib/roles";
 import { photoLinksReady, signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
+import { nextStepFor } from "./lib/dispatch/cadence";
 import { dispatchPolicy } from "./lib/dispatch/policy";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
-import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
+import { coverKey, coverTasks, jobApprovals } from "./lib/dispatch/workflow";
+import { withoutPay } from "./lib/field/history";
+import { readOnce } from "./lib/readOnce";
 import { liveTaskByKey } from "./lib/taskState";
 import { fileGate, fileUrl, type FileGate } from "./lib/files/intake";
 
@@ -41,21 +47,37 @@ export function boardGroup(input: { status: Doc<"jobs">["status"]; completionRep
   return input.accepted > 0 ? "partially_staffed" : "needs_staffing";
 }
 
-/** What is known about a text: its last reported state. "none" means no text was ever planned. */
-export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
-  const rows = await ctx.db
+async function assignmentTexts(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return ctx.db
     .query("messages")
     .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignmentId))
     .take(50);
-  return rows.map((row) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null }));
 }
 
-export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
-  const assignments = await jobAssignments(ctx, job);
+/** The texts of everyone on a visit, by assignment: one read for the visit, however many are on it. */
+async function crewTexts(ctx: Ctx, job: Doc<"jobs">, crew: Id<"assignments">[]) {
+  const texts = new Map<string, Doc<"messages">[]>();
+  const all = crew.length > 1 ? await ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id)).take(200) : null;
+  // A visit with more texts than that is read a cleaner at a time, so none of theirs is missed.
+  for (const id of crew) texts.set(id, all && all.length < 200 ? all.filter((row) => row.assignmentId === id).slice(0, 50) : await assignmentTexts(ctx, id));
+  return texts;
+}
+
+const textRow = (row: Doc<"messages">) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null });
+
+/** What is known about a text: its last reported state. "none" means no text was ever planned. */
+export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
+  return (await assignmentTexts(ctx, assignmentId)).map(textRow);
+}
+
+export async function jobRow(ctx: Ctx, job: Doc<"jobs">, known?: Doc<"assignments">[]) {
+  const assignments = known ?? (await jobAssignments(ctx, job));
   const staff = staffing(job, assignments);
-  const approvals = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending");
+  const tasks = await coverTasks(ctx, job);
+  const approvals = (await jobApprovals(ctx, job, tasks)).filter((row) => row.status === "pending");
   const requests = await jobCoverageRequests(ctx, job);
-  const task = await liveTaskByKey(ctx, ctx.companyId, coverKey(job._id));
+  // Among those just read, unless there are more than were read: then the newest are looked at on their own.
+  const task = tasks.length < 20 ? (tasks.findLast((row) => row.status !== "done" && row.status !== "cancelled") ?? null) : await liveTaskByKey(ctx, ctx.companyId, coverKey(job._id));
   const customer = await ctx.db.get(job.customerId);
   const property = await ctx.db.get(job.propertyId);
   const names = new Map<string, string>();
@@ -124,6 +146,9 @@ export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
 
 export type JobRow = Awaited<ReturnType<typeof jobRow>>;
 
+/** Many visits' rows, read side by side: one after another, each waits for the last and a busy day takes seconds. */
+const jobRows = (ctx: Ctx, jobs: Doc<"jobs">[]): Promise<JobRow[]> => Promise.all(jobs.map((job) => jobRow(ctx, job)));
+
 export async function jobsBetween(ctx: Ctx, from: number, to: number) {
   return ctx.db
     .query("jobs")
@@ -166,8 +191,7 @@ export const boardPage = companyQuery({
       .query("jobs")
       .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", args.from).lt("startsAt", args.to))
       .paginate({ ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), 100) });
-    const rows: JobRow[] = [];
-    for (const job of page.page) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, page.page);
     return { ...page, page: rows };
   },
 });
@@ -176,8 +200,7 @@ export const boardPage = companyQuery({
 export const board = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const rows: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     return { groups: BOARD_GROUPS, jobs: rows, truncated: rows.length === 200, total: rows.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: rows.length, atLeast: false } };
   },
 });
@@ -186,8 +209,7 @@ export const board = companyQuery({
 export const overview = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const rows: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) rows.push(await jobRow(ctx, job));
+    const rows = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     const ids = (pick: (row: JobRow) => boolean) => rows.filter(pick).map((row) => row.jobId);
     const tasks = [];
     for (const status of ["open", "waiting", "needs_decision"] as const) {
@@ -220,14 +242,12 @@ export const overview = companyQuery({
 export const schedule = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const jobs: JobRow[] = [];
-    for (const job of await jobsBetween(ctx, args.from, args.to)) jobs.push(await jobRow(ctx, job));
+    const jobs = await jobRows(ctx, await jobsBetween(ctx, args.from, args.to));
     const cleaners = await ctx.db
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))
       .take(200);
-    const out = [];
-    for (const cleaner of cleaners) {
+    const out = await Promise.all(cleaners.map(async (cleaner) => {
       const windows = await ctx.db
         .query("availabilityWindows")
         .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
@@ -236,7 +256,7 @@ export const schedule = companyQuery({
         .query("timeOff")
         .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gt("endsAt", args.from))
         .take(100);
-      out.push({
+      return {
         cleanerId: cleaner._id,
         name: cleaner.name,
         /** Weekly hours on the company's clock: weekday 0 is Sunday, minutes from midnight. */
@@ -246,8 +266,8 @@ export const schedule = companyQuery({
           ...job.crew.filter((member) => member.cleanerId === cleaner._id).map((member) => ({ jobId: job.jobId, assignmentId: member.assignmentId, kind: "accepted" as const, role: member.role, startsAt: job.startsAt, endsAt: job.endsAt })),
           ...job.offers.filter((offer) => offer.cleanerId === cleaner._id).map((offer) => ({ jobId: job.jobId, assignmentId: offer.assignmentId, kind: "offered" as const, role: offer.role, startsAt: job.startsAt, endsAt: job.endsAt })),
         ]),
-      });
-    }
+      };
+    }));
     // 200 is the most this reads. A screen that gets exactly that many says the list may be incomplete.
     return { timezone: ctx.company.timezone, travelBufferMinutes: dispatchSettings(ctx.company).travelBufferMinutes, jobs, cleaners: out, truncated: jobs.length === 200, cleanersTruncated: cleaners.length === 200, total: jobs.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: jobs.length, atLeast: false } };
   },
@@ -257,16 +277,19 @@ export const schedule = companyQuery({
 export const offersAndCoverage = companyQuery({
   args: range,
   handler: async (ctx, args) => {
-    const offers = [];
-    const coverage = [];
     const jobs = await jobsBetween(ctx, args.from, args.to);
-    for (const job of jobs) {
+    const each = await Promise.all(jobs.map(async (job) => {
       const row = await jobRow(ctx, job);
+      const offers = [];
+      const coverage = [];
       for (const offer of row.offers) offers.push({ jobId: row.jobId, customer: row.customer, startsAt: row.startsAt, ...offer, messages: await delivery(ctx, offer.assignmentId) });
       for (const request of await jobCoverageRequests(ctx, job)) {
         coverage.push({ coverageRequestId: request._id, jobId: job._id, customer: row.customer, startsAt: job.startsAt, cause: request.cause, detail: request.detail ?? null, status: request.status, openedAt: request.openedAt, decideBy: request.decideBy, summary: request.summary ?? null, filledByAssignmentId: request.filledByAssignmentId ?? null, offersOut: row.offers.filter((offer) => offer.kind === "backup").length });
       }
-    }
+      return { offers, coverage };
+    }));
+    const offers = each.flatMap((one) => one.offers);
+    const coverage = each.flatMap((one) => one.coverage);
     const urgent = (
       await ctx.db
         .query("tasks")
@@ -280,13 +303,16 @@ export const offersAndCoverage = companyQuery({
 
 /** One visit as Live Jobs shows it: the board row, each accepted cleaner's arrival as recorded facts, progress and reports. */
 export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
-  const policy = dispatchPolicy(ctx.company);
-  const row = await jobRow(ctx, job);
+  const rules = await forVisit(ctx, ctx.company, job);
+  const policy = dispatchPolicy(rules);
+  const assignments = await jobAssignments(ctx, job);
+  const row = await jobRow(ctx, job, assignments);
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
+  const textsOf = await crewTexts(ctx, job, row.crew.map((member) => member.assignmentId));
   const crew = [];
   for (const member of row.crew) {
-    const assignment = (await ctx.db.get(member.assignmentId))!;
+    const assignment = assignments.find((one) => one._id === member.assignmentId)!;
     let arrival: "not_due" | "due" | "checked_in" | "late_with_eta" | "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected";
     if (member.checkedInAt !== null) arrival = "checked_in";
     else if (member.contactStage === "contacted") arrival = "cleaner_asked";
@@ -294,15 +320,40 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
     else if (now < job.startsAt) arrival = "not_due";
     else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
-    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
+    const texts = textsOf.get(member.assignmentId)!;
+    // The same clock the sweep runs on (lib/dispatch/arrival.ts), so a countdown here never differs from what happens.
+    const clock = arrivalClock(job, assignment, policy, now);
+    const question = texts.filter((text) => text.purpose === "check_in_nudge" && inCycle(text.dedupeKey, assignment._id, clock)).at(-1) ?? null;
+    const review = assignment.prompts?.missing_check_in?.cycleAt === clock.deadlineAt ? assignment.prompts.missing_check_in.approvalId : undefined;
+    const reviewed = review ? await ctx.db.get(review) : null;
+    const asked = askState({
+      clock,
+      now,
+      checkedIn: member.checkedInAt !== null,
+      text: question,
+      awaitingReview: reviewed?.status === "pending",
+      skipped: reviewed !== null && (reviewed.status === "skipped" || reviewed.status === "changed" || reviewed.status === "expired"),
+      blocked: ctx.company.pausedAgents.includes("dispatch") ? "Dispatch is paused, so nobody has asked them." : null,
+    });
+    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: rules }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
     const cleaner = await ctx.db.get(member.cleanerId);
     // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
-    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, null).missing.filter((row) => !row.startsWith("the cleaner checked in"));
+    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, question).missing.filter((row) => !row.startsWith("the cleaner checked in"));
     crew.push({
       ...member,
       arrival,
       affectedLaterJobs: affected,
-      messages: await delivery(ctx, member.assignmentId),
+      /** What they said before arriving, each its own fact: still coming, and on the way with the time they gave. */
+      reconfirmed: assignment.reconfirmed ?? null,
+      departed: assignment.departed ?? null,
+      /** The office was told nobody had heard they left. Not lateness. */
+      departureFlaggedAt: assignment.departureFlaggedAt ?? null,
+      acceptedAt: assignment.respondedAt ?? null,
+      /** What Dispatch does about them next, and when, on the rules this visit runs on. */
+      next: nextStepFor(rules, job, assignment, now),
+      messages: texts.map(textRow),
+      /** When each step for a missing check-in comes due, and where asking the cleaner stands. Null once they checked in. */
+      steps: member.checkedInAt === null ? { deadlineAt: clock.deadlineAt, contactAt: clock.contactAt, alertAt: clock.alertAt, noShowAt: clock.noShowAt, moved: clock.moved, ask: asked.state, askWhy: asked.why, askedAt: assignment.contact?.contactedAt ?? null } : null,
       /** A phone number is shown to Owners and Managers, who are the ones who call. */
       phone: isManager(ctx.role) ? (cleaner?.phone ?? null) : null,
       hasPhone: Boolean(cleaner?.phone),
@@ -315,7 +366,7 @@ export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
     noShows: row.ended.filter((entry) => entry.cause === "no_show"),
     drops: row.ended.filter((entry) => entry.cause === "dropped"),
     checklist: { total: items.length, done: items.filter((item) => item.state === "done").length, skipped: items.filter((item) => item.state === "skipped").length },
-    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired },
+    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired, /** Asked of each cleaner, not once for the visit. */ perCleaner: policy.photosPerCleaner },
     openReports: (
       await ctx.db
         .query("jobReports")
@@ -332,12 +383,9 @@ export const liveJobs = companyQuery({
   args: range,
   handler: async (ctx, args) => {
     const now = Date.now();
-    const out = [];
     const all = await jobsBetween(ctx, args.from, args.to);
-    for (const job of all) {
-      if (job.status === "cancelled") continue;
-      out.push(await liveRow(ctx, job, now));
-    }
+    const once = readOnce(ctx);
+    const out = await Promise.all(all.filter((job) => job.status !== "cancelled").map((job) => liveRow(once, job, now)));
     return { asOf: now, jobs: out, truncated: all.length === 200, total: all.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: all.length, atLeast: false } };
   },
 });
@@ -403,11 +451,6 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
   return out;
 }
 
-/** A text as a non-owner may read it: the pay amount an offer states is left out. */
-function withoutPay(body: string): string {
-  return body.replace(/Est\. pay \$[0-9,]+(?:\.[0-9]{2})?\.?/g, "Est. pay (shown to the Owner).");
-}
-
 /** Action Links: every link issued, newest first, with its recipient, texts, last action, deadline and next step. */
 export const actionLinks = companyQuery({
   args: { limit: v.optional(v.number()) },
@@ -463,6 +506,7 @@ export const jobPhotos = companyQuery({
     const at = signingTime(args.asOf);
     const rows = await jobEvidence(ctx, job);
     const items = await jobChecklist(ctx, job);
+    const areas = await jobAreas(ctx, job);
     const names = new Map<string, string>();
     const out = [];
     for (const row of [...rows].sort((a, b) => a.uploadedAt - b.uploadedAt)) {
@@ -478,7 +522,7 @@ export const jobPhotos = companyQuery({
         expiring: photoLinksReady(),
         by: names.get(row.cleanerId)!,
         uploadedAt: row.uploadedAt,
-        item: row.checklistItemId ? (items.find((item) => item._id === row.checklistItemId)?.label ?? null) : null,
+        item: row.checklistItemId ? (items.find((item) => item._id === row.checklistItemId)?.label ?? null) : row.areaKey ? (areas.find((area) => area.key === row.areaKey)?.name ?? null) : null,
       });
     }
     return out;

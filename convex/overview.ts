@@ -3,6 +3,7 @@
  * record, each statement points at the record behind it, and anything that is not connected yet says
  * "not set up" instead of showing a number.
  */
+import { paginationOptsValidator } from "convex/server";
 import { agentStage } from "./lib/sales/agentOpportunity";
 import { v } from "convex/values";
 
@@ -13,7 +14,7 @@ import { deskItem, type DeskItem } from "./lib/deskPreview";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
-import { staffing } from "./lib/dispatch/crew";
+import { DAY_VISITS, hydrateVisits, isUnstaffed as visitUnstaffed, jobsIn, unfilledBetween, VISIT_PAGE, type Visit, type VisitState } from "./lib/overview/visits";
 import { describeEvents, type Described } from "./lib/eventWords";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { dispatchSettings } from "./lib/dispatch/settings";
@@ -26,9 +27,10 @@ import { addLocalDays, atLocalMinute, clock, startOfLocalDay, when } from "./lib
 import { localParts } from "./lib/availability";
 import { memberMayUse } from "./lib/areas";
 import { holds } from "./lib/finance/authority";
+import { keptCents } from "./lib/finance/invoiceState";
 import { definitionOf } from "./lib/metrics/contract";
 import { cohortOf } from "./lib/metrics/conversion";
-import { inquiriesIn, PlaceCache, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
+import { inquiriesIn, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
 import { cashBetween, summarizeRevenue } from "./lib/metrics/revenue";
 import { clientStates, planStateOn } from "./lib/metrics/retention";
 
@@ -50,77 +52,20 @@ export type Statement = {
  * accepted: every required place has an accepted cleaner. partly_staffed: some places are accepted, none
  * of the rest has an offer out. awaiting_acceptance: places are open and at least one offer is out.
  */
-export type VisitState = "completed" | "in_progress" | "accepted" | "partly_staffed" | "awaiting_acceptance" | "needs_coverage" | "cancelled";
-
-/** A scheduled visit that is short at least one accepted cleaner. */
-export const isUnstaffed = (state: VisitState) => state === "needs_coverage" || state === "awaiting_acceptance" || state === "partly_staffed";
-
-export type Visit = {
-  jobId: Id<"jobs">;
-  startsAt: number;
-  endsAt: number;
-  customer: string;
-  place: string;
-  serviceType: string;
-  state: VisitState;
-  /** The first cleaner who accepted, or the one an offer is out to. Null when nobody has been asked. */
-  cleaner: string | null;
-  /** Everyone who accepted. A job that needs three shows three names only when three accepted. */
-  crew: string[];
-  /** Required and accepted are separate numbers; a visit is accepted only when they are equal. */
-  requiredCrew: number;
-  acceptedCrew: number;
-  /** When the open offer must be answered by. */
-  respondBy: number | null;
-};
+export type { Visit, VisitState };
+export const isUnstaffed = visitUnstaffed;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+/** The first visits in `[from, to)`, soonest first, hydrated. A screen that must show every one uses `schedulePage`. */
 export async function visitsBetween(ctx: Ctx, from: number, to: number): Promise<Visit[]> {
-  const jobs = await ctx.db
-    .query("jobs")
-    .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
-    .take(300);
-  const names = new Map<string, string>();
-  const nameOf = async (id: Id<"customers"> | Id<"cleaners">) => {
-    if (!names.has(id)) names.set(id, (await ctx.db.get(id))?.name ?? "Unknown");
-    return names.get(id)!;
-  };
-  const visits: Visit[] = [];
-  for (const job of jobs) {
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
-      .take(50);
-    const crew = assignments.filter((row) => row.status === "accepted");
-    const accepted = crew[0];
-    const staff = staffing(job, assignments);
-    const offered = assignments.filter((row) => row.status === "offered").sort((a, b) => a.respondBy - b.respondBy)[0];
-    const property = await ctx.db.get(job.propertyId);
-    let state: VisitState;
-    if (job.status === "completed" || job.status === "in_progress" || job.status === "cancelled") state = job.status;
-    else if (staff.open === 0) state = "accepted";
-    else if (offered) state = "awaiting_acceptance";
-    else state = staff.accepted > 0 ? "partly_staffed" : "needs_coverage";
-    const holder = accepted ?? (job.status === "scheduled" ? offered : undefined);
-    const crewNames: string[] = [];
-    for (const row of crew) crewNames.push(await nameOf(row.cleanerId));
-    visits.push({
-      jobId: job._id,
-      startsAt: job.startsAt,
-      endsAt: job.endsAt,
-      customer: await nameOf(job.customerId),
-      place: property ? (property.label ?? `${property.address.line1}, ${property.address.city}`) : "Unknown property",
-      serviceType: job.serviceType,
-      state,
-      cleaner: holder ? await nameOf(holder.cleanerId) : null,
-      crew: crewNames,
-      requiredCrew: staff.required,
-      acceptedCrew: staff.accepted,
-      respondBy: staff.open > 0 && offered && job.status === "scheduled" ? offered.respondBy : null,
-    });
-  }
-  return visits;
+  const { jobs } = await jobsIn(ctx, from, to, DAY_VISITS);
+  return hydrateVisits(ctx, jobs);
+}
+
+async function visitsInRange(ctx: Ctx, from: number, to: number, cap: number): Promise<{ visits: Visit[]; truncated: boolean }> {
+  const { jobs, truncated } = await jobsIn(ctx, from, to, cap);
+  return { visits: await hydrateVisits(ctx, jobs), truncated };
 }
 
 /** The objective a decision serves, named for the card: only one in this company. */
@@ -174,8 +119,9 @@ export const today = companyQuery({
     const tz = ctx.company.timezone;
     const dayStart = startOfLocalDay(args.asOf, tz);
     const tomorrowStart = addLocalDays(dayStart, 1, tz);
-    const visits = await visitsBetween(ctx, dayStart, tomorrowStart);
-    const tomorrow = await visitsBetween(ctx, tomorrowStart, addLocalDays(dayStart, 2, tz));
+    const todayRead = await visitsInRange(ctx, dayStart, tomorrowStart, DAY_VISITS);
+    const visits = todayRead.visits;
+    const tomorrow = (await visitsInRange(ctx, tomorrowStart, addLocalDays(dayStart, 2, tz), DAY_VISITS)).visits;
     const { approvals, tasks } = await openDecisions(ctx);
 
     const count = (state: VisitState) => visits.filter((visit) => visit.state === state).length;
@@ -185,6 +131,9 @@ export const today = companyQuery({
     const decisions = approvals.length + tasks.length;
 
     const briefing: Statement[] = [];
+    if (todayRead.truncated) {
+      briefing.push({ text: `Today has more than ${DAY_VISITS} visits. The counts here are for the first ${DAY_VISITS}.`, certainty: "attention", link: { kind: "view", view: "schedule_today" } });
+    }
     if (live.length === 0) {
       briefing.push({ text: "No visits are scheduled today.", certainty: "confirmed", link: { kind: "view", view: "schedule_today" } });
     } else if (accepted === live.length) {
@@ -258,6 +207,8 @@ export const today = companyQuery({
         // Payments are not built. The screen says so instead of showing an amount.
         payments: { state: "not_set_up" as const },
       },
+      /** True when today has more visits than one read names. The briefing then says so first. */
+      truncated: todayRead.truncated,
     };
   },
 });
@@ -271,7 +222,25 @@ export const schedule = companyQuery({
     const days = args.view === "week" ? 7 : 1;
     const dayStarts = Array.from({ length: days }, (_, index) => addLocalDays(from, index, tz));
     const to = addLocalDays(from, days, tz);
-    return { timezone: tz, from, to, dayStarts, visits: await visitsBetween(ctx, from, to) };
+    const read = await visitsInRange(ctx, from, to, args.view === "week" ? VISIT_PAGE : DAY_VISITS);
+    return { timezone: tz, from, to, dayStarts, visits: read.visits, truncated: read.truncated };
+  },
+});
+
+/** The same visits as `schedule`, one page at a time, so a busy week is not cut at the first page. */
+export const schedulePage = companyQuery({
+  args: { asOf: v.number(), view: v.union(v.literal("today"), v.literal("tomorrow"), v.literal("week")), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const tz = ctx.company.timezone;
+    const todayStart = startOfLocalDay(args.asOf, tz);
+    const from = args.view === "tomorrow" ? addLocalDays(todayStart, 1, tz) : todayStart;
+    const days = args.view === "week" ? 7 : 1;
+    const to = addLocalDays(from, days, tz);
+    const page = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
+      .paginate({ ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), VISIT_PAGE) });
+    return { ...page, page: await hydrateVisits(ctx, page.page), timezone: tz, from, to };
   },
 });
 
@@ -284,7 +253,7 @@ async function aboutContext(ctx: Ctx, about: Doc<"tasks">["about"], asOf: number
     const customer = await ctx.db.get(job.customerId);
     return [
       { label: "Visit", value: `${when(job.startsAt, asOf, tz)} · ${job.serviceType}`, ref: { kind: "job" as const, id: job._id } },
-      { label: "Customer", value: customer?.name ?? "Unknown", ref: null },
+      { label: "Client", value: customer?.name ?? "Unknown", ref: null },
     ];
   };
   if (about.table === "jobs") return jobContext(about.id);
@@ -296,7 +265,7 @@ async function aboutContext(ctx: Ctx, about: Doc<"tasks">["about"], asOf: number
   }
   const doc = await ctx.db.get(about.id);
   if (!doc || doc.companyId !== ctx.companyId) return [];
-  if (about.table === "customers") return [{ label: "Customer", value: (doc as Doc<"customers">).name, ref: null }];
+  if (about.table === "customers") return [{ label: "Client", value: (doc as Doc<"customers">).name, ref: null }];
   if (about.table === "cleaners") return [{ label: "Cleaner", value: (doc as Doc<"cleaners">).name, ref: null }];
   if (about.table === "salesOpportunities") {
     const opportunity = doc as Doc<"salesOpportunities">;
@@ -424,8 +393,7 @@ export const sidebar = companyQuery({
   args: { asOf: v.number() },
   handler: async (ctx, args) => {
     const { approvals, tasks } = await openDecisions(ctx);
-    const ahead = await visitsBetween(ctx, args.asOf, args.asOf + dispatchSettings(ctx.company).lookAheadDays * DAY);
-    const unfilled = ahead.filter((visit) => visit.state === "needs_coverage" || visit.state === "partly_staffed");
+    const ahead = await unfilledBetween(ctx, args.asOf, args.asOf + dispatchSettings(ctx.company).lookAheadDays * DAY);
     const work = await agentWork(ctx, "dispatch");
     const salesWork = await agentWork(ctx, "sales");
     const salesRunning = await ctx.db
@@ -457,11 +425,11 @@ export const sidebar = companyQuery({
         inProgress: work.counts.open,
         waiting: work.counts.waiting,
         /** Visits Dispatch is looking at that nobody has been asked to take. */
-        unfilled: unfilled.length,
+        unfilled: ahead.unfilled,
         /** Of those, the ones that start within a day. */
-        unfilledWithinDay: unfilled.filter((visit) => visit.startsAt < args.asOf + DAY).length,
+        unfilledWithinDay: ahead.unfilledWithinDay,
         /** Visits with an offer out and no answer yet. */
-        awaitingAnswer: ahead.filter((visit) => visit.state === "awaiting_acceptance").length,
+        awaitingAnswer: ahead.awaiting,
       },
       sales: {
         paused: ctx.company.pausedAgents.includes("sales"),
@@ -637,17 +605,16 @@ export const week = companyQuery({
     const lastFrom = addLocalDays(tomorrowStart, -14, tz);
     const thisWeek = { from: thisFrom, to: tomorrowStart };
     const lastWeek = { from: lastFrom, to: thisFrom };
-    const places = new PlaceCache(ctx, ctx.companyId);
     const none = new Set<string>();
     const completedRead = await visitsIn(ctx, ctx.companyId, "completed", thisWeek.from, thisWeek.to);
     const completedPrevRead = await visitsIn(ctx, ctx.companyId, "completed", lastWeek.from, lastWeek.to);
-    const done = summarizeRevenue(await revenueRows(completedRead.rows, places, none));
-    const donePrev = summarizeRevenue(await revenueRows(completedPrevRead.rows, places, none));
+    const done = summarizeRevenue(await revenueRows(completedRead.rows, null, none));
+    const donePrev = summarizeRevenue(await revenueRows(completedPrevRead.rows, null, none));
     const visitsComplete = completedRead.complete && completedPrevRead.complete;
     const cut = (what: string) => `More than ${READ_CAP.toLocaleString("en-US")} ${what}: the figure is the first ${READ_CAP.toLocaleString("en-US")} and is not compared.`;
 
-    const upcoming = await visitsBetween(ctx, args.asOf, addLocalDays(tomorrowStart, 7, tz));
-    const gaps = upcoming.filter((visit) => isUnstaffed(visit.state)).length;
+    const upcoming = await unfilledBetween(ctx, args.asOf, addLocalDays(tomorrowStart, 7, tz));
+    const gaps = upcoming.unfilled + upcoming.awaiting;
 
     // Conversion: a cohort rate, booked out of eligible, with the comparison cohort observed for the same time.
     const inquiries = await inquiriesIn(ctx, ctx.companyId, thisWeek);
@@ -668,12 +635,12 @@ export const week = companyQuery({
 
     // Cash: the Owner's Finance figure, from the Finance records themselves.
     let cashMeasure: Measure;
-    if (!(holds(ctx.role, "read") && memberMayUse(ctx.member, ctx.role, "finance"))) {
-      cashMeasure = { key: "cash", label: "Cash collected", why: "Money actually received, less refunds.", state: "restricted", kind: "cents", value: null, previous: null, limitation: "Finance figures are the Owner's." };
+    if (!(holds(ctx, "read"))) {
+      cashMeasure = { key: "cash", label: "Cash collected", why: "Money actually received, less refunds.", state: "restricted", kind: "cents", value: null, previous: null, limitation: "Revenue figures are for the Owner, and anyone they gave Revenue to." };
     } else {
       const payments = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", lastWeek.from).lt("succeededAt", thisWeek.to)).take(READ_CAP + 1);
       const refunds = await ctx.db.query("refunds").withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", lastWeek.from).lt("settledAt", thisWeek.to)).take(READ_CAP + 1);
-      const pay = payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: p.amountCents, status: p.status, succeededAt: p.succeededAt ?? null }));
+      const pay = payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: keptCents(p), status: p.status, succeededAt: p.succeededAt ?? null }));
       const ref = refunds.slice(0, READ_CAP).map((r) => ({ id: r._id, amountCents: r.amountCents, status: r.status, settledAt: r.settledAt ?? null }));
       const stripe = await ctx.db.query("stripeAccounts").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
       const square = await ctx.db.query("squareConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
@@ -703,7 +670,7 @@ export const week = companyQuery({
         definition: { id: "completed_revenue", version: definitionOf("completed_revenue").version },
         limitation: visitsComplete ? (left.length ? `${left.join("; ")}.` : null) : cut("completed visits"),
       },
-      { key: "coverage_gaps", label: "Coverage gaps", why: "Visits in the next seven days short of an accepted cleaner.", state: "measured", kind: "count", value: gaps, previous: null, limitation: upcoming.length >= 300 ? "Only the next 300 visits were checked." : null },
+      { key: "coverage_gaps", label: "Coverage gaps", why: "Visits in the next seven days short of an accepted cleaner.", state: "measured", kind: "count", value: gaps, previous: null, limitation: upcoming.truncated ? "Only the next 2,000 visits were checked." : null },
       {
         key: "conversion",
         label: "Inquiry conversion",

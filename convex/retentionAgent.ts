@@ -38,11 +38,12 @@ import { measures } from "./lib/retention/measures";
 import { conversationOwner, deliveryWords, MESSAGING_BALANCE } from "./lib/retention/outbox";
 import { CHANGE_WORDS, loadPlan, openBilling, previewPlanChange } from "./lib/retention/planChanges";
 import { MISSING_DATA } from "./lib/retention/reconcile";
-import { customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
+import { askWhetherCorrected, customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
 import { prepareRenewal, prepareReturn, reactivationCandidates, relationshipSummary, renewalRow, serviceReview } from "./lib/retention/relationships";
 import { CHANNEL_WORDS, planProblem } from "./lib/retention/followUpPlan";
 import { ACTION_KINDS, DIAGNOSES, OUTCOMES, PLAN_CHANGES, planRefValidator, retentionSettingsValidator, type CaseStatus } from "./lib/retention/schema";
 import { checkedSettings, retentionSettings } from "./lib/retention/settings";
+import { noticesReleased } from "./lib/notices/settings";
 import { attachSignal, SIGNAL_WORDS } from "./lib/retention/signals";
 import { runCaseTool, TOOL_NAMES, TOOL_WORDS } from "./lib/retention/tools";
 import { isManager, isOwner } from "./lib/roles";
@@ -90,8 +91,12 @@ async function card(ctx: QueryCtx, row: Case, now: number, cache: Map<string, st
     customer: await name("customers", row.customerId),
     property: row.propertyId ? await name("properties", row.propertyId) : null,
     happened: row.happened,
+    /** What the customer reported, in the words it was recorded in. */
+    said: row.customerWords ?? null,
     doing: row.doing,
     needs: row.needs ?? null,
+    /** The one step a person can press for: a serious concern to take, a correction waiting for the Owner's figure, or an approval. */
+    press: row.serious && !row.heldBy ? ("take" as const) : draft?.kind === "correction_visit" && draft.visit?.payBasisCents === undefined ? ("set_pay" as const) : approval ? ("approve" as const) : null,
     nextAction: approval ? `Review: ${approval.summary}` : draft && row.status === "needs_attention" ? `Decide: ${draft.summary}` : null,
     approvalId: approval?.approvalId ?? null,
     waitingOn: waiting?.handoff ? WAITING_WORDS[waiting.handoff.to] : row.status === "waiting_on_customer" || row.status === "monitoring" ? "the customer" : null,
@@ -122,7 +127,7 @@ async function readiness(ctx: Ctx) {
   return [
     { key: "sms", label: "Texting", ok: sms.length === 0, detail: sms.length ? sms.map((g) => g.words).join(" ") : "Ready. Consent, opt-outs and quiet hours are checked on every send." },
     { key: "email", label: "Email", ok: email, detail: email ? "Ready." : "Email isn't connected for Selestial yet." },
-    { key: "links", label: "Customer links", ok: links, detail: links ? "Ready. Each link is scoped to one customer, expires, and can be closed." : "Customer links are not set up on this deployment, so feedback and plan pages cannot be sent." },
+    { key: "links", label: "Customer links", ok: links, detail: links ? "Ready. Each link is scoped to one customer, expires, and can be closed." : "Customer links are not set up yet, so feedback and plan pages cannot be sent." },
     { key: "reader", label: "AI reading", ok: model !== null && billing.connected, detail: model ? (billing.connected ? `Customer messages are read by ${model.name}, with credits held first. Without credits the company's rules read them.` : `An AI reader is connected, but ${billing.message.toLowerCase()} The company's rules read instead.`) : "Customer messages are read by the company's rules. No AI reader is connected, and no credits are used." },
     { key: "balance", label: "Messaging balance", ok: false, detail: MESSAGING_BALANCE.words },
   ];
@@ -157,7 +162,7 @@ export const overview = companyQuery({
     return {
       paused,
       state: paused ? ("paused" as const) : needsOwner.length ? ("needs_you" as const) : cards.some((c) => c.status === "action_underway") ? ("working" as const) : working.length ? ("waiting" as const) : ("clear" as const),
-      counts: { needsOwner: needsOwner.length, working: working.length, overdue: overdue.length, signals: signals.length, renewals: renewals.length, open: cards.length },
+      counts: { needsOwner: needsOwner.length, working: working.length, overdue: overdue.length, signals: signals.length, renewals: renewals.length, open: cards.length, recovering: working.filter((c) => c.kind === "recovery").length, firstVisits: working.filter((c) => c.kind === "follow_through").length },
       needsOwner: needsOwner.slice(0, 8),
       working: working.slice(0, 8),
       overdue: overdue.slice(0, 8),
@@ -434,7 +439,7 @@ async function careInboxAddress(ctx: { db: QueryCtx["db"]; companyId: Id<"compan
 
 export const settings = companyQuery({
   args: {},
-  handler: async (ctx) => ({ settings: retentionSettings(ctx.company), careInbox: await careInboxAddress(ctx), set: { guarantee: ctx.company.retention?.guarantee !== undefined, reviewUrl: ctx.company.retention?.reviewUrl !== undefined }, changes: PLAN_CHANGES.filter((c) => c !== "pause_billing").map((c) => ({ id: c, words: CHANGE_WORDS[c] })), canEdit: isOwner(ctx.role), readiness: await readiness(ctx), missing: MISSING_DATA }),
+  handler: async (ctx) => ({ settings: retentionSettings(ctx.company), careInbox: await careInboxAddress(ctx), set: { guarantee: ctx.company.retention?.guarantee !== undefined, reviewUrl: ctx.company.retention?.reviewUrl !== undefined }, changes: PLAN_CHANGES.filter((c) => c !== "pause_billing").map((c) => ({ id: c, words: CHANGE_WORDS[c] })), canEdit: isOwner(ctx.role), readiness: await readiness(ctx), missing: MISSING_DATA, /** Whether this deployment lets a company ask about later visits by rule. */ laterFeedbackAvailable: noticesReleased() }),
 });
 
 /** What a plan change would do, before anything is changed. Amounts due are shown to the Owner only. */
@@ -698,6 +703,9 @@ export const handBack = companyMutation({
     if (row.serious) throw userError("A serious concern stays with a person. Close it with what happened when it is settled.");
     const moved = await moveCase(ctx, row, { clearHeld: true }, byMember(ctx));
     await addEntry(ctx, moved, { kind: "note", text: `${ctx.member.name} handed this case back to Retention.`, actor: byMember(ctx) });
+    // The correction was done while a person had the case: the customer still has to be asked whether it worked.
+    const { correctionJobId, correctionCompletedAt, customerAnswer } = moved.verification ?? {};
+    if (moved.kind === "recovery" && correctionJobId && correctionCompletedAt && !customerAnswer) await askWhetherCorrected(ctx, ctx.company, moved, correctionJobId);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "retention_case.handed_back", actor: byMember(ctx), subject: { table: "retentionCases", id: row._id } });
     return null;
   },
@@ -768,7 +776,7 @@ export const caseFromSignal = managerMutation({
     if (signal.kind === "renewal_approaching" && signal.agreementId) {
       const agreement = await owned(ctx, signal.agreementId);
       const row = await prepareRenewal(ctx, ctx.company, agreement, byMember(ctx));
-      if (!row) throw userError("That agreement is not linked to a customer record.");
+      if (!row) throw userError("That agreement is not linked to a client record.");
       await attachSignal(ctx, signal, row._id);
       return { caseId: row._id };
     }
@@ -817,7 +825,7 @@ export const shareLink = managerMutation({
     const url = await careLinkUrl(link);
     if (!url) {
       await revokeCareLink(ctx, link, "Links are not set up.", byMember(ctx));
-      throw userError("Customer links are not set up on this deployment yet.");
+      throw userError("Customer links are not set up yet.");
     }
     return { url, expiresAt: link.expiresAt, linkId: link._id };
   },

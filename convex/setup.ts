@@ -768,7 +768,7 @@ async function preparedView(ctx: QueryCtx, companyId: Id<"companies">, prepared:
     service: service ? { id: service._id, name: service.name, status: service.status, href: `/app/services/${service._id}` } : null,
     agreement: agreement ? { id: agreement._id, title: agreement.title, workflow: agreement.workflow, href: `/app/agreements/${agreement._id}` } : null,
     booking: booking ? { id: booking._id, name: booking.name, status: booking.status, href: `/app/agents/sales/booking-forms/${booking._id}`, canTakeBookings: live.length > 0 } : null,
-    hiringBrief: need ? { id: need._id, title: need.title, status: need.status, href: "/app/agents/recruiter/hiring-setup#roles" } : null,
+    hiringBrief: need ? { id: need._id, title: need.title, status: need.status, href: "/app/agents/recruiter/playbook#roles" } : null,
   };
 }
 
@@ -816,7 +816,9 @@ export const prepareBooking = ownerMutation({
   args: { kind: experienceKindValidator },
   handler: async (ctx, args) => {
     const setup = await ownSetup(ctx);
-    if (setup.prepared?.experienceId && (await ctx.db.get(setup.prepared.experienceId))) return { experienceId: setup.prepared.experienceId, already: true };
+    const before = setup.prepared?.experienceId ? await ctx.db.get(setup.prepared.experienceId) : null;
+    // One they removed is not opened again: they asked for a page, so they get a new one.
+    if (before && before.status !== "archived") return { experienceId: before._id, already: true };
     const experienceId = await createExperience(ctx, args.kind);
     await markPrepared(ctx, setup, { experienceId });
     return { experienceId, already: false };
@@ -845,7 +847,7 @@ export const prepareHiringBrief = ownerMutation({
     const kinds = categories.map((c) => CATEGORY_CHOICES.find((choice) => choice.value === c)?.label.toLowerCase()).filter(Boolean);
     // Both employees and contractors, a subcontractor company, or nothing said: never one employee vacancy by default.
     const known = engagementFromFacts(arrangement);
-    if ("ask" in known) throw userError(`${known.ask} Set up your roles in Recruiter › Hiring setup.`);
+    if ("ask" in known) throw userError(`${known.ask} Set up your roles in Recruiter › Playbook.`);
     const brief = checkedNeed({
       title: categories.length === 1 && categories[0] === "commercial" ? "Commercial cleaner" : "Cleaner",
       responsibilities: `Clean ${kinds.length ? kinds.join(", ") : "clients' homes and businesses"} for ${ctx.company.name}, following each visit's checklist and leaving every place ready for the client.`,
@@ -1165,15 +1167,19 @@ export const continueFailed = internalMutation({
  * asked about again, and a verified one whose worker vanished is picked up. It only reads billing and never charges.
  */
 export const sweepAttempts = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // A paid company that is suspended stays "verified" while it is, so those are read to the end, a page at a time.
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ asked: number; resumed: number }> => {
     const now = Date.now();
     let asked = 0;
-    const open = await ctx.db
-      .query("companySetups")
-      .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "open").gte("attempt.createdAt", now - 7 * ATTEMPT_MS))
-      .order("desc")
-      .take(100);
+    const open =
+      args.cursor !== undefined
+        ? []
+        : await ctx.db
+            .query("companySetups")
+            .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "open").gte("attempt.createdAt", now - 7 * ATTEMPT_MS))
+            .order("desc")
+            .take(100);
     for (const setup of open) {
       const intent = await ctx.db.get(setup.attempt!.intentId);
       if (!intent) continue;
@@ -1191,10 +1197,12 @@ export const sweepAttempts = internalMutation({
     const verified = await ctx.db
       .query("companySetups")
       .withIndex("by_attempt_state", (q) => q.eq("attempt.state", "verified"))
-      .take(50);
+      .paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    if (!verified.isDone) await ctx.scheduler.runAfter(0, internal.setup.sweepAttempts, { cursor: verified.continueCursor });
     let resumed = 0;
-    for (const setup of verified) {
+    for (const setup of verified.page) {
       if (now - (setup.attempt!.verifiedAt ?? now) < 10 * 60_000) continue;
+      if ((await ctx.db.get(setup.companyId))?.suspendedAt !== undefined) continue;
       await ctx.scheduler.runAfter(0, internal.setup.runContinue, { companyId: setup.companyId, intentId: setup.attempt!.intentId });
       resumed += 1;
     }

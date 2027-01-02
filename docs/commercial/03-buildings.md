@@ -1,7 +1,7 @@
 # Buildings: crews, shifts and coverage
 
 Phase 3. For offices and commercial sites on Operate and Expand (`commercial_facilities`). A building is an ordinary property.
-Its extra page sections and Clients › Buildings read the same visits, assignments and tasks as every other screen.
+Its own pages and Buildings (docs/commercial/04-pages.md) read the same visits, assignments and tasks as every other screen.
 
 ## What was there, and what connects it
 

@@ -116,11 +116,11 @@ export type SigningStatus = { configured: boolean; provider: string | null; test
 export function signingStatus(): SigningStatus {
   const name = process.env.SIGNATURE_PROVIDER?.trim().toLowerCase();
   if (!name || name === HOSTED) {
-    if (!linkSecretSet()) return { configured: false, provider: null, testMode: false, why: "Signing links aren't set up yet (ACTION_LINK_SECRET). You can draft, approve, export a PDF, and upload a document signed elsewhere." };
+    if (!linkSecretSet()) return { configured: false, provider: null, testMode: false, why: "Selestial hasn't turned on signing links yet. You can draft, approve, export a PDF, and upload a document signed elsewhere." };
     return { configured: true, provider: HOSTED, testMode: false, why: "Signed in Selestial: each signer gets a secure link to review and sign." };
   }
   if (name === "mock") return { configured: true, provider: mock.name, testMode: true, why: "A test stand-in is selected. No real signature can come from it." };
-  return { configured: false, provider: null, testMode: false, why: `SIGNATURE_PROVIDER names "${name}", but no adapter for it is built.` };
+  return { configured: false, provider: null, testMode: false, why: "The signing service set up for Selestial isn't one it can use yet, so nothing can be sent for signing." };
 }
 
 export function signingProvider(): SigningProvider | null {

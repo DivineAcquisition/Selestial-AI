@@ -17,6 +17,12 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 
 import { sanitize, verifyClaim, type Outcome } from "../../convex/lib/browser/job";
 
+/**
+ * How long the browser itself may take to start. A cold machine has taken more than 20 seconds, so this is kept apart
+ * from the job's own limit, which is the page's: a page that reads fine never goes to a person because Chrome was slow.
+ */
+const START_LIMIT_MS = 60_000;
+
 export type WorkerReport = { outcome: Outcome; blocked: string[]; methods: string[]; cleanedUp: boolean };
 
 const LABELS: Record<string, "title" | "issuer" | "publishedOn" | "deadline" | "eligibility" | "reference"> = {
@@ -67,13 +73,16 @@ export async function runJob(claim: string, secret: string, options: { now?: num
   const job = verified.job;
   const blocked: string[] = [];
   const methods: string[] = [];
-  let browser: Browser | null = null;
+  let launching: Promise<Browser> | null = null;
   let context: BrowserContext | null = null;
-  const cleanup = async () => {
+  // A browser that is still starting when the job ends is waited for, then closed: none is left running.
+  const cleanup = async (): Promise<boolean> => {
+    const browser = await launching?.catch(() => null);
     await context?.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
+    return !browser?.isConnected();
   };
-  const work = async (): Promise<Outcome> => {
+  const open = async (): Promise<Page> => {
     // BROWSER_EXECUTABLE points at the deployment's own browser build when it isn't the one Playwright bundles.
     const executablePath = process.env.BROWSER_EXECUTABLE?.trim();
     // Egress at the network layer, not only per request: the browser can resolve only the job's own hosts (a redirect
@@ -92,7 +101,8 @@ export async function runJob(claim: string, secret: string, options: { now?: num
       "--metrics-recording-only",
       ...(executablePath ? ["--no-sandbox"] : []),
     ];
-    browser = await chromium.launch({ headless: true, args, ...(executablePath ? { executablePath } : {}) });
+    launching = chromium.launch({ headless: true, args, timeout: START_LIMIT_MS, ...(executablePath ? { executablePath } : {}) });
+    const browser = await launching;
     context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block", permissions: [], javaScriptEnabled: true });
     await context.route("**/*", async (route) => {
       const request = route.request();
@@ -124,6 +134,9 @@ export async function runJob(claim: string, secret: string, options: { now?: num
         blocked.push(request.url());
       }
     });
+    return page;
+  };
+  const read = async (page: Page): Promise<Outcome> => {
     const retrievedAt = Date.now();
     try {
       const response = await page.goto(job.url, { timeout: job.timeoutMs, waitUntil: "domcontentloaded" });
@@ -144,19 +157,28 @@ export async function runJob(claim: string, secret: string, options: { now?: num
     if (!extracted) return { kind: "handoff", sourceUrl: page.url(), retrievedAt, why: "The listing's title or issuer couldn't be read with confidence. A person checks it." };
     return { kind: "found", sourceUrl: page.url(), retrievedAt, extracted };
   };
+  const failed = (error: unknown): Outcome => ({ kind: "failed", why: error instanceof Error ? error.message.slice(0, 200) : "The worker failed." });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let outcome: Outcome;
+  let cleanedUp = false;
   try {
-    const stop = new Promise<Outcome>((resolve) => {
-      timer = setTimeout(() => resolve({ kind: "handoff", sourceUrl: job.url, retrievedAt: Date.now(), why: "The job ran out of time. A person checks the page." }), job.timeoutMs + 5_000);
-      options.signal?.addEventListener("abort", () => resolve({ kind: "failed", why: "Cancelled by a person." }), { once: true });
+    const cancelled = new Promise<Outcome>((resolve) => {
+      const stop = () => resolve({ kind: "failed", why: "Cancelled by a person." });
+      if (options.signal?.aborted) stop();
+      else options.signal?.addEventListener("abort", stop, { once: true });
     });
-    outcome = await Promise.race([work().catch((error): Outcome => ({ kind: "failed", why: error instanceof Error ? error.message.slice(0, 200) : "The worker failed." })), stop]);
+    const work = async (): Promise<Outcome> => {
+      const page = await open();
+      // The job's clock starts here, with a browser ready to read.
+      const late = new Promise<Outcome>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: "handoff", sourceUrl: job.url, retrievedAt: Date.now(), why: "The job ran out of time. A person checks the page." }), job.timeoutMs + 5_000);
+      });
+      return Promise.race([read(page), late]);
+    };
+    outcome = await Promise.race([work().catch(failed), cancelled]);
   } finally {
+    cleanedUp = await cleanup();
     if (timer) clearTimeout(timer);
-    await cleanup();
   }
-  // The session is destroyed whatever happened: no browser is left connected.
-  const b = browser as Browser | null;
-  return { outcome, blocked, methods, cleanedUp: !b || !b.isConnected() };
+  return { outcome, blocked, methods, cleanedUp };
 }

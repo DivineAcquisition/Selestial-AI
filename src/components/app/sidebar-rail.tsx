@@ -20,14 +20,14 @@ import { agentPortrait } from "@/components/app/agent";
 import { useOptionalCompany } from "@/components/app/company";
 import { isLocked, lockLabel, useUpgrade, type AgentAccess } from "@/components/app/billing/entitlements";
 import { useHelp } from "@/components/app/help/context";
-import { BadgeCount, badgeWords, companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption, type CompanyRow } from "@/components/app/sidebar-parts";
+import { BadgeCount, badgeWords, companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NEWS_WORDS, NewsDot, NotBuilt, overviewOf, type BusinessOption, type CompanyRow } from "@/components/app/sidebar-parts";
 import { LogoMark } from "@/components/brand/logo";
 import { Check, Lock } from "@/components/icons";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
 import { DEPARTMENTS, HOME_ITEMS, type AgentId, type AgentNav, type Badge, type NavItem, type NavItemId } from "@/lib/app/navigation";
-import { agentsIn, disclosedTabs, forLimited, hrefFor } from "@/lib/app/navigation-helpers";
+import { agentsIn, disclosedTabs, forAreas, forLimited, hrefFor } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 type Active = { item: NavItemId | null; agent: AgentId | null; tab: string | null };
@@ -54,11 +54,11 @@ function Flyout({ children }: { children: React.ReactNode }) {
 }
 
 /** A destination in a flyout. One that is not built is listed and says so; it cannot be chosen. */
-function FlyoutLink({ href, label, on, badge }: { href: string | null; label: string; on: boolean; badge?: Badge | null }) {
+function FlyoutLink({ href, label, on, badge, agent }: { href: string | null; label: string; on: boolean; badge?: Badge | null; agent?: string }) {
   const inner = (
     <>
       <span className="min-w-0 flex-1 break-words">{label}</span>
-      {href === null ? <NotBuilt /> : badge ? <NavBadge badge={badge} /> : null}
+      {href === null ? <NotBuilt /> : badge ? <NavBadge badge={badge} agent={agent} /> : null}
     </>
   );
   if (href === null) {
@@ -75,7 +75,7 @@ function FlyoutLink({ href, label, on, badge }: { href: string | null; label: st
   );
 }
 
-function RailItem({ item, on, badge, onOpen, expanded, launcher }: { item: NavItem; on: boolean; badge?: Badge | null; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
+function RailItem({ item, on, badge, news, onOpen, expanded, launcher }: { item: NavItem; on: boolean; badge?: Badge | null; news?: string | null; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
   const href = hrefFor(item);
   if (href === null) return null;
@@ -90,14 +90,14 @@ function RailItem({ item, on, badge, onOpen, expanded, launcher }: { item: NavIt
             onOpen();
           }
         }}
-        aria-label={badge ? `${item.label}. ${badgeWords(badge)}` : item.label}
+        aria-label={badge ? `${item.label}. ${badgeWords(badge)}` : news ? `${item.label}. ${news}` : item.label}
         aria-current={on ? "page" : undefined}
         aria-expanded={onOpen ? Boolean(expanded) : undefined}
         aria-controls={onOpen ? "help-support" : undefined}
         className={cn("relative", cell, on || expanded ? current : linked, ring)}
       >
         <Icon className={cn("size-[18px]", on && "text-state-selected-ink")} aria-hidden />
-        {badge ? <BadgeCount badge={badge} /> : null}
+        {badge ? <BadgeCount badge={badge} /> : news ? <NewsDot words="" className="absolute top-1.5 right-1.5" /> : null}
       </Link>
     </Tooltip>
   );
@@ -140,7 +140,7 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
   const face = (
     <>
       <Portrait agent={agent.id} className={built ? "ring-brand-500/30" : "opacity-50 ring-border grayscale"} />
-      {badge ? <BadgeCount badge={badge} /> : null}
+      {badge ? <BadgeCount badge={badge} agent={agent.id} /> : null}
     </>
   );
   const look = cn("relative", cell, here ? current : linked, ring);
@@ -177,11 +177,11 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
         <Menu.Group>
           <Menu.GroupLabel className="grid gap-1 px-2.5 pt-1.5 pb-2">
             <span className="text-sm font-semibold text-strong">{agent.label}</span>
-            {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} /></span> : null}
+            {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} agent={agent.id} /></span> : null}
           </Menu.GroupLabel>
           {overview ? <FlyoutLink href={overview} label={built ? "Overview" : "What’s coming"} on={here && active.tab === null} /> : null}
           {disclosedTabs(agent).map((tab) => (
-            <FlyoutLink key={tab.id} href={hrefFor(tab)} label={tab.label} on={here && active.tab === tab.id} badge={tabBadge(agent.id, tab.id, facts)} />
+            <FlyoutLink key={tab.id} href={hrefFor(tab)} label={tab.label} on={here && active.tab === tab.id} badge={tabBadge(agent.id, tab.id, facts)} agent={agent.id} />
           ))}
         </Menu.Group>
       </Flyout>
@@ -257,6 +257,7 @@ export function SidebarRail({
   facts,
   agentAccess,
   helpAttention,
+  helpNews,
   scroller,
 }: {
   company: string;
@@ -271,9 +272,10 @@ export function SidebarRail({
   facts?: SidebarFacts;
   agentAccess?: AgentAccess[] | "loading";
   helpAttention: number;
+  helpNews: boolean;
   scroller: React.RefObject<HTMLDivElement | null>;
 }) {
-  const limited = useOptionalCompany()?.limited;
+  const { limited, areas } = useOptionalCompany() ?? {};
   const help = useHelp();
   const built = (items: readonly NavItem[]) => items.filter((item) => hrefFor(item) !== null);
   const list = "grid justify-items-center gap-0.5";
@@ -292,9 +294,9 @@ export function SidebarRail({
                 </li>
               ))}
             </ul>
-            {DEPARTMENTS.map((department) => (
+            {DEPARTMENTS.filter((department) => !areas || forAreas(agentsIn(department.id), areas).length > 0).map((department) => (
               <ul key={department.id} aria-label={`${department.label} agents`} className={cn(list, "mx-3 border-t border-border pt-2")}>
-                {forLimited(agentsIn(department.id), limited).map((agent) => (
+                {forAreas(forLimited(agentsIn(department.id), limited), areas).map((agent) => (
                   <li key={agent.id}>
                     <RailAgent agent={agent} active={active} facts={facts} access={agentAccess === undefined ? undefined : agentAccess === "loading" ? "loading" : (agentAccess.find((row) => row.agent === agent.id) ?? null)} />
                   </li>
@@ -311,9 +313,9 @@ export function SidebarRail({
             {built(footer).map((item) => (
               <li key={item.id}>
                 {item.id === "help" && help ? (
-                  <RailItem item={item} on={active.item === item.id} badge={helpBadge} onOpen={() => (help.open ? help.closeHelp() : help.openHelp())} expanded={help.open} launcher={help.launcher as React.Ref<HTMLAnchorElement>} />
+                  <RailItem item={item} on={active.item === item.id} badge={helpBadge} news={helpNews ? NEWS_WORDS : null} onOpen={() => (help.open ? help.closeHelp() : help.openHelp())} expanded={help.open} launcher={help.launcher as React.Ref<HTMLAnchorElement>} />
                 ) : (
-                  <RailItem item={item} on={active.item === item.id} badge={item.id === "help" ? helpBadge : null} />
+                  <RailItem item={item} on={active.item === item.id} badge={item.id === "help" ? helpBadge : null} news={item.id === "help" && helpNews ? NEWS_WORDS : null} />
                 )}
               </li>
             ))}

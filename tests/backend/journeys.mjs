@@ -27,6 +27,7 @@ import { ConvexHttpClient } from "convex/browser";
 
 import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
+import { lostDispute } from "./lost-dispute.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 const ADMIN_KEY = process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim() ?? "";
@@ -106,7 +107,7 @@ function setEnv(name, value) {
 async function main() {
   assertThrowaway();
   await assertDevelopment();
-  const owner = await testPerson("owner");
+  const owner = await testPerson("owner", { signsIn: true });
   const ownerClaims = claimsOf(await owner.token());
 
   if (process.argv.includes("--configure")) {
@@ -163,6 +164,17 @@ async function main() {
     return token;
   };
 
+  await check("inviting a Manager needs the Owner's sign-in confirmed: refused before, allowed after", async () => {
+    // This runtime drops `fva` from the identity, so nothing is known of the sign-in until the session confirms it, as the app does.
+    const before = await refused(as(owner).mutation("invitations:create", { companyId, email: manager.email, name: "Manager", role: "manager" }));
+    expect(/confirm it's you/i.test(before), `before confirming, inviting a Manager answered: ${before}`);
+    const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    expect(confirmed.recorded === true, `the Owner's sign-in was not recorded: ${JSON.stringify(confirmed)}`);
+    const { fva } = claimsOf(await owner.token());
+    expect(fva?.[0] >= 0 && fva[0] <= 10, `the Owner just signed in, but the token says ${JSON.stringify(fva)}`);
+    return { before, fva };
+  });
+
   await check("invitations: each person joins with the role on their invitation, and no one else can use the link", async () => {
     const managerLink = await invite(manager, "manager");
     const officeLink = await invite(office, "office");
@@ -192,6 +204,37 @@ async function main() {
     expect(/^not found\.?$/i.test((await refused(as(outsider).query("members:list", { companyId }))).trim()), "an outsider read the member list");
   });
 
+  await check("the crew builder finds the one job without a cleaner behind more than 200 that have one, and says all are staffed only once every page is read", async () => {
+    const DAY = 86_400_000;
+    const busy = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Busy Cleaning", timezone: "America/Chicago" });
+    const from = Math.floor(Date.now() / DAY) * DAY;
+    const range = { companyId: busy, from, to: from + 15 * DAY };
+    const places = await admin().mutation("capacitySeed:customers", { companyId: busy, offset: 0, count: 10 });
+    await admin().mutation("capacitySeed:cleaners", { companyId: busy, offset: 0, count: 25 });
+    await admin().mutation("capacitySeed:jobs", { companyId: busy, places, offset: 0, count: 240, from: from + DAY, days: 12, held: true });
+    /** Every page the picker reads, as it reads them (src/components/app/cleaners/crews.tsx). */
+    const read = async () => {
+      const pages = [];
+      for (let cursor = null; ; cursor = pages.at(-1).continueCursor) {
+        pages.push(await as(owner).query("crews:jobsToStaff", { ...range, paginationOpts: { numItems: 100, cursor } }));
+        if (pages.at(-1).isDone) return pages;
+        expect(pages.length < 10, "the pages never ended");
+      }
+    };
+    const open = (pages) => pages.flatMap((one) => one.page).filter((job) => job.openPlaces > 0);
+    const staffed = await read();
+    expect(staffed.flatMap((one) => one.page).length === 240 && open(staffed).length === 0, `240 staffed jobs read as ${staffed.flatMap((one) => one.page).length}, ${open(staffed).length} of them open`);
+
+    // One more, after all of those, with nobody on it.
+    await admin().mutation("capacitySeed:jobs", { companyId: busy, places, offset: 0, count: 1, from: from + 13 * DAY, days: 1 });
+    const pages = await read();
+    const jobs = pages.flatMap((one) => one.page);
+    expect(new Set(jobs.map((job) => job.jobId)).size === 241 && jobs.length === 241, `241 jobs read as ${jobs.length}`);
+    expect(open(pages).length === 1 && jobs.at(-1).openPlaces === 1, `${open(pages).length} open jobs were found, not the one`);
+    expect(open(pages.slice(0, -1)).length === 0 && pages.slice(0, -1).every((one) => one.isDone === false), "a page before the last said it was the whole range");
+    return { jobs: jobs.length, pages: pages.length };
+  });
+
   await check("a role change takes effect on the very next call", async () => {
     const list = await as(owner).query("members:list", { companyId });
     const officeRow = list.find((row) => row.email === office.email);
@@ -205,7 +248,7 @@ async function main() {
     const officeRow = (await as(owner).query("members:list", { companyId })).find((row) => row.email === office.email);
     await as(office).query("applications:list", { companyId });
     await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: ["operations"] });
-    expect(/doesn't include Recruiting/.test(await refused(as(office).query("applications:list", { companyId }))), "a member limited to Operations still read applications");
+    expect(/doesn't include Hiring/.test(await refused(as(office).query("applications:list", { companyId }))), "a member limited to day-to-day work still read applications");
     await as(office).query("jobs:list", { companyId, from: 0, to: Date.now() });
     expect(/not allowed/i.test(await refused(as(office).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null }))), "a member changed their own areas");
     await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null });
@@ -223,10 +266,13 @@ async function main() {
   });
 
   await check("an Owner without two-step can't require it for the team (real token, fva second factor -1)", async () => {
-    expect(ownerClaims.fva?.[1] === -1, `expected a test person with no second factor, fva was ${JSON.stringify(ownerClaims.fva)}`);
-    const confirmed = await as(owner).action("signInFactors:confirm", { token: await owner.token() });
+    // The Owner's other session: signing in may have asked for an emailed code, which counts as a second step.
+    const plain = { token: owner.plainToken };
+    const plainClaims = claimsOf(await plain.token());
+    expect(plainClaims.fva?.[1] === -1, `expected a test person with no second factor, fva was ${JSON.stringify(plainClaims.fva)}`);
+    const confirmed = await as(plain).action("signInFactors:confirm", { token: await plain.token() });
     expect(confirmed.recorded === true, `the Owner's factors were not recorded: ${JSON.stringify(confirmed)}`);
-    expect(/your own account first/.test(await refused(as(owner).mutation("teamSecurity:setRequireTwoStep", { companyId, required: true }))), "the rule was turned on without two-step");
+    expect(/your own account first/.test(await refused(as(plain).mutation("teamSecurity:setRequireTwoStep", { companyId, required: true }))), "the rule was turned on without two-step");
   });
 
   await check("staff: factor times reach the backend only from a verified token of the same session; the console stays closed without two-step, and to everyone else it doesn't exist", async () => {
@@ -263,6 +309,8 @@ async function main() {
     }
     return answers;
   });
+
+  await check("a lost card dispute stops counting as paid: the invoice is owed again and the Owner is told until it is settled", () => lostDispute({ owner: as(owner), admin: admin(), companyId }));
 }
 
 let complete = false;

@@ -33,7 +33,7 @@ export function FocusedQuestion({
   const auto = useId();
   const id = headingId ?? auto;
   return (
-    <section aria-labelledby={id} className={cn("grid gap-3 rounded-2xl border border-brand-500/20 bg-card p-4 shadow-sm motion-safe:animate-in motion-safe:fade-in-0", className)}>
+    <section aria-labelledby={id} className={cn("grid gap-3 rounded-2xl white-box border-brand-500/20 p-4 motion-safe:animate-in motion-safe:fade-in-0", className)}>
       <h3 id={id} className="text-sm font-semibold text-strong">
         {title}
       </h3>

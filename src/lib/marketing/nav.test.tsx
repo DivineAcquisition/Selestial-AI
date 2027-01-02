@@ -66,7 +66,10 @@ describe("navigation and footer links", () => {
 
   it("send docs pages to the docs host's paths, not a guessed URL", () => {
     const docs = [...navLinks, ...footerLinks].filter((href) => isDocsPath(href));
-    expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/changelog", "/using-selestial/get-help"]));
+    expect(docs).toEqual(expect.arrayContaining(["/using-selestial", "/walkthroughs", "/developers", "/using-selestial/get-help"]));
+    // What's new is the weekly updates page, which has a host of its own.
+    expect(navLinks).toContain("/updates");
+    expect(footerLinks).toContain("/updates");
   });
 
   it("put the nav and mobile calls to action on the free trial, with a call one menu away", () => {
@@ -93,10 +96,10 @@ describe("calls to action", () => {
   it("name the audience and tell the free trial apart from the demo film", () => {
     expect(HERO.pill).toBe("The first agentic AI platform for cleaning companies");
     expect(HERO.headline).toEqual(["Grow your cleaning company.", "Your AI team runs the office."]);
-    expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
+    expect(HERO.supporting).toBe("Selestial is AI office software for cleaning companies. It helps teams respond to leads, hire cleaners and cover last-minute schedule changes.");
     expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
     expect(HERO.primaryCta).toBe("Start free trial");
-    expect(HERO.primaryNote).toBe("7 days free on Launch or Operate. Card required.");
+    expect(HERO.primaryNote).toBe("Card required. 7 days free on Launch or Operate.");
     expect(HERO.secondaryCta).toBe("Watch Demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
     expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");

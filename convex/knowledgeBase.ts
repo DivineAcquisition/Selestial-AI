@@ -425,6 +425,7 @@ export const templates = companyQuery({
 
 /** Opens the workspace: the starting collections, and the older confirmed knowledge moved in. */
 export const start = companyMutation({
+  anyArea: true,
   args: {},
   fullPlan: true,
   handler: async (ctx) => ({ created: await ensureWorkspace(ctx, ctx.companyId) }),

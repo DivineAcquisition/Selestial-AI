@@ -21,7 +21,9 @@ no fictional company, and presenter functions are "Not found." there.
   backend (`npx convex dev --once` with its development key), so the sandbox runs whatever was deployed last.
 - **Vercel:** `selestial-sandbox` (Node 24.x, Vercel Authentication on its generated addresses,
   `NEXT_PUBLIC_SANDBOX=on`, the sandbox Clerk publishable key and the backend's addresses) with the domain
-  `sandbox.selestial.io` attached. Still to do: connect it to Git; add `CLERK_SECRET_KEY` (Clerk › Selestial Sandbox ›
+  `sandbox.selestial.io` attached. **It also needs `PUBLIC_FORM_SECRET`**, the same value as on `terrific-avocet-835`:
+  without it every public form there refuses, and a booking page stops at the ZIP code with "Online booking isn't
+  available right now" (found December 30, 2026). Still to do: connect it to Git; add `CLERK_SECRET_KEY` (Clerk › Selestial Sandbox ›
   API keys); a CNAME `sandbox` → `823f6d45bb9081e0.vercel-dns-016.com` at GoDaddy.
 - **Clerk:** "Selestial Sandbox", a development instance: sign-up restricted (invitation only), email codes, the
   session token's audience `convex`. Its issuer is `https://quick-monarch-6328.clerk.accounts.dev`.
@@ -32,15 +34,18 @@ no fictional company, and presenter functions are "Not found." there.
    branch you are testing with its development deploy key.
 2. **Clerk.** The "Selestial Sandbox" application, invitation only, email verification required, the `convex`
    audience, domain `sandbox.selestial.io`.
-3. **Vercel.** The `selestial-sandbox` project, `NEXT_PUBLIC_SANDBOX=on`, the sandbox's Convex and Clerk values.
+3. **Vercel.** The `selestial-sandbox` project, `NEXT_PUBLIC_SANDBOX=on`, the sandbox's Convex and Clerk values, and
+   the Convex deployment's own `PUBLIC_FORM_SECRET`.
    No `CONVEX_DEPLOY_KEY`. Add `sandbox.selestial.io` (a new subdomain: a CNAME to Vercel).
+   Its build leaves the type-check to CI (`scripts/build-plan.mjs`), so put there only what CI has checked.
 4. Sign in with a `SANDBOX_FOUNDERS` address, open the **Sandbox** panel (bottom right) › Health.
 
 ## Integration controls
 
 Every outside service is **off** on the sandbox until a Founder turns its host on. The backend's fetch refuses any
 host not listed in `SANDBOX_ALLOWED_HOSTS`, a comma-separated list of exact host names (no wildcards, schemes or
-paths; anything else is ignored). The Health panel lists each integration and the hosts it needs:
+paths; anything else is ignored). The one exception is the published keys of the sandbox's own sign-in service, which
+confirming a sign-in reads. The Health panel lists each integration and the hosts it needs:
 
 | Integration | Hosts |
 | --- | --- |

@@ -1,5 +1,5 @@
 /**
- * Where Prospector may look: the company's own service area (Settings › Business: ZIP codes, exclusions and
+ * Where Prospector may look: the company's own service area (Settings › Company profile: ZIP codes, exclusions and
  * radius circles, lib/coverage.ts) less the ZIP codes Prospector's strategy leaves out. An address that can't be
  * placed is never treated as inside.
  */

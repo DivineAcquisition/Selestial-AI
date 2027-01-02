@@ -9,9 +9,13 @@ import { agentAccessTables } from "./lib/agentAccess/schema";
 import { developerTables } from "./lib/developer/schema";
 import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
+import { emailBrandingTables } from "./lib/email/brandingSchema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
+import { waitingText } from "./lib/messaging/telnyx";
+import { aiBudgetTables } from "./lib/aiBudget/schema";
 import { aiTables } from "./lib/ai/schema";
+import { creativeTables } from "./lib/creative/schema";
 import { governorTables } from "./lib/economics/schema";
 import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
@@ -40,6 +44,7 @@ import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { onboardingTables } from "./lib/recruiter/onboardingSchema";
+import { matchTables } from "./lib/recruiter/match/schema";
 import { reminderPinValidator } from "./lib/recruiter/reminderRule";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
@@ -51,27 +56,35 @@ import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
 import { ghlTrackingTables } from "./lib/ghlTracking/schema";
+import { demoVideoTables } from "./lib/demoVideo/schema";
 import { prospectTables } from "./lib/prospects/schema";
 import { sequenceTables } from "./lib/demo/sequence/schema";
 import { growthTables } from "./lib/growth/schema";
 import { configureTables } from "./lib/configure/schema";
+import { launchTables } from "./lib/launch/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
 import { securityTables } from "./lib/security/schema";
 import { assistantTables } from "./lib/support/assistantSchema";
+import { supportEmailTables } from "./lib/support/emailSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
 import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { ssoTables } from "./lib/sso/schema";
+import { auditTables } from "./lib/audit/schema";
 import { agentChatTables } from "./agents/chat/schema";
+import { collabTables } from "./agents/collab/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
+import { noticeTables } from "./lib/notices/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { researchTables } from "./lib/research/schema";
 import { mcpTables } from "./lib/mcp/schema";
 import { providerTables } from "./lib/providers/schema";
+import { releaseTables } from "./lib/releases/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
@@ -83,6 +96,7 @@ import { migrationMarkValidator, migrationTables } from "./lib/migration/schema"
 import { retentionTables, storedRetentionValidator } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
+import { mobileTables } from "./lib/mobile/schema";
 import { marketingTables } from "./lib/marketing/schema";
 import { prospectorTables } from "./lib/prospector/schema";
 import { complaintPinValidator } from "./lib/clientCare/complaintPin";
@@ -182,11 +196,14 @@ export const proposalValidator = v.union(
   }),
   /** Text the before-service reminder to the cleaner on this assignment. */
   v.object({ kind: v.literal("send_reminder"), assignmentId: v.id("assignments") }),
+  /** Text the cleaner on this assignment one question about it. Checked again, in full, when approved (lib/dispatch/prompts.ts). */
+  v.object({ kind: v.literal("ask_cleaner"), assignmentId: v.id("assignments"), question: v.union(v.literal("missing_check_in"), v.literal("reconfirm"), v.literal("departure")), cycleAt: v.number() }),
   // Recruiter (convex/lib/recruiter/approvals.ts carries these out).
   /** Email the application link to the applicant at the address recorded on the application. */
   v.object({ kind: v.literal("send_invitation"), applicationId: v.id("applications") }),
   v.object({ kind: v.literal("send_follow_up"), applicationId: v.id("applications"), attempt: v.number() }),
-  v.object({ kind: v.literal("request_information"), applicationId: v.id("applications"), question: v.string() }),
+  /** `fields`: the application questions it asks again, answered on the applicant's own link (lib/recruiter/match/clarify.ts). */
+  v.object({ kind: v.literal("request_information"), applicationId: v.id("applications"), question: v.string(), fields: v.optional(v.array(v.string())) }),
   v.object({ kind: v.literal("invite_to_interview"), interviewId: v.id("interviews") }),
   v.object({ kind: v.literal("send_hiring_offer"), offerId: v.id("hiringOffers") }),
   v.object({ kind: v.literal("decline_application"), applicationId: v.id("applications"), criterion: v.string() }),
@@ -303,7 +320,42 @@ export const dispatchPolicyValidator = v.object({
   weeklyHoursMark: v.optional(v.number()),
   /** Text the before-photo link after check-in. */
   sendBeforePhotoLink: v.optional(v.boolean()),
+  // Added with the Residential playbook. What each does, and its default (off), is in convex/lib/dispatch/policy.ts.
+  reminderEnabled: v.optional(v.boolean()),
+  reconfirmLeadMinutes: v.optional(v.number()),
+  departureLeadMinutes: v.optional(v.number()),
+  departureFlagMinutes: v.optional(v.number()),
+  skipElapsed: v.optional(v.boolean()),
+  sendAfterPhotoLink: v.optional(v.boolean()),
+  photosPerCleaner: v.optional(v.boolean()),
+  texts: v.optional(v.object({ reconfirm: v.optional(v.string()), reminder: v.optional(v.string()), departure: v.optional(v.string()), checkInNudge: v.optional(v.string()) })),
+  ranking: v.optional(v.union(v.literal("familiar"), v.literal("weighted"))),
+  weights: v.optional(v.object({ proximity: v.number(), rating: v.number(), workload: v.number(), reliability: v.number() })),
+  driveTime: v.optional(v.boolean()),
 });
+
+/**
+ * The Residential playbook as the Owner applied and edited it (convex/lib/dispatch/residential.ts). It lies over the
+ * company's own rules for visits at homes only; the rules underneath are never changed by it, so turning it off is a
+ * full undo. Every save is kept in the Playbook's history.
+ */
+export const residentialPlaybookValidator = v.object({
+  /** Off: homes run on the company's own rules. What was set is kept, to look at or turn on again. */
+  on: v.boolean(),
+  revision: v.number(),
+  appliedAt: v.number(),
+  updatedAt: v.number(),
+  updatedBy: v.id("members"),
+  settings: v.object({ offerWindowMinutes: v.number(), travelBufferMinutes: v.number() }),
+  policy: dispatchPolicyValidator,
+  /** When each message step was last switched on. A visit whose time for it had already passed by then is not sent it. */
+  since: v.optional(v.object({ reconfirm: v.optional(v.number()), reminder: v.optional(v.number()), departure: v.optional(v.number()) })),
+});
+
+/** How a cleaner told us: their link, a text, their own sign-in, or a person recording it for them. */
+export const cleanerSaidViaValidator = v.union(v.literal("link"), v.literal("text"), v.literal("my_work"), v.literal("office"));
+
+export const promptValidator = v.object({ cycleAt: v.number(), approvalId: v.optional(v.id("approvals")) });
 
 export const checkInValidator = v.object({
   at: v.number(),
@@ -351,6 +403,8 @@ export default defineSchema({
   })
     .index("by_storage", ["storageId"])
     .index("by_status_updated", ["status", "updatedAt"])
+    // Quarantined files whose contents are still kept: one already deleted keeps its row, and never stands in front of these.
+    .index("by_status_deleted_updated", ["status", "deletedAt", "updatedAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
 
   /**
@@ -397,6 +451,7 @@ export default defineSchema({
   ...textingTables,
   // ── The cost governor (convex/lib/economics/governor.ts): internal margin control, never an entitlement ──
   ...governorTables,
+  ...aiBudgetTables,
   /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
   keyChecks: defineTable({
     startedAt: v.number(),
@@ -420,6 +475,7 @@ export default defineSchema({
   // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
   ...acquisitionTables,
   ...ghlTrackingTables,
+  ...demoVideoTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...testingTables,
   ...prospectTables,
@@ -509,6 +565,8 @@ export default defineSchema({
     controlsRevision: v.optional(v.number()),
     dispatch: v.optional(dispatchSettingsValidator),
     dispatchPolicy: v.optional(dispatchPolicyValidator),
+    /** The Residential playbook, once an Owner applies it. Read through convex/lib/dispatch/residential.ts only. */
+    residentialPlaybook: v.optional(residentialPlaybookValidator),
     /**
      * The owner's rule for a cleaner callout, written only by publishing the "Cover a cleaner callout" workflow
      * (convex/lib/dispatch/coverRule.ts). Read by Dispatch's cover sequence only while `workflows.enabled`.
@@ -578,7 +636,7 @@ export default defineSchema({
     setupReviewHiddenAt: v.optional(v.number()),
     /**
      * When the services listed under businessSettings were copied into Services (the one catalog
-     * since November 16, 2026). After it, businessSettings.services is a record of what was there, not read.
+     * since November 16, 2026), by lib/services/fromSettings.ts. Nothing else reads businessSettings.services.
      */
     servicesMigratedAt: v.optional(v.number()),
     /** The sign-in subject of whoever created the company. */
@@ -601,6 +659,8 @@ export default defineSchema({
         managers: v.optional(v.boolean()),
       }),
     ),
+    /** Single sign-on (docs/foundation/11-single-sign-on.md) is offered to this company. Set only by Selestial staff: each connection is paid for. */
+    sso: v.optional(v.object({ open: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
     /** Set only by Selestial staff. While set, nothing is sent for this company. */
     suspendedAt: v.optional(v.number()),
     /**
@@ -659,8 +719,16 @@ export default defineSchema({
      * themselves; until then nothing changes. Expires after OWNERSHIP_OFFER_HOURS.
      */
     ownershipOffer: v.optional(v.object({ to: v.id("members"), by: v.id("members"), at: v.number(), expiresAt: v.number() })),
+    /**
+     * The company whose monthly AI room this workspace uses, when it isn't its own: the first workspace its creator made
+     * (convex/lib/aiBudget/ledger.ts). Written once, when it is made or by staff, so a new workspace never brings new room.
+     */
+    budgetRootId: v.optional(v.id("companies")),
     createdAt: v.number(),
-  }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
+  })
+    .index("by_creator_setupKey", ["createdBy", "setupKey"])
+    .index("by_services_moved", ["servicesMigratedAt"])
+    .index("by_budget_root", ["budgetRootId"]),
 
   /**
    * The company's operating branches (docs/commercial/06-branches.md). A company with none works as one, as before. The first
@@ -740,7 +808,8 @@ export default defineSchema({
     .index("by_publicId", ["publicId"])
     .index("by_company", ["companyId", "createdAt"])
     .index("by_company_member", ["companyId", "memberId"])
-    .index("by_email_status", ["email", "status", "expiresAt"]),
+    .index("by_email_status", ["email", "status", "expiresAt"])
+    .index("by_delivery", ["delivery.state", "delivery.at"]),
 
   // ── Customers and properties ───────────────────────────────────────────────────────────────────
   customers: defineTable({
@@ -960,15 +1029,26 @@ export default defineSchema({
      * Neither approves a payment or releases a payout.
      */
     completionReview: v.optional(v.object({ decision: v.union(v.literal("closed"), v.literal("closed_without_review")), by: v.id("members"), at: v.number(), note: v.optional(v.string()) })),
+    /** Counts every move to another time. Each move is its own news to the client, even back to a time they were once told. */
+    scheduleRevision: v.optional(v.number()),
+    /** When it was last given another time: a reminder due before that isn't sent, because the client has just been told. */
+    movedAt: v.optional(v.number()),
     /** How many times the crew's report was sent back for correction. */
     completionReturns: v.optional(v.number()),
     /** The latest note sent back with the report, shown to the crew on the job page until they report again. */
     completionReturn: v.optional(v.object({ note: v.string(), at: v.number() })),
     /** The checklist template version this visit's checklist was copied from, if any. */
     checklistTemplate: v.optional(v.object({ templateId: v.id("checklistTemplates"), version: v.number() })),
+    /** The office changed this visit's own checklist after it was issued, so it is no longer that version as saved. */
+    checklistCustomized: v.optional(v.object({ at: v.number(), by: v.id("members") })),
     /** The service plan that booked this visit, and the day of the series it is. */
     planId: v.optional(v.id("servicePlans")),
     planDate: v.optional(v.string()),
+    /**
+     * One of several visits a customer bought at once on a booking page: the booking, which visit of how many, and the
+     * one invoice that bills them all. Its price is its share of that invoice (lib/booking/purchase.ts).
+     */
+    purchase: v.optional(v.object({ sessionId: v.id("bookingSessions"), invoiceId: v.optional(v.id("invoices")), name: v.string(), visit: v.number(), of: v.number() })),
     /** Cancelled because a person skipped it (a plan's visit), kept apart from a cancellation. */
     skipped: v.optional(v.boolean()),
     /**
@@ -1033,11 +1113,23 @@ export default defineSchema({
     contact: v.optional(
       v.object({
         stage: v.union(v.literal("contacted"), v.literal("operator_alerted"), v.literal("no_show_suspected")),
-        contactedAt: v.number(),
+        /** When the text asking them was handed to the provider. Absent: nobody has asked them, whatever the stage. */
+        contactedAt: v.optional(v.number()),
         alertedAt: v.optional(v.number()),
         suspectedAt: v.optional(v.number()),
       }),
     ),
+    /**
+     * Questions put to this cleaner that wait for a person's decision (lib/dispatch/prompts.ts). `cycleAt` names what is
+     * being asked about, so a new ETA asks afresh. What was sent is on the messages, never here.
+     */
+    prompts: v.optional(v.object({ missing_check_in: v.optional(promptValidator), reconfirm: v.optional(promptValidator), departure: v.optional(promptValidator) })),
+    // What the cleaner said before arriving. Each is its own fact with its own time: accepting is not reconfirming, being
+    // on the way is not arriving, and neither says anything about a teammate.
+    reconfirmed: v.optional(v.object({ at: v.number(), via: cleanerSaidViaValidator })),
+    departed: v.optional(v.object({ at: v.number(), via: cleanerSaidViaValidator, /** The time they gave, when they gave one. */ etaAt: v.optional(v.number()) })),
+    /** Nobody had said they were on their way shortly before the start, and the office was told. Not lateness, not a no-show. */
+    departureFlaggedAt: v.optional(v.number()),
     reminderQueuedAt: v.optional(v.number()),
     completion: v.optional(v.object({ submittedAt: v.number(), incomplete: v.boolean(), note: v.optional(v.string()) })),
     /** The job's start when this was offered, so an answer about an old time is not held against a new one. */
@@ -1188,6 +1280,9 @@ export default defineSchema({
       v.literal("after_photos"),
       v.literal("checklist_link"),
       v.literal("check_in_nudge"),
+      /** The day before: are you still coming? And shortly before: are you on your way? (lib/dispatch/prompts.ts) */
+      v.literal("reconfirm"),
+      v.literal("departure_check"),
       v.literal("offer_withdrawn"),
       v.literal("assignment_ended"),
       v.literal("operator_alert"),
@@ -1214,6 +1309,8 @@ export default defineSchema({
       v.literal("earnings_statement"),
       // Cleaners workspace, to cleaners and subcontractor contacts.
       v.literal("portal_invitation"),
+      /** Recruiter, once, when a new hire becomes active under the Owner's hiring path (lib/recruiter/match/route.ts). */
+      v.literal("worker_welcome"),
       v.literal("onboarding_reminder"),
       v.literal("availability_check"),
       v.literal("idle_check_in"),
@@ -1226,8 +1323,12 @@ export default defineSchema({
       v.literal("customer_message"),
       // Booking Experiences, to customers (convex/lib/booking/messages.ts).
       v.literal("booking_confirmation"),
+      /** Payment Protection's notices to the customer about their own card and visit (convex/lib/finance/holdNotices.ts). */
+      v.literal("payment_protection"),
       v.literal("booking_request_received"),
       v.literal("booking_recovery"),
+      /** The code a customer asked for to use their credit on a booking (convex/lib/booking/credit.ts). */
+      v.literal("booking_code"),
       // Sales, to customers: booking requests and confirmations, proposals, signing and assessments (convex/lib/sales/outbox.ts).
       v.literal("booking_request"),
       v.literal("booking_confirmed"),
@@ -1252,9 +1353,16 @@ export default defineSchema({
       v.literal("client_care_reply"),
       /** The Owner's own test of the company's managed email, to their own sign-in address (convex/managedEmail.ts). */
       v.literal("email_test"),
+      // Notices about a visit, a booking or a plan (convex/lib/notices): to the customer, and to a cleaner.
+      v.literal("visit_notice"),
+      v.literal("crew_notice"),
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
+    /** The second half of a long reply, sent as its own text once this one went (lib/messaging/splitReply.ts). Cleared then. */
+    rest: v.optional(v.string()),
+    /** This is that second half: the message it follows. */
+    continues: v.optional(v.id("messages")),
     /** The text carries a picture a person attached in the Inbox (an inboxMedia row with this messageId). Sent as MMS, from Selestial's own number only. */
     hasMedia: v.optional(v.boolean()),
     subject: v.optional(v.string()),
@@ -1262,6 +1370,8 @@ export default defineSchema({
     /** Managed email: the conversation it belongs to (its reply address), and the address it actually went from. */
     emailThreadId: v.optional(v.id("emailThreads")),
     sentFrom: v.optional(v.string()),
+    /** The save of Email branding its first attempt used (convex/lib/email/brandingStore.ts). Every retry uses the same one; absent when the company had set none. */
+    brandingId: v.optional(v.id("emailBranding")),
     applicationId: v.optional(v.id("applications")),
     applicantId: v.optional(v.id("applicants")),
     applicantLinkId: v.optional(v.id("applicantLinks")),
@@ -1271,7 +1381,18 @@ export default defineSchema({
     complainedAt: v.optional(v.number()),
     /** A notification: the member it went to, what it's about, and facts captured when it happened. */
     memberId: v.optional(v.id("members")),
-    notice: v.optional(v.object({ event: noticeEventValidator, ref: v.optional(v.string()), facts: v.optional(noticeFactsValidator) })),
+    notice: v.optional(
+      v.object({
+        event: noticeEventValidator,
+        ref: v.optional(v.string()),
+        facts: v.optional(noticeFactsValidator),
+        /** An email about waiting decisions that lists every one still undecided when it goes (lib/notify/gather.ts). */
+        gathered: v.optional(v.boolean()),
+        /** The daily recap: each thing agents did since the last one, and how many more there were than it keeps. */
+        items: v.optional(v.array(v.object({ event: noticeEventValidator, ref: v.optional(v.string()), key: v.optional(v.string()), facts: v.optional(noticeFactsValidator) }))),
+        more: v.optional(v.number()),
+      }),
+    ),
     cleanerId: v.optional(v.id("cleaners")),
     /**
      * Sales messages: the links the body carries as placeholders, made at the moment of sending from the
@@ -1320,7 +1441,7 @@ export default defineSchema({
     /** The route that actually carried it, written when it is handed over (the planned `provider` can change). */
     sentVia: v.optional(v.string()),
     /** Why a held message is waiting: quiet hours, or messaging funds and limits. Held for funds, it is checked again before it goes. */
-    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"), v.literal("workflow_held"))),
+    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"), v.literal("workflow_held"), v.literal("notices_paused"))),
     heldAt: v.optional(v.number()),
     /** A delivery report that arrived before the send was settled; applied when it is. */
     earlyReceipt: v.optional(v.object({ outcome: v.union(v.literal("delivered"), v.literal("failed"), v.literal("bounced"), v.literal("unconfirmed")), problem: v.optional(v.string()), at: v.number(), beforeCarrier: v.optional(v.boolean()), errorCode: v.optional(v.string()) })),
@@ -1330,8 +1451,18 @@ export default defineSchema({
     linkPath: v.optional(v.string()),
     to: v.optional(v.string()),
     body: v.string(),
+    /** What this message was owed for (convex/lib/notices): the obligation is one per person and moment, and this is one attempt at it. */
+    obligationId: v.optional(v.id("noticeObligations")),
+    /** The start time the words name. A visit moved or cancelled since makes them untrue, so they don't go (lib/dispatch/atSend.ts). */
+    visitAt: v.optional(v.number()),
+    /** The customer's own page for one visit, whose address is made as the message goes (lib/retention/links.ts). */
+    careLinkId: v.optional(v.id("retentionLinks")),
+    /** How an email is set around its words: what its one button is called, the preview line, and the facts beside them. */
+    frame: v.optional(v.object({ action: v.optional(v.string()), preheader: v.optional(v.string()), facts: v.optional(v.array(v.object({ label: v.string(), value: v.string() }))) })),
     /** Names this one message, so a retry or a repeated event never queues it twice. */
     dedupeKey: v.string(),
+    /** This text tells a customer how to stop: the one that did it first, for their number (lib/messaging/outbox.ts sayHowToStop). */
+    stopLine: v.optional(v.literal(true)),
     status: messageStatusValidator,
     attempts: v.number(),
     provider: v.optional(v.string()),
@@ -1341,6 +1472,10 @@ export default defineSchema({
     /** Set when the sending policy refused this text: the policy's code (convex/lib/messaging/policy.ts). */
     refusal: v.optional(v.string()),
     queuedAt: v.number(),
+    /** While it waits to go: when its next try is due (a retry, its turn in a busy queue, the end of a hold). `scheduledFor` when it was planned for later. */
+    nextTryAt: v.optional(v.number()),
+    /** Its try never came, so the sweep gave it another (messaging.ts sweepWaiting). Counted from here, it is given up after an hour. */
+    pickedUpAt: v.optional(v.number()),
     attemptedAt: v.optional(v.number()),
     /** The first attempt's time. Telnyx's 24-hour replay window runs from here, whatever later attempts did. */
     firstAttemptedAt: v.optional(v.number()),
@@ -1372,9 +1507,12 @@ export default defineSchema({
     reviewedBy: v.optional(v.string()),
   })
     .index("by_company_dedupe", ["companyId", "dedupeKey"])
+    .index("by_obligation", ["obligationId"])
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_queued", ["companyId", "queuedAt"])
+    // Messages held until one thing is put right, handed back when it is (lib/inbox/events.ts waitingOn).
+    .index("by_company_status_refusal", ["companyId", "status", "refusal", "queuedAt"])
     // When the provider reported it delivered: the Impact collector reads delivered work in order (convex/impact.ts).
     .index("by_company_delivered", ["companyId", "deliveredAt"])
     .index("by_company_application", ["companyId", "applicationId"])
@@ -1386,7 +1524,10 @@ export default defineSchema({
     .index("by_company_member", ["companyId", "memberId", "queuedAt"])
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_company_to", ["companyId", "to", "queuedAt"])
+    .index("by_company_to_stop_line", ["companyId", "to", "stopLine"])
     .index("by_status_attempted", ["status", "attemptedAt"])
+    /** What is on hold, by when a job is to look at it again (messaging.ts sweepWaiting). */
+    .index("by_status_next_try", ["status", "nextTryAt"])
     .index("by_company_hold", ["companyId", "holdReason", "heldAt"])
     .index("by_email_thread", ["emailThreadId", "queuedAt"]),
 
@@ -1410,9 +1551,24 @@ export default defineSchema({
         appliedAt: v.optional(v.number()),
       }),
     ),
+    /**
+     * A text that was taken in and is still to be handled (convex/inbound.ts): when it came, the text itself, and the stop it
+     * asked for when it was one. Taken off as soon as it is handled. `lookAt`: when convex/stuckWork.ts looks at it next, and
+     * `tries` how often it has. Without `lookAt` it is no longer tried: a person has it, or is being told.
+     */
+    waiting: v.optional(
+      v.object({
+        since: v.number(),
+        lookAt: v.optional(v.number()),
+        tries: v.optional(v.number()),
+        text: v.object(waitingText),
+        stop: v.optional(v.object({ suppressionId: v.id("suppressions"), created: v.boolean() })),
+      }),
+    ),
   })
     .index("by_provider_event", ["provider", "eventId"])
-    .index("by_provider_early", ["provider", "early.providerMessageId"]),
+    .index("by_provider_early", ["provider", "early.providerMessageId"])
+    .index("by_waiting", ["waiting.lookAt"]),
 
   /**
    * A link that lets one cleaner do named things for one assignment without signing in. The token is
@@ -1499,6 +1655,10 @@ export default defineSchema({
     skipReason: v.optional(v.string()),
     byCleanerId: v.optional(v.id("cleaners")),
     at: v.optional(v.number()),
+    /** The area it was issued in, when the checklist gave its areas ids (convex/lib/checklist/areas.ts). */
+    areaKey: v.optional(v.string()),
+    /** Counts every answer, so a screen that shows an older one cannot replace a newer one. */
+    revision: v.optional(v.number()),
   }).index("by_company_job", ["companyId", "jobId", "order"]),
 
   /**
@@ -1511,7 +1671,11 @@ export default defineSchema({
     serviceKey: v.string(),
     serviceType: v.string(),
     version: v.number(),
-    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.boolean() })),
+    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.boolean(), areaId: v.optional(v.string()) })),
+    /** Areas with a rule of their own: before and after photos of that area, or the crew lead's confirmation. */
+    areas: v.optional(v.array(v.object({ id: v.string(), name: v.string(), photos: v.boolean(), confirm: v.boolean() }))),
+    /** Saved in Dispatch rather than copied from the published service. */
+    edited: v.optional(v.boolean()),
     createdBy: v.id("members"),
     createdAt: v.number(),
     /** Set when a person stopped using it. Visits already made from it keep their items. */
@@ -1526,6 +1690,8 @@ export default defineSchema({
     cleanerId: v.id("cleaners"),
     kind: v.union(v.literal("before"), v.literal("after"), v.literal("item"), v.literal("issue")),
     checklistItemId: v.optional(v.id("checklistItems")),
+    /** The issued area a before or after photo is of. Absent: the visit as a whole. */
+    areaKey: v.optional(v.string()),
     storageId: v.id("_storage"),
     /** Chosen by the phone for each photo, so an upload retried on a bad connection is kept once. */
     clientKey: v.string(),
@@ -1578,7 +1744,7 @@ export default defineSchema({
     receivedAt: v.number(),
     status: v.union(v.literal("reading"), v.literal("proposed"), v.literal("applied"), v.literal("unclear"), v.literal("dismissed"), v.literal("not_applied")),
     reader: v.optional(v.string()),
-    intent: v.optional(v.union(v.literal("accept_offer"), v.literal("decline_offer"), v.literal("running_late"), v.literal("cannot_attend"), v.literal("other"))),
+    intent: v.optional(v.union(v.literal("accept_offer"), v.literal("decline_offer"), v.literal("on_the_way"), v.literal("running_late"), v.literal("cannot_attend"), v.literal("confirm_attendance"), v.literal("other"))),
     assignmentId: v.optional(v.id("assignments")),
     etaMinutes: v.optional(v.number()),
     reason: v.optional(v.string()),
@@ -1587,6 +1753,7 @@ export default defineSchema({
     taskId: v.optional(v.id("tasks")),
     decidedAt: v.optional(v.number()),
   })
+    .index("by_status_received", ["status", "receivedAt"])
     .index("by_company_received", ["companyId", "receivedAt"])
     .index("by_company_task", ["companyId", "taskId"]),
 
@@ -1620,6 +1787,7 @@ export default defineSchema({
   ...recruiterTables,
   ...applicantBriefTables,
   ...onboardingTables,
+  ...matchTables,
   ...marketingTables,
   // Prospector, the company's commercial acquisition agent. Nothing here is Selestial's own Growth (docs/prospector).
   ...prospectorTables,
@@ -1632,12 +1800,17 @@ export default defineSchema({
   ...connectorTables,
   ...jobberTables,
   ...quickbooksTables,
+  ...ssoTables,
+  ...auditTables,
   ...configureTables,
+  // ── Launch: what the Owner approved after setup, published piece by piece (convex/lib/launch/schema.ts) ─
+  ...launchTables,
   ...quoTables,
   ...inboxTables,
   ...highlevelTables,
   // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
   ...agentRuntimeTables,
+  ...collabTables,
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
   ...customWorkflowTables,
@@ -1656,6 +1829,7 @@ export default defineSchema({
 
   // ── The AI layer: usage, model settings, Creative Studio, generation allowances, search index ──
   ...aiTables,
+  ...creativeTables,
 
   // ── Company Knowledge (docs/knowledge/00-architecture.md) ─────────────────────────────────────
   ...knowledgeTables,
@@ -1664,6 +1838,8 @@ export default defineSchema({
   ...demoTables,
   ...presenterTables,
   ...messagingTables,
+  // What each person was owed word of, and what became of it (convex/lib/notices).
+  ...noticeTables,
   ...impactTables,
   ...performanceTables,
   // Services (convex/lib/services/schema.ts).
@@ -1678,6 +1854,7 @@ export default defineSchema({
   ...salesTables,
   ...commercialTables,
   ...notifyTables,
+  ...emailBrandingTables,
   ...setupTables,
   // ── Activation: the first batch of agent work an Owner starts, and the in-app notification inbox ──
   ...activationTables,
@@ -1686,11 +1863,14 @@ export default defineSchema({
   // ── Quality: standards, reviews, cases, findings, requests, corrections, improvements, runs, communications (convex/lib/quality/schema.ts) ─
   ...qualityTables,
   ...fieldTables,
+  ...mobileTables,
   // ── Care: requests, the messages it read, their history, its steps and its runs (convex/lib/clientCare/schema.ts) ─
   ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─
   ...tutorialTables,
   ...docsTables,
+  // ── Release notes: product news, its approvals and its delivery (convex/lib/releases/schema.ts) ─
+  ...releaseTables,
   ...searchVisibilityTables,
   ...formVerificationTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─
@@ -1699,6 +1879,7 @@ export default defineSchema({
   ...supportTables,
   ...securityTables,
   ...supportRequestTables,
+  ...supportEmailTables,
   ...assistantTables,
   ...fixTables,
 

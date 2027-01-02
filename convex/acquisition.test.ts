@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, NOW, person, staffWith, start, type T, TERMS } from "../tests/harness";
+import { addMember, loseJob, NOW, person, staffWith, start, type T, TERMS } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { recordRegistration } from "./acquisition";
 import { api, internal } from "./_generated/api";
@@ -333,6 +333,23 @@ describe("Selestial's acquisition tracking", () => {
       expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
     });
 
+    // Stripe says "paid" once. The job that read the invoice died, so nothing was recorded and a referring partner earned nothing.
+    it("reads a paid invoice again when the job that read it died, and records it once", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter_intro");
+      const event = paidEvent(companyId, { id: "in_lost", amount_paid: 2900 });
+      const body = JSON.stringify(event);
+      await t.fetch("/webhooks/stripe-billing", { method: "POST", headers: { "stripe-signature": await signForTests(SECRET, body, Math.floor(Date.now() / 1000)), "content-type": "application/json" }, body });
+      await loseJob(t, "acquisition:invoicePaid");
+      vi.advanceTimersByTime(60 * 60_000);
+      await t.finishInProgressScheduledFunctions();
+      expect(await rows(t, "revenueEvents")).toEqual([]);
+      await settle(t);
+      expect(await rows(t, "revenueEvents")).toMatchObject([{ kind: "first_payment", ref: "in_lost", amountCents: 2900 }]);
+      // Once it is known, nothing goes on looking.
+      expect(await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending").length)).toBe(0);
+    });
+
     it("records a refund whose charge no longer names its invoice (Stripe API 2025-03-31 and later)", async () => {
       const { t, companyId } = await paying();
       await onPlan(t, companyId, "recruiter");
@@ -344,6 +361,56 @@ describe("Selestial's acquisition tracking", () => {
       // A charge that paid no invoice (not a plan payment) is still ignored.
       expect(await deliver(t, { ...refund, id: "evt_ref_other", data: { object: { id: "ch_other", payment_intent: "pi_for_ch_other", amount_refunded: 500, currency: "usd" } } })).toBe(200);
       expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund")).toHaveLength(1);
+    });
+
+    it("records a refund that arrives before the payment it refunds, once the payment is known", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter");
+      const refund = { id: "evt_early", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_1", invoice: "in_late", amount_refunded: 3900, currency: "usd" } } };
+      const body = JSON.stringify(refund);
+      const signature = await signForTests(SECRET, body, Math.floor(Date.now() / 1000));
+      expect((await t.fetch("/webhooks/stripe-billing", { method: "POST", headers: { "stripe-signature": signature, "content-type": "application/json" }, body })).status).toBe(200);
+      await t.finishInProgressScheduledFunctions();
+      expect(await rows(t, "revenueEvents")).toEqual([]);
+      // Stripe doesn't send it again: it was answered 200.
+      await deliver(t, paidEvent(companyId, { id: "in_late", amount_paid: 3900 }));
+      expect((await rows(t, "revenueEvents")).map((row) => [row.kind, row.amountCents])).toEqual([["first_payment", 3900], ["refund", 3900]]);
+    });
+
+    it("asks Stripe to send a refund again when its invoice couldn't be read, instead of losing it", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter");
+      await deliver(t, paidEvent(companyId, { id: "in_down", amount_paid: 3900 }));
+      chargeInvoices.set("pi_for_ch_down", "in_down");
+      const refund = { id: "evt_ref_down", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_down", payment_intent: "pi_for_ch_down", amount_refunded: 3900, currency: "usd" } } };
+      stripeDown = true;
+      expect(await deliver(t, refund)).toBe(500);
+      stripeDown = false;
+      expect(await deliver(t, refund)).toBe(200);
+      expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund").map((row) => row.amountCents)).toEqual([3900]);
+    });
+
+    it("counts the first payment after a free trial as the first payment, though its invoice was written an hour before it was charged", async () => {
+      const { t, companyId } = await paying();
+      const ends = NOW - 60 * 60_000;
+      // Autumn has its own id for the invoice, and Stripe's beside it.
+      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_1", stripe_id: "in_trial_end", plan_ids: ["operate"], status: "paid", total: 349, currency: "usd", created_at: ends, hosted_invoice_url: null }] });
+      await t.action(internal.billing.syncCompany, { companyId });
+      await deliver(t, paidEvent(companyId, { id: "in_trial_end", amount_paid: 34900, billing_reason: "subscription_cycle", created: ends / 1000, status_transitions: { paid_at: NOW / 1000 } }));
+      expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment"]);
+      expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
+      // The next month is a renewal.
+      await deliver(t, paidEvent(companyId, { id: "in_month_2", amount_paid: 34900, billing_reason: "subscription_cycle" }));
+      expect((await rows(t, "revenueEvents")).map((row) => row.kind)).toEqual(["first_payment", "renewal"]);
+    });
+
+    it.each([["credits", "credit_pack_25", "credit_purchase"], ["messaging", "messaging_top_up", "messaging_purchase"]] as const)("knows a one-off %s payment by Stripe's invoice id, and its refund", async (product, planId, kind) => {
+      const { t, companyId } = await paying();
+      billing.seed(companyId, { plan: "operate" as never, invoices: [{ id: "inv_autumn_2", stripe_id: "in_one_off", plan_ids: [planId], status: "paid", total: 25, currency: "usd", created_at: NOW - 1_000, hosted_invoice_url: null }] });
+      await t.action(internal.billing.syncCompany, { companyId });
+      await deliver(t, paidEvent(companyId, { id: "in_one_off", amount_paid: 2500, billing_reason: "manual", subscription: null }));
+      await deliver(t, { id: "evt_ref_one", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_one", invoice: "in_one_off", amount_refunded: 2500, currency: "usd" } } });
+      expect((await rows(t, "revenueEvents")).map((row) => [row.kind, row.product])).toEqual([[kind, product], ["refund", product]]);
     });
 
     it("records a cancellation when Autumn shows the plan has ended", async () => {

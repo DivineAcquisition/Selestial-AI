@@ -12,8 +12,7 @@
  * A visit's clock time comes from `localInstant`, which keeps 9:00 AM at 9:00 AM across daylight-saving
  * changes.
  */
-import { localParts } from "../availability";
-import { startOfDate } from "../time";
+import { atLocalMinute, startOfDate } from "../time";
 import type { Schedule } from "../services/spec";
 
 export type Cadence =
@@ -193,17 +192,41 @@ export function cadenceDates(cadence: Cadence, anchor: string, start: string, un
   return out;
 }
 
+/** Whether a date is one the cadence falls on. A plan whose first date isn't has no visit on the day it was booked for. */
+export function cadenceIncludes(cadence: Cadence, date: string): boolean {
+  return cadenceDates(cadence, date, date, date).length === 1;
+}
+
+/**
+ * The same cadence, falling on this date: its own weekday or day of the month. What the date can't say is kept: the other days
+ * of a week with several visits, and the other day of a month with two.
+ */
+export function cadenceFrom(cadence: Cadence, date: string): Cadence {
+  if (cadenceIncludes(cadence, date)) return cadence;
+  const weekday = weekdayOf(date);
+  const day = Number(date.slice(8, 10));
+  switch (cadence.kind) {
+    case "weekly":
+      return { kind: "weekly", weekdays: cadence.weekdays.length > 1 ? [...new Set([...cadence.weekdays, weekday])].sort((a, b) => a - b) : [weekday] };
+    case "every_2_weeks":
+    case "every_4_weeks":
+      return { kind: cadence.kind, weekday };
+    case "monthly":
+      return { kind: "monthly", dayOfMonth: day };
+    case "twice_monthly": {
+      const kept = [...cadence.days].reverse().map((other): Cadence => ({ kind: "twice_monthly", days: [day, other] })).find((next) => !cadenceProblem(next));
+      return kept ?? { kind: "twice_monthly", days: day <= 14 ? [day, day + 14] : [day - 14, day] };
+    }
+  }
+}
+
 /** The instant a local date and minute-of-day happen on the company's clock, across daylight-saving changes. */
 export function localInstant(date: string, minuteOfDay: number, timezone: string): number {
   const day = dayNumber(date);
   if (day === null) throw new Error(`Not a date: ${date}`);
-  // The date's own day, east of UTC+12 too (platform review P3-051).
-  const midnight = startOfDate(date, timezone);
-  let at = midnight + minuteOfDay * 60_000;
-  // A clock change between midnight and the visit moves the wall clock; correct it once.
-  const actual = localParts(at, timezone);
-  if (actual.day === date && actual.minute !== minuteOfDay) at += (minuteOfDay - actual.minute) * 60_000;
-  return at;
+  // The date's own day, east of UTC+12 too (platform review P3-051), and the clock's own minute in it: on the night the clocks
+  // go forward, 11 PM is 22 hours after midnight, and a visit then was made for midnight.
+  return atLocalMinute(startOfDate(date, timezone), minuteOfDay, timezone);
 }
 
 export type PreviewVisit = { date: string; first: boolean; conflict: string | null };

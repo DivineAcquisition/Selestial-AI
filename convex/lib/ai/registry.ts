@@ -10,9 +10,13 @@
  * Rates are USD per million tokens from the provider's published list on the verification date, used
  * only for estimates. A null rate is unknown and shown as unknown, never as zero.
  */
+import { clipTariff, pictureTariff, watchTariff } from "../aiBudget/tariffs";
 import { claudeRoute } from "./claudeRoute";
+import { higgsfieldConfigured, higgsfieldSwitch } from "./premium";
+import { renderWorker } from "./renderWorker";
 
-export const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "elevenlabs"] as const;
+/** "worker" is Selestial's own ad renderer (scripts/render-worker): isolated, and it calls no one. */
+export const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "elevenlabs", "higgsfield", "worker"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /** The environment variable that holds each provider's key, on the Convex deployment only. */
@@ -22,9 +26,11 @@ export const PROVIDER_KEYS: Record<Provider, string> = {
   google: "GEMINI_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
   elevenlabs: "ELEVENLABS_API_KEY",
+  higgsfield: "HF_API_KEY_ID",
+  worker: "RENDER_WORKER_TOKEN",
 };
 
-export const PROVIDER_NAMES: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs" };
+export const PROVIDER_NAMES: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs", higgsfield: "Higgsfield", worker: "Selestial's ad renderer" };
 
 /** The only hosts the AI layer may call. Output downloads are limited to the same list. */
 export const PROVIDER_HOSTS: Record<Provider, readonly string[]> = {
@@ -33,6 +39,9 @@ export const PROVIDER_HOSTS: Record<Provider, readonly string[]> = {
   google: ["generativelanguage.googleapis.com"],
   openrouter: ["openrouter.ai"],
   elevenlabs: ["api.elevenlabs.io"],
+  higgsfield: ["api.higgsfield.ai"],
+  // Its address is the deployment's own setting (lib/ai/renderWorker.ts), never something a provider returned.
+  worker: [],
 };
 
 export const CAPABILITIES = [
@@ -51,8 +60,14 @@ export const CAPABILITIES = [
   "speech",
   "document_ocr",
   "rerank",
+  "image_premium",
+  "video_premium",
+  "ad_render",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
+
+/** Used only inside creative sets. Staff see them on the AI models page; a company is never shown who makes what. */
+export const SET_CAPABILITIES: readonly Capability[] = ["image_premium", "video_premium", "speech", "ad_render"];
 
 export type Rates = {
   inputPerMTok: number | null;
@@ -68,6 +83,8 @@ export type Rates = {
   perImage?: number | null;
   perVideoSecond?: number | null;
   perAudioHour?: number | null;
+  /** Speech made from words, in dollars per thousand characters. */
+  perThousandCharacters?: number | null;
 };
 
 export type ModelEntry = {
@@ -89,6 +106,8 @@ export type CapabilityEntry = {
   optional: boolean;
   /** Whether Selestial has code that can call it. An optional capability without one is never shown as connected. */
   implemented: boolean;
+  /** Being switched on isn't enough: staff must also have approved it after an evaluation. */
+  needsApproval?: boolean;
   primary: ModelEntry;
   /**
    * What may answer instead, and only for these failures. Never for a refusal or a processing
@@ -308,7 +327,61 @@ export const REGISTRY: Record<Capability, CapabilityEntry> = {
     cancellation: "provider_finishes_and_bills",
     dataNote: "ElevenLabs. The recording is sent once, by a short-lived link, and the words come back; Selestial keeps the words and deletes the recording unless the person chose to keep it.",
   },
-  speech: optionalEntry("speech", "Narration", { provider: "openai", model: "unset" }, "ElevenLabs eleven_v4 candidate. No adapter yet."),
+  speech: {
+    capability: "speech",
+    label: "Narration",
+    optional: true,
+    implemented: true,
+    primary: { provider: "elevenlabs", model: "eleven_v4", verification: { state: "verified", on: "2026-12-28", how: "ElevenLabs models overview, POST /v1/text-to-speech/{voice_id}/with-timestamps reference and API pricing page" }, rates: { inputPerMTok: null, outputPerMTok: null, perThousandCharacters: 0.08 }, timeoutMs: 120_000 },
+    fallbacks: [],
+    inputs: ["text"],
+    outputs: ["mp3 with word timing"],
+    cancellation: "provider_finishes_and_bills",
+    dataNote: "ElevenLabs. The approved script is sent; the voice is one Selestial is licensed to use (ELEVENLABS_VOICE_ID).",
+  },
+  // ── Premium routes: off until their switch is on, a key is set and staff have approved them after an evaluation ──
+  image_premium: {
+    capability: "image_premium",
+    label: "Premium ad pictures",
+    optional: true,
+    implemented: true,
+    needsApproval: true,
+    primary: { provider: "higgsfield", model: "higgsfield-ai/soul/v2/standard", verification: { state: "verified", on: "2026-12-28", how: "docs.higgsfield.ai: SOUL V2 text to image. The account's own access and price were not checked: no key was available" }, rates: { inputPerMTok: null, outputPerMTok: null, perImage: null }, timeoutMs: 600_000 },
+    fallbacks: [],
+    inputs: ["text"],
+    outputs: ["png", "jpeg", "webp"],
+    aspectRatios: ["9:16", "3:4", "1:1"],
+    cancellation: "provider_finishes_and_bills",
+    dataNote: "Higgsfield. Only a description is sent. It keeps files up to seven days; Selestial copies the result at once.",
+  },
+  video_premium: {
+    capability: "video_premium",
+    label: "Premium ad clips",
+    optional: true,
+    implemented: true,
+    needsApproval: true,
+    primary: { provider: "higgsfield", model: "kling-video/v4.5-preview/image-to-video", verification: { state: "verified", on: "2026-12-28", how: "docs.higgsfield.ai: Kling 4.5 Preview image to video, with its published price. The account's own access was not checked: no key was available" }, rates: { inputPerMTok: null, outputPerMTok: null, perVideoSecond: 0.197 }, timeoutMs: 2_700_000 },
+    fallbacks: [],
+    inputs: ["text", "a made first frame"],
+    outputs: ["video/mp4"],
+    aspectRatios: ["the first frame's shape"],
+    durations: ["3s to 10s"],
+    cancellation: "provider_finishes_and_bills",
+    dataNote: "Higgsfield, which sends it to Kling. Only a description and a made first frame are sent, never a real job photo.",
+  },
+  ad_render: {
+    capability: "ad_render",
+    label: "Putting ads together",
+    optional: true,
+    implemented: true,
+    primary: { provider: "worker", model: "selestial-ad-1", verification: { state: "verified", on: "2026-12-28", how: "Selestial's own worker (scripts/render-worker): FFmpeg and sharp, run in its tests" }, rates: { inputPerMTok: null, outputPerMTok: null }, timeoutMs: 900_000 },
+    fallbacks: [],
+    inputs: ["approved pictures and clips", "words", "narration"],
+    outputs: ["png", "mp4", "vtt"],
+    aspectRatios: ["1:1", "4:5", "9:16"],
+    cancellation: "not_applicable",
+    dataNote: "Selestial's own worker. It holds one ad's files while it works, deletes them after, and has no way to reach the internet.",
+  },
   document_ocr: optionalEntry("document_ocr", "Scanned-document OCR", { provider: "openai", model: "unset" }, "Mistral OCR 4.1 candidate. PDFs with a text layer are read by Claude without OCR. No adapter yet."),
   rerank: optionalEntry("rerank", "Search reranking", { provider: "openai", model: "unset" }, "Voyage rerank-3-lite candidate. Would reorder only already-authorized results. No adapter yet."),
 };
@@ -331,6 +404,8 @@ function optionalEntry(capability: Capability, label: string, model: { provider:
 export function providerConfigured(provider: Provider): boolean {
   // Claude counts as configured when it can be reached either way: Anthropic's key or OpenRouter's (lib/ai/claude.ts).
   if (provider === "anthropic") return claudeRoute() !== null;
+  if (provider === "higgsfield") return higgsfieldConfigured();
+  if (provider === "worker") return renderWorker() !== null;
   return Boolean(process.env[PROVIDER_KEYS[provider]]?.trim());
 }
 
@@ -338,7 +413,19 @@ export type Override = { enabled: boolean; evaluation: "not_evaluated" | "evalua
 
 export type Resolved =
   | { ready: true; entry: CapabilityEntry; model: ModelEntry; fallbacks: ModelEntry[] }
-  | { ready: false; entry: CapabilityEntry; reason: "not_implemented" | "disabled" | "not_configured"; words: string };
+  | { ready: false; entry: CapabilityEntry; reason: "not_implemented" | "disabled" | "not_configured" | "not_priced"; words: string };
+
+/**
+ * Work whose most possible cost isn't known, so the monthly ceiling can't allow it (lib/aiBudget/tariffs.ts). It is shown as
+ * not available, before anyone asks for it or a credit is held, until its price is on record there.
+ */
+const HAS_PRICE: Partial<Record<Capability, (model: string) => boolean>> = {
+  image_generate: (model) => pictureTariff(model) !== null,
+  image_edit: (model) => pictureTariff(model) !== null,
+  image_fast: (model) => pictureTariff(model) !== null,
+  video_generate: (model) => clipTariff(model) !== null,
+  video_understanding: (model) => watchTariff(model) !== null,
+};
 
 /**
  * Who serves a capability right now. An optional capability is on only when an administrator turned it
@@ -349,9 +436,13 @@ export function resolve(capability: Capability, override?: Override | null): Res
   if (!entry.implemented) return { ready: false, entry, reason: "not_implemented", words: `${entry.label} is not built in Selestial yet.` };
   const enabled = override ? override.enabled : !entry.optional;
   if (!enabled) return { ready: false, entry, reason: "disabled", words: `${entry.label} is switched off for Selestial right now.` };
+  if (entry.needsApproval && override?.evaluation !== "approved") return { ready: false, entry, reason: "disabled", words: `${entry.label} hasn’t been approved yet.` };
+  if ((capability === "image_premium" && !higgsfieldSwitch("image")) || (capability === "video_premium" && !higgsfieldSwitch("video"))) return { ready: false, entry, reason: "disabled", words: `${entry.label} is switched off for Selestial right now.` };
   if (!providerConfigured(entry.primary.provider)) {
     return { ready: false, entry, reason: "not_configured", words: `${entry.label} isn’t available yet.` };
   }
+  const priced = HAS_PRICE[capability];
+  if (priced && !priced(entry.primary.model)) return { ready: false, entry, reason: "not_priced", words: `${entry.label} isn’t available right now.` };
   const extra = capability === "chat" ? [openRouterChatModel()].filter((row): row is ModelEntry => row !== null) : [];
   const fallbacks = [...entry.fallbacks, ...extra].filter((row) => providerConfigured(row.provider));
   return { ready: true, entry, model: entry.primary, fallbacks };

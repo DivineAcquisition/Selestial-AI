@@ -128,7 +128,7 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
           <div ref={panel} className="grid min-w-0 gap-3 empty:hidden">
             {part === "who" || part === "where" ? (
               <form
-                className="grid min-w-0 gap-4 rounded-[1.35rem] border border-border bg-card p-4 sm:p-5"
+                className="grid min-w-0 gap-4 rounded-2xl white-box p-4 sm:p-5"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void saveAudience();
@@ -168,7 +168,7 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
             ) : null}
           </div>
 
-          <section aria-label="Businesses" className="flex min-w-0 flex-wrap items-center gap-4 rounded-[1.5rem] border border-border bg-card p-4 shadow-(--elevation-xs)">
+          <section aria-label="Businesses" className="flex min-w-0 flex-wrap items-center gap-4 rounded-3xl white-box p-4">
             <BuildingRow targets={campaign.targets.length ? campaign.targets : [null]} />
             <div className="min-w-0 flex-[1_1_9rem]">
               <p className="text-lg leading-tight font-semibold tracking-[-0.02em] text-strong">{audience ? (chosen ? `${chosen} chosen` : ready ? `${ready} found` : "Nobody found yet") : "Looking"}</p>
@@ -199,7 +199,7 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
               [hoursWords(campaign.schedule.sendStartHour, campaign.schedule.sendEndHour), "weekdays"],
             ].map(([value, words]) => (
               <li key={words}>
-                <Link href={step("when")} aria-label={`${value} ${words}. Change`} className="block h-full rounded-[1.35rem] border border-border bg-card px-3.5 py-3.5 shadow-(--elevation-xs) hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
+                <Link href={step("when")} aria-label={`${value} ${words}. Change`} className="block h-full rounded-2xl white-box px-3.5 py-3.5 hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
                   <span className="block font-heading text-2xl leading-tight font-semibold tracking-[-0.04em] whitespace-nowrap text-strong">{value}</span>
                   <span className="block text-sm text-muted-foreground">{words}</span>
                 </Link>
@@ -255,12 +255,12 @@ export function ComposeCampaign({ campaign }: { campaign: CampaignView }) {
       <FormError message={error} />
       <section aria-label="Start" className="grid min-w-0 gap-4">
         {review.blockers.length || campaign.otherLive || !readiness.can.send ? (
-          <div className="grid gap-3 rounded-[1.35rem] border border-warning/40 bg-warning/5 p-4 sm:p-5">
+          <div className="grid gap-3 rounded-[1.35rem] border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4 sm:p-5">
             <p className="text-base font-semibold text-strong">Before it can start</p>
             <ul className="grid gap-1.5 text-sm text-foreground">
               {campaign.otherLive ? (
                 <li className="flex items-start gap-2">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
                   <span>
                     <Link className="font-medium text-brand-300 hover:underline" href={`${PROSPECTOR_PATH}/campaigns/${campaign.otherLive.id}`}>
                       {campaign.otherLive.name}

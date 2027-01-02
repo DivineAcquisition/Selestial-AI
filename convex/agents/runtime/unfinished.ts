@@ -31,9 +31,19 @@ export async function runsAbout(ctx: MutationCtx, companyId: Id<"companies">, ag
   return out;
 }
 
-/** The run still working on it. One queued for over an hour past its time lost its worker (loop.ts sweep), and holds nothing up. */
+/** A run waiting for another agent keeps its record this long after it stopped; the longest question ends well before. */
+const WAITS_FOR_MS = 15 * 24 * HOUR;
+
+/**
+ * The run still working on it. One queued for over an hour past its time lost its worker (loop.ts sweep), and holds nothing
+ * up. One waiting for another agent's answer goes on by itself (agents/collab/deliver.ts), so nothing takes over meanwhile.
+ */
 export function workingOn(runs: readonly Doc<"agentRuns">[], now: number): Doc<"agentRuns"> | null {
-  return runs.find((run) => ACTIVE_RUN_STATUSES.includes(run.status) && !(run.status === "queued" && now - (run.dueAt ?? run.createdAt) > HOUR)) ?? null;
+  return (
+    runs.find((run) => ACTIVE_RUN_STATUSES.includes(run.status) && !(run.status === "queued" && now - (run.dueAt ?? run.createdAt) > HOUR)) ??
+    runs.find((run) => run.status === "waiting_reply" && now - (run.finishedAt ?? run.createdAt) < WAITS_FOR_MS) ??
+    null
+  );
 }
 
 /** Whether a person already said no to this tool's step in one of these runs, or let it lapse. */

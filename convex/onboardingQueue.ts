@@ -128,7 +128,8 @@ export const queue = companyQuery({
         },
         eligibleForWork: readiness.eligible,
         // A reminder may mention only steps the cleaner can act on (journey.actionable), and only a manager sends one.
-        remindable: manager && g.journey.actionable.length > 0 && (group === "cleaner_action" || group === "changes_requested") && channelsFor(cleaner, cleanersSettings(ctx.company).followUpChannels).length > 0,
+        // Someone brought in by a migration is never messaged until the Owner releases the team, so it isn't offered.
+        remindable: manager && !cleaner.migration?.held && g.journey.actionable.length > 0 && (group === "cleaner_action" || group === "changes_requested") && channelsFor(cleaner, cleanersSettings(ctx.company).followUpChannels).length > 0,
       });
     }
     const order: QueueGroup[] = ["office_review", "changes_requested", "cleaner_action", "complete"];
@@ -153,7 +154,7 @@ export const invitePreview = managerQuery({
   handler: async (ctx, args) => {
     const settings = cleanersSettings(ctx.company);
     const missing: string[] = [];
-    if (!portalLinksConfigured()) missing.push("Portal links aren't set up on this deployment (ACTION_LINK_SECRET), so there is no link to send.");
+    if (!portalLinksConfigured()) missing.push("Selestial hasn't turned on portal links yet, so there is no link to send.");
     if (args.cleanerId) {
       const cleaner = await owned(ctx, args.cleanerId);
       if (cleaner.status === "ended") missing.push("This engagement has ended. Engage them again before inviting.");

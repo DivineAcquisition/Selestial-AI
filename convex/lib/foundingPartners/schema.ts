@@ -77,5 +77,6 @@ export const foundingPartnerTables = {
     .index("by_publicId", ["publicId"])
     .index("by_state", ["state"])
     .index("by_company", ["companyId"])
-    .index("by_provider_message", ["delivery.providerMessageId"]),
+    .index("by_provider_message", ["delivery.providerMessageId"])
+    .index("by_delivery", ["delivery.state", "delivery.at"]),
 };

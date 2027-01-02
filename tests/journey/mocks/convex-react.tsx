@@ -6,7 +6,7 @@
  */
 import { getFunctionName } from "convex/server";
 import { ConvexError, convexToJson, jsonToConvex } from "convex/values";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 type Ref = Parameters<typeof getFunctionName>[0];
 type Entry = { name: string; args: unknown; users: number; json: string | null; value: unknown; error: Error | null; listeners: Set<() => void> };
@@ -65,10 +65,10 @@ if (typeof window !== "undefined") {
   (window as unknown as { __entries: () => string[] }).__entries = () => [...entries.entries()].filter(([, entry]) => entry.users > 0 && entry.json === null).map(([key, entry]) => `${key} ${entry.error?.message ?? "waiting"}`);
 }
 
-/** As with Convex, an answer nobody is watching is forgotten: coming back asks again. */
+/** As with Convex, an answer nobody is watching is forgotten: coming back asks again. A failed one goes at once. */
 function watch(key: string, entry: Entry, by: 1 | -1) {
   entry.users += by;
-  if (entry.users === 0) setTimeout(() => entry.users === 0 && entries.get(key) === entry && entries.delete(key), 5_000);
+  if (entry.users === 0) setTimeout(() => entry.users === 0 && entries.get(key) === entry && entries.delete(key), entry.error ? 0 : 5_000);
 }
 const encode = (args: unknown) => convexToJson((args ?? {}) as never);
 function useEntry(ref: Ref, args: unknown): Entry | null {
@@ -153,9 +153,22 @@ const caller = (kind: "mutation" | "action", ref: Ref) => {
 export const useMutation = (ref: Ref) => caller("mutation", ref);
 export const useAction = (ref: Ref) => caller("action", ref);
 
+/** What a list showed last, kept on screen while a longer one is read. */
+const lastPage = new Map<string, unknown[]>();
+/** "Show more" asks for a longer first page: what is on screen is the same rows, and there is one question to keep fresh. */
 export function usePaginatedQuery(ref: Ref, args: unknown, options?: { initialNumItems?: number }) {
-  const page = useQuery(ref, args === "skip" ? "skip" : { ...(args as object), paginationOpts: { numItems: options?.initialNumItems ?? 20, cursor: null } }) as { page: unknown[]; isDone: boolean } | undefined;
-  return { results: page?.page ?? [], status: page === undefined ? ("LoadingFirstPage" as const) : ("Exhausted" as const), isLoading: page === undefined, loadMore: () => undefined };
+  const first = options?.initialNumItems ?? 20;
+  const asked = args === "skip" ? "skip" : JSON.stringify(encode(args));
+  const [more, setMore] = useState({ asked, items: first });
+  const items = more.asked === asked ? more.items : first;
+  const page = useQuery(ref, args === "skip" ? "skip" : { ...(args as object), paginationOpts: { numItems: items, cursor: null } }) as { page: unknown[]; isDone: boolean } | undefined;
+  const list = `${getFunctionName(ref)}:${asked}`;
+  useEffect(() => {
+    if (page) lastPage.set(list, page.page);
+  }, [list, page]);
+  const before = page ? null : lastPage.get(list);
+  const status = page ? (page.isDone ? ("Exhausted" as const) : ("CanLoadMore" as const)) : before ? ("LoadingMore" as const) : ("LoadingFirstPage" as const);
+  return { results: page?.page ?? before ?? [], status, isLoading: !page, loadMore: (n: number) => status === "CanLoadMore" && setMore({ asked, items: items + n }) };
 }
 export function useConvex() {
   return useMemo(() => ({ query: async (ref: Ref, args?: unknown) => ((await post("/__journey/queries", [{ key: "one", name: getFunctionName(ref), args: encode(args) }])) as { json: string }[]).map((row) => jsonToConvex(JSON.parse(row.json)))[0], mutation: (ref: Ref, args?: unknown) => caller("mutation", ref)(args), action: (ref: Ref, args?: unknown) => caller("action", ref)(args) }), []);

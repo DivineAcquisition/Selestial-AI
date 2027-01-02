@@ -10,11 +10,12 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { StatusPill } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { Clock, XCircle, ExternalLink, Eye, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
+import { Clock, XCircle, Eye, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
@@ -98,7 +99,7 @@ export function FindingCard({ finding, compact = false }: { finding: FindingView
     });
 
   return (
-    <article className={cn("rounded-2xl border bg-background p-4", finding.status === "needs_attention" ? "border-warning/40" : finding.status === "ready" ? "border-brand-500/30" : "border-border")} aria-label={title}>
+    <article className={cn("rounded-2xl white-box p-4", finding.status === "needs_attention" || finding.status === "ready" ? "border-brand-500/35" : "")} aria-label={title}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-strong">{finding.headline}</h3>
@@ -293,7 +294,7 @@ export function PossiblyHiring() {
   const { busy, error, run } = useRun();
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-labelledby="possibly-hiring" className="rounded-2xl border border-dashed border-border bg-card p-4">
+    <section aria-labelledby="possibly-hiring" className="rounded-2xl white-box p-4">
       <h2 id="possibly-hiring" className="text-sm font-semibold text-strong">
         Possibly hiring-related · {rows.length}
       </h2>
@@ -316,7 +317,7 @@ export function PossiblyHiring() {
               </Button>
               {row.openUrl ? (
                 <Button size="xs" variant="ghost" render={<a href={row.openUrl} target="_blank" rel="noreferrer" />}>
-                  <ExternalLink aria-hidden /> Open in Gmail
+                  <IntegrationMark id="gmail" size="xs" /> Open in Gmail
                 </Button>
               ) : null}
             </span>

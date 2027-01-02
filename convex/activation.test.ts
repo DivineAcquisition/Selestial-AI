@@ -84,7 +84,7 @@ describe("Activation", () => {
 
     const tasks = await byTemplate(t, first.activationId);
     // Sales' booking page: a real draft in the workspace, marked as unable to take bookings until published.
-    expect(tasks["sales.booking_page"]).toMatchObject({ state: "ready_for_review", statusLine: "Your booking page is ready for review." });
+    expect(tasks["sales.booking_page"]).toMatchObject({ state: "ready_for_review", statusLine: "Your booking form is ready for review." });
     const page = tasks["sales.booking_page"].outputs[0];
     const experience = await t.run(async (ctx) => ctx.db.get(page.ref.id as Id<"bookingExperiences">));
     expect(experience).toMatchObject({ companyId, status: "draft" });
@@ -112,7 +112,7 @@ describe("Activation", () => {
     // The batch settled as partial (one task is waiting), and Home shows the same records.
     const home = await as.query(api.activation.current, { companyId });
     expect(home.activation).toMatchObject({ status: "partial", focus: { words: "Get more bookings" } });
-    expect(home.activation!.tasks.find((row) => row.title === "Prepare your booking page")!.outputs[0].ref.id).toBe(experience!._id);
+    expect(home.activation!.tasks.find((row) => row.title === "Prepare your booking form")!.outputs[0].ref.id).toBe(experience!._id);
 
     // In-app: the first result, pointing at the same record; one per person, however often it's reported.
     const inbox = await as.query(api.notifications.inbox, { companyId });
@@ -300,7 +300,7 @@ describe("Activation", () => {
     const { activationId } = await as.mutation(api.activation.start, { companyId, source: "setup" });
     await drain(t);
     let role = (await byTemplate(t, activationId))["recruiter.role_draft"];
-    expect(role).toMatchObject({ state: "waiting_info", blocker: { kind: "information", action: { href: "/app/agents/recruiter/hiring-setup#roles" } } });
+    expect(role).toMatchObject({ state: "waiting_info", blocker: { kind: "information", action: { href: "/app/agents/recruiter/playbook#roles" } } });
     expect(await as.query(api.hiringNeeds.list, { companyId })).toHaveLength(0);
 
     // The Owner describes both roles. The waiting work wakes and keeps them as they are, making no third.

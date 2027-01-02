@@ -1,13 +1,8 @@
 /**
  * Team Pay release: the dates a review is due, the payout gate, and the deterministic test payout provider.
  *
- * What no provider can do today, and why (docs/cleaners/02-onboarding-and-release.md, section 4): the company's
- * Stripe account is connected to Selestial as a standard account that takes its own customers' card payments
- * (direct charges). Stripe Connect moves money from a platform's balance to a connected account; one connected
- * account cannot transfer to another, and a connected account's payout goes only to its own bank. Paying a
- * cleaner through Stripe would therefore mean taking the company's money into Selestial's balance first, making
- * Selestial part of the flow of funds, which this product does not do without a separate business, legal and
- * provider decision. So the live route is disabled and named as such; the test route proves the workflow.
+ * ACH uses a separately provisioned company sender in stripeAch.ts.
+ * A connected account used for customer collection is never payout authorization.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -53,9 +48,13 @@ export function localMoment(date: string, time: string, timezone: string): numbe
   const start = startOfLocalDate(date, timezone);
   // Read the wall clock back so a clock change that day lands on the time asked, not an hour off.
   const guess = start + (h * 60 + min) * 60_000;
-  const shown = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(guess));
-  const [sh, sm] = shown.split(":").map(Number);
-  return guess + ((h * 60 + min) - (sh * 60 + sm)) * 60_000;
+  const minuteOf = (at: number) => {
+    const [sh, sm] = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at)).split(":").map(Number);
+    return sh * 60 + sm;
+  };
+  const at = guess + (h * 60 + min - minuteOf(guess)) * 60_000;
+  // A time the clocks jump over that night (2:30 when 2:00 becomes 3:00) is the moment just after the jump, never earlier.
+  return minuteOf(at) === h * 60 + min ? at : guess;
 }
 
 export function momentWords(at: number, timezone: string): string {
@@ -64,19 +63,18 @@ export function momentWords(at: number, timezone: string): string {
 
 // ── The gate ─────────────────────────────────────────────────────────────────────────────────────
 
-export type Route = "outside" | "test_provider" | "live_provider";
+export type Route = "outside" | "test_provider" | "live_provider" | "connect";
 
 /**
  * Whether a route may be used here. Outside payment (the Owner pays and records it) always may. The test
- * provider only where a deployment turns it on for development. The live provider never, until a provider,
- * a funding model and a separate release approval exist; setting PAY_RELEASE_LIVE alone does not open it.
+ * provider only where a deployment turns it on for development. The default live gate is closed. payRelease checks the company sender separately.
  */
 export function routeAllowed(route: Route): { ok: true } | { ok: false; words: string } {
   if (route === "outside") return { ok: true };
   if (route === "test_provider") return process.env.PAY_RELEASE_TEST_ADAPTER === "on" ? { ok: true } : { ok: false, words: "The test payout provider isn't turned on for this deployment. Record an outside payment instead." };
   return {
     ok: false,
-    words: "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and no provider is approved to pay your cleaners from your own account. Record an outside payment instead.",
+    words: "Sending pay through a provider isn't available. Selestial doesn't hold or move a company's money, and this company needs a configured Stripe Global Payouts account. Record an outside payment instead.",
   };
 }
 

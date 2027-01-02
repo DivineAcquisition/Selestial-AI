@@ -1,5 +1,5 @@
 /** Shared by the Convex tests. Kept outside convex/ so it is never bundled into a deployment. */
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../convex/lib/growth/policy";
 import { convexTest } from "convex-test";
 import type { FunctionReference } from "convex/server";
@@ -13,8 +13,13 @@ import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
 
-export function start() {
-  return convexTest(schema, modules);
+/** `limits`: refuse a call that reads or writes more than Convex allows in one (4,096 lookups and the rest). */
+export function start(limits = false) {
+  return limits ? convexTest({ schema, modules, transactionLimits: true }) : convexTest(schema, modules);
+}
+/** The same, held to what the real backend lets one step read, write and schedule: a step that asks for more fails whole. */
+export function startWithLimits() {
+  return start(true);
 }
 export type T = ReturnType<typeof start>;
 
@@ -156,6 +161,13 @@ export async function workTextsAllowed(as: ReturnType<T["withIdentity"]>, compan
     status: "granted",
     source: "onboarding",
     evidence: "Signed onboarding form.",
+  });
+}
+
+/** A company with no address of its own to email from, as one made before Selestial gave each its own at sign-up. */
+export async function withoutEmailAddress(t: T, companyId: Id<"companies">) {
+  await t.run(async (ctx) => {
+    for (const row of await ctx.db.query("emailSenders").withIndex("by_company", (q) => q.eq("companyId", companyId)).collect()) await ctx.db.patch(row._id, { status: "retired" });
   });
 }
 
@@ -312,4 +324,21 @@ export function workflowsOffByDefault() {
   onTestFinished(() => {
     delete process.env.WORKFLOWS_DEFAULT;
   });
+}
+
+/** The job is lost, the way production loses one: it was scheduled, and its machine stopped before it did anything. `name`: "file:function". */
+export async function loseJob(t: T, name: string): Promise<void> {
+  const lost = await t.run(async (ctx) => {
+    const rows = (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.state.kind === "pending" && row.name === name);
+    for (const row of rows) await ctx.scheduler.cancel(row._id);
+    return rows.length;
+  });
+  if (!lost) throw new Error(`${name} wasn't scheduled, so it can't be lost`);
+}
+
+/** `ms` passes, then the sweep for work whose job was lost looks (convex/stuckWork.ts), with everything it starts. Needs a fake clock. */
+export async function sweepAfter(t: T, ms: number): Promise<void> {
+  vi.setSystemTime(Date.now() + ms);
+  await t.mutation(internal.stuckWork.sweep, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
 }

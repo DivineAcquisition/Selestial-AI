@@ -72,6 +72,23 @@ export function DispatchView({ jobId, now, canOffer }: { jobId: Id<"jobs">; now:
                       </li>
                     ))}
                   </ul>
+                  {candidate.weighed ? (
+                    <details className="mt-1 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+                        {candidate.weighed.points} of 100 by your weights
+                      </summary>
+                      <ul className="mt-1 grid gap-0.5 leading-relaxed">
+                        {candidate.weighed.parts.map((part) => (
+                          <li key={part.key} className="flex justify-between gap-3">
+                            <span>{part.words}</span>
+                            <span className="shrink-0 tabular-nums">
+                              {part.points} of {part.weight}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
                   {canOffer && pay && view.staffing.open > 0 ? (
                     <Button
                       className="mt-2"
@@ -144,7 +161,7 @@ function DispatchSettingsForm({ settings, canEdit }: { settings: { offerWindowMi
     { key: "lookAheadDays", label: "Days ahead Dispatch looks", hint: "Visits further out wait until they come into view." },
   ];
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section className="rounded-2xl white-box">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3 sm:px-5">
         <AgentAvatar agent="dispatch" size="sm" />
         <h2 className="font-heading text-base tracking-tight text-strong">Dispatch</h2>

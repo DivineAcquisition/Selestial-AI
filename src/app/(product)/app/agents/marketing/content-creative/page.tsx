@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { CreativeStudio } from "@/components/app/creative/studio";
 
-export const metadata: Metadata = { title: "Creative Studio" };
+export const metadata: Metadata = { title: "Creative Studio · Marketing" };
 
 export default function Page() {
   return (

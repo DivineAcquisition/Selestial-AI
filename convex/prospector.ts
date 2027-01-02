@@ -3,7 +3,7 @@
  *
  * Onboarding is Prospector's own: general Selestial onboarding never authorizes outreach. The Owner confirms the
  * targets, the permission to write and the monthly credit limit here, and that confirmation starts one bounded
- * research batch. Everything after it is adjusted under Adjust strategy, where a change that widens targeting,
+ * research batch. Everything after it is adjusted in Prospector's Playbook, where a change that widens targeting,
  * spending or sending is previewed and confirmed by the Owner first.
  *
  * The first-email review (decision 7): the first email Prospector prepares waits for the Owner, who may edit it here
@@ -152,7 +152,7 @@ export const overview = companyQuery({
     if (!agent.ok) blockers.push({ key: agent.code, words: agent.reason });
     else if (!outreach.ok) blockers.push({ key: outreach.code, words: outreach.reason });
     if (batch?.status === "blocked" && batch.blockedReason) blockers.push({ key: "run", words: batch.blockedReason });
-    if (!inbox.ok && scheduled + following + awaitingApproval > 0) blockers.push({ key: "mailbox", words: inbox.words, href: "/app/settings/integrations" });
+    if (!inbox.ok && scheduled + following + awaitingApproval > 0) blockers.push({ key: "mailbox", words: inbox.words, href: "/app/settings/connected-apps" });
     const names = await serviceNames(ctx, ctx.companyId, row.serviceIds);
     // The first-email review (decision 7): nothing goes until the Owner approves one of Prospector's first emails.
     const review = await reviewState(ctx, ctx.companyId);
@@ -218,7 +218,7 @@ export const saveDraft = ownerMutation({
     requireWorkspace(ctx.company);
     const row = await settingsOf(ctx, ctx.companyId);
     if (!row) throw userError("Open Prospector's onboarding first.");
-    if (row.status === "active") throw userError("Prospector is already working. Change its strategy under Adjust strategy.");
+    if (row.status === "active") throw userError("Prospector is already working. Change its strategy in Prospector's Playbook.");
     const clean = await cleanStrategy(ctx, ctx.company, args);
     await ctx.db.patch(row._id, { ...clean, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees, status: "draft", updatedAt: Date.now() });
     return null;
@@ -275,7 +275,7 @@ export const confirm = ownerMutation({
   },
 });
 
-// ── Adjust strategy ───────────────────────────────────────────────────────────────────────────────────
+// ── Prospector's Playbook ───────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Changes the strategy. A change that only narrows or keeps applies at once, by an Owner or a manager. A change

@@ -8,7 +8,7 @@ reads carry a little more: `salesInquiries.overview` (`bookedThisWeek`, each boo
 | Page | Answers | Behind it |
 | --- | --- | --- |
 | `/app/agents/sales` | What was booked in the last 7 days, as tickets, and who needs a person | A held reply opens in its line to read, edit and decide. Doors: Pipeline, Follow-ups, Conversations, Last 30 days, What Sales did, Set up. The chat is on the page. `?view=operations` shows the same home inside Overview, Activity, Performance and Controls |
-| `.../pipeline` | How much is waiting on a yes | Four stages in color. A card opens the customer; its menu has Book, Proposal, Take over and every move. Doors: Find a deal, Last 30 days, Lost. On a phone, one stage at a time |
+| `.../pipeline` | How much is waiting on a yes | Homes and commercial work, a toggle apart, each with its own stages in color (03-pipelines.md). A card opens the customer; its menu has Book, Proposal, Take over and every move open to a person. Doors: Find a deal, Last 30 days, Lost. On a phone, one stage at a time |
 | `.../pipeline?open=` | Where one customer stands, the price, and what to press next | Conversation, Quote, Booking, What Sales knows, Reminders and history. It takes the page; Pipeline leads back |
 | `.../internal-booking` | Who's calling | A search by name, number or address starts their booking. Started bookings show which of Who, What, When and Pay are filled in, and what is missing |
 | `.../book/[draftId]` | One question at a time | See below |
@@ -28,10 +28,14 @@ the summary says is still needed links to its step, and Back goes to the step be
 Moving on is never blocked: the summary says what is left, and the server decides what may be sent.
 
 Days and times to press are the company's open days and hours. They are not a promise of a crew: the capacity check under them is.
+The day, time and arrival window are chosen in one card: a month, the chosen day's times beside it, and the window under both. Today offers only the times still ahead on
+the company's clock. Pressing what is chosen clears it.
+For recurring service the first day also decides the day it repeats on (`cadenceFrom`); only more days in a week, or a month's other
+visit, are asked apart. A draft saved with the two apart says so and offers to put it right.
 
 ## Shared pieces (`src/components/app/sales/look.tsx`)
 
-`Mark` (a home is a circle, a business a square), `Ticket` (a priced or booked job) and `Parts` (how far along, in named parts).
+`Mark` (a home is a circle, a business a square), `Ticket` (a priced or booked job, on glass when booked) and `Parts` (how far along, in named parts).
 
 ## Checks
 

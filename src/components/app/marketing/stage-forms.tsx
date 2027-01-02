@@ -154,8 +154,8 @@ function StageShell({ children, dirty, busy, error, saved, onSave, canEdit, lock
       {problems.length ? (
         <ul className="grid gap-1.5" aria-label="What this stage still needs">
           {problems.map((p) => (
-            <li key={p.words} className={cn("flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm", p.level === "block" ? "bg-warning/10 text-strong" : "bg-muted/60 text-muted-foreground")}>
-              <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", p.level === "block" ? "text-warning-foreground" : "text-muted-foreground")} aria-hidden />
+            <li key={p.words} className={cn("flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm", p.level === "block" ? "bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "bg-muted/60 text-muted-foreground")}>
+              <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", p.level === "block" ? "text-brand-300" : "text-muted-foreground")} aria-hidden />
               <span>
                 <span className="font-medium">{p.level === "block" ? "Needed before approval: " : "Worth checking: "}</span>
                 {p.words}
@@ -375,7 +375,7 @@ function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: 
   const { companyId } = useCompany();
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
   const assets = library.results as LibraryAsset[];
-  if (library.status === "LoadingFirstPage") return <p className="text-sm text-muted-foreground">Loading Creative Studio…</p>;
+  if (library.status === "LoadingFirstPage") return <p data-loading className="text-sm text-muted-foreground">Loading Creative Studio…</p>;
   const pick = (next: string[]) => onChange(next, assets.find((asset) => asset.assetId === next[0]) ?? null);
   return (
     <ul className="grid grid-cols-2 gap-3 @3xl/main:grid-cols-3">
@@ -431,7 +431,7 @@ export function CreativeStage(props: StageProps) {
   const form = v.leadForm ?? { intro: "", questions: [], privacyUrl: "", thankYou: "" };
   return (
     <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={s.submit}>
-      {!channel ? <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">Choose a channel first: what the ad needs depends on where it runs.</p> : null}
+      {!channel ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Choose a channel first: what the ad needs depends on where it runs.</p> : null}
       {channel === "google_lsa" ? <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">Local Services Ads have no copy to write. Google builds them from your business profile, reviews and verification.</p> : null}
       {meta || channel === "organic" ? (
         <>

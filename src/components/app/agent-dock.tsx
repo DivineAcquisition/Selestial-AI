@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,6 +7,7 @@ import { useChat } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { ChatIcon } from "@/components/icons";
 import { chatLink, isAgent, isChatPath } from "@/lib/app/chat/links";
+import { useFrameRead } from "@/lib/app/frame-read";
 import type { Agent } from "../../../convex/lib/statuses";
 import { api } from "../../../convex/_generated/api";
 
@@ -27,7 +27,8 @@ export function AgentChatDock() {
   const { support, hrefFor, page, drafts } = useChat();
   const pathname = usePathname() ?? "";
   const hidden = !role || support || Boolean(limited) || isChatPath(pathname);
-  const unread = useQuery(api.agentChat.unread, hidden ? "skip" : { companyId });
+  // On every page, for a dot. A count that couldn't be read leaves the dot off; it never takes the page with it.
+  const unread = useFrameRead(api.agentChat.unread, hidden ? "skip" : { companyId });
   if (hidden) return null;
   const here = agentForPath(pathname);
   // From an agent's page, that agent. Anywhere else, what is new is in the list; with nothing new, a new conversation.

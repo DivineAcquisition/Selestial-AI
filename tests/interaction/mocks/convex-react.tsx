@@ -30,7 +30,9 @@ const answer = (ref: Ref, args?: unknown) => {
     const asked = (w.__unanswered ??= []);
     if (!asked.includes(name)) asked.push(name);
   }
-  return w.__answers?.[name];
+  const found = w.__answers?.[name];
+  // An answer that depends on what was asked (one record of several) is a function of the arguments.
+  return typeof found === "function" ? (found as (args: unknown) => unknown)(args) : found;
 };
 
 /** window.__ConvexError: what the server throws when it refuses, for an __afterCall that refuses. */
@@ -84,15 +86,17 @@ export function useAction(ref: Ref) {
   return callFor(ref);
 }
 export function usePaginatedQuery(ref: Ref, args?: unknown) {
-  const results = args === "skip" ? [] : ((answer(ref) as unknown[] | undefined) ?? []);
+  const results = args === "skip" ? [] : ((answer(ref, args) as unknown[] | undefined) ?? []);
   return { results, status: "Exhausted" as const, isLoading: false, loadMore: () => undefined };
 }
 export function useConvex() {
-  return { query: async (ref: Ref) => answer(ref), mutation: (ref: Ref, args: unknown) => call(ref)(args), action: (ref: Ref, args: unknown) => call(ref)(args) };
+  return { query: async (ref: Ref, args?: unknown) => answer(ref, args), mutation: (ref: Ref, args: unknown) => call(ref)(args), action: (ref: Ref, args: unknown) => call(ref)(args) };
 }
 export function useConvexAuth() {
   return { isLoading: false, isAuthenticated: true };
 }
+/** The cleaner pages make their own client. Nothing here connects anywhere. */
+export class ConvexReactClient {}
 export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }

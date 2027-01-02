@@ -247,6 +247,7 @@ export const jobberTables = {
     .index("by_company_status", ["companyId", "status", "updatedAt"])
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_record_status", ["record.recordId", "status"])
+    .index("by_status_updated", ["status", "updatedAt"])
     .index("by_connection_status", ["connectionId", "status"])
     /** Everything prepared for one client: erasing the client stops and blanks it (convex/lib/trust/erase.ts). */
     .index("by_company_customer", ["companyId", "customerId"]),
@@ -279,6 +280,8 @@ export const jobberTables = {
         done: v.boolean(),
         fetched: v.number(),
         problem: v.optional(v.string()),
+        /** It ended before its last page: the rest of this record type was not read. */
+        stopped: v.optional(v.boolean()),
       }),
     ),
     /** Work and quotes from before this are left out (12 months, the Owner's decision). Upcoming work is all read. */

@@ -5,7 +5,7 @@
 component behavior are tested against simulated providers. No email went through a real provider, and the screen
 has not been exercised in a signed-in browser.
 
-Where: Recruiter › Hiring setup › Roles (`/app/agents/recruiter/hiring-setup#roles`), above the existing Hiring needs
+Where: Recruiter › Hiring setup › Roles (`/app/agents/recruiter/playbook#roles`), above the existing Hiring needs
 list. The Owner edits and the Manager reads. Pay amounts are not set here; they stay with Hiring setup's pay approval.
 
 ## One role definition

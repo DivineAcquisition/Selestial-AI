@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { AgreementGuard } from "@/components/app/agreements/guard";
-import { TemplateEditor } from "@/components/app/agreements/templates";
+import { TemplateEditor } from "@/components/app/agreements/template";
 
 export const metadata: Metadata = { title: "Template" };
 

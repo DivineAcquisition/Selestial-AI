@@ -1,5 +1,5 @@
 /**
- * Settings → Plan & Usage → Usage: how much was used, what used it, what it delivered, and what happens
+ * Settings → Plan & usage → Usage: how much was used, what used it, what it delivered, and what happens
  * at zero. Balances come from Autumn (the copy billing sync keeps); the work behind each charge comes from
  * Selestial's execution records. The Owner only: these are company-wide spending details.
  *
@@ -8,6 +8,7 @@
  */
 import { v } from "convex/values";
 
+import { roomFor } from "./lib/aiBudget/ledger";
 import type { Doc, Id } from "./_generated/dataModel";
 import { REGISTRY } from "./lib/ai/registry";
 import { accountFor, billingState, BLOCK_WORDS, pricing, verifiedPlan } from "./lib/billing/access";
@@ -135,6 +136,8 @@ export const usage = ownerQuery({
       purchased: credits ? { granted: credits.purchased.granted, remaining: credits.purchased.remaining, expiresAt: credits.purchased.expiresAt } : null,
       plan,
       zero: credits !== null && !updating && credits.remaining <= 0,
+      /** The month's AI work, which credits don't add to (lib/aiBudget). Said in words, never as an amount. */
+      aiWork: await roomFor(ctx, ctx.companyId, now),
     };
 
     // ── 2. Usage over time: completed, charged work per day ──

@@ -129,15 +129,13 @@ describe("the free resources", () => {
 describe("the checklists", () => {
   it("are the product's own starting scopes, with a finish line for every task", () => {
     const used = new Set<string>();
-    for (const [index, template] of ["res-standard", "res-deep", "res-move", "str-turnover"].entries()) {
+    for (const [index, template] of ["res-standard", "res-deep", "res-move", "str-turnover", "com-office", "com-retail", "com-common"].entries()) {
       const spec = TEMPLATES.find((row) => row.id === template)!.spec;
       const tasks = CHECKLISTS[index].rooms.flatMap((room) => room.tasks);
       expect(tasks.map((task) => task.label)).toEqual(spec.included.map((item) => item.label));
       expect(CHECKLISTS[index].notIncluded).toEqual(spec.excluded);
-      for (const task of tasks) {
-        expect(task.done, task.label).toMatch(/\.$/);
-        used.add(task.label);
-      }
+      for (const task of tasks) expect(task.done, task.label).toMatch(/\.$/);
+      for (const item of spec.included) used.add(`${item.section}: ${item.label}` in DONE ? `${item.section}: ${item.label}` : item.label);
       expect(new Set(tasks.map((task) => task.id)).size).toBe(tasks.length);
     }
     expect(Object.keys(DONE).filter((label) => !used.has(label))).toEqual([]);

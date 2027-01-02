@@ -39,10 +39,10 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
     moveFocus.current = false;
     title.current?.focus();
   }, [open, applied]);
-  if (preview === undefined) return <div className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Checking this fix…</div>;
+  if (preview === undefined) return <div data-loading className="rounded-xl white-box p-3 text-sm text-muted-foreground">Checking this fix…</div>;
   if (!open && !applied) {
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl white-box p-3">
         <Wrench className="size-4 shrink-0 text-brand-300" aria-hidden />
         <span className="min-w-0 flex-1 text-sm font-medium text-strong">{preview.title}</span>
         {preview.state === "ready" ? null : <span className="text-xs text-muted-foreground">{preview.state === "not_allowed" ? "Needs someone else" : "Nothing to do"}</span>}
@@ -64,7 +64,7 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
     );
   }
   return (
-    <section id={bodyId} className={cn("grid gap-3 rounded-xl border bg-card p-3", preview.state === "ready" && !applied ? "border-brand-500/30" : "border-border")} aria-label={`Fix: ${preview.title}`}>
+    <section id={bodyId} className={cn("grid gap-3 rounded-xl white-box p-3", preview.state === "ready" && !applied ? "border-brand-500/30" : "")} aria-label={`Fix: ${preview.title}`}>
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-300" aria-hidden>
           <Wrench className="size-3.5" />
@@ -220,7 +220,7 @@ export function OpenIssues({ companyId, compact = false }: { companyId: Id<"comp
           <h3 className="text-sm font-semibold text-strong">Open issues</h3>
           <ul className="grid gap-2">
             {issues.open.slice(0, compact ? 3 : 8).map((issue) => (
-              <li key={issue.id} className={cn("grid gap-1 rounded-xl border bg-card p-3", issue.tone === "action" ? "border-warning/35" : "border-border")}>
+              <li key={issue.id} className={cn("grid gap-1 rounded-xl white-box p-3", issue.tone === "action" ? "border-brand-500/35" : "")}>
                 <span className="text-sm font-medium text-strong">{issue.title}</span>
                 <span className="text-xs text-muted-foreground">{issue.affected}</span>
                 <span className="text-xs text-strong">

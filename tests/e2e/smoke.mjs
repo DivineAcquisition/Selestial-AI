@@ -36,7 +36,7 @@ const visible = (html) =>
     .replace(/\s+/g, " ");
 
 // Public pages answer.
-for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/resources", "/resources/house-cleaning-price-calculator", "/resources/cleaning-checklists", "/resources/cleaner-call-out-plan", "/resources/commercial-cleaning-bid-calculator", "/resources/cleaner-interview-questions", "/resources/cleaning-quote-follow-up", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
+for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/resources", "/resources/house-cleaning-price-calculator", "/resources/cleaning-checklists", "/resources/cleaner-call-out-plan", "/resources/commercial-cleaning-bid-calculator", "/resources/cleaner-interview-questions", "/resources/cleaning-quote-follow-up", "/resources/cleaning-service-agreement", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
   const page = await get(path);
   check(`GET ${path} answers`, page.status === 200, `status ${page.status}`);
 }
@@ -54,7 +54,7 @@ for (const [where, page] of [["home", home], ["pricing", pricing]]) {
   // The Owner's decision of December 25, 2026: 7 days, on Launch and Operate, and no other length anywhere.
   check(`${where}: no trial but the 7-day one is promised`, !/\b(?!7\b)\d+[- ]days? (free|trial)|fourteen-day trial/i.test(page));
   // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
-  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
+  check(`${where}: the early-user offer is stated in full`, !page.includes("$249") || (/\$249\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
   check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));
   check(`${where}: Team Coordinator is not sold`, !/Team Coordinator/.test(page));
 }

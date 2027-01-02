@@ -14,11 +14,12 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { highLevelAccess, markReconnect } from "./highlevel";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { normalAddress } from "./lib/compliance/recipients";
-import { conversationAt, highlevelEmailRoute } from "./lib/quo/route";
+import { normalAddress, recipientsAt } from "./lib/compliance/recipients";
+import { conversationAt, highlevelEmailRoute, salesStepsBack } from "./lib/quo/route";
 import { recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { MESSAGE_CHANGES } from "./lib/statuses";
+import { fateKnown } from "./messaging";
 
 const WINDOW_BEFORE_MS = 30_000;
 const WINDOW_AFTER_MS = 2 * 60_000;
@@ -58,6 +59,28 @@ export const ourIds = internalQuery({
   },
 });
 
+/** The name to add someone under in HighLevel: the one person on record with the number, or none. */
+export const nameFor = internalQuery({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args): Promise<string | null> => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message?.to) return null;
+    const people = await recipientsAt(ctx, message.companyId, "sms", message.to);
+    return people.length === 1 ? people[0].name.trim().slice(0, 100) || null : null;
+  },
+});
+
+/** HighLevel named the person a text is going to: kept with the conversation, so it is asked once. */
+export const contactKnown = internalMutation({
+  args: { messageId: v.id("messages"), contactId: v.string() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    const conversation = message?.to ? await conversationAt(ctx, message.companyId, message.to) : null;
+    if (conversation?.provider === "highlevel" && !conversation.highlevelContactId) await ctx.db.patch(conversation._id, { highlevelContactId: args.contactId });
+    return null;
+  },
+});
+
 /** A person (or an unknown sender) texted this person from HighLevel: agents step back from the conversation. */
 export const externalSeen = internalMutation({
   args: { messageId: v.id("messages"), highlevelMessageId: v.optional(v.string()) },
@@ -69,6 +92,7 @@ export const externalSeen = internalMutation({
     const now = Date.now();
     if (conversation.owner.kind !== "member") await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: EXTERNAL_REASON, ownerChangedAt: now, lastExternalAt: now });
     else await ctx.db.patch(conversation._id, { lastExternalAt: now });
+    await salesStepsBack(ctx, message.companyId, message.to);
     await recordEvent(ctx, { companyId: message.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "companies", id: message.companyId } });
     return null;
   },
@@ -83,7 +107,7 @@ export const afterSend = internalMutation({
     const where = await sentWhere(ctx, message);
     if (!where) return null;
     const { connection, conversation } = where;
-    if (conversation && args.conversationId && !conversation.providerConversationId) await ctx.db.patch(conversation._id, { providerConversationId: args.conversationId });
+    if (conversation) await ctx.db.patch(conversation._id, { lastOutboundAt: Date.now(), ...(args.conversationId && !conversation.providerConversationId ? { providerConversationId: args.conversationId } : {}) });
     const seen = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", args.highlevelMessageId)).first();
     if (seen) {
       // The webhook beat the send's answer: it is Selestial's, whatever it was first taken for.
@@ -192,6 +216,7 @@ export const settleReconciled = internalMutation({
       const row = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", where.connection._id).eq("messageId", args.highlevelMessageId)).first();
       if (row && row.origin !== "selestial") await ctx.db.patch(row._id, { origin: "selestial", processing: "skipped" });
     }
+    await fateKnown(ctx, message._id);
     return null;
   },
 });
@@ -203,6 +228,7 @@ export const notSent = internalMutation({
     if (!message || message.status !== "unconfirmed") return null;
     await ctx.db.patch(message._id, { status: "not_sent", problem: "Checked with HighLevel: the conversation has no record of this text, so it wasn't sent. It isn't sent again on its own; a person can send it if it's still needed." });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.not_sent", actor: SYSTEM, subject: { table: "companies", id: message.companyId }, data: { messageId: message._id, reason: "reconciled_absent" } });
+    await fateKnown(ctx, message._id);
     return null;
   },
 });

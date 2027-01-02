@@ -11,8 +11,8 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
 import { QuestionHeading } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
+import { Loading } from "@/components/app/load-problem";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
-import { useDetail } from "@/components/app/detail-panel";
 import { TextInput } from "@/components/app/form";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
@@ -80,7 +80,6 @@ export function RecruiterOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const router = useRouter();
-  const open = useDetail();
   const overview = useQuery(api.recruiter.overview, { companyId });
   const overviewRow = overview;
   const applications = useQuery(api.applications.list, { companyId });
@@ -106,8 +105,9 @@ export function RecruiterOverviewScreen() {
       tools={[
         { label: "Applicants", href: "/app/agents/recruiter/applicants" },
         { label: "Interviews", href: "/app/agents/recruiter/interviews" },
+        { label: "Staffing requests", href: "/app/agents/recruiter/staffing" },
         { label: "Application forms", href: "/app/agents/recruiter/forms" },
-        { label: "Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
+        { label: "Hiring setup", href: "/app/agents/recruiter/playbook" },
         ...(role !== "office" ? [{ label: "Guided setup", href: "/app/agents/recruiter/setup" }] : []),
       ]}
       overview={overview}
@@ -115,10 +115,12 @@ export function RecruiterOverviewScreen() {
   );
   if (!overview || !applications || !findings) {
     return page(
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <Skeleton className="h-40 rounded-2xl" />
-        <Skeleton className="h-72 rounded-2xl" />
-      </div>,
+      <Loading title="Recruiter’s work didn’t load.">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+          <Skeleton className="h-40 rounded-2xl" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
+      </Loading>,
       overview ? (overview.paused ? { label: "Paused", tone: "attention" } : { label: "On", tone: "done" }) : null,
     );
   }
@@ -151,10 +153,10 @@ export function RecruiterOverviewScreen() {
             <p className="text-sm text-muted-foreground">Waiting for the first read of the hiring inbox</p>
           ) : null}
           {!overview.inboxConnected || broken ? (
-            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
-              <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
+            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+              <TriangleAlert className="size-4 text-brand-300" aria-hidden />
               {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
-              <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />} className="max-sm:h-11">
+              <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/playbook#inbox" />} className="max-sm:h-11">
                 {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}
               </Button>
             </p>
@@ -203,13 +205,13 @@ export function RecruiterOverviewScreen() {
                   const due = until(row.dueAt, now);
                   return (
                     <li key={row.taskId}>
-                      <button type="button" onClick={() => open({ kind: "task", id: row.taskId })} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                      <Link href={`/app/agents/recruiter/staffing?task=${row.taskId}`} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                         <span className="font-medium text-strong">
                           {row.title} {row.kind === "urgent_hire" ? <Badge variant="error" size="sm">Urgent</Badge> : null}
                         </span>
                         {row.what ? <span className="text-xs text-muted-foreground">{row.what}</span> : null}
                         <span className={cn("text-xs", due.late ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Due {whenLabel(row.dueAt, now, timezone)} · {due.text}</span>
-                      </button>
+                      </Link>
                     </li>
                   );
                 })}

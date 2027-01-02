@@ -101,7 +101,7 @@ describe("Agreements in Company Chat", () => {
     const [started] = await resultsOf(s, "start_agreement");
     expect(started.status).toBe("done");
     const data = started.data as { prefilledFromCompanyRecords: { key: string; source: string }[]; nextQuestions: { key: string }[] };
-    expect(data.prefilledFromCompanyRecords.map((f: { key: string; source: string }) => [f.key, f.source])).toEqual(expect.arrayContaining([["counterpartyName", "Customer record: Dana Whitfield"], ["serviceAddress", "Property record: 12 Elm St"]]));
+    expect(data.prefilledFromCompanyRecords.map((f: { key: string; source: string }) => [f.key, f.source])).toEqual(expect.arrayContaining([["counterpartyName", "Client record: Dana Whitfield"], ["serviceAddress", "Property record: 12 Elm St"]]));
     expect(data.nextQuestions.length).toBeLessThanOrEqual(3);
     expect(data.nextQuestions.map((q: { key: string }) => q.key)).not.toContain("counterpartyName");
     // The model was told how to run intake and offered the tools.
@@ -205,7 +205,7 @@ describe("Agreements in Company Chat", () => {
     const id2 = await ask(s, s.as, "Send the scope for signature.");
     step = stepsOf(await thread(s, s.as, id2)).find((x) => x.tool === "send_agreement_for_signature")!;
     expect(step.status).toBe("refused");
-    expect(step.summary).toMatch(/Signing links aren't set up/);
+    expect(step.summary).toMatch(/hasn't turned on signing links/);
   });
 
   it("expires an approval whose agreement changed after the preview", async () => {

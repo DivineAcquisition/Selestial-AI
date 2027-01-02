@@ -18,7 +18,7 @@ import { applyTemplate, createWorker, ENGAGEMENT_WORDS, STATUS_WORDS } from "./l
 import { companyCleaners, companyFacts, DIRECTORY_CAP, initialsOf, readinessOf } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
 import { whoIsFree } from "./lib/cleaners/free";
-import { commitmentsBetween, companyTime, nameCommitments } from "./lib/cleaners/schedule";
+import { commitmentsBetween, companyTime, nameClients, nameCommitments } from "./lib/cleaners/schedule";
 import { dayAnswer } from "./lib/cleaners/week";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { userError } from "./lib/errors";
@@ -85,6 +85,18 @@ export const directory = companyQuery({
       const crew = await ctx.db.get(row.crewId);
       if (crew && crew.status === "active") crews.set(row.crewId, crew);
     }
+    const crewsOf = new Map<string, { crewId: Id<"crews">; name: string; role: Doc<"crewMemberships">["role"]; kind: Doc<"crews">["kind"] }[]>();
+    for (const row of memberships) {
+      const crew = crews.get(row.crewId);
+      if (!crew) continue;
+      const list = crewsOf.get(row.cleanerId) ?? [];
+      list.push({ crewId: row.crewId, name: crew.name, role: row.role, kind: crew.kind });
+      crewsOf.set(row.cleanerId, list);
+    }
+    const claimsOf = new Map<string, number>();
+    for (const row of claims) claimsOf.set(row.cleanerId, (claimsOf.get(row.cleanerId) ?? 0) + 1);
+    const photos = new Map<string, string | null>();
+    await Promise.all(cleaners.map(async (cleaner) => photos.set(cleaner._id, await photoUrl(ctx, cleaner))));
     const subcontractors = await ctx.db
       .query("subcontractors")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId))
@@ -123,6 +135,9 @@ export const directory = companyQuery({
         if (row.status === "open") entry(row.cleanerId).openDisputes += 1;
       }
     }
+    // Each cleaner's next visit is named below. Read together: one after another, 400 cleaners waited a second for it.
+    const nextClients = new Set([...commitments.values()].flatMap((held) => held.filter((row) => row.status === "accepted" && row.endsAt > now).sort((a, b) => a.startsAt - b.startsAt).slice(0, 1)).flatMap((row) => (row.unnamed ? [row.unnamed.customerId] : [])));
+    await nameClients(ctx, nextClients, customerNames);
     const attention: AttentionItem[] = [];
     const rows = [];
     for (const cleaner of cleaners) {
@@ -140,7 +155,7 @@ export const directory = companyQuery({
         readiness: ready,
         weeklyWindows: windows.length,
         conflicts,
-        skillClaims: claims.filter((row) => row.cleanerId === cleaner._id).length,
+        skillClaims: claimsOf.get(cleaner._id) ?? 0,
         now,
         timezone: tz,
         settings,
@@ -165,7 +180,7 @@ export const directory = companyQuery({
         cleanerId: cleaner._id,
         name: cleaner.name,
         initials: initialsOf(cleaner.name),
-        photoUrl: await photoUrl(ctx, cleaner),
+        photoUrl: photos.get(cleaner._id) ?? null,
         engagement: cleaner.engagement,
         engagementWords: ENGAGEMENT_WORDS[cleaner.engagement],
         subcontractor: cleaner.subcontractorId ? { id: cleaner.subcontractorId, name: subName.get(cleaner.subcontractorId) ?? "Subcontractor" } : null,
@@ -176,7 +191,7 @@ export const directory = companyQuery({
         stage: firstOpen ? { key: firstOpen.key, label: firstOpen.label } : null,
         serviceAreas: cleaner.serviceAreas,
         skills: cleaner.skills,
-        crews: memberships.filter((row) => row.cleanerId === cleaner._id && crews.has(row.crewId)).map((row) => ({ crewId: row.crewId, name: crews.get(row.crewId)!.name, role: row.role, kind: crews.get(row.crewId)!.kind })),
+        crews: crewsOf.get(cleaner._id) ?? [],
         week: weekSummary(windows),
         next: next ? { jobId: next.jobId, startsAt: next.startsAt, label: next.label } : null,
         offersWaiting: offered,
@@ -184,7 +199,7 @@ export const directory = companyQuery({
         attention: items.length,
         hasPhone: Boolean(cleaner.phone),
         /** Something is open that they do themselves, so a reminder has something to say. Sending checks again. */
-        remindable: isManager(ctx.role) && (cleaner.status === "onboarding" || cleaner.status === "ready") && Boolean(cleaner.phone || cleaner.email) && ready.requirements.some((view) => !view.met && view.cleanerCompletes && (view.state === "not_started" || view.state === "needs_changes" || view.state === "expired")),
+        remindable: isManager(ctx.role) && !cleaner.migration?.held && (cleaner.status === "onboarding" || cleaner.status === "ready") && Boolean(cleaner.phone || cleaner.email) && ready.requirements.some((view) => !view.met && view.cleanerCompletes && (view.state === "not_started" || view.state === "needs_changes" || view.state === "expired")),
         createdAt: cleaner.createdAt,
       });
     }
@@ -238,6 +253,8 @@ export const week = companyQuery({
       minutes.set(key, known);
       return known;
     };
+    const photos = new Map<string, string | null>();
+    await Promise.all(cleaners.map(async (cleaner) => photos.set(cleaner._id, await photoUrl(ctx, cleaner))));
     const rows = [];
     for (const cleaner of cleaners) {
       const windows = (facts.windows.get(cleaner._id) ?? []).map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute }));
@@ -253,7 +270,7 @@ export const week = companyQuery({
         cleanerId: cleaner._id,
         name: cleaner.name,
         initials: initialsOf(cleaner.name),
-        photoUrl: await photoUrl(ctx, cleaner),
+        photoUrl: photos.get(cleaner._id) ?? null,
         ready: ready.eligible,
         days: weekdays.map((weekday, index) =>
           dayAnswer({

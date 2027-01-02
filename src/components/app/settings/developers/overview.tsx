@@ -98,8 +98,8 @@ function Invitation({ data }: { data: Overview }) {
               </div>
             </div>
           ) : status === "suspended" ? (
-            <div role="status" className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/8 p-4">
-              <Lock aria-hidden className="mt-0.5 size-5 shrink-0 text-warning-foreground" />
+            <div role="status" className="flex items-start gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4">
+              <Lock aria-hidden className="mt-0.5 size-5 shrink-0 text-brand-300" />
               <div className="grid gap-1">
                 <p className="font-medium text-strong">Selestial has paused developer access for this company.</p>
                 <p className="text-muted-foreground">
@@ -273,7 +273,7 @@ function ConnectionCard({ connection, scopes, timezone }: { connection: Connecti
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   return (
-    <li className="grid content-start gap-3 rounded-2xl border border-border bg-card p-4">
+    <li className="grid content-start gap-3 rounded-2xl white-box p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2.5">
           <span aria-hidden className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 ring-1 ring-brand-500/20">
@@ -290,7 +290,7 @@ function ConnectionCard({ connection, scopes, timezone }: { connection: Connecti
         {connection.problem ? <StatusDot tone="attention">Not working</StatusDot> : <StatusDot tone="good">Working</StatusDot>}
       </div>
       {connection.problem ? (
-        <p role="status" className="rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-sm text-strong">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {connection.problem}
         </p>
       ) : null}

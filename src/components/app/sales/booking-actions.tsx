@@ -35,7 +35,7 @@ export function ActionCard({ title, creates, pending, children }: { title: strin
 }
 
 export function BookingActions({ n, data, working, setBody, summary, flush, revision, saving, children }: { n: number; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; flush: () => Promise<void>; revision: () => number; saving: boolean; children?: React.ReactNode }) {
-  const { companyId } = useCompany();
+  const { companyId, timezone } = useCompany();
   const saveQuote = useMutation(api.sales.saveQuoteFromDraft);
   const request = useMutation(api.bookings.request);
   const confirmNow = useMutation(api.bookings.confirmNow);
@@ -86,7 +86,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
             onClick={() =>
               run(async () => {
                 const result = await saveQuote({ companyId, draftId: data.draft._id, revision: revision() });
-                return `Quote saved. It's held until ${new Date(result.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.`;
+                return `Quote saved. It's held until ${new Date(result.expiresAt).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric" })}.`;
               })
             }
           >
@@ -244,7 +244,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
         </div>
       ) : null}
       {done ? (
-        <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {done}
         </p>
       ) : null}

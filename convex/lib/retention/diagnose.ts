@@ -14,6 +14,8 @@
  * always (the permission catalog's person-only list).
  */
 
+import { noSpend } from "../aiBudget/paid";
+import { straightQuotes } from "../text";
 import type { Doc } from "../../_generated/dataModel";
 import { REGISTRY } from "../ai/registry";
 import { areasIn, cleanAreas, seriousReason } from "./cases";
@@ -46,7 +48,8 @@ const BILLING = /\b(charg\w*|invoice\w*|bill(?:ed|ing)?|overcharg\w*|refund\w*|p
 
 /** The customer's words, read by rule: which areas they name and what kind of problem they describe. */
 export function readWords(words: string | undefined): { areas: string[]; scheduling: boolean; billing: boolean } {
-  return { areas: areasIn(words), scheduling: SCHEDULING.test(words ?? ""), billing: BILLING.test(words ?? "") };
+  const plain = straightQuotes(words ?? "");
+  return { areas: areasIn(words), scheduling: SCHEDULING.test(plain), billing: BILLING.test(plain) };
 }
 
 /**
@@ -172,7 +175,7 @@ const SCHEMA = {
  * meter's, and the settings the client is built from. Real cases always take the direct route.
  */
 export function claudeReader(apiKey: string, meter?: UsageMeter, transport?: { fetch?: typeof fetch; env?: Record<string, string | undefined> }): RetentionModel {
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: transport?.fetch ?? meter?.fetch }, transport?.env);
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: transport?.fetch ?? meter?.fetch, spend: meter?.spend ?? noSpend }, transport?.env);
   return {
     name: "claude",
     async read(words) {

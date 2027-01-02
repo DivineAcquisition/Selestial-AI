@@ -7,6 +7,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { dayOf } from "../email/templates/shared";
 import { AGENT_PROFILES } from "../departments";
+import { keptCents } from "../finance/invoiceState";
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -58,7 +59,7 @@ export async function weeklyDigestData(ctx: MutationCtx, company: Doc<"companies
     weekEnd: weekEnd - 1,
     visitsDone: jobs.filter((j) => j.status === "completed").length,
     visitsCancelled: jobs.filter((j) => j.status === "cancelled").length,
-    paidCents: payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + p.amountCents, 0),
+    paidCents: payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + keptCents(p), 0),
     decisionsMade: decided.length,
     waiting,
     sections: [
@@ -121,7 +122,7 @@ async function highlevelWeek(ctx: MutationCtx, company: Doc<"companies">, weekSt
   return {
     heading: "HighLevel",
     summary: lines.length ? lines.join(" ") : undefined,
-    items: waiting.length ? [{ label: `${plural(waiting.length, "contact matches", "contacts match")}${waiting.length === 100 ? " or more" : ""} no one yet`, detail: "Their messages wait until you say who they are", path: "/app/settings/integrations/highlevel" }] : [],
+    items: waiting.length ? [{ label: `${plural(waiting.length, "contact matches", "contacts match")}${waiting.length === 100 ? " or more" : ""} no one yet`, detail: "Their messages wait until you say who they are", path: "/app/settings/connected-apps/highlevel" }] : [],
     empty: "Nothing came in through HighLevel this week.",
   };
 }

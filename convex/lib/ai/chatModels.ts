@@ -39,8 +39,9 @@ export type ChatModelOption = {
 };
 
 /**
- * Every listed model reads what a person uploads: PDFs, images and text files. Text files travel as
- * text; images and PDFs as files. OpenAI, Gemini and Grok read PDFs natively. DeepSeek and Kimi take
+ * Every listed model can read what a person uploads: PDFs, images and text files. Text files travel as
+ * text. Images and PDFs go to Claude's models only (readsFiles), because no other maker publishes the most one can
+ * cost; a message with one is answered by Claude, and says so. OpenAI, Gemini and Grok read PDFs natively. DeepSeek and Kimi take
  * images but not PDFs, so OpenRouter's own text extraction ("pdf-text", which sends nothing to another
  * company) reads a PDF's text layer for them.
  */
@@ -60,15 +61,18 @@ export const CHAT_MODELS: readonly ChatModelOption[] = [
   { key: "claude-opus", label: "Claude Opus 5.5", maker: "anthropic", route: "anthropic", entry: REGISTRY.reasoning.primary, cost: "Higher cost", bestFor: "Best for hard problems, planning and long documents." },
   { key: "claude-haiku", label: "Claude Haiku 5.5", maker: "anthropic", route: "anthropic", entry: { ...REGISTRY.classify.primary, timeoutMs: 120_000 }, cost: "Low cost", bestFor: "Best for quick answers and simple lookups." },
   { key: "gpt-6.1-sol", label: "GPT-6.1 Sol", maker: "openai", route: "openrouter", entry: via("openai/gpt-6.1-sol", 2, 10), cost: "Moderate cost", bestFor: "Best for writing, analysis and general questions." },
-  { key: "gemini-3.8-flash", label: "Gemini 3.8 Flash", maker: "google", route: "openrouter", entry: via("google/gemini-3.8-flash", 0.825, 4.125), cost: "Low to moderate cost", bestFor: "Best for fast answers over long files and photos." },
+  { key: "gemini-3.8-flash", label: "Gemini 3.8 Flash", maker: "google", route: "openrouter", entry: via("google/gemini-3.8-flash", 1.65, 8.25), cost: "Low to moderate cost", bestFor: "Best for fast answers over long files and photos." },
   { key: "grok-4.7", label: "Grok 4.7", maker: "xai", route: "openrouter", entry: via("x-ai/grok-4.7", 2, 6), cost: "Moderate cost", bestFor: "Best for direct, conversational answers." },
   { key: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", maker: "deepseek", route: "openrouter", entry: via("deepseek/deepseek-v4.1-flash", 0.14, 0.42, "pdf-text"), cost: "Lowest cost", bestFor: "Best for high-volume, routine questions." },
-  { key: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", maker: "moonshot", route: "openrouter", entry: via("moonshotai/kimi-k3.1-pro", 0.2403, 8.4023, "pdf-text"), cost: "Low to moderate cost", bestFor: "Best for step-by-step reasoning." },
+  { key: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", maker: "moonshot", route: "openrouter", entry: via("moonshotai/kimi-k3.1-pro", 0.3, 8, "pdf-text"), cost: "Low to moderate cost", bestFor: "Best for step-by-step reasoning." },
 ];
 
 export function chatModelOption(key: string | null | undefined): ChatModelOption | null {
   return CHAT_MODELS.find((row) => row.key === (key ?? DEFAULT_CHAT_MODEL)) ?? null;
 }
+
+/** Whether a picture or a PDF may go to this model. What one can cost is only published for Claude's (lib/aiBudget/tariffs.ts). */
+export const readsFiles = (key: string | null | undefined): boolean => chatModelOption(key)?.maker === "anthropic";
 
 /** The catalog entry behind a model ID that answered, for pricing usage. Covers the outage stand-in too. */
 export function chatEntryFor(provider: string, model: string): ModelEntry | null {
@@ -87,7 +91,7 @@ export type ChatModelState = { available: true } | { available: false; why: stri
 export function chatModelState(option: ChatModelOption, company: Doc<"companies">, staffOff: ReadonlySet<string>, chat: Override | null): ChatModelState {
   if (chat && !chat.enabled) return { available: false, why: "Company Chat is switched off for Selestial right now." };
   if (staffOff.has(option.key)) return { available: false, why: `${option.label} is switched off by Selestial right now.` };
-  if (option.route === "openrouter" && company.aiFeatures?.otherChatModels === false) return { available: false, why: "Your Owner has turned off models from other providers. Settings › AI & usage." };
+  if (option.route === "openrouter" && company.aiFeatures?.otherChatModels === false) return { available: false, why: "Your Owner has turned off models from other providers. Settings › Plan & usage." };
   if (!providerConfigured(option.entry.provider)) return { available: false, why: `${option.label} isn’t available yet.` };
   return { available: true };
 }

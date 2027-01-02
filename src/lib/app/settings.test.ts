@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SETTINGS_PAGES } from "./navigation";
 import { legacyTarget, mayOpen, searchSections, sectionById, sectionForPath, SETTINGS_SECTIONS, sectionsFor } from "./settings";
 import { activityTitle } from "./activity";
-import { addPostalCodes, blankService, draftFrom, hoursProblems, hoursSummary, isDirty, leavesSettings, localProblems, parseDollars, payloadFrom, postalCodeProblem, type SavedBusiness, serviceErrors } from "./settings-draft";
+import { addPostalCodes, draftFrom, hoursProblems, hoursSummary, isDirty, leavesSettings, localProblems, payloadFrom, postalCodeProblem, type SavedBusiness } from "./settings-draft";
 import { filterTimeZones, timeZoneLabel, timeZoneOptions } from "./timezones";
 
 const saved: SavedBusiness = {
@@ -12,7 +12,6 @@ const saved: SavedBusiness = {
   timezone: "America/Chicago",
   serviceAreas: ["78701", "78702"],
   hours: [{ weekday: 1, startMinute: 480, endMinute: 1020 }],
-  services: [{ id: "std-clean", name: "Standard", scope: "All", durationMinutes: 120, defaultCrew: 1, skills: ["standard"], startingPriceCents: 15000, status: "active" }],
 };
 
 describe("the settings catalog", () => {
@@ -62,28 +61,9 @@ describe("the business draft", () => {
     expect(isDirty(draft, saved)).toBe(false);
     expect(draft.areas).toEqual(["78701", "78702"]);
     expect(draft.hoursMode).toBe("set");
-    expect(draft.services[0].price).toBe("150.00");
     expect(isDirty({ ...draft, name: "Elm & Co" }, saved)).toBe(true);
     expect(payloadFrom(draft)).not.toHaveProperty("serviceAreas");
-    expect(payloadFrom(draft)).toMatchObject({ services: [{ id: "std-clean", durationMinutes: 120, startingPriceCents: 15000, skills: ["standard"] }] });
-  });
-
-  it("reads dollars exactly and refuses what is not an amount", () => {
-    expect(parseDollars("$1,200.5")).toBe(120050);
-    expect(parseDollars("0")).toBe(0);
-    expect(parseDollars("12.345")).toBeNull();
-    expect(parseDollars("-4")).toBeNull();
-    const draft = draftFrom(saved);
-    draft.services[0] = { ...draft.services[0], price: "lots", duration: "two hours" };
-    expect(localProblems(draft)).toHaveLength(2);
-    expect(Number.isNaN(payloadFrom(draft).services[0].durationMinutes)).toBe(true);
-  });
-
-  it("gives a new service its own stable id", () => {
-    const [a, b] = [blankService(() => 0.1), blankService(() => 0.9)];
-    expect(a.id).toMatch(/^svc-[a-z0-9]+$/);
-    expect(a.id).not.toBe(b.id);
-    expect(a.status).toBe("active");
+    expect(payloadFrom(draft)).not.toHaveProperty("services");
   });
 
   it("reads hours as plain lines", () => {
@@ -118,7 +98,7 @@ describe("recruiting rules form", () => {
   });
 });
 
-describe("service area, hours and services in plain words", () => {
+describe("service area and hours in plain words", () => {
   it("adds ZIP codes one at a time or pasted together, in the server's spelling", () => {
     expect(addPostalCodes(["78701"], "78702, 78703-1234").areas).toEqual(["78701", "78702", "78703"]);
     expect(addPostalCodes(["78701"], "78701").added).toBe(0);
@@ -136,18 +116,6 @@ describe("service area, hours and services in plain words", () => {
     expect(localProblems({ ...draft, hours: [] }).join(" ")).toMatch(/open at least one day/);
     expect(hoursProblems([{ weekday: 1, startMinute: 600, endMinute: 540 }])[0]).toMatch(/closing time must be after opening time/);
     expect(hoursProblems([{ weekday: 1, startMinute: 480, endMinute: 720 }, { weekday: 1, startMinute: 700, endMinute: 900 }])[0]).toMatch(/overlap/);
-  });
-
-  it("names a service's problems beside the field they belong to", () => {
-    const service = { ...blankService(() => 0.5), name: "", scope: "", duration: "5", crew: "20", price: "ten" };
-    expect(Object.keys(serviceErrors(service)).sort()).toEqual(["crew", "duration", "name", "price", "scope"]);
-    expect(serviceErrors({ ...service, name: "Standard", scope: "All rooms", duration: "120", crew: "2", price: "150" })).toEqual({});
-  });
-
-  it("is not dirty when only the way a price is typed differs", () => {
-    const draft = draftFrom(saved);
-    draft.services[0] = { ...draft.services[0], price: "150" };
-    expect(isDirty(draft, saved)).toBe(false);
   });
 });
 
@@ -174,6 +142,8 @@ describe("activity in plain words", () => {
     expect(activityTitle("application.received").title).toBe("Application received");
     const near = activityTitle("agreement.some_future_thing");
     expect(near).toMatchObject({ title: "Agreement updated", known: false });
+    // The money, messages and clients an Owner checks for: said plainly, and in their own area.
+    expect(["invoice.issued", "payment.recorded", "message.sent", "care_request.opened", "cleaner.pay_changed", "service.published"].map((type) => [activityTitle(type).title, activityTitle(type).area])).toEqual([["Issued an invoice", "billing"], ["Recorded a payment", "billing"], ["Sent a message", "messages"], ["Opened a client's request", "customers"], ["Cleaner pay changed", "team"], ["Published a service", "business"]]);
     const unknown = activityTitle("zzz.internal_event_name");
     expect(unknown.title).toBe("Change recorded");
     expect(JSON.stringify(unknown)).not.toMatch(/zzz|internal_event/);

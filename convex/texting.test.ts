@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, refusal, start } from "../tests/harness";
+import { addMember, company, dispatchCleaner, refusal, runSteps, start } from "../tests/harness";
 import { ADMIN } from "../tests/trustHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -693,13 +693,45 @@ describe("Texting launch fixes", () => {
     expect(await recorded()).toEqual(["2026-11", "2026-12"]);
   });
 
+  it("charges every active number its month, past the first 1,000 of them", async () => {
+    process.env.MESSAGING_BILLING = "on";
+    vi.setSystemTime(Date.UTC(2026, 10, 19, 15));
+    vi.stubGlobal("fetch", fakeTelnyx().fetcher);
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.action(internal.billing.syncCompany, { companyId });
+    await prepare(t, as, companyId);
+    const { requestId } = await submit(as, companyId);
+    await t.withIdentity(ADMIN).mutation(api.texting.approve, { requestId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    // 1,000 numbers already charged for this month, registered before one that is not.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, setupId, ...row } = (await ctx.db.get(requestId))!;
+      void [_id, _creationTime, setupId];
+      for (let i = 0; i < 1000; i += 1) await ctx.db.insert("textingRequests", { ...row, requestedAt: row.requestedAt - 1000 + i, feeMonth: "2026-12" });
+    });
+    vi.setSystemTime(Date.UTC(2026, 11, 2, 15));
+    await t.mutation(internal.texting.chargeNumbers, {});
+    await runSteps(t, { "texting:chargeNumbers": internal.texting.chargeNumbers });
+    const fees = (await t.run(async (ctx) => ctx.db.query("messagingCharges").collect())).filter((row) => row.kind === "number_monthly").map((row) => row.activity);
+    expect(fees).toEqual([`Texting number ${NUMBER}, 2026-11`, `Texting number ${NUMBER}, 2026-12`]);
+    // And each one's registration is checked with the carriers once a day.
+    await t.mutation(internal.texting.checkAllActive, {});
+    await runSteps(t, { "texting:checkAllActive": internal.texting.checkAllActive });
+    const checks = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "texting:checkActive").map((row) => (row.args[0] as { requestId: string }).requestId));
+    expect(new Set(checks).size).toBe(1001);
+  });
+
   it("treats REVOKE, OPTOUT and a plain 'please stop' as opt-outs, and lets START undo a stop said in the person's own words", async () => {
     // Customer texts go only inside sending hours, 8 AM to 9 PM the customer's time: this runs at 10 AM in Chicago.
     vi.setSystemTime(Date.UTC(2026, 10, 19, 16));
     for (const word of ["REVOKE", "revoke.", "OPTOUT", "Opt out", "opt-out", "STOP", " end "]) expect(classify(word)).toBe("stop");
-    for (const words of ["please stop", "Please stop.", "Stop texting me", "stop texting me please!", "Stop these texts", "stop sending me messages", "pls stop", "Stop it", "please unsubscribe"]) expect(classify(words)).toBe("plain_stop");
+    for (const words of ["please stop", "Please stop.", "Stop texting me", "stop texting me please!", "Stop these texts", "stop sending me messages", "pls stop", "Stop it", "please unsubscribe", "remove my number", "please delete my number", "lose my number", "Don\u2019t text me again"]) expect(classify(words)).toBe("plain_stop");
     for (const words of ["Can you stop by at 3?", "Don't stop the weekly cleaning", "I can't stop thinking about how clean it is", "The bus stop is on Main", "Yes please"]) expect(classify(words)).not.toBe("plain_stop");
     expect(classify("Can you stop by at 3?")).toBe("ignored");
+    // A phone types a curly apostrophe: the words count the same.
+    for (const words of ["Don\u2019t text me", "please don\u2019t contact me again", "Don\u2019t message me anymore", "Take me off your list", "quit texting me"]) expect([words, classify(words)]).toEqual([words, "plain_stop"]);
+    for (const words of ["Can you take me off the Friday schedule?", "I don\u2019t see the text"]) expect([words, classify(words)]).toEqual([words, "ignored"]);
 
     vi.stubGlobal("fetch", fakeTelnyx().fetcher);
     const t = start();
@@ -720,6 +752,7 @@ describe("Texting launch fixes", () => {
     expect(await text("Please stop.")).toMatchObject({ kind: "plain_stop" });
     expect(await check()).toMatchObject({ ok: false, code: "suppressed" });
     // Their own START undoes their own stop, and gives back only what it withdrew.
+    vi.setSystemTime(Date.now() + 1_000);
     expect(await text("START")).toMatchObject({ kind: "start" });
     expect(await check()).toMatchObject({ ok: true });
     expect(await text("REVOKE")).toMatchObject({ kind: "stop" });

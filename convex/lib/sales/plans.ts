@@ -10,11 +10,16 @@
  * - A date the company is closed is never moved silently: it becomes an exception for Dispatch.
  * - A plan does not mean every visit has a cleaner: staffing is Dispatch's, shown per visit.
  */
+import { visitChanged } from "../finance/holds";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { endAssignment } from "../dispatch/assignmentState";
+import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
+import { tellCrewTogether, type Displaced } from "../dispatch/displaced";
+import { supersede } from "../notices/engine";
 import { coverJob } from "../dispatch/workflow";
+import { localParts } from "../availability";
 import { refreshClient } from "../clients/directory";
+import type { Pause } from "../clients/pauses";
 import { recordEvent, type Actor } from "../events";
 import { recompute, emptyTotals, invoicesCovering } from "../finance/ledger";
 import type { InvoiceLine } from "../finance/schema";
@@ -22,10 +27,11 @@ import { linesTotal } from "../finance/money";
 import { settingsOf, settingsRow } from "../finance/settings";
 import { businessSettingsOf } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
-import { openTask } from "../taskState";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addDays, cadenceDates, dayNumber, localInstant, weekdayOf, type Cadence } from "./cadence";
 import { recordOwed, visitScope } from "../commercial/contracts";
 import { closedOn, facilityOf, siteTimezone } from "../commercial/facilities";
+import { moveSold, soldAlready } from "../jobs/visits";
 import { createVisit } from "./visits";
 import { checkinDeadline, mergedDetails } from "../properties/requirements";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
@@ -127,7 +133,9 @@ export async function createPlan(ctx: MutationCtx, company: Doc<"companies">, in
 export async function createPlanFromBooking(ctx: MutationCtx, company: Doc<"companies">, booking: Doc<"bookings">): Promise<Id<"recurringPlans">> {
   if (!booking.recurring) throw new Error("The booking has no cadence.");
   const startDate = todayIn(company.timezone, booking.slot.startsAt);
-  const arrivalMinute = Math.round((booking.slot.startsAt - localInstant(startDate, 0, company.timezone)) / 60_000);
+  // What the clock reads, not the minutes since midnight: on a day the clocks change those are an hour apart, and every visit
+  // of the plan was made an hour off the time the customer was told.
+  const arrivalMinute = localParts(booking.slot.startsAt, company.timezone).minute;
   const firstMinutes = Math.round((booking.slot.endsAt - booking.slot.startsAt) / 60_000);
   // The ongoing visit's own length, from its saved quote; the first visit keeps the booked length.
   const ongoingVersion = await ctx.db.get(booking.versionId);
@@ -159,6 +167,20 @@ export async function createPlanFromBooking(ctx: MutationCtx, company: Doc<"comp
   );
 }
 
+/** The plan's pause with the day service starts again; a stored `until` is the last paused day. */
+export function pauseOf(plan: Pick<Doc<"recurringPlans">, "pause">): Pause | null {
+  return plan.pause ? { from: plan.pause.from, ...(plan.pause.until ? { until: addDays(plan.pause.until, 1) } : {}) } : null;
+}
+
+/**
+ * What a plan holds once it is paused. A pause until resumed that starts later than the visits made so far leaves the
+ * plan active, so the dates before it are still made as they come up; generateVisits stops it when it reaches the pause.
+ */
+export function pausedPlan(plan: Pick<Doc<"recurringPlans">, "generatedThrough">, pause: Pause, reason: string): Pick<Doc<"recurringPlans">, "pause"> & { status: "active" | "paused" } {
+  const reached = plan.generatedThrough !== undefined && pause.from <= addDays(plan.generatedThrough, 1);
+  return { status: pause.until || !reached ? "active" : "paused", pause: { from: pause.from, ...(pause.until ? { until: addDays(pause.until, -1) } : {}), reason } };
+}
+
 /**
  * Makes the plan's visits from where it left off to the horizon. Safe to run again at any time: a date
  * that already has a visit is passed over. Returns how many visits it made.
@@ -178,10 +200,12 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
   const closed = new Set(hours.length ? [0, 1, 2, 3, 4, 5, 6].filter((d) => !hours.some((h) => h.weekday === d)) : []);
   const facility = await facilityOf(ctx, plan.companyId, plan.propertyId);
   // Dates from each version's own anchor, kept only where that version is the one in effect.
+  const anchorOf = (version: Doc<"recurringPlanVersions">) => version.anchorDate ?? version.effectiveFrom;
   const dates = new Set<string>();
   for (const version of versions) {
-    for (const date of cadenceDates(version.cadence as Cadence, version.effectiveFrom, from < version.effectiveFrom ? version.effectiveFrom : from, until, 400)) {
-      if (versionFor(versions, date)?._id === version._id) dates.add(date);
+    for (const date of cadenceDates(version.cadence as Cadence, anchorOf(version), from < version.effectiveFrom ? version.effectiveFrom : from, until, 400)) {
+      // A change that starts before the service does brings nothing forward.
+      if (date >= plan.startDate && versionFor(versions, date)?._id === version._id) dates.add(date);
     }
   }
   let made = 0;
@@ -201,7 +225,7 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
     const paused = plan.pause && date >= plan.pause.from && (!plan.pause.until || date <= plan.pause.until);
     const now = Date.now();
     // What the client's contract owes on this date, a day without a visit included.
-    const scope = await visitScope(ctx, plan, date, { cadence: version.cadence as Cadence, from: version.effectiveFrom });
+    const scope = await visitScope(ctx, plan, date, { cadence: version.cadence as Cadence, from: anchorOf(version) });
     if (paused) {
       await recordOwed(ctx, plan, scope, date, null, actor);
       await ctx.db.insert("planVisits", { companyId: plan.companyId, planId: plan._id, date, state: "skipped", version: version.version, first, exception: "Paused", createdAt: now, updatedAt: now });
@@ -246,15 +270,28 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
   }
   // Only claim the whole window when every date in it was handled.
   const finished = made < MAX_PER_RUN;
-  await ctx.db.patch(plan._id, { generatedThrough: finished ? until : through, updatedAt: Date.now() });
+  const generatedThrough = finished ? until : through;
+  await ctx.db.patch(plan._id, { ...(plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {}), generatedThrough, updatedAt: Date.now() });
   return made;
 }
 
-/** Cancels one scheduled visit the way Dispatch does: its offers and acceptances end, with the reason. */
-export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason: string, actor: Actor): Promise<boolean> {
+/** The to-do about a date with no visit (the building or the company is closed). It ends once that date is decided. */
+export async function closeDateTask(ctx: MutationCtx, visit: Pick<Doc<"planVisits">, "_id" | "companyId">, outcome: string, actor: Actor, to: "done" | "cancelled" = "done"): Promise<void> {
+  for (const key of [`plan.closed:${visit._id}`, `plan-exception:${visit._id}`]) {
+    const task = await liveTaskByKey(ctx, visit.companyId, key);
+    if (task) await setTaskState(ctx, task, to, { outcome, closedAt: Date.now(), withPersonSince: null }, actor);
+  }
+}
+
+/**
+ * Cancels one scheduled visit the way Dispatch does: its offers and acceptances end, with the reason, and everyone who had
+ * the place is told. A change that cancels several passes `displaced` and tells each cleaner once (lib/dispatch/displaced.ts).
+ */
+export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason: string, actor: Actor, displaced?: Displaced[]): Promise<boolean> {
   if (job.status !== "scheduled") return false;
   await ctx.db.patch(job._id, { status: "cancelled", cancelReason: reason.slice(0, 500) });
   await recordEvent(ctx, { companyId: job.companyId, type: "job.cancelled", actor, subject: { table: "jobs", id: job._id }, data: { from: job.status, reason: reason.slice(0, 200) } });
+  await supersede(ctx, job.companyId, { jobId: job._id }, "The visit was cancelled before this went.");
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -262,7 +299,10 @@ export async function cancelVisitJob(ctx: MutationCtx, job: Doc<"jobs">, reason:
   for (const assignment of assignments) {
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: reason.slice(0, 200), endCause: "job_cancelled", data: { cause: "job_cancelled" } });
+    if (displaced) displaced.push(assignment);
+    else await tellCleanerEnded(ctx, assignment, actor);
   }
+  await visitChanged(ctx, job);
   await coverJob(ctx, job._id);
   return true;
 }
@@ -290,22 +330,62 @@ export async function futureVisits(ctx: QueryCtx | MutationCtx, plan: Doc<"recur
   return out;
 }
 
-/** Replaces the scheduled visits from a date so the next sweep makes them again from the plan's current versions. */
+/** The first visit when it is a service of its own (a deep clean), or any visit the client was already billed for. */
+async function soldVisit(ctx: MutationCtx, row: { visit: Doc<"planVisits">; job: Doc<"jobs"> }): Promise<boolean> {
+  return row.visit.first || soldAlready(ctx, row.job);
+}
+
+/**
+ * Takes the visits that were already sold along with a change: on their own day at the new arrival time, or on the first
+ * dates of a series that comes on other days. They keep their service, price and invoice. Made again, a first deep clean
+ * became an ordinary visit, and one paid for with the booking was invoiced a second time.
+ */
+export async function moveSoldVisits(ctx: MutationCtx, plan: Doc<"recurringPlans">, version: Doc<"recurringPlanVersions">, actor: Actor): Promise<void> {
+  const company = (await ctx.db.get(plan.companyId))!;
+  const versions = await versionsOf(ctx, plan._id);
+  const from = version.effectiveFrom < plan.startDate ? plan.startDate : version.effectiveFrom;
+  const dates = cadenceDates(version.cadence as Cadence, version.anchorDate ?? version.effectiveFrom, from, plan.endDate ?? addDays(from, 366), 60);
+  let next = 0;
+  for (const row of await futureVisits(ctx, plan, version.effectiveFrom)) {
+    if (!(await soldVisit(ctx, row))) continue;
+    const date = dates.includes(row.visit.date) ? row.visit.date : (dates[next++] ?? row.visit.date);
+    // Somebody may have moved this one visit on its own: a change to anything but the day or the time leaves it there.
+    const stays = date === row.visit.date && versions.find((other) => other.version === row.visit.version)?.arrivalMinute === version.arrivalMinute;
+    await ctx.db.patch(row.visit._id, { date, version: version.version, updatedAt: Date.now() });
+    if (stays) continue;
+    await moveSold(ctx, { ...company, timezone: plan.timezone }, row.job, localInstant(date, version.arrivalMinute, plan.timezone), actor);
+  }
+}
+
+/**
+ * Replaces the scheduled visits from a date so the next sweep makes them again from the plan's current versions. One already
+ * sold on its own stays as it is (moveSoldVisits).
+ */
 export async function replaceFrom(ctx: MutationCtx, plan: Doc<"recurringPlans">, effectiveFrom: string, reason: string, actor: Actor): Promise<number> {
   let replaced = 0;
+  const displaced: Displaced[] = [];
   for (const row of await futureVisits(ctx, plan, effectiveFrom)) {
-    await cancelVisitJob(ctx, row.job, reason, actor);
+    if (await soldVisit(ctx, row)) continue;
+    await cancelVisitJob(ctx, row.job, reason, actor, displaced);
     await ctx.db.patch(row.visit._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
     replaced += 1;
   }
+  await tellCrewTogether(ctx, plan.companyId, displaced, actor);
   // Dates that were skipped or excepted from the date on are also made again.
   const others = await ctx.db
     .query("planVisits")
     .withIndex("by_plan_date", (q) => q.eq("planId", plan._id).gte("date", effectiveFrom))
     .take(200);
-  for (const row of others) if ((row.state === "skipped" && row.exception === "Paused") || row.state === "exception") await ctx.db.patch(row._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
+  for (const row of others) {
+    if (!(row.state === "skipped" && row.exception === "Paused") && row.state !== "exception") continue;
+    if (row.state === "exception") await closeDateTask(ctx, row, `Replaced: ${reason}`.slice(0, 300), actor, "cancelled");
+    await ctx.db.patch(row._id, { state: "cancelled", exception: `Replaced: ${reason}`.slice(0, 300), updatedAt: Date.now() });
+  }
   const before = addDays(effectiveFrom, -1);
-  await ctx.db.patch(plan._id, { generatedThrough: plan.generatedThrough && plan.generatedThrough < before ? plan.generatedThrough : before, updatedAt: Date.now() });
+  const generatedThrough = plan.generatedThrough && plan.generatedThrough < before ? plan.generatedThrough : before;
+  // A pause until resumed may still be ahead of the visits just replaced: the days before it are made again.
+  const ahead = plan.status === "paused" && plan.pause && !plan.pause.until ? pausedPlan({ generatedThrough }, { from: plan.pause.from }, plan.pause.reason) : {};
+  await ctx.db.patch(plan._id, { ...ahead, generatedThrough, updatedAt: Date.now() });
   return replaced;
 }
 

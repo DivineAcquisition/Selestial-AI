@@ -7,20 +7,24 @@ Dispatch works inside Operations. It owns one outcome:
 
 This document says what is built, where it lives, and what Dispatch will not do. The states and
 permissions are in `01-states-and-permissions.md`, the screens' data in `02-screens.md`, the cleaner's
-texts and pages in `03-cleaner-links.md`, and what was tested in `04-verification.md`.
+texts and pages in `03-cleaner-links.md`, what was tested in `04-verification.md`, and the rules an Owner can turn on
+for visits at homes in `05-residential-playbook.md`.
 
 ## What Dispatch does, and where the code is
 
 | Responsibility | Code |
 |---|---|
 | Find jobs that need staffing, per place, not per job | `convex/lib/dispatch/workflow.ts` (`coverJob`), `crew.ts` |
-| Filter by hard rules, rank with reasons | `eligibility.ts`, `facts.ts` |
+| Filter by hard rules, rank with reasons | `eligibility.ts`, `facts.ts`, and by weights `ranking.ts`, `rankingFacts.ts` |
 | Propose, or offer when allowed | `workflow.ts`, `convex/approvals.ts` |
 | Make an offer: record, link, text | `offers.ts` (`placeOffer`) |
 | Take an answer, re-checking everything | `assignmentState.ts` (`answerOffer`) |
 | Plan, send and track texts | `convex/lib/messaging/`, `convex/messaging.ts`, `delivery.ts` |
 | Links a cleaner acts through | `links.ts`, `linkQuery` / `linkMutation` in `convex/lib/builders.ts`, `convex/links.ts` |
 | Reminder, check-in, delay, drop, no-check-in steps, completion | `live.ts`, `convex/dispatchOps.ts` (`monitor`) |
+| When a missing check-in's steps come due | `arrival.ts`, and nowhere else |
+| Questions to a cleaner, recorded only once the text went | `prompts.ts`; asked again at sending in `atSend.ts` |
+| Whether the visits ahead are ready | `convex/dispatchReadiness.ts` |
 | Cover a place that lost its cleaner | `coverage.ts`, `workflow.ts` |
 | Hand work to other agents' queues | `handoffs.ts` |
 | The agent's bounded tools | `tools.ts`, `convex/dispatchTools.ts` |

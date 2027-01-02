@@ -52,7 +52,9 @@ export type SecurityChange =
   | { kind: "inbox_disconnected"; address: string }
   | { kind: "payout_account_changed"; accountEnding?: string | null }
   | { kind: "deletion_requested"; deleteAfter: number }
-  | { kind: "export_ready"; expiresAt: number };
+  | { kind: "export_ready"; expiresAt: number }
+  | { kind: "sso_on" | "sso_off"; domain: string }
+  | { kind: "sso_certificate"; domain: string; endsAt: number };
 
 function securityWords(change: SecurityChange, by: string, timezone?: string): { subject: string; heading: string; body: string; rows: { label: string; value: string | null }[]; path: string; button: string } {
   switch (change.kind) {
@@ -61,15 +63,21 @@ function securityWords(change: SecurityChange, by: string, timezone?: string): {
     case "member_removed":
       return { subject: `${change.memberName} no longer has access`, heading: "Someone's access was removed", body: `${by} removed ${change.memberName} from the company. They can't sign in to it any more.`, rows: [{ label: "Person", value: change.memberName }], path: "/app/settings/people", button: "Review people & access" };
     case "inbox_connected":
-      return { subject: `${change.address} was connected to Selestial`, heading: "An inbox was connected", body: `${by} connected ${change.address}. Selestial can now read it${change.purposes.length ? ` for ${listWords(change.purposes)}` : ""} and send from it where you allowed.`, rows: [{ label: "Inbox", value: change.address }, { label: "Used for", value: listWords(change.purposes) || null }], path: "/app/settings/integrations?tool=gmail", button: "Review connected inbox" };
+      return { subject: `${change.address} was connected to Selestial`, heading: "An inbox was connected", body: `${by} connected ${change.address}. Selestial can now read it${change.purposes.length ? ` for ${listWords(change.purposes)}` : ""} and send from it where you allowed.`, rows: [{ label: "Inbox", value: change.address }, { label: "Used for", value: listWords(change.purposes) || null }], path: "/app/settings/connected-apps?tool=gmail", button: "Review connected inbox" };
     case "inbox_disconnected":
-      return { subject: `${change.address} was disconnected from Selestial`, heading: "An inbox was disconnected", body: `${by} disconnected ${change.address}. Selestial no longer reads it or sends from it, and its stored access was deleted.`, rows: [{ label: "Inbox", value: change.address }], path: "/app/settings/integrations?tool=gmail", button: "Review connected inboxes" };
+      return { subject: `${change.address} was disconnected from Selestial`, heading: "An inbox was disconnected", body: `${by} disconnected ${change.address}. Selestial no longer reads it or sends from it, and its stored access was deleted.`, rows: [{ label: "Inbox", value: change.address }], path: "/app/settings/connected-apps?tool=gmail", button: "Review connected inboxes" };
     case "payout_account_changed":
       return { subject: "Your payout account changed", heading: "Where customer payments are paid out changed", body: `${by} changed the bank account that customer payments are paid out to.`, rows: [{ label: "New account", value: change.accountEnding ? `Ending ${change.accountEnding}` : null }], path: "/app/finance", button: "Review payouts" };
     case "deletion_requested":
       return { subject: "Company deletion was requested", heading: "Your company is scheduled for deletion", body: `${by} asked to delete the company and its records. Until ${dayOf(change.deleteAfter, timezone)}, it can still be stopped.`, rows: [{ label: "Deleted on", value: dayOf(change.deleteAfter, timezone) }], path: "/app/settings/compliance", button: "Review the request" };
     case "export_ready":
       return { subject: "Your data export is ready", heading: "Your data export is ready", body: `The export ${by} asked for is ready to download. The download needs you to be signed in.`, rows: [{ label: "Available until", value: dayOf(change.expiresAt, timezone) }], path: "/app/settings/compliance", button: "Download the export" };
+    case "sso_on":
+      return { subject: `Single sign-on is on for ${change.domain}`, heading: "Single sign-on was turned on", body: `${by} turned on single sign-on. Everyone with an address at ${change.domain} now signs in through your identity provider.`, rows: [{ label: "Domain", value: change.domain }], path: "/app/settings/security", button: "Review sign-in" };
+    case "sso_off":
+      return { subject: `Single sign-on is off for ${change.domain}`, heading: "Single sign-on was turned off", body: `${by} turned off single sign-on. People at ${change.domain} sign in with their email again.`, rows: [{ label: "Domain", value: change.domain }], path: "/app/settings/security", button: "Review sign-in" };
+    case "sso_certificate":
+      return { subject: `Your single sign-on certificate ends ${dayOf(change.endsAt, timezone)}`, heading: "Your single sign-on certificate is ending", body: `The certificate your identity provider signs with ends on ${dayOf(change.endsAt, timezone)}. After that, nobody at ${change.domain} can sign in that way until you give Selestial the new one.`, rows: [{ label: "Domain", value: change.domain }, { label: "Ends on", value: dayOf(change.endsAt, timezone) }], path: "/app/settings/security", button: "Update it" };
   }
 }
 
@@ -77,7 +85,7 @@ export function securityEmail(input: Recipient & { change: SecurityChange; byNam
   const company = oneLine(input.companyName);
   const by = oneLine(input.byName);
   const words = securityWords(input.change, by, input.timezone);
-  const expected = input.change.kind !== "export_ready";
+  const expected = input.change.kind !== "export_ready" && input.change.kind !== "sso_certificate";
   return finish({
     origin: input.origin,
     subject: `Security notice: ${words.subject}`,
@@ -131,6 +139,37 @@ export function agentApprovalEmail(input: Recipient & {
   });
 }
 
+/** Several decisions in one email: each agent's, soonest first, all still undecided when it went. */
+export function approvalsWaitingEmail(input: Recipient & {
+  reminder?: boolean;
+  total: number;
+  groups: { agent: string; items: { summary: string; decideBy: number; approvalId: string }[] }[];
+  /** Actions the Owner keeps approving as proposed (lib/controls/trust.ts). */
+  trusted: { agent: string; label: string; approved: number }[];
+}): Email {
+  const agents = input.groups.map((group) => group.agent);
+  const short = (summary: string) => (oneLine(summary).length > 140 ? `${oneLine(summary).slice(0, 139)}…` : oneLine(summary));
+  const soonest = Math.min(...input.groups.flatMap((group) => group.items.map((item) => item.decideBy)));
+  return finish({
+    origin: input.origin,
+    subject: `${input.reminder ? "Still waiting: " : ""}${count(input.total, "decision")} from ${listWords(agents)}`,
+    preheader: `The soonest is due ${when(soonest, input.timezone)}.`,
+    blocks: [
+      eyebrow(input.reminder ? "Still waiting on you" : "Waiting on you"),
+      title(`${count(input.total, "decision")} for you`),
+      lead(input.reminder ? "These expire soon. What nobody decides in time doesn't happen." : "Selestial puts these in one email instead of sending one each time. Nothing here happens until someone decides."),
+      ...input.groups.flatMap((group) => [
+        divider(),
+        digestSection({ heading: group.agent, items: group.items.map((item) => ({ label: short(item.summary), detail: `Decide by ${when(item.decideBy, input.timezone)}`, url: appLink(input.origin, `/app/approvals?open=approval:${encodeURIComponent(item.approvalId)}`) ?? undefined })) }),
+      ]),
+      action({ label: "Review and decide", url: appLink(input.origin, "/app/approvals") ?? "" }),
+      ...input.trusted.map((row) => paragraph(`You approved the last ${row.approved} of these from ${row.agent} as written: ${oneLine(row.label)}. On the Approvals page you can let ${row.agent} do it without asking.`)),
+      paragraph("Opening this doesn't approve anything."),
+    ],
+    footer: memberFooter({ ...input, because: "your agents are set to ask you first" }),
+  });
+}
+
 // ── Dispatch escalation ──────────────────────────────────────────────────────────────────────────
 
 export type EscalationKind = "no_check_in" | "no_show" | "handed_back" | "unfilled";
@@ -166,7 +205,7 @@ export function dispatchEscalationEmail(input: Recipient & {
       facts(
         [
           { label: "Visit", value: oneLine(input.service) },
-          { label: "Customer", value: customer },
+          { label: "Client", value: customer },
           { label: "Area", value: input.area ?? null },
           { label: "Starts", value: when(input.startsAt, input.timezone) },
           { label: "Cleaner", value: cleaner },
@@ -297,8 +336,8 @@ export function inboxReconnectEmail(input: Recipient & {
           { text: "Nothing in the inbox was changed or deleted.", state: "done" },
         ],
       }),
-      action({ label: "Reconnect Gmail", url: appLink(input.origin, "/app/settings/integrations?tool=gmail") ?? "" }),
-      textLink({ before: "Not using it any more?", label: "Disconnect it instead", url: appLink(input.origin, "/app/settings/integrations?tool=gmail") ?? "" }),
+      action({ label: "Reconnect Gmail", url: appLink(input.origin, "/app/settings/connected-apps?tool=gmail") ?? "" }),
+      textLink({ before: "Not using it any more?", label: "Disconnect it instead", url: appLink(input.origin, "/app/settings/connected-apps?tool=gmail") ?? "" }),
     ],
     footer: memberFooter({ ...input, essential: true }),
   });
@@ -466,6 +505,39 @@ export function supportEmail(input: Recipient & {
   });
 }
 
+/**
+ * A reply from the email support agent: reads like the email it is, not like a notice. The words come first, then the one
+ * step as a button, then the request, a person, and how to stop check-ins. Every link is written here.
+ */
+export function supportAiEmail(input: Recipient & {
+  subject: string;
+  text: string;
+  reference: string;
+  step: { label: string; path: string } | null;
+  requestPath: string;
+  replyByEmail: boolean;
+  /** This conversation can send check-ins, so it says how to stop them. */
+  checkIns: boolean;
+}): Email {
+  const request = appLink(input.origin, input.requestPath) ?? "";
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.text.split("\n\n")[1]?.slice(0, 120) ?? input.text.slice(0, 120),
+    blocks: [
+      ...input.text.split(/\n{2,}/).map((part) => lead(part.trim())),
+      input.step ? action({ label: input.step.label, url: appLink(input.origin, input.step.path) ?? "" }) : { html: "", text: "" },
+      divider(),
+      // One button for the one step. The request is a link beside its reference, or the button when there is no step.
+      input.step ? textLink({ before: `Reference ${input.reference}.`, label: "Open your request", url: request }) : facts([{ label: "Reference", value: input.reference }]),
+      input.step ? { html: "", text: "" } : action({ label: "Open your request", url: request }),
+      paragraph(`This reply was written by AI and can be wrong. For a person, ${input.replyByEmail ? "reply PERSON" : "open your request"} or choose Ask for a person on your request.${input.checkIns ? ` To stop automatic check-ins, ${input.replyByEmail ? "reply STOP or " : ""}turn them off on your request.` : ""}`),
+      paragraph("Please don't send passwords, card numbers or sign-in codes by email."),
+    ],
+    footer: memberFooter({ ...input, because: "you asked Selestial Support for help" }),
+  });
+}
+
 // ── An agent acted (Act and notify me) ───────────────────────────────────────────────────────────
 
 export function agentActedEmail(input: Recipient & { agent: AgentId; did: string; at: number; about: { label: string; value: string | null }[]; path: string | null }): Email {
@@ -483,6 +555,30 @@ export function agentActedEmail(input: Recipient & { agent: AgentId; did: string
       textLink({ before: "Want to be asked first next time?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
     ],
     footer: memberFooter({ ...input, because: `${agent} is set to act and notify you` }),
+  });
+}
+
+/** What agents did on their own since the last recap: one email a day, counted by kind of work. */
+export function agentRecapEmail(input: Recipient & { more: number; agents: { agent: string; lines: { did: string; count: number; who: string[]; path: string | null }[] }[] }): Email {
+  const total = input.agents.reduce((sum, row) => sum + row.lines.reduce((n, line) => n + line.count, 0), 0) + input.more;
+  const names = (who: string[]) => (who.length > 3 ? `${who.slice(0, 3).join(", ")} and ${who.length - 3} more` : listWords(who));
+  return finish({
+    origin: input.origin,
+    subject: `Your agents' day: ${count(total, "update")} from ${listWords(input.agents.map((row) => row.agent))}`,
+    preheader: "What your agents did on their own, in one email. Nothing here needs a decision.",
+    blocks: [
+      eyebrow(`Daily recap · ${oneLine(input.companyName)}`),
+      title("What your agents did"),
+      lead("They did this on their own, as you allowed. Nothing here needs a decision from you."),
+      ...input.agents.flatMap((row) => [
+        divider(),
+        digestSection({ heading: row.agent, items: row.lines.map((line) => ({ label: line.count > 1 ? `${line.did} (${line.count})` : line.did, detail: line.who.length ? names(line.who) : undefined, url: line.path ? (appLink(input.origin, line.path) ?? undefined) : undefined })) }),
+      ]),
+      input.more ? paragraph(`And ${count(input.more, "more update")}, in Activity.`) : { html: "", text: "" },
+      action({ label: "See their work", url: appLink(input.origin, "/app/settings/activity") ?? "" }),
+      textLink({ before: "Want to be asked first about something?", label: "Change it in Agent controls", url: appLink(input.origin, "/app/settings/agents") ?? "" }),
+    ],
+    footer: memberFooter({ ...input, because: "notices about what your agents did are on" }),
   });
 }
 

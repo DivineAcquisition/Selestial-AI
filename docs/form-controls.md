@@ -50,7 +50,8 @@ subcontractors, booking rules and the onboarding importers.
   customer's accent through `--sel-accent`.
 - **Texting setup business fields**: commit on leaving the field and format phone numbers their own
   way for carrier registration.
-- **Compliance SMS number**: may be entered in +1 international format, so it is not reformatted.
+- **Support phone and texting number** (Company profile, Email & texting): stored in +1 international
+  format, shown and typed as (512) 555-0100, and converted when the form is saved.
 - **Internal notes** stay plain text areas: there is nothing to organize and no audience to explain
   beyond the existing hint.
 

@@ -53,7 +53,7 @@ describe("provider readiness", () => {
     const s = await setup();
     process.env.GOOGLE_CLIENT_ID = "test-client";
     process.env.GOOGLE_CLIENT_SECRET = "test-secret";
-    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/integrations?tool=inbox" } });
+    expect((await s.report()).gmail_outreach).toMatchObject({ state: "configured", responsible: "owner", repair: { href: "/app/settings/connected-apps?tool=gmail" } });
     const id = await inbox(s.t, s.companyId, { status: "connected", canSend: true });
     expect((await s.report()).gmail_outreach.state).toBe("successful");
     await s.t.run((ctx) => ctx.db.patch(id, { canSend: false }));
@@ -75,8 +75,10 @@ describe("provider readiness", () => {
     // The test price card may or may not price research; either way the answer says why.
     expect(["configured", "unavailable"]).toContain(first.state);
     if (first.state === "unavailable") return void expect(first.missing).toMatch(/approved rate for research briefs/);
+    // Each run is later than the one before it, even when two are made in the same millisecond: the report reads the newest.
+    let made = 0;
     const run = (state: "queued" | "done" | "failed", why?: string) =>
-      s.t.run((ctx) => ctx.db.insert("publicResearchRuns", { companyId: s.companyId, agent: "prospector", provider: "grok", question: "q", location: "l", options: { domains: [], excludeDomains: [], includeX: false }, cacheKey: `k${Math.random()}`, state, ...(why ? { why } : {}), findings: [], attempts: 1, createdAt: Date.now() + Math.random() }));
+      s.t.run((ctx) => ctx.db.insert("publicResearchRuns", { companyId: s.companyId, agent: "prospector", provider: "grok", question: "q", location: "l", options: { domains: [], excludeDomains: [], includeX: false }, cacheKey: `k${Math.random()}`, state, ...(why ? { why } : {}), findings: [], attempts: 1, createdAt: Date.now() + (made += 1) }));
     await run("queued");
     expect((await s.report()).grok_research.state).toBe("pending");
     await run("done");
@@ -103,7 +105,7 @@ describe("provider readiness", () => {
       ["report", "internalQuery"],
       ["vendorApplications", "internalQuery"],
     ]);
-    const page = readFileSync("src/app/(product)/app/settings/integrations/page.tsx", "utf8");
+    const page = readFileSync("src/app/(product)/app/settings/connected-apps/page.tsx", "utf8");
     expect(page).not.toMatch(/readiness/i);
   });
 
@@ -119,6 +121,7 @@ describe("provider readiness", () => {
     const google = applications().find((a) => a.vendor.startsWith("Google"))!;
     for (const scope of GMAIL_SCOPES) expect(google.requested).toContain(scope);
     expect(applications().find((a) => a.vendor.startsWith("Meta"))!.requested).toEqual([...PUBLISH_SCOPES]);
-    expect(JSON.stringify(applications())).not.toMatch(/ads_management/);
+    // Posting and advertising are two requests with two consents: the first never asks for the second.
+    expect(JSON.stringify(applications().filter((a) => a.vendor !== "Meta (app review: running ads)"))).not.toMatch(/ads_management/);
   });
 });

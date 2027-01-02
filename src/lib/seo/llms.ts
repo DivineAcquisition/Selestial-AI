@@ -11,7 +11,8 @@
  */
 import type { HostMap } from "../hosts";
 import { AGENT_PAGES, agentPagePath, type AgentPageId } from "../marketing/agent-pages";
-import { DEPARTMENT_VIEWS, PLAN_FACTS, availabilityOf, type AgentId } from "../marketing/catalog";
+import { DEFAULT_SALE, DEPARTMENT_VIEWS, PLAN_FACTS, availabilityOf, includesLine, trialLine, type AgentId, type Sale } from "../marketing/catalog";
+import { ANSWERS } from "../marketing/agent-answers";
 import { BOOK_CALL_PATH, CONTROL, FAQ, FOOTER, HERO, LEVEL_WORDS, PRICING, SITE_DESCRIPTION } from "../marketing/content";
 import { CHECKED_ON_WORDS, COMPARE_HUB, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH, integrationsByCategory } from "../marketing/integrations-page";
@@ -20,13 +21,13 @@ import { publishedResources, resourcePath, RESOURCES_HUB, RESOURCES_PATH } from 
 import { canonicalUrl } from "./public-pages";
 
 export const IDENTITY =
-  "Selestial is an AI operations platform built for cleaning companies. Cleaning company owners hand daily operational work to specialized AI agents, which work from the company's own records within permissions the owner sets, and bring the owner the decisions that matter.";
+  "Selestial is AI office software for cleaning companies. It helps teams respond to leads, hire cleaners and cover last-minute schedule changes. Its AI agents work from the company's own records, within permissions the owner sets, and bring the owner the decisions that matter.";
 
 /** The kinds of cleaning business the product asks about at sign-up (src/lib/marketing/content.ts EARLY_ACCESS). */
 export const SERVES = ["residential cleaning companies", "commercial and office cleaning companies", "short-term rental turnover cleaning companies", "companies that combine these"];
 
-function status(id: AgentId): string {
-  const availability = availabilityOf(id);
+function status(id: AgentId, sale: Sale): string {
+  const availability = availabilityOf(id, sale);
   switch (availability.kind) {
     case "included":
       return `Available. ${availability.label}.`;
@@ -41,12 +42,12 @@ function status(id: AgentId): string {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
+/** `sale` is the plans on sale now (src/lib/pricing/load.ts loadSale), so the prices here are the pricing page's. */
+export function siteLlmsTxt(map: HostMap, fallbackOrigin: string, sale: Sale = DEFAULT_SALE): string {
   const url = (path: string) => canonicalUrl(path, map, fallbackOrigin);
   // The documentation lives on the docs host once it is set (src/lib/hosts.ts), and on this host before.
   const docsOrigin = map.docs ?? map.public ?? fallbackOrigin;
   const docs = (path: string) => `${docsOrigin}${path}`;
-  const plan = PRICING.plans[0];
   const lines: string[] = [
     "# Selestial",
     "",
@@ -66,13 +67,19 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     for (const agent of department.agents) {
       const page = AGENT_PAGES[agent.id as AgentPageId];
       if (!page) continue;
-      lines.push(`- [${page.name}](${url(agentPagePath(page.id))}): ${oneLine(page.pitch)} Status: ${status(agent.id)}`);
+      lines.push(`- [${page.name}](${url(agentPagePath(page.id))}): ${oneLine(page.pitch)} Status: ${status(agent.id, sale)}`);
       if (page.bringsToYou.length) lines.push(`  - Always brought to the owner: ${page.bringsToYou.map((item) => item.replace(/\.$/, "")).join("; ")}.`);
     }
     lines.push("");
   }
+  const dispatch = ANSWERS.dispatch?.example;
+  if (dispatch) {
+    lines.push("## When a cleaner calls out", "", ...dispatch.start.map((step) => `- ${step.text}`), "");
+    for (const ending of dispatch.endings) lines.push(`### ${ending.title}`, "", ...ending.steps.map((step) => `- ${step.text}`), "");
+    lines.push(dispatch.label, "");
+  }
   lines.push(
-    "### Selestial AI",
+    "## Selestial AI",
     "",
     "The assistant inside the workspace: ask about your business and have work done, in plain words. It can give a task to one of the agents, which then works under that agent's own permissions; it never widens what an agent may do.",
     "",
@@ -84,8 +91,9 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     "",
     "## Pricing",
     "",
-    `- ${plan.name}: ${plan.price}${plan.period}. ${plan.offer.price}${plan.offer.period} ${plan.offer.terms}. ${plan.offer.note}`,
-    `- ${FOOTER.availability}`,
+    ...sale.map((plan) => `- ${plan.name}: ${plan.price}/month.${plan.early ? ` ${plan.early.price}/month for your first ${plan.early.months} months, then ${plan.price}, for the first ${plan.early.places} companies while places last.` : ""}`),
+    `- ${includesLine(sale)}`,
+    ...(trialLine(sale) ? [`- ${trialLine(sale)}`] : []),
     `- ${PRICING.allowanceNote}`,
     `- ${PRICING.usageNote}`,
     `- ${PRICING.services}`,
@@ -132,7 +140,8 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     ...(map.docs ? [`- [Documentation index for AI tools](${docs("/llms.txt")}): every published guide, each with a Markdown copy.`] : []),
     `- [All published guides in one file](${docs("/llms-full.txt")})`,
     `- [Developers](${docs("/developers")}): the invite-only Selestial API, with its [OpenAPI document](${docs("/developers/openapi.json")}).`,
-    `- [What's new](${docs("/changelog")})`,
+    `- [What's new, week by week](${url("/updates")})`,
+    `- [Changelog](${docs("/changelog")})`,
     "",
     "## Notes",
     "",

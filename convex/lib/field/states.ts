@@ -114,7 +114,7 @@ export function customerResponse(feedback: { rating?: number; issue?: unknown }[
 
 // ── Needs attention and the next action ───────────────────────────────────────────────────────────
 
-export type ArrivalProblem = "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected" | "late_eta_passed";
+export type ArrivalProblem = "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected" | "late_eta_passed" | "departure_unconfirmed";
 
 export type AttentionInput = {
   now: number;
@@ -123,6 +123,10 @@ export type AttentionInput = {
   assignment: AssignmentState;
   openPlaces: number;
   awaitingApproval: boolean;
+  /** Offers nobody has answered yet. A crew that is partly accepted may have none out. */
+  offersOut: number;
+  /** Dispatch asked a person how to cover the open place: nothing more happens on its own. */
+  coverWithPerson: boolean;
   arrivalProblems: ArrivalProblem[];
   undecidedIssues: { category: string | null; urgency: string | null; owner: Owner }[];
   quality: QualityState;
@@ -149,7 +153,9 @@ export function attentionOf(input: AttentionInput): Attention[] {
   if (input.openPlaces > 0 && input.execution === "scheduled" && input.startsAt - input.now <= STAFFING_ATTENTION_HOURS * 3_600_000) {
     out.push({ code: "staffing", words: `${input.openPlaces} ${input.openPlaces === 1 ? "place is" : "places are"} not accepted yet, within a day of the visit.` });
   }
+  if (input.openPlaces > 0 && input.execution === "in_progress" && input.coverWithPerson) out.push({ code: "staffing", words: `${input.openPlaces} ${input.openPlaces === 1 ? "place has" : "places have"} no cleaner on a visit that is under way.` });
   const worst = ["no_show_suspected", "operator_alerted", "cleaner_asked", "late_eta_passed", "not_checked_in"].find((code) => input.arrivalProblems.includes(code as ArrivalProblem));
+  if (!worst && input.arrivalProblems.includes("departure_unconfirmed")) out.push({ code: "departure", words: "It starts soon, and a cleaner has not said they are on the way." });
   if (worst) out.push({ code: "arrival", words: worst === "no_show_suspected" ? "Possible no-show: a person confirms." : worst === "late_eta_passed" ? "A cleaner's ETA has passed without a check-in." : "A cleaner has not checked in after the arrival window." });
   for (const issue of input.undecidedIssues) out.push({ code: "issue", words: issue.urgency === "urgent" ? "An urgent issue from the crew is waiting for a response." : "An issue from the crew is waiting for a response." });
   if (input.quality === "human_decision" || input.quality === "concern") out.push({ code: "quality_decision", words: "Quality needs a person's decision." });
@@ -167,12 +173,15 @@ export function nextActionOf(input: AttentionInput & { reviewClosable: boolean }
   if (input.execution === "canceled") return null;
   if (input.awaitingApproval) return { words: "Approve or change Dispatch's proposed cleaner.", owner: "you" };
   if (input.execution === "scheduled" && input.openPlaces > 0) {
-    if (input.assignment === "offered" || input.assignment === "partially_accepted") return { words: "Waiting for the offered cleaner to answer.", owner: "dispatch" };
+    if (input.offersOut > 0) return { words: "Waiting for the offered cleaner to answer.", owner: "dispatch" };
+    if (input.coverWithPerson) return { words: input.openPlaces === 1 ? "Decide how to cover the open place." : "Decide how to cover the open places.", owner: "you" };
     return input.dispatchPaused ? { words: "Dispatch is paused. Offer the visit to a cleaner yourself.", owner: "you" } : { words: "Find a cleaner for the open place.", owner: "dispatch" };
   }
+  if (input.execution === "in_progress" && input.openPlaces > 0 && input.coverWithPerson) return { words: input.openPlaces === 1 ? "Decide how to cover the open place." : "Decide how to cover the open places.", owner: "you" };
   if (input.arrivalProblems.includes("no_show_suspected")) return { words: "Confirm the no-show or record that the cleaner is coming.", owner: "you" };
   if (input.arrivalProblems.includes("operator_alerted")) return { words: "Call the cleaner: they have not checked in.", owner: "you" };
-  if (input.arrivalProblems.length) return { words: "Reach the cleaner who has not checked in.", owner: "dispatch" };
+  if (input.arrivalProblems.some((problem) => problem !== "departure_unconfirmed")) return { words: "Reach the cleaner who has not checked in.", owner: "dispatch" };
+  if (input.arrivalProblems.length) return { words: "Check that the cleaner is on the way.", owner: "you" };
   const issue = input.undecidedIssues[0];
   if (issue) return { words: "Respond to the crew's issue.", owner: issue.owner };
   if (input.execution === "scheduled") return { words: "Crew arrives in the window.", owner: "cleaner" };

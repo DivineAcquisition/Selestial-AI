@@ -85,13 +85,23 @@ export async function refresh(app: GoogleApp, refreshToken: string, fetcher?: Fe
 
 /** Tells Google to end the grant. Disconnecting does not depend on it succeeding: Selestial stops at once either way. */
 export async function revoke(token: string, fetcher?: Fetch): Promise<boolean> {
+  return (await endGrant(token, fetcher)) === "ended";
+}
+
+/** The same, telling an answer worth asking for again (Google was down or busy) from a refusal. A grant already gone has ended. */
+export async function endGrant(token: string, fetcher?: Fetch): Promise<"ended" | "again" | "refused"> {
   try {
     await googleCall(REVOKE, null, { method: "POST", rawBody: new URLSearchParams({ token }).toString(), headers: { "Content-Type": "application/x-www-form-urlencoded" }, fetcher });
-    return true;
-  } catch {
-    return false;
+    return "ended";
+  } catch (error) {
+    if (!(error instanceof GoogleError)) return "again";
+    if (error.kind === "invalid" && /invalid_token|expired|revoked/i.test(error.message)) return "ended";
+    return error.kind === "server" || error.kind === "uncertain" || error.kind === "rate_limited" ? "again" : "refused";
   }
 }
+
+/** How long to wait before asking a provider again to end access it didn't answer for. */
+export const REVOKE_AGAIN = [10, 60, 6 * 60, 24 * 60].map((minutes) => minutes * 60_000);
 
 /** The account the grant belongs to, from the id token Google returned with the code (not verified here: it came straight from Google's token endpoint over TLS). */
 export function identityFrom(idToken: string | null): { sub: string; email: string | null } | null {

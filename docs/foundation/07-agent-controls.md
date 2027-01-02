@@ -133,13 +133,26 @@ hypothetical.
 - **Statuses.** An approval is waiting, waiting past its deadline, expired (not done), declined, approved
   and carried out, or approved and then blocked when it ran. Silence is never approval.
 
+## Earned trust (December 28, 2026)
+
+`earnedTrust` in `convex/lib/controls/trust.ts` finds actions set to Ask me first whose last 8 or more decisions, in the
+last 60 days, were all approved as proposed and went through. Approvals shows them under "Ready to work without asking",
+and the Owner can set each to Act and notify me with one button (`permissions.set`, with every check it always had). The
+Owner's email about waiting decisions says so too.
+
+- An agent never raises its own level. A Manager sees the offer and can't take it.
+- One skipped or changed proposal, or one that couldn't be carried out, starts the count again. So does the Owner
+  setting the action's level: only decisions made after that count.
+- Actions that move money, and actions that always need a person, are never offered.
+
 ## Reports ("Act and notify me")
 
 - All four agents report through `reportAction` in `convex/lib/controls/report.ts`. Recruiter reports
   are new.
 - Each report names the work (`ref`) and how far it got (`stage`): prepared, queued, submitted,
-  delivered or completed. The notice is keyed by agent, action, stage and ref, so a retry never sends
-  a second email.
+  delivered or completed. Reports go in one
+  recap a day per person, for every agent (`convex/lib/notify/gather.ts`). A retry of the same report is not told twice,
+  and a later stage replaces the earlier one.
 - Recipients are active Owners and Managers who have "What your agents did" turned on. The screen lists
   who receives reports, who has turned them off, the channel, and a link to preferences.
 
@@ -157,5 +170,5 @@ line, with a link to it. It adds no new rule. The only structured condition on a
     needs a new published version, which counsel should review.
 - **Per-action history.** It reads the last 30 days of events, up to 2,000 events, and says so when
   that cap is hit.
-- **Interview scheduling.** It doesn't check a calendar for conflicts. The interview action's note says
-  so.
+- **Interview scheduling.** Times offered to applicants leave out busy time on the Google calendars the Owner chose
+  (`convex/lib/recruiter/interviews.ts` openSlots). Without a connected calendar nothing is checked.

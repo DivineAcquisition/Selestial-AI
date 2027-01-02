@@ -9,6 +9,7 @@
 import { useMutation } from "convex/react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Check, CheckCircle2, Copy, Download, ExternalLink, Rocket } from "@/components/icons";
@@ -17,6 +18,7 @@ import { Checkbox } from "@/components/ui/selection";
 import { useCopy } from "@/lib/app/clipboard";
 import { longDay } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -24,9 +26,9 @@ import { downloadText, useStoredValue, type CampaignDetail } from "./shared";
 
 type Package = NonNullable<CampaignDetail["package"]>;
 
-const PLATFORM_HOME: Record<string, { label: string; url: string } | null> = {
-  meta: { label: "Open Meta Ads Manager", url: "https://adsmanager.facebook.com/" },
-  google: { label: "Open Google Ads", url: "https://ads.google.com/" },
+const PLATFORM_HOME: Record<string, { mark: string; label: string; url: string } | null> = {
+  meta: { mark: "meta", label: "Open Meta Ads Manager", url: "https://adsmanager.facebook.com/" },
+  google: { mark: "google-ads", label: "Open Google Ads", url: "https://ads.google.com/" },
   organic: null,
 };
 
@@ -55,7 +57,7 @@ const press = "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 
 function CopyRow({ label, value, note, done, next, onDone }: { label: string; value: string; note?: string; done: boolean; next: boolean; onDone: () => void }) {
   const { state, copy } = useCopy(1800);
   return (
-    <li className={cn("flex min-w-0 items-start gap-3 rounded-[1.35rem] border bg-card p-3 sm:gap-4 sm:p-4", next ? "border-brand-500 ring-2 ring-brand-500/45" : "border-border")}>
+    <li className={cn("flex min-w-0 items-start gap-3 rounded-2xl white-box p-3 sm:gap-4 sm:p-4", next ? "border-brand-500 ring-2 ring-brand-500/45" : "")}>
       <span aria-hidden className={cn("mt-1.5 grid size-7 shrink-0 place-items-center rounded-full", done ? "bg-[#19916b] text-white" : next ? "ring-2 ring-brand-500 ring-inset" : "ring-2 ring-line-strong ring-inset")}>
         {done ? <Check className="size-4" /> : null}
       </span>
@@ -103,15 +105,16 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
       <div className="grid min-w-0 items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @4xl/main:gap-9">
         <section aria-labelledby="launch-copy" className="min-w-0">
           <p className="text-sm font-medium text-muted-foreground">
+            <BrandMark words={pkg.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {pkg.channelWords}, from approved version {pkg.version}
           </p>
-          <h2 id="launch-copy" className="mt-1 font-heading text-[2.1rem] leading-[1.04] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[3rem]">
+          <h2 id="launch-copy" className={cn(BIG, "mt-1")}>
             {launched ? "Launched." : !toCopy.length ? "Set it up in Google." : all ? "Copied. Now turn it on." : "Copy, paste, done."}
           </h2>
           <div className="mt-4 flex flex-wrap gap-2">
             {home ? (
               <Button size="lg" variant={launched ? "outline" : "primary"} render={<a href={home.url} target="_blank" rel="noreferrer noopener" />}>
-                <ExternalLink className="size-4" aria-hidden /> {home.label}
+                <IntegrationMark id={home.mark} size="xs" /> {home.label} <ExternalLink className="size-4" aria-hidden />
               </Button>
             ) : null}
             {pkg.files.map((file) => (
@@ -141,7 +144,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         <div className="grid min-w-0 gap-4 @4xl/main:sticky @4xl/main:top-20">
           {aside}
           {rest.length ? (
-            <section aria-labelledby="launch-settings" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+            <section aria-labelledby="launch-settings" className="rounded-3xl white-box p-4 sm:p-5">
               <h3 id="launch-settings" className="text-base font-semibold text-strong">
                 Settings to choose there
               </h3>
@@ -163,7 +166,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
         </div>
       </div>
       <div className="grid gap-5 @3xl/main:grid-cols-2">
-        <section aria-labelledby="launch-guide" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-guide" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-guide" className="text-base font-semibold text-strong">
             Step by step
           </h3>
@@ -178,7 +181,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId, launched, aside 
             ))}
           </ol>
         </section>
-        <section aria-labelledby="launch-checklist" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="launch-checklist" className="rounded-3xl white-box p-4 sm:p-5">
           <h3 id="launch-checklist" className="text-base font-semibold text-strong">
             Before you turn it on ({done.size} of {pkg.checklist.length})
           </h3>
@@ -217,7 +220,7 @@ export function RecordLaunch({ campaignId, pkg, launch, canEdit, timezone }: { c
   const split = (text: string) => text.split(/[,\s]+/).map((part) => part.trim()).filter(Boolean);
   const organic = pkg.platform === "organic";
   return (
-    <section aria-labelledby="record-launch" className="grid gap-4 rounded-[1.75rem] border border-brand-500/35 bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="record-launch" className="grid gap-4 rounded-3xl white-box border-brand-500/35 p-4 sm:p-6">
       <div className="flex items-start gap-2">
         <Rocket className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
         <div>

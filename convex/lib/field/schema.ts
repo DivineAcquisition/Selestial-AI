@@ -11,12 +11,16 @@
  *    work and nothing an office member can see. Bound only by proving the cleaner's identity (a verified
  *    portal link, or the sign-in's verified email matching the cleaner's), and revocable by the office.
  *
+ *  - checklistAreas: an area of one visit's checklist that asks for its own before and after photos, or for the
+ *    crew lead to confirm it. Issued with the checklist and only where the service's checklist says so.
+ *
  * Every timestamp a cleaner's phone reports is kept beside the server's own receipt time, never in its
  * place: "reported" is what the phone said, "startedAt"/"endedAt" is when Selestial received it.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { AREA_OUTCOMES } from "../checklist/areas";
 import { literals } from "../statuses";
 
 /** What a cleaner can report from a visit. Each has an owner (lib/field/issues.ts). */
@@ -44,6 +48,21 @@ export const fieldSettingsValidator = v.object({
 export type FieldSettings = typeof fieldSettingsValidator.type;
 
 export const fieldTables = {
+  checklistAreas: defineTable({
+    companyId: v.id("companies"),
+    jobId: v.id("jobs"),
+    /** The area's id on the checklist it came from. Tasks and photos of the area carry it. */
+    key: v.string(),
+    order: v.number(),
+    name: v.string(),
+    /** Needs a before and an after photo of this area. */
+    photos: v.boolean(),
+    /** The crew lead says Complete, Partial or Not done. Complete needs both photos; the others need a note. */
+    confirm: v.boolean(),
+    outcome: v.optional(v.object({ status: literals(AREA_OUTCOMES), note: v.optional(v.string()), byCleanerId: v.id("cleaners"), at: v.number() })),
+    revision: v.optional(v.number()),
+  }).index("by_company_job", ["companyId", "jobId", "order"]),
+
   timeEntries: defineTable({
     companyId: v.id("companies"),
     jobId: v.id("jobs"),

@@ -76,8 +76,19 @@ describe("focused cleaner pages", () => {
   it("the checklist page shows the list and the finish, and no way in or pay", () => {
     const html = page("checklist", null, true);
     keep("cleaner-checklist", html);
-    for (const text of ["Your checklist", "Tue, Mar 2 at 10:00 AM", "12 Elm St, Austin", "3 bedrooms", "Checklist · 1 of 3", "Inside the oven", "Needs a photo", "Finish the job"]) expect(html, text).toContain(text);
+    for (const text of ["Your checklist", "Tue, Mar 2 at 10:00 AM", "12 Elm St, Austin", "3 bedrooms", "1 done · 0 skipped · 2 left", "1 of 3 reviewed", "Inside the oven", "Needs a photo", "Finish the job"]) expect(html, text).toContain(text);
     for (const text of ["Getting in", "Estimated pay", "Running late"]) expect(html, text).not.toContain(text);
+  });
+
+  it("says why a report came back, and points at the job link for a room's own photos", () => {
+    page("checklist", null, true);
+    const sent = answer as { detail: ReturnType<typeof detail> };
+    answer = { ...(answer as object), detail: { ...sent.detail, returned: { note: "The oven photo is blurred.", at: NOW }, gaps: [{ code: "area_photos", text: "x" }] } };
+    const html = renderToStaticMarkup(<FocusPage token="t.k" />);
+    expect(html).toContain("The office sent your report back");
+    expect(html).toContain("The oven photo is blurred.");
+    expect(html).toContain("Before and after photos of a room are added from your job link.");
+    expect(html).not.toContain("the photo link we text you");
   });
 
   it("asks for check-in before the checklist opens", () => {

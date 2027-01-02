@@ -59,7 +59,8 @@ export function stepDone(view: View, id: StepId): boolean {
   }
 }
 
-export function TextingWorkspace() {
+/** `help` stands at the end of the page, above the bar with the step's actions: after it, it would be under the bar for good. */
+export function TextingWorkspace({ help }: { help?: React.ReactNode }) {
   const { companyId, role } = useCompany();
   const open = useMutation(api.textingSetup.open);
   const view = useQuery(api.textingSetup.view, role === "owner" ? { companyId } : "skip");
@@ -79,27 +80,32 @@ export function TextingWorkspace() {
     );
   }, [role, view, open, companyId]);
 
+  // Help is there in every state, most of all while the setup hasn't opened.
+  const helpBelow = help ? <div className="mt-6">{help}</div> : null;
   if (role !== "owner") {
-    return <Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />;
+    return <><Message title="Texting setup is the Owner's" body="Your company's Owner sets up business texting, because it registers the business and authorizes its charges. You'll see texting turn on in your agents' pages when it's ready." />{helpBelow}</>;
   }
-  if (failed) return <Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />;
+  if (failed) return <><Message title="Texting setup didn't open" body="Something went wrong opening your setup. Reload the page to try again." />{helpBelow}</>;
   if (!view) {
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
-        <Skeleton className="h-16 w-full max-w-xl" />
-        <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
-          <Skeleton className="h-[28rem] rounded-2xl" />
-          <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+      <>
+        <div className="grid gap-4" aria-busy="true" aria-label="Loading your texting setup">
+          <Skeleton className="h-16 w-full max-w-xl" />
+          <div className="grid gap-4 xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+            <Skeleton className="h-[28rem] rounded-2xl" />
+            <Skeleton className="hidden h-72 rounded-2xl xl:block" />
+          </div>
         </div>
-      </div>
+        {helpBelow}
+      </>
     );
   }
   const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
   const initial = (STEPS.some((step) => step.id === asked) ? asked : view.setup.step) as StepId;
   return (
     <SetupProvider key={generation} view={view} companyId={companyId} initialStep={initial} onConflict={() => setGeneration((n) => n + 1)}>
-      <TextingFrame />
+      <TextingFrame help={help} />
     </SetupProvider>
   );
 }
@@ -113,7 +119,7 @@ function Message({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function TextingFrame() {
+export function TextingFrame({ help }: { help?: React.ReactNode }) {
   const { view, step, go, saving, error, locked } = useSetup();
   const router = useRouter();
   const index = STEPS.findIndex((row) => row.id === step);
@@ -185,7 +191,7 @@ export function TextingFrame() {
         </nav>
 
         <main className="min-w-0">
-          <div className="grid gap-5 rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="grid gap-5 rounded-3xl white-box p-5 sm:p-7">
             {locked && step !== "progress" && !(view.numberOnly && step === "number") ? (
               <p className="flex gap-2 rounded-xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -208,7 +214,7 @@ export function TextingFrame() {
             {view.config.reopened
               .filter((row) => row.step === step)
               .map((row) => (
-                <p key={row.step} role="status" className="rounded-xl bg-warning/10 px-3 py-2.5 text-xs text-warning-foreground">
+                <p key={row.step} role="status" className="rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-xs text-strong">
                   Reopened because Selestial&apos;s registration requirements changed: {row.words} Everything else you filled in is unchanged.
                 </p>
               ))}
@@ -218,7 +224,7 @@ export function TextingFrame() {
             </fieldset>
             <FormError message={error} />
           </div>
-          <details className="mt-4 rounded-2xl border border-border bg-card @5xl/main:hidden">
+          <details className="mt-4 rounded-2xl white-box @5xl/main:hidden">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold text-strong focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial&apos;s notes and preview
@@ -230,7 +236,7 @@ export function TextingFrame() {
         </main>
 
         <aside className="sticky top-app-sticky hidden max-h-app-sticky overflow-y-auto @5xl/main:block" aria-label="Selestial's notes and preview">
-          <div className="rounded-2xl border border-border bg-card p-5">
+          <div className="rounded-3xl white-box p-5">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-strong">
               <Sparkles className="size-4 text-brand-300" aria-hidden />
               Selestial
@@ -239,6 +245,8 @@ export function TextingFrame() {
           </div>
         </aside>
       </div>
+
+      {help}
 
       {/* The step's actions stay in reach at the bottom; the agent chat button rises above them instead of covering Continue. */}
       <footer ref={footer} className="sticky bottom-0 z-sticky -mx-app-gutter -mb-(--app-dock-clearance) border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">

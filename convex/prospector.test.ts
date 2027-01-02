@@ -20,6 +20,8 @@ import { composeNotice } from "./lib/notify/compose";
 import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { seal } from "./lib/recruiter/secrets";
+import { draftRow } from "./lib/prospector/settings";
+import { enqueueRun } from "./lib/prospector/runs";
 import { fakeGoogle } from "../tests/fakeGoogle";
 import { blankSpec } from "./lib/services/spec";
 import { GENERAL_RELEASE_AT, SEGMENT_DEFS, SEGMENTS } from "./lib/prospector/spec";
@@ -165,7 +167,7 @@ describe("Prospector", () => {
 
     const rows = [
       { name: "Harbor Dental", website: "harbor-dental.example", email: "pat.lee@harbor-dental.example", contactName: "Pat Lee", title: "Office Manager", city: "Austin", state: "TX", postalCode: "78701" },
-      { name: "Lakeside Gym", website: "https://www.lakeside-gym.example/", city: "Austin", state: "Texas", postalCode: "78702" },
+      { name: "Lakeside Gym", website: "https://www.lakeside-gym.example/", city: "Austin", state: "Texas", postalCode: "78702", employees: "51-200" },
       { name: "Quiet Offices", website: "quiet-offices.example", postalCode: "78703" },
       { name: "Far Away Office", website: "far-away.example", city: "Anchorage", state: "AK", postalCode: "99501" },
       { name: "No Address Co" },
@@ -177,10 +179,14 @@ describe("Prospector", () => {
     expect(preview).toMatchObject({ rows: 8, kept: 5, duplicates: 1 });
     expect(preview.skipped).toEqual([{ row: 7, reason: "Already one of your customers." }, { row: 9, reason: "No business name." }]);
     expect(await t.run((ctx) => ctx.db.query("prospectorOrganizations").collect())).toHaveLength(0);
+    // A row the list itself marks as not to be contacted is never kept; "no" in that column is nobody's opt-out.
+    const marked = [{ name: "Left Alone LLC", email: "a@left-alone.example", optedOut: "Yes" }, { name: "Gone Inc", website: "gone.example", optedOut: "unsubscribed" }, { name: "Fine Co", website: "fine.example", optedOut: "no" }];
+    expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-2", fileName: "marked.csv", target: "office", rows: marked, dryRun: true })).toMatchObject({ kept: 1, skipped: [{ row: 2, reason: "Your list says not to contact them." }, { row: 3, reason: "Your list says not to contact them." }] });
     const imported = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false });
     expect(imported.kept).toBe(5);
     // A person listed with their address keeps their name.
     expect(await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.email === "pat.lee@harbor-dental.example"))).toMatchObject({ name: "Pat Lee" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.name === "Lakeside Gym")?.employees)).toBe(126);
     // The same file again is the same import.
     expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false })).toMatchObject({ already: true });
 
@@ -213,6 +219,31 @@ describe("Prospector", () => {
     // The Overview tells the same story.
     const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
     expect(overview.started && overview.outcomes).toMatchObject({ discovered: 5, suitable: 3, qualifiedReplies: 0, walkthroughs: 0, handedOff: 0 });
+  });
+
+  it("with Hunter, research on its own finds businesses that fit and contacts nobody", async () => {
+    process.env.HUNTER_API_KEY = "hunter-fixture-key";
+    process.env.HUNTER_PLATFORM_USE = "approved";
+    const s = await setup(t);
+    fx.discover = [{ domain: "maple-offices.example", organization: "Maple Offices" }, { domain: "north-clinic.example", organization: "North Clinic" }, { domain: "denver-co.example", organization: "Denver Co" }];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40, industry: "Real Estate" },
+      "north-clinic.example": { name: "North Clinic", city: "Austin", state: "TX", postalCode: "78702", employees: 12 },
+      "denver-co.example": { name: "Denver Co", city: "Denver", state: "CO", postalCode: "80202" },
+    };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+    fx.sites["north-clinic.example"] = { home: page("North Clinic", "Primary care.") };
+    const runId = await t.run(async (ctx) => {
+      const company = (await ctx.db.get(s.companyId))!;
+      const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!;
+      const id = await ctx.db.insert("prospectorSettings", await draftRow(ctx, company, Date.now()));
+      await ctx.db.patch(id, { targets: ["office", "medical"], researchApproved: { at: Date.now(), by: member._id } });
+      return (await enqueueRun(ctx, { companyId: s.companyId, kind: "research_batch", key: "launch", startedBy: { kind: "member", memberId: member._id }, limit: 20 })).runId;
+    });
+    const run = await settle(t, runId);
+    expect({ status: run.status, counts: run.counts, result: run.result, blocked: run.blockedReason ?? null }).toMatchObject({ status: "done", counts: { found: 3, suitable: 2, setAside: 1, verified: 0, prepared: 0, sent: 0 } });
+    expect(await t.run((ctx) => ctx.db.query("prospectorSequences").collect())).toHaveLength(0);
+    expect(fx.calls.some((call) => /email-finder|email-verifier|domain-search/.test(call))).toBe(false);
   });
 
   it("with Hunter: finds, researches, verifies and asks before the first email; charges only what found something", async () => {
@@ -867,7 +898,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(maple.messages[0]!.state).toBe("queued");
     expect(maple.org.nextAction).toMatch(/No outreach mailbox/);
     const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
-    expect(overview.started && overview.blockers.find((b) => b.key === "mailbox")).toMatchObject({ href: "/app/settings/integrations" });
+    expect(overview.started && overview.blockers.find((b) => b.key === "mailbox")).toMatchObject({ href: "/app/settings/connected-apps" });
 
     // A mailbox that needs reconnecting is no better.
     const connectionId = await connectOutreach(s, "expired");

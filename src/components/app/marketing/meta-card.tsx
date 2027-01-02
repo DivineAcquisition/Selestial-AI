@@ -12,11 +12,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
-import { onViolet, VioletPanel } from "@/components/app/one-answer";
 import { Parts } from "@/components/app/sales/look";
 import { useNow } from "@/components/app/use-now";
 import { BarChart3, Check, Globe, Megaphone, MessagesSquare, Palette, TrendingUp, type LucideIcon } from "@/components/icons";
@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, Glass } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import { MARKETING_PATH } from "./shared";
@@ -87,12 +88,18 @@ export function MetaAds({ connections, outcome, pending, capability }: { connect
   const words = outcomeWords(outcome, capability);
   return (
     <section aria-labelledby="meta-ads" className="grid min-w-0 gap-4">
-      <h2 id="meta-ads" className="sr-only">
-        Meta (Facebook and Instagram ads)
-      </h2>
+      <div className="flex items-center gap-3">
+        <IntegrationMark id="meta" />
+        <div className="min-w-0">
+          <h2 id="meta-ads" className="text-base leading-tight font-semibold tracking-[-0.015em] text-strong">
+            Meta
+          </h2>
+          <p className="text-sm text-muted-foreground">Facebook and Instagram ads</p>
+        </div>
+      </div>
       {pending ? capability === "leads" || capability === "conversions" || capability === "ads" ? <ChooseAsset token={pending} /> : <ChooseAccount token={pending} /> : null}
       {!pending && words ? (
-        <p role="status" className="rounded-2xl border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-strong">
+        <p role="status" className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           {words}
         </p>
       ) : null}
@@ -104,7 +111,7 @@ export function MetaAds({ connections, outcome, pending, capability }: { connect
       ) : (
         <>
           {pending ? null : <NextUp data={data} />}
-          <ul aria-label="What Meta is connected for" className="grid min-w-0 divide-y divide-line-subtle rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+          <ul aria-label="What Meta is connected for" className="grid min-w-0 divide-y divide-line-subtle rounded-3xl white-box">
             {data.capabilities.map((c) => (
               <CapabilityRow key={c.key} c={c} data={data} connections={connections} />
             ))}
@@ -139,7 +146,7 @@ export function setupPlan(capabilities: readonly Capability[], forms: Pick<Forms
   const done = [connected, chosen, mapped, tested, chosen && (tested || !canLead)];
   const at = (current: number, title: string, words: string, button: Plan["button"]): Plan => ({ done, current, title, words, button });
   if (lost) return at(done.indexOf(false) < 0 ? 4 : done.indexOf(false), "Meta needs you to sign in again.", `${lost.title}: ${lost.blocker ?? "Meta no longer accepts Selestial's access."} What was already here stays.`, lost.key === "organic" ? { label: "Open posts", href: lost.next.href } : { label: "Reconnect", connect: lost.key });
-  if (reporting.state === "unavailable") return at(0, "Meta isn't ready here yet.", "Selestial's own Meta app isn't set up on this deployment. Enter results by hand or import a file below; both keep working.", null);
+  if (reporting.state === "unavailable") return at(0, "Meta isn't ready here yet.", "Selestial's own Meta app isn't set up yet. Enter results by hand or import a file below; both keep working.", null);
   if (!connected) return at(0, "Connect your ad account.", "Keep your campaigns as they are. You sign in with Facebook, pick the account, and Selestial reads what it spent and brought.", { label: "Connect an ad account", connect: "reporting" });
   if (!following && !nothingToFollow) return at(1, "Choose the campaigns to follow.", "Your ad account is connected. Pick the campaigns whose leads and bookings you want to see through to paid jobs.", { label: "Choose campaigns", href: META_CAMPAIGNS_PATH });
   if (canLead && !leads.asset) return at(1, "Now the Page your form is on.", "So people who fill in your form on Facebook or Instagram reach Sales in about a minute.", { label: "Connect a Page", connect: "leads" });
@@ -159,30 +166,30 @@ function NextUp({ data }: { data: MetaOverview }) {
   const { button } = plan;
   const ownerOnly = Boolean(button?.connect) && !data.canConnect;
   return (
-    <VioletPanel label="Set up Meta" className="p-5 sm:p-7 @3xl/main:p-9">
-      <Parts label="Setting up Meta" parts={STEPS} done={plan.done} current={plan.current} onViolet className="max-w-xl" />
-      <h3 className="mt-6 max-w-2xl font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @2xl/main:text-[2.7rem]">{plan.title}</h3>
-      <p className="mt-2 max-w-xl text-base leading-snug text-white/90">{plan.words}</p>
+    <Glass trace={Boolean(button)} label="Set up Meta" className="p-5 sm:p-6">
+      <Parts label="Setting up Meta" parts={STEPS} done={plan.done} current={plan.current} className="max-w-xl" />
+      <h3 className={cn("mt-5 max-w-2xl", BIG)}>{plan.title}</h3>
+      <p className="mt-2 max-w-xl text-base leading-snug text-muted-foreground">{plan.words}</p>
       {button && !ownerOnly ? (
         <div className="mt-5">
           {button.href ? (
-            <Link href={button.href} className={onViolet}>
+            <Button size="lg" variant="primary" render={<Link href={button.href} />}>
               {button.label}
-            </Link>
+            </Button>
           ) : (
-            <button type="button" className={onViolet} disabled={busy} onClick={() => void run(() => signIn(button.connect!))}>
+            <Button size="lg" variant="primary" disabled={busy} onClick={() => void run(() => signIn(button.connect!))}>
               {button.label}
-            </button>
+            </Button>
           )}
         </div>
       ) : null}
-      {ownerOnly ? <p className="mt-5 text-sm font-medium">The Owner does this part.</p> : null}
+      {ownerOnly ? <p className="mt-5 text-sm font-medium text-strong">The Owner does this part.</p> : null}
       {error ? (
-        <p role="alert" className="mt-3 text-sm font-medium">
+        <p role="alert" className="mt-3 text-sm font-medium text-destructive-foreground">
           {error}
         </p>
       ) : null}
-    </VioletPanel>
+    </Glass>
   );
 }
 
@@ -293,7 +300,7 @@ function CapabilityRow({ c, data, connections }: { c: Capability; data: MetaOver
           <ActionMenu label={`More for ${c.title}`} actions={actions} className="max-sm:size-11" />
         </div>
       </div>
-      {c.blocker ? <p className={cn("rounded-xl px-3.5 py-2.5 text-sm text-strong", c.state === "revoked" || c.state === "delayed" ? "bg-warning/10" : "bg-muted/60")}>{c.blocker}</p> : null}
+      {c.blocker ? <p className={cn("rounded-xl px-3.5 py-2.5 text-sm text-strong", c.state === "revoked" || c.state === "delayed" ? "bg-brand-500/[.06] dark:bg-brand-500/15" : "bg-muted/60")}>{c.blocker}</p> : null}
       {c.key === "reporting" && data.canConnect && linked && accounts.length > 1 ? (
         <Field label="Ad account" className="max-w-md">
           <Select value={connections.meta.accountId} onValueChange={(accountId) => accountId && void run(() => choose({ companyId, accountId }))} options={accounts.map((a) => ({ value: a.id, label: a.name || a.id, meta: a.id }))} />
@@ -329,9 +336,9 @@ function freshness(c: Capability, now: number, timezone: string): string {
 
 function Confirming({ title, children, onConfirm, onCancel, confirmLabel, disabled, busy, error }: { title: string; children: React.ReactNode; onConfirm: () => void; onCancel: () => void; confirmLabel: string; disabled: boolean; busy: boolean; error: string | null }) {
   return (
-    <section aria-labelledby="meta-confirm" className="grid gap-4 rounded-[1.75rem] border border-brand-500/50 bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="meta-confirm" className="grid gap-4 rounded-3xl white-box border-brand-500/50 p-4 sm:p-6">
       <Parts label="Setting up Meta" parts={STEPS} done={0} current={1} className="max-w-xl" />
-      <h3 id="meta-confirm" className="font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong">
+      <h3 id="meta-confirm" className={BIG}>
         {title}
       </h3>
       {children}
@@ -350,7 +357,7 @@ function Confirming({ title, children, onConfirm, onCancel, confirmLabel, disabl
 const GONE = "That Meta sign-in isn't waiting any more, or it was started by someone else. Nothing was connected.";
 function Gone() {
   return (
-    <p role="status" className="rounded-2xl border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-strong">
+    <p role="status" className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
       {GONE}
     </p>
   );

@@ -16,7 +16,7 @@ import { AGENT_PROFILES } from "../departments";
 export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string }> = {
   sales: { words: "Get more bookings", agent: "sales", lead: "Sales prepares your inquiry process and follows through on open inquiries. Dispatch checks you can fulfill the work." },
   pricing: { words: "Set up services and pricing", agent: "sales", lead: "Sales prepares a service and pricing draft you review before anything is published." },
-  booking: { words: "Get agreements and booking ready", agent: "sales", lead: "Sales prepares a booking page and an agreement draft, ready for your review." },
+  booking: { words: "Get agreements and booking ready", agent: "sales", lead: "Sales prepares a booking form and an agreement draft, ready for your review." },
   recruiter: { words: "Hire cleaners", agent: "recruiter", lead: "Recruiter drafts your role and application, and looks for applicants where you've authorized it. Dispatch supplies real coverage needs." },
   dispatch: { words: "Stop chasing cleaners", agent: "dispatch", lead: "Dispatch checks coverage for upcoming appointments and what's missing for cleaners to be offered work." },
   retention: { words: "Keep more customers", agent: "retention", lead: "Retention reviews completed services, recurring plans and open concerns, and prepares your feedback and recovery steps." },
@@ -192,15 +192,15 @@ export const TEMPLATES: Record<TemplateId, Template> = {
   "sales.booking_page": {
     agent: "sales",
     kind: "preparation",
-    title: "Prepare your booking page",
+    title: "Prepare your booking form",
     objective: () => "Give customers one place to ask for a cleaning, in your company's name.",
-    expectedOutput: (s) => (s.sales.bookingPageId ? "Your existing booking page, kept as you left it." : "A booking page draft in Sales › Booking forms."),
-    completion: "A booking page draft exists. It takes no bookings until you publish it with a live service.",
+    expectedOutput: (s) => (s.sales.bookingPageId ? "Your existing booking form, kept as you left it." : "A booking form draft in Sales › Booking Forms."),
+    completion: "A booking form draft exists. It takes no bookings until you publish it with a live service.",
     sources: (s) => [{ label: "Published services", count: s.sales.activeServices, href: "/app/services" }],
     authority: () => ({ action: null, words: "Internal preparation. Publishing the page is always yours." }),
     estimate: () => NONE,
     gate: () => null,
-    queuedLine: "Waiting to prepare your booking page.",
+    queuedLine: "Waiting to prepare your booking form.",
   },
   "sales.agreement_draft": {
     agent: "sales",
@@ -263,7 +263,7 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     kind: "preparation",
     title: "Draft your hiring role and application",
     objective: () => "Describe who you're hiring, with the application form and screening questions applicants will see.",
-    expectedOutput: (s) => (s.recruiter.openNeedId ? "Your open role and its application form, kept as they are." : "A draft role in Recruiter › Hiring needs, with its application form. It is not published."),
+    expectedOutput: (s) => (s.recruiter.openNeedId ? "Your open role and its application form, kept as they are." : "A draft role in Recruiter › Playbook, with its application form. It is not published."),
     completion: "A role with an application form exists. A drafted role is not open to applicants until you open it.",
     sources: (s) => [
       { label: "Areas you serve (confirmed)", count: s.facts.areas ? 1 : 0 },
@@ -277,7 +277,7 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     gate: (s) => {
       if (s.recruiter.openNeedId || s.recruiter.draftNeedId) return null;
       const ask = roleAsk(s);
-      return ask ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+      return ask ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/playbook#roles" } } } : null;
     },
     queuedLine: "Waiting to draft your role.",
   },
@@ -295,7 +295,7 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     // Never a contractor agreement by default: the Owner's choice for this role comes first.
     gate: (s) => {
       const ask = s.recruiter.openNeedId ? null : roleAsk(s);
-      return ask ? { state: "waiting_info" as const, statusLine: "The role's document waits for your choice.", blocker: { kind: "information" as const, words: ask, action: { label: "Choose for this role", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+      return ask ? { state: "waiting_info" as const, statusLine: "The role's document waits for your choice.", blocker: { kind: "information" as const, words: ask, action: { label: "Choose for this role", href: "/app/agents/recruiter/playbook#roles" } } } : null;
     },
     queuedLine: "Waiting to draft the role's document.",
   },
@@ -401,7 +401,7 @@ export const TEMPLATES: Record<TemplateId, Template> = {
         ? {
             state: "waiting_info",
             statusLine: "Waiting for your customers and past visits.",
-            blocker: { kind: "information", words: "There are no customers or past visits yet. Import your customer list and Retention will review it.", action: { label: "Import customers", href: "/app/clients" } },
+            blocker: { kind: "information", words: "There are no customers or past visits yet. Import your client list and Retention will review it.", action: { label: "Import clients", href: "/app/clients" } },
           }
         : null,
     queuedLine: "Waiting to review your customers' services.",

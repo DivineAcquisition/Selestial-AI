@@ -44,7 +44,7 @@ export function MoneyBand({ flow }: { flow: QuoteFlow }) {
   const d = `M0 ${top[0]}H${x[1] - 160}${curve(top[0], top[1], x[1] - 160, x[1])}H${x[2] - 160}${curve(top[1], top[2], x[2] - 160, x[2])}H1000V${bottom[2]}H${x[2]}${curve(bottom[2], bottom[1], x[2], x[2] - 160)}H${x[1]}${curve(bottom[1], bottom[0], x[1], x[1] - 160)}H0Z`;
   const sales = linkTo("sales.quotes-proposals");
   return (
-    <section aria-labelledby="money-flow" className="grid gap-4 overflow-hidden rounded-3xl border border-line bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="money-flow" className="grid gap-4 overflow-hidden rounded-3xl white-box p-4 sm:p-6">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 id="money-flow" className="font-heading text-xl font-semibold tracking-tight text-strong">
           Where the quotes went

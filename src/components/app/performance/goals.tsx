@@ -69,7 +69,7 @@ export function GoalsDialog({ open, onClose, goals, today }: { open: boolean; on
           </div>
         </div>
       ) : (
-        <p className="type-support text-muted-foreground">Loading goals…</p>
+        <p data-loading className="type-support text-muted-foreground">Loading goals…</p>
       )}
     </Modal>
   );

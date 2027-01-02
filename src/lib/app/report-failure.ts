@@ -16,6 +16,8 @@ import { useCallback } from "react";
 
 import { useOptionalCompany } from "@/components/app/company";
 import { codeOf, failureKind } from "@/lib/app/request-error";
+import { captureFailure } from "@/lib/monitor";
+import { linkArea } from "@/lib/monitor/links";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -57,12 +59,24 @@ export function failureReport(error: unknown, area: string, path: string, now: n
 type Send = (args: { companyId: Id<"companies"> } & NonNullable<ReturnType<typeof failureReport>>) => Promise<unknown>;
 
 function sendReport(send: Send | null, companyId: Id<"companies"> | null, error: unknown, area: string) {
-  // Outside a workspace (a staff view of the same screen) there is no one to report as, so nothing is sent.
-  if (typeof window === "undefined" || companyId === null || send === null) return;
+  if (typeof window === "undefined") return;
   const report = failureReport(error, area, window.location.pathname, Date.now());
   if (!report) return;
+  // Error tracking, where it is switched on, gets the error itself, cleaned (../monitor/scrub.ts).
+  captureFailure(error, { area: report.area, kind: report.kind, route: report.route });
+  // Outside a workspace (a staff view of the same screen) there is no one to report as, so Selestial is sent nothing.
+  if (companyId === null || send === null) return;
   // The one failure that is dropped on purpose: reporting must never become a failure of its own.
   void send({ companyId, ...report }).catch(() => undefined);
+}
+
+/**
+ * A failure on a quote, pay, sign or portal link, for error tracking only: there is no one signed in to report to
+ * Selestial's own count as. `step` is what failed ("open", "accept"). Does nothing on any other page.
+ */
+export function reportLinkFailure(error: unknown, step: string) {
+  const area = typeof window === "undefined" ? null : linkArea(window.location.pathname);
+  if (area) sendReport(null, null, error, `${area}.${step}`);
 }
 
 export function useReportFailure() {

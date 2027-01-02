@@ -15,6 +15,10 @@ export const governorTables = {
     /** The plan's monthly revenue the budget was taken from, in cents; null for no paid plan. */
     revenueCents: v.union(v.number(), v.null()),
     budgetCents: v.union(v.number(), v.null()),
+    /** Where revenueCents came from. Missing on rows from before December 28, 2026: the plan's list price. */
+    revenueLabel: v.optional(v.union(v.literal("MEASURED"), v.literal("ESTIMATED"))),
+    revenueBasis: v.optional(v.string()),
+    revenueCheckedAt: v.optional(v.number()),
     highestThresholdBps: v.union(v.number(), v.null()),
     updatedAt: v.number(),
   })

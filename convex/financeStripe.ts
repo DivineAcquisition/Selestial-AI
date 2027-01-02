@@ -21,13 +21,19 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
+import { automaticSettled, cardSaved } from "./lib/finance/savedCard";
+import { FINAL_DISPUTES } from "./lib/finance/invoiceState";
 import { recompute } from "./lib/finance/ledger";
+import { stripeFactsValidator as factsValidator } from "./lib/finance/schema";
 import { jobCrew, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import {
+  accountControl,
   accountFacts,
   cancelPaymentIntent,
+  chargeSavedCard,
   createAccount,
   createAccountLink,
+  createConnectedCustomer,
   createPaymentIntent,
   createRefund,
   listRefunds,
@@ -41,10 +47,10 @@ import {
   type RawPaymentIntent,
   type StripeEvent,
 } from "./lib/finance/stripe";
-import { currentStripeAccount } from "./lib/finance/stripeState";
+import { currentStripeAccount, rowOfAccount } from "./lib/finance/stripeState";
 import { appOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
-import { addRefundCredit, cancelStartedPayments } from "./finance";
+import { addRefundCredit, cancelStartedPayments, closeOversizedPayments } from "./finance";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { ownerMutation } = areaBuilders("finance");
@@ -69,6 +75,8 @@ export const connect = ownerMutation({
     if (!(await allow(ctx, `stripe-connect:${ctx.companyId}`, 10, 10 * MINUTE))) return { ok: false as const, problem: "Too many tries. Wait a few minutes and try again." };
     const now = Date.now();
     let row = await currentStripeAccount(ctx, ctx.companyId);
+    // Stripe makes its set-up pages only for accounts a platform opened. The company's own is finished where they sign in to it.
+    if (row?.controlled === false && row.status !== "disconnected" && row.livemode === config.livemode) return { ok: false as const, problem: "This is your own Stripe account. Finish what Stripe asks for in your Stripe Dashboard, then check again here." };
     if (!row || row.status === "disconnected" || row.livemode !== config.livemode) {
       const id = await ctx.db.insert("stripeAccounts", {
         companyId: ctx.companyId,
@@ -130,7 +138,7 @@ export const onboard = internalAction({
         return;
       }
       accountId = created.data.id;
-      await ctx.runMutation(internal.financeStripe.accountCreated, { rowId: row._id, accountId, facts: accountFacts(created.data) });
+      await ctx.runMutation(internal.financeStripe.accountCreated, { rowId: row._id, accountId, facts: { ...accountFacts(created.data), ...accountControl(created.data) } });
     }
     const origin = appOrigin();
     if (!origin) {
@@ -144,16 +152,6 @@ export const onboard = internalAction({
     }
     await ctx.runMutation(internal.financeStripe.onboardingReady, { rowId: row._id, url: link.data.url, expiresAt: link.data.expires_at * 1000 });
   },
-});
-
-const factsValidator = v.object({
-  chargesEnabled: v.boolean(),
-  payoutsEnabled: v.boolean(),
-  detailsSubmitted: v.boolean(),
-  requirementsDue: v.number(),
-  problem: v.optional(v.string()),
-  businessName: v.optional(v.string()),
-  status: v.union(v.literal("active"), v.literal("restricted"), v.literal("onboarding")),
 });
 
 async function applyAccount(ctx: MutationCtx, row: Doc<"stripeAccounts">, facts: typeof factsValidator.type) {
@@ -198,7 +196,7 @@ export const syncAccount = internalAction({
     const found = await ctx.runQuery(internal.financeStripe.rowFor, { rowId: args.rowId });
     if (!found?.row.accountId) return;
     const answer = await retrieveAccount(found.row.accountId);
-    if (answer.kind === "ok") await ctx.runMutation(internal.financeStripe.accountRead, { rowId: args.rowId, facts: accountFacts(answer.data) });
+    if (answer.kind === "ok") await ctx.runMutation(internal.financeStripe.accountRead, { rowId: args.rowId, facts: { ...accountFacts(answer.data), ...accountControl(answer.data) } });
     else if (answer.kind === "refused" && (answer.status === 403 || answer.status === 401)) await ctx.runMutation(internal.financeStripe.accountLost, { rowId: args.rowId });
   },
 });
@@ -238,6 +236,12 @@ export const paymentFor = internalQuery({
   },
 });
 
+/** The payment Stripe has from an earlier try, by the mark every try carries. "unknown" when Stripe didn't answer. */
+async function madeEarlier(accountId: string, paymentId: Id<"payments">): Promise<RawPaymentIntent | null | "unknown"> {
+  const search = await searchPaymentIntents(accountId, paymentId);
+  return search.kind === "ok" ? (search.data.data.find((pi) => pi.metadata?.selestial_payment === paymentId) ?? null) : "unknown";
+}
+
 /** Asks Stripe to create the payment the customer started. Every try uses the payment's own request key. */
 export const createIntent = internalAction({
   args: { paymentId: v.id("payments") },
@@ -249,17 +253,32 @@ export const createIntent = internalAction({
     // Canceled before Stripe was ever asked: nothing to do. Canceled after an unclear answer: ask again with the same
     // request key, so the payment Stripe may have made is found and canceled there too (intentCreated).
     if (payment.status === "canceled" && stripe.createTries === 0) return;
+    if (payment.automatic) return void (await ctx.runAction(internal.financeStripe.chargeSaved, { paymentId: args.paymentId }));
     if (Date.now() - payment.createdAt > REPLAY_WINDOW) {
       // Stripe no longer replays the first answer: look for the payment instead of creating it again.
-      const search = await searchPaymentIntents(stripe.accountId, payment._id);
-      if (search.kind === "ok") {
-        const intent = search.data.data.find((pi) => pi.metadata?.selestial_payment === payment._id);
-        if (intent) await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: intent.id, clientSecret: intent.client_secret ?? null, facts: paymentFacts(intent) });
-        else await ctx.runMutation(internal.financeStripe.intentRefused, { paymentId: payment._id, problem: "Stripe has no record of this payment, so nothing was charged. The customer can try again." });
-      }
+      const intent = await madeEarlier(stripe.accountId, payment._id);
+      if (intent === "unknown") return;
+      if (intent) await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: intent.id, clientSecret: intent.client_secret ?? null, facts: paymentFacts(intent) });
+      else await ctx.runMutation(internal.financeStripe.intentRefused, { paymentId: payment._id, problem: "Stripe has no record of this payment, so nothing was charged. The customer can try again." });
       return;
     }
     await ctx.runMutation(internal.financeStripe.noteTry, { paymentId: payment._id });
+    // The customer agreed to have the rest charged later: the card is saved to a customer of the company's own account.
+    // When Stripe won't make one, they still pay today, and the rest is paid by link.
+    let saveTo: string | undefined;
+    if (payment.authorizationId) {
+      const saving = await ctx.runQuery(internal.financeStripe.savingFor, { authorizationId: payment.authorizationId });
+      saveTo = saving?.customerId;
+      if (saving && !saveTo) {
+        const made = await createConnectedCustomer({ accountId: stripe.accountId, authorizationId: payment.authorizationId, companyId: payment.companyId, name: saving.name, email: found.customerEmail ?? undefined });
+        // Asked before with other words: they still pay today, as when Stripe refuses it.
+        if (made.kind === "unavailable" && !made.asked) return void (await ctx.runMutation(internal.financeStripe.intentUnclear, { paymentId: payment._id }));
+        if (made.kind === "ok") {
+          saveTo = made.data.id;
+          await ctx.runMutation(internal.financeStripe.customerMade, { authorizationId: payment.authorizationId, customerId: made.data.id });
+        }
+      }
+    }
     const answer = await createPaymentIntent({
       accountId: stripe.accountId,
       paymentId: payment._id,
@@ -269,14 +288,120 @@ export const createIntent = internalAction({
       amountCents: payment.amountCents + (payment.tipCents ?? 0),
       description: `${invoice.number ?? "Invoice"}${payment.tipCents ? " + tip" : ""} · ${found.companyName}`.slice(0, 200),
       receiptEmail: found.customerEmail ?? undefined,
+      saveTo,
     });
     if (answer.kind === "ok") {
       await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: answer.data.id, clientSecret: answer.data.client_secret ?? null, facts: paymentFacts(answer.data) });
     } else if (answer.kind === "refused") {
       await ctx.runMutation(internal.financeStripe.intentRefused, { paymentId: payment._id, problem: answer.code === "account_invalid" || answer.status === 403 ? "This business can't take card payments right now." : "Card payment couldn't be started. Nothing was charged." });
     } else {
-      await ctx.runMutation(internal.financeStripe.intentUnclear, { paymentId: payment._id });
+      // Stripe has it from an earlier try: found by its mark. Not findable yet: still unclear, and asked about again.
+      const intent = answer.asked ? await madeEarlier(stripe.accountId, payment._id) : null;
+      if (intent && intent !== "unknown") await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: intent.id, clientSecret: intent.client_secret ?? null, facts: paymentFacts(intent) });
+      else await ctx.runMutation(internal.financeStripe.intentUnclear, { paymentId: payment._id });
     }
+  },
+});
+
+export const savingFor = internalQuery({
+  args: { authorizationId: v.id("paymentAuthorizations") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.authorizationId);
+    const customer = row && row.status === "pending" ? await ctx.db.get(row.customerId) : null;
+    return row?.stripe && customer ? { customerId: row.stripe.customerId, name: customer.name } : null;
+  },
+});
+
+export const customerMade = internalMutation({
+  args: { authorizationId: v.id("paymentAuthorizations"), customerId: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.authorizationId);
+    if (row?.stripe && !row.stripe.customerId) await ctx.db.patch(row._id, { stripe: { ...row.stripe, customerId: args.customerId }, updatedAt: Date.now() });
+  },
+});
+
+/**
+ * Asked in its own transaction right before the saved card is charged: the money is still owed, nobody took the permission
+ * back, and this is the first time Stripe hears of it. Once Stripe was asked, the same request is finished whatever changed
+ * since, because the answer that was lost may have been a charge.
+ */
+export const claimSaved = internalMutation({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => {
+    const payment = await ctx.db.get(args.paymentId);
+    if (!payment?.automatic || !payment.stripe || payment.stripe.paymentIntentId || !["processing", "canceled"].includes(payment.status)) return null;
+    const authorization = payment.authorizationId ? await ctx.db.get(payment.authorizationId) : null;
+    const saved = authorization?.stripe;
+    if (payment.stripe.createTries === 0) {
+      const invoice = (await ctx.db.get(payment.invoiceId))!;
+      const others = invoice.totals.processingCents - payment.amountCents;
+      if (payment.status !== "processing" || authorization?.status !== "active" || invoice.status !== "open" || invoice.totals.balanceCents - others < payment.amountCents) {
+        await ctx.db.patch(payment._id, { status: "canceled", problem: "What was owed changed before the card was charged, so it wasn't.", updatedAt: Date.now() });
+        const after = await recompute(ctx, payment.invoiceId);
+        // Still owed: asked for by link when the permission is gone, or worked out again for what is left.
+        if (after.status === "open" && after.totals.balanceCents - after.totals.processingCents > 0) {
+          if (authorization?.status !== "active") await automaticSettled(ctx, payment, "canceled", "The customer's permission to charge the saved card was stopped.");
+          else await ctx.scheduler.runAfter(0, internal.financeAutopay.run, { invoiceId: payment.invoiceId });
+        }
+        return null;
+      }
+    }
+    if (!saved?.customerId || !saved.paymentMethodId) return null;
+    await ctx.db.patch(payment._id, { stripe: { ...payment.stripe, createTries: payment.stripe.createTries + 1 }, checkedAt: Date.now() });
+    return { customerId: saved.customerId, paymentMethodId: saved.paymentMethodId, late: Date.now() - payment.createdAt > REPLAY_WINDOW };
+  },
+});
+
+/** Charges the card the customer saved, for a payment that is already written down as processing (lib/finance/savedCard.ts). */
+export const chargeSaved = internalAction({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => {
+    const claim = await ctx.runMutation(internal.financeStripe.claimSaved, { paymentId: args.paymentId });
+    const found = claim ? await ctx.runQuery(internal.financeStripe.paymentFor, { paymentId: args.paymentId }) : null;
+    if (!claim || !found) return;
+    const { payment, invoice } = found;
+    const stripe = payment.stripe!;
+    if (claim.late) {
+      // Stripe no longer replays the first answer: look for the charge instead of making another.
+      const intent = await madeEarlier(stripe.accountId, payment._id);
+      if (intent === "unknown") return void (await ctx.runMutation(internal.financeStripe.savedUnclear, { paymentId: payment._id }));
+      if (intent) await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: intent.id, clientSecret: null, facts: paymentFacts(intent) });
+      else await ctx.runMutation(internal.financeStripe.savedRefused, { paymentId: payment._id, problem: "Stripe has no record of this charge, so nothing was taken." });
+      return;
+    }
+    const answer = await chargeSavedCard({ accountId: stripe.accountId, paymentId: payment._id, invoiceId: invoice._id, companyId: payment.companyId, amountCents: payment.amountCents, description: `${invoice.number ?? "Invoice"} · ${found.companyName}`.slice(0, 200), receiptEmail: found.customerEmail ?? undefined, customerId: claim.customerId, paymentMethodId: claim.paymentMethodId });
+    if (answer.kind === "ok") await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: answer.data.id, clientSecret: null, facts: paymentFacts(answer.data) });
+    else if (answer.kind === "refused") await ctx.runMutation(internal.financeStripe.savedRefused, { paymentId: payment._id, problem: answer.code === "authentication_required" ? "The customer's bank wants them to approve this payment themselves." : `The saved card was declined: ${answer.message}`.slice(0, 200) });
+    else {
+      // Stripe has this charge from an earlier try, and it may have gone through: found by its mark, never written off.
+      const intent = answer.asked ? await madeEarlier(stripe.accountId, payment._id) : null;
+      if (intent && intent !== "unknown") await ctx.runMutation(internal.financeStripe.intentCreated, { paymentId: payment._id, intentId: intent.id, clientSecret: null, facts: paymentFacts(intent) });
+      else await ctx.runMutation(internal.financeStripe.savedUnclear, { paymentId: payment._id });
+    }
+  },
+});
+
+/** Stripe refused the saved card. Nothing was taken; the customer is asked by link. */
+export const savedRefused = internalMutation({
+  args: { paymentId: v.id("payments"), problem: v.string() },
+  handler: async (ctx, args) => {
+    const payment = (await ctx.db.get(args.paymentId))!;
+    if (payment.status !== "processing") return;
+    await ctx.db.patch(payment._id, { status: "failed", problem: args.problem, updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: payment.companyId, type: "payment.failed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents, source: "saved_card" } });
+    await paymentSettled(ctx, payment, "failed", args.problem);
+  },
+});
+
+/** Stripe's answer was lost. The charge may have gone through, so it stays processing and the same request is made again. */
+export const savedUnclear = internalMutation({
+  args: { paymentId: v.id("payments") },
+  handler: async (ctx, args) => {
+    const payment = (await ctx.db.get(args.paymentId))!;
+    if (!payment.stripe || payment.stripe.paymentIntentId) return;
+    const wait = BACKOFF[Math.min(Math.max(payment.stripe.createTries, 1) - 1, BACKOFF.length - 1)]!;
+    await ctx.db.patch(payment._id, { problem: "Stripe didn't answer clearly. Selestial is checking before anything is tried again.", updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(wait, internal.financeStripe.chargeSaved, { paymentId: payment._id });
   },
 });
 
@@ -290,13 +415,15 @@ export const noteTry = internalMutation({
 });
 
 const paymentFactsValidator = v.object({
-  status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+  status: v.union(v.literal("awaiting_customer"), v.literal("processing"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled"), v.literal("reserved")),
   receivedCents: v.number(),
   feeCents: v.optional(v.number()),
   methodLabel: v.optional(v.string()),
   method: v.union(v.literal("card"), v.literal("bank_debit")),
   problem: v.optional(v.string()),
   disputed: v.boolean(),
+  refundedCents: v.optional(v.number()),
+  savedAs: v.optional(v.object({ customerId: v.string(), paymentMethodId: v.string() })),
 });
 
 export const intentCreated = internalMutation({
@@ -351,9 +478,10 @@ export const syncPayment = internalAction({
     const found = await ctx.runQuery(internal.financeStripe.paymentFor, { paymentId: args.paymentId });
     const stripe = found?.payment.stripe;
     if (!found || !stripe) return;
+    if (found.payment.holdId) return void (await ctx.runAction(internal.paymentHolds.check, { holdId: found.payment.holdId }));
     if (!stripe.paymentIntentId) {
       // Never created as far as Selestial knows: finish the creation with the same request key.
-      if (found.payment.status === "checking") await ctx.runAction(internal.financeStripe.createIntent, { paymentId: args.paymentId });
+      if (found.payment.status === "checking" || (found.payment.automatic && found.payment.status === "processing")) await ctx.runAction(internal.financeStripe.createIntent, { paymentId: args.paymentId });
       return;
     }
     const answer = await retrievePaymentIntent(stripe.accountId, stripe.paymentIntentId);
@@ -380,16 +508,27 @@ const EVENT_FOR: Partial<Record<Doc<"payments">["status"], string>> = { processi
 async function applyPayment(ctx: MutationCtx, paymentId: Id<"payments">, facts: typeof paymentFactsValidator.type) {
   const payment = (await ctx.db.get(paymentId))!;
   if (!payment.stripe) return;
+  // A hold's capture is settled by the hold and by nothing else (lib/finance/holds.ts).
+  if (payment.holdId) return void (await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: payment.holdId }));
   const now = Date.now();
+  // Reserved is neither declined nor waiting for the customer: the bank still has their money aside, so nothing is asked of
+  // them, and a person looks at a payment that should have been taken and wasn't.
+  if (facts.status === "reserved") {
+    await ctx.db.patch(payment._id, { checkedAt: now, ...(payment.status === "succeeded" ? {} : { status: "processing" as const, problem: "Stripe is holding this amount and has not taken it." }), updatedAt: now });
+    await recompute(ctx, payment.invoiceId);
+    return;
+  }
   // Once received, a payment is only changed by refunds and disputes, never moved back by a late event.
-  const status = payment.status === "succeeded" ? "succeeded" : facts.status;
+  // A saved card that still waits for the customer was refused: there is nobody at a page to ask.
+  const waits = payment.automatic && facts.status === "awaiting_customer";
+  const status = payment.status === "succeeded" ? "succeeded" : waits ? "failed" : facts.status;
   const settled = status !== "awaiting_customer";
   await ctx.db.patch(payment._id, {
     status,
     method: facts.method,
     // What Stripe received less the tip is what paid the invoice; the tip is the cleaners'.
     amountCents: status === "succeeded" && facts.receivedCents > 0 ? facts.receivedCents - (payment.tipCents ?? 0) : payment.amountCents,
-    problem: status === "failed" ? (facts.problem ?? "The payment was declined.") : undefined,
+    problem: status === "failed" ? (facts.problem ?? (waits ? "The customer's bank wants them to approve this payment themselves." : "The payment was declined.")) : undefined,
     stripe: { ...payment.stripe, feeCents: facts.feeCents ?? payment.stripe.feeCents, methodLabel: facts.methodLabel ?? payment.stripe.methodLabel, clientSecret: settled ? undefined : payment.stripe.clientSecret },
     succeededAt: status === "succeeded" ? (payment.succeededAt ?? now) : payment.succeededAt,
     checkedAt: now,
@@ -398,7 +537,12 @@ async function applyPayment(ctx: MutationCtx, paymentId: Id<"payments">, facts: 
   if (status !== payment.status && EVENT_FOR[status]) {
     await recordEvent(ctx, { companyId: payment.companyId, type: EVENT_FOR[status]!, actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents } });
   }
-  await paymentSettled(ctx, payment, status);
+  if (waits && payment.status !== "failed") await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+  if (status === "succeeded" && payment.status !== "succeeded" && payment.authorizationId && !payment.automatic) await cardSaved(ctx, payment, facts.savedAs, facts.methodLabel);
+  await paymentSettled(ctx, payment, status, facts.problem);
+  // A refund made in Stripe can be reported before the payment it is on, when there was nothing to take it off yet: it is
+  // read back now, by Stripe's own record of what was returned.
+  if (status === "succeeded" && (facts.refundedCents ?? 0) > payment.refundedCents) await ctx.scheduler.runAfter(0, internal.financeStripe.syncStripeRefunds, { paymentId: payment._id });
 }
 
 /**
@@ -406,7 +550,7 @@ async function applyPayment(ctx: MutationCtx, paymentId: Id<"payments">, facts: 
  * totals, the online booking it pays for, and closing every other unfinished payment once it is paid.
  * Recompute is from the rows, so a webhook and a reconciliation reporting the same payment count it once.
  */
-export async function paymentSettled(ctx: MutationCtx, payment: Doc<"payments">, status: Doc<"payments">["status"]) {
+export async function paymentSettled(ctx: MutationCtx, payment: Doc<"payments">, status: Doc<"payments">["status"], why?: string) {
   if (status === "succeeded" && payment.status !== "succeeded" && (payment.tipCents ?? 0) > 0) await tipReceived(ctx, payment);
   const before = (await ctx.db.get(payment.invoiceId))!;
   const after = await recompute(ctx, payment.invoiceId);
@@ -415,7 +559,8 @@ export async function paymentSettled(ctx: MutationCtx, payment: Doc<"payments">,
   if (before.status !== "paid" && after.status === "paid") {
     await recordEvent(ctx, { companyId: payment.companyId, type: "invoice.paid", actor: SYSTEM, subject: { table: "invoices", id: after._id }, data: { amountCents: after.totals.totalCents } });
     await cancelStartedPayments(ctx, after._id, payment._id);
-  }
+  } else if (status !== payment.status && (status === "succeeded" || status === "processing")) await closeOversizedPayments(ctx, after._id);
+  if (status !== payment.status) await automaticSettled(ctx, payment, status, why);
 }
 
 /** A tip paid with a card payment arrived: all of it to the job's crew, split evenly, counted in their earnings. */
@@ -543,8 +688,10 @@ async function applyRefund(ctx: MutationCtx, refund: Doc<"refunds">, stripeRefun
     if (refund.stripeRefundId && refund.stripeRefundId !== args.stripeRefundId) return;
     const now = Date.now();
     const wasDone = refund.status === "succeeded";
-    // A refund that went through is only changed by Stripe reporting it failed afterwards (rare, bank-side).
+    // A refund that went through is only changed by Stripe reporting it failed afterwards (rare, bank-side). "Pending" is
+    // an answer Stripe gave before it was done, read last.
     const status = args.facts.status;
+    if (wasDone && status === "pending") return;
     await ctx.db.patch(refund._id, { stripeRefundId: args.stripeRefundId, status, problem: args.facts.problem, settledAt: status === "succeeded" ? (refund.settledAt ?? now) : refund.settledAt, updatedAt: now });
     const payment = (await ctx.db.get(refund.paymentId))!;
     if (!wasDone && status === "succeeded") {
@@ -647,9 +794,6 @@ export const syncRefund = internalAction({
 
 // ── Webhooks ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Stripe's dispute outcomes: nothing after one of these changes the result. */
-const FINAL_DISPUTE_STATUSES: ReadonlySet<string> = new Set(["won", "lost", "warning_closed", "prevented"]);
-
 /**
  * A verified Connect event. Recorded once by its id, so a repeat changes nothing; then the object it
  * names is read back from Stripe. Events for accounts Selestial doesn't know are ignored.
@@ -681,10 +825,7 @@ export const webhookReceived = internalMutation({
       return { handled: true };
     }
     if (!event.account) return { handled: false };
-    const row = await ctx.db
-      .query("stripeAccounts")
-      .withIndex("by_account", (q) => q.eq("accountId", event.account!))
-      .first();
+    const row = await rowOfAccount(ctx, event.account);
     if (!row) {
       // A partner's Express payout account: readiness is read back from Stripe, never taken from the event.
       if (event.type === "account.updated") {
@@ -717,14 +858,39 @@ export const webhookReceived = internalMutation({
           .first()
       : null;
     if (payment && payment.companyId !== row.companyId) return { handled: false };
+    // A hold or a card form of Payment Protection. The event only says which: it is read back from the account it is on.
+    const setupId = event.objectType === "setup_intent" ? event.objectId : null;
+    if (setupId || (intentId && event.objectType !== "dispute" && event.objectType !== "refund" && event.type !== "charge.refunded")) {
+      const form = await ctx.db
+        .query("cardForms")
+        .withIndex("by_intent", (q) => q.eq("intentId", setupId ?? intentId!))
+        .first();
+      if (setupId) {
+        if (!form || form.companyId !== row.companyId || form.accountId !== event.account || form.livemode !== event.livemode) return { handled: false };
+        await ctx.scheduler.runAfter(0, internal.cardForms.sync, { formId: form._id });
+        return { handled: true };
+      }
+      const hold =
+        (await ctx.db
+          .query("paymentHolds")
+          .withIndex("by_intent", (q) => q.eq("intentId", intentId!))
+          .first()) ?? (form?.holdId ? await ctx.db.get(form.holdId) : null);
+      if (hold) {
+        if (hold.companyId !== row.companyId || hold.accountId !== event.account || hold.livemode !== event.livemode) return { handled: false };
+        await ctx.scheduler.runAfter(0, internal.paymentHolds.check, { holdId: hold._id });
+        return { handled: true };
+      }
+    }
 
     if (event.objectType === "dispute" && payment) {
       const now = Date.now();
       // Stripe may deliver a dispute's events out of order: a late "under_review" must never undo a final
       // "won" or "lost" the company already sees (platform review P4-003).
       const next = event.disputeStatus ?? "needs_response";
-      const settled = payment.dispute && FINAL_DISPUTE_STATUSES.has(payment.dispute.status);
-      if (!settled || FINAL_DISPUTE_STATUSES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
+      const settled = payment.dispute && FINAL_DISPUTES.has(payment.dispute.status);
+      if (!settled || FINAL_DISPUTES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
+      // Lost, the bank gave the money back: the invoice is owed again.
+      await recompute(ctx, payment.invoiceId);
       if (event.type === "charge.dispute.created") await recordEvent(ctx, { companyId: payment.companyId, type: "payment.disputed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: event.amount ?? payment.amountCents } });
       return { handled: true };
     }
@@ -790,13 +956,35 @@ export const reconcile = internalMutation({
         .query("payments")
         .withIndex("by_source_status_updated", (q) => q.eq("source", "stripe").eq("status", status).lt("updatedAt", now - olderThan))
         .take(limit);
+    // What each sweep takes goes to the back of the line, whatever the answer: payments on an account that can't be read any
+    // more (the company disconnected it) kept the front for good, and nobody else's payment was ever reached.
     for (const payment of await due("processing", 20 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
       if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
     }
-    for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
-    for (const payment of await due("awaiting_customer", 24 * 60 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+    for (const payment of await due("checking", 30 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
+    }
+    for (const payment of await due("awaiting_customer", 20 * MINUTE)) {
+      await ctx.db.patch(payment._id, { updatedAt: now });
+      // A form left open a day is closed; a newer one is read, in case it was paid and Stripe's notice never came.
+      if (now - payment.createdAt > 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
+      else if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
+    }
+    // A declined card's form stays open for another card. That one is read too for two days, in case it was paid and the notice never came.
+    const declined = await ctx.db
+      .query("payments")
+      .withIndex("by_source_status_updated", (q) => q.eq("source", "stripe").eq("status", "failed").gt("updatedAt", now - 2 * 24 * 60 * MINUTE).lt("updatedAt", now - 20 * MINUTE))
+      .take(200);
+    for (const payment of declined) {
+      if (!payment.automatic && payment.stripe?.paymentIntentId && now - payment.createdAt < 2 * 24 * 60 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
+    }
     for (const status of ["pending", "checking", "sending"] as const) {
-      for (const refund of await refundsDue(ctx, "stripe", status, now - 15 * MINUTE, 50)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
+      for (const refund of await refundsDue(ctx, "stripe", status, now - 15 * MINUTE, 50)) {
+        await ctx.db.patch(refund._id, { updatedAt: now });
+        await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
+      }
     }
   },
 });

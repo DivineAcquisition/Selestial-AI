@@ -397,33 +397,38 @@ export const settled = internalMutation({
 
 /**
  * Hourly: locks an account whose invoice is still unpaid 7 days after the first failed payment, and stops the
- * systems of one locked for 7 days. Selestial never cancels an unpaid plan by itself; staff decide.
+ * systems of one locked for 7 days. Selestial never cancels an unpaid plan by itself; staff decide. So an account nobody
+ * pays for stays locked, and in the list, for good: both lists are read to the end, a page at a time.
  */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { list: v.optional(v.union(v.literal("failing"), v.literal("locked"))), cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
     const now = Date.now();
-    const failing = await ctx.db
+    const list = args.list ?? "failing";
+    const page = await ctx.db
       .query("billingDunning")
-      .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).eq("lockedAt", undefined))
-      .take(200);
-    for (const row of failing) if (row.attempts > 0 && row.processingSince === undefined && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
-    const locked = await ctx.db
-      .query("billingDunning")
-      .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).gt("lockedAt", 0))
-      .take(200);
-    // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
-    for (const row of locked) if (row.stoppedAt === undefined && row.processingSince === undefined && (lockedUnderOldRule(row) || now >= stopDueFor(row)!)) await stop(ctx, row);
+      .withIndex("by_resolved_locked", (q) => (list === "failing" ? q.eq("resolvedAt", undefined).eq("lockedAt", undefined) : q.eq("resolvedAt", undefined).gt("lockedAt", 0)))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const row of page.page) {
+      if (row.processingSince !== undefined) continue;
+      if (list === "failing") {
+        if (row.attempts > 0 && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
+      }
+      // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
+      else if (row.stoppedAt === undefined && (lockedUnderOldRule(row) || now >= stopDueFor(row)!)) await stop(ctx, row);
+    }
     // A payment still processing is asked about at Stripe every few hours, in case its outcome event was lost.
     const recheckFor = new Set<Id<"companies">>();
-    for (const row of [...failing, ...locked]) {
-      if (row.processingSince !== undefined && now - (row.processingCheckedAt ?? row.processingSince) >= PROCESSING_RECHECK_MS) recheckFor.add(row.companyId);
-    }
+    for (const row of page.page) if (row.processingSince !== undefined && now - (row.processingCheckedAt ?? row.processingSince) >= PROCESSING_RECHECK_MS) recheckFor.add(row.companyId);
     for (const companyId of recheckFor) await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.billingLock.sweep, { list, cursor: page.continueCursor });
+    else if (list === "failing") await ctx.scheduler.runAfter(0, internal.billingLock.sweep, { list: "locked" });
   },
 });
 
 // ── Canceling an unpaid plan: a staff decision, never automatic ──────────────────────────────────
+
+const SETTLING = "Their bank payment is still settling, so the plan can't be canceled now. If the bank returns it, the account locks again and you can cancel then.";
 
 /**
  * Staff with billing adjustments cancel a locked, unpaid plan, saying why. Selestial never does this by itself
@@ -437,9 +442,10 @@ export const cancelForNonPayment = staffMutation({
     const row = await ctx.db.get(args.id);
     if (!row) notFound();
     if (row.resolvedAt !== undefined || row.lockedAt === undefined) throw userError("Only a locked plan that is still unpaid can be canceled here.");
+    if (row.processingSince !== undefined) throw userError(SETTLING);
     const note = args.note.trim();
     if (note.length < 10) throw userError("Say why, so the next person can tell what happened.");
-    await ctx.db.patch(row._id, { cancelTriedAt: Date.now(), updatedAt: Date.now() });
+    await ctx.db.patch(row._id, { cancelTriedAt: Date.now(), cancelProblem: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: row.companyId, type: "billing.unpaid_cancel_requested", actor: { kind: "system" }, subject: { table: "billingDunning", id: row._id }, data: { staffId: ctx.staff._id, note: note.slice(0, 300) } });
     await ctx.scheduler.runAfter(0, internal.billingLock.cancelUnpaid, { rowId: row._id });
     return null;
@@ -450,28 +456,43 @@ export const cancelTarget = internalQuery({
   args: { rowId: v.id("billingDunning") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.rowId);
-    if (!row || row.resolvedAt !== undefined || row.lockedAt === undefined) return null;
+    if (!row || row.resolvedAt !== undefined || row.lockedAt === undefined || row.processingSince !== undefined) return null;
     const account = await ctx.db
       .query("billingAccounts")
       .withIndex("by_company_env", (q) => q.eq("companyId", row.companyId).eq("env", row.env))
       .unique();
     // Autumn's own plan id ("operate_early" for the introductory price), else the plan family: cancelling by
     // the family alone would miss a company on the introductory plan.
-    return { customerId: customerIdFor(row.companyId), planId: account?.autumnPlanId ?? account?.plan ?? null };
+    return { companyId: row.companyId, customerId: customerIdFor(row.companyId), planId: account?.autumnPlanId ?? account?.plan ?? null };
   },
 });
 
-/** Cancels the plan in Autumn when staff decided to. A failure is logged; staff can ask again. */
+/** The cancellation staff asked for didn't happen, said on the company's row. */
+export const cancelFailed = internalMutation({
+  args: { rowId: v.id("billingDunning"), problem: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.rowId);
+    if (row && row.resolvedAt === undefined) await ctx.db.patch(row._id, { cancelProblem: args.problem, updatedAt: Date.now() });
+  },
+});
+
+/** Cancels the plan in Autumn when staff decided to. A failure is shown to them, and they can ask again. */
 export const cancelUnpaid = internalAction({
   args: { rowId: v.id("billingDunning") },
   handler: async (ctx, args): Promise<void> => {
+    const asked = await ctx.runQuery(internal.billingLock.cancelTarget, { rowId: args.rowId });
+    if (!asked) return;
+    // Stripe's own record once more, because this can't be undone: a payment whose event was lost, or one that started
+    // settling after staff looked, resolves the row or marks it processing, and then nothing is canceled.
+    await ctx.runAction(internal.billingLock.recheck, { companyId: asked.companyId });
     const target = await ctx.runQuery(internal.billingLock.cancelTarget, { rowId: args.rowId });
-    if (!target) return;
+    if (!target) return void (await ctx.runMutation(internal.billingLock.cancelFailed, { rowId: args.rowId, problem: SETTLING }));
     if (target.planId) {
       const answer = await updateSubscription({ customerId: target.customerId, planId: target.planId, cancelAction: "cancel_immediately" }, `dunning-cancel:${args.rowId}`);
       // A replay means Autumn already has this exact cancellation: it is done, not failed.
       if (answer.kind !== "ok" && answer.kind !== "replayed") {
         console.warn(`billingLock: canceling the unpaid plan failed (${answer.kind}); staff can ask again`);
+        await ctx.runMutation(internal.billingLock.cancelFailed, { rowId: args.rowId, problem: "The plan wasn't canceled: billing didn't accept it. Try again in a few minutes." });
         return;
       }
     }
@@ -556,7 +577,7 @@ export const lockedAccounts = staffQuery({
     return Promise.all(
       rows.map(async (row) => {
         const company = await ctx.db.get(row.companyId);
-        return { id: row._id, companyId: row.companyId, company: company?.name ?? "A company", amountCents: row.amountCents, currency: row.currency, attempts: row.attempts, lockedAt: row.lockedAt!, stopAt: row.stoppedAt ?? stopDueFor(row)!, stopped: row.stoppedAt !== undefined || company?.billingStoppedAt !== undefined, processingSince: row.processingSince ?? null };
+        return { id: row._id, companyId: row.companyId, company: company?.name ?? "A company", amountCents: row.amountCents, currency: row.currency, attempts: row.attempts, lockedAt: row.lockedAt!, stopAt: row.stoppedAt ?? stopDueFor(row)!, stopped: row.stoppedAt !== undefined || company?.billingStoppedAt !== undefined, processingSince: row.processingSince ?? null, cancelProblem: row.cancelProblem ?? null };
       }),
     );
   },

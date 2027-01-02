@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
@@ -52,9 +53,11 @@ export function CampaignSetup({ campaign, step }: { campaign: CampaignView; step
   const pathname = usePathname();
   const { companyId } = useCompany();
   const goTo = useMutation(api.prospectorCampaigns.goTo);
+  const quietly = useQuietly();
   const go = (next: Step) => {
     router.replace(`${pathname}?step=${next}`, { scroll: true });
-    if (campaign.canManage) void goTo({ companyId, id: campaign.id, step: next }).catch(() => undefined);
+    // eslint-disable-next-line selestial/no-silent-failure -- the step they pressed opens either way; this only remembers it for the next visit
+    if (campaign.canManage) quietly(goTo({ companyId, id: campaign.id, step: next }), "prospector.campaign.step");
   };
   const index = STEPS.findIndex((s) => s.key === step);
   return (
@@ -168,7 +171,7 @@ function WhoStep({ campaign, onNext }: { campaign: CampaignView; onNext: () => v
             {(
               [
                 { key: "find", title: "Find businesses", body: "Prospector searches your service area for the kinds of business you choose.", Icon: Search },
-                { key: "upload", title: "Upload a CSV", body: "Your own list: a chamber directory, trade show exhibitors, past leads. Uploading costs nothing.", Icon: Upload },
+                { key: "upload", title: "Upload a spreadsheet", body: "Your own list: a chamber directory, trade show exhibitors, past leads. Uploading costs nothing.", Icon: Upload },
               ] as const
             ).map(({ key, title, body, Icon }) => (
               <label key={key} className={cn("flex cursor-pointer gap-3 rounded-xl border p-3.5 focus-within:outline-2 focus-within:outline-brand-500", source === key ? "border-brand-500/60 bg-brand-500/8" : "border-border bg-background/60")}>
@@ -311,8 +314,8 @@ function SearchAuthorization(props: {
   const { per, count, ceiling } = props;
   if (props.done) {
     return (
-      <p className="flex items-start gap-2 rounded-xl border border-success/30 bg-success/8 px-3.5 py-3 text-sm text-foreground">
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> Started. Businesses appear on the next screen as they are checked; none is written to until you approve the campaign.
+      <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-foreground">
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> Started. Businesses appear on the next screen as they are checked; none is written to until you approve the campaign.
       </p>
     );
   }

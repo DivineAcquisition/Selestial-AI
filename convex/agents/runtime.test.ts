@@ -505,6 +505,86 @@ describe("agent runtime", () => {
       expect(executed).toHaveLength(1);
     });
 
+    it("never carries out an action the model was cut off in the middle of, and lets it ask again", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await s.level("recruiter.reply_inquiry", "execute");
+      mockAgentLLM.script = [
+        { text: "Writing.", toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Hi Maya, thanks for appl" } }], stop: "max_tokens" },
+        { toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Hi Maya, thanks for applying." } }] },
+        { text: "Sent it." },
+      ];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-1");
+      await settle(s.t);
+      expect(executed).toHaveLength(1);
+      const sent = (await s.steps(queued!.runId)).filter((step) => step.decision === "executed");
+      expect(sent.map((step) => JSON.parse(step.input!).body)).toEqual(["Hi Maya, thanks for applying."]);
+      expect(JSON.stringify(mockAgentLLM.seen[1].messages.at(-1))).toContain("cut off");
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Sent it." });
+    });
+
+    it("gives an action that didn't fit the room it needs, so it isn't cut off again for good", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = [{ toolCalls: [{ name: "t_read", input: { id: "a" } }], stop: "max_tokens" }, { toolCalls: [{ name: "t_read", input: { id: "a1" } }] }, { text: "Read it." }];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-4");
+      await settle(s.t);
+      const rooms = mockAgentLLM.seen.map((turn) => turn.maxTokens);
+      expect(rooms[1]).toBeGreaterThan(rooms[0]);
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Read it." });
+    });
+
+    it("asks a busy provider again before anyone is told it failed, and fails when it stays busy", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const busy = { error: "The model provider is busy or unreachable.", busy: true };
+      mockAgentLLM.script = [busy, busy, { text: "Here it is." }];
+      const first = await s.enqueue("recruiter", "applications:1", "busy-1");
+      await settle(s.t);
+      expect(await s.runOf(first!.runId)).toMatchObject({ status: "done", result: "Here it is." });
+      resetMockAgentLLM([busy, busy, busy, { text: "Never asked." }]);
+      const second = await s.enqueue("recruiter", "applications:2", "busy-2");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await s.runOf(second!.runId)).toMatchObject({ status: "failed", endReason: "provider" });
+      expect(mockAgentLLM.seen).toHaveLength(3);
+    });
+
+    it("goes on where an answer reached its length limit, and keeps it whole", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const long = "A long answer. ".repeat(400);
+      mockAgentLLM.script = [{ text: long, stop: "max_tokens" }, { text: "And its end." }];
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-3");
+      await settle(s.t);
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: `${long}And its end.` });
+    });
+
+    it("hands long work to a new action before the one it is in is stopped, and does nothing twice", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const ids = ["a1", "a2", "a3"];
+      mockAgentLLM.script = [...ids.map((id) => ({ toolCalls: [{ name: "t_read", input: { id } }] })), { text: "Read all three." }];
+      const began = Date.now();
+      let asked = 0;
+      const time = vi.spyOn(Date, "now").mockImplementation(() => began + mockAgentLLM.seen.length * 4 * 60_000 + (asked += 1));
+      const queued = await s.enqueue("recruiter", "applications:1", "long-1");
+      await settle(s.t);
+      time.mockRestore();
+      expect(executed.filter((line) => line.startsWith("read:"))).toEqual(ids.map((id) => `read:${id}`));
+      expect(await s.runOf(queued!.runId)).toMatchObject({ status: "done", result: "Read all three." });
+      const handed = await s.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name.includes("runtime/loop") && row.name.endsWith("run")));
+      expect(handed.length).toBeGreaterThan(1);
+    });
+
+    it("says so when an answer is still going after that", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = Array.from({ length: 5 }, () => ({ text: "Here is the first half of a long", stop: "max_tokens" as const }));
+      const queued = await s.enqueue("recruiter", "applications:1", "cut-2");
+      await settle(s.t);
+      expect((await s.runOf(queued!.runId)).result).toMatch(/first half of a long[\s\S]*reached its length limit/);
+    });
+
     it("stops at the step limit", async () => {
       const s = await setup();
       await s.enable("recruiter");

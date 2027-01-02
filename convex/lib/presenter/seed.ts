@@ -65,7 +65,7 @@ export async function seedBase(kit: Kit): Promise<BaseSeed> {
 
   // The business: where and when Juniper works.
   const revision = await ctx.runQuery(internal.presenter.settingsRevision, { companyId });
-  await ctx.runMutation(api.settings.saveBusiness, { companyId, expectedRevision: revision, name: COMPANY.name, timezone: COMPANY.timezone, serviceAreas: [...COMPANY.serviceAreas], hours: [...COMPANY.hours], services: [] });
+  await ctx.runMutation(api.settings.saveBusiness, { companyId, expectedRevision: revision, name: COMPANY.name, timezone: COMPANY.timezone, serviceAreas: [...COMPANY.serviceAreas], hours: [...COMPANY.hours] });
 
   // The price list, published through Services.
   const services: Record<string, string> = {};

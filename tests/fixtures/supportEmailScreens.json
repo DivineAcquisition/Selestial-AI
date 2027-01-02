@@ -1,0 +1,1044 @@
+{
+ "at": 1796400060013,
+ "waiting": {
+  "queue": [
+   {
+    "area": "phone_texting",
+    "areaLabel": "Phone and texting",
+    "assigneeName": null,
+    "automation": {
+     "deliveryFailed": false,
+     "mode": "auto",
+     "overdue": false,
+     "phase": "waiting_user"
+    },
+    "awaitingStaff": false,
+    "blocking": false,
+    "category": "problem",
+    "categoryLabel": "Something isn't working",
+    "companyId": "00000000000000000010000companies",
+    "companyName": "Bright Test Cleaning",
+    "createdAt": 1796313600003,
+    "customerStatusLabel": "Waiting on you",
+    "id": "00000000000010022supportRequests",
+    "incident": null,
+    "locked": false,
+    "mine": false,
+    "priority": "normal",
+    "reference": "S-5UB42X",
+    "requesterName": "Maya Lopez",
+    "source": "email",
+    "state": "waiting_customer",
+    "stateLabel": "Waiting on customer",
+    "subject": "Texting number",
+    "updatedAt": 1796313600005
+   }
+  ],
+  "member": {
+   "messages": [
+    {
+     "ai": false,
+     "asksForInfo": false,
+     "at": 1796313600001,
+     "attachments": [],
+     "author": "customer",
+     "body": "Why was my number rejected?",
+     "cards": [],
+     "id": "00000000000010023supportMessages",
+     "name": "Maya Lopez",
+     "notice": null,
+     "phase": null,
+     "via": "email"
+    },
+    {
+     "ai": true,
+     "asksForInfo": false,
+     "at": 1796313600004,
+     "attachments": [],
+     "author": "assistant",
+     "body": "Hi Maya,\n\nYour business texting registration was declined. The latest update doesn't include a reason, so I can't tell which part needs changing yet.\n\nOpen Texting and check the registration notice. Does it show a reason next to the declined status?\n\nSelestial AI Support",
+     "cards": [],
+     "id": "00000000000010034supportMessages",
+     "name": "Selestial AI Support",
+     "notice": null,
+     "phase": null,
+     "via": "app"
+    }
+   ],
+   "request": {
+    "area": "phone_texting",
+    "areaLabel": "Phone and texting",
+    "automation": {
+     "active": true,
+     "checkIns": true
+    },
+    "blocking": false,
+    "canReopen": false,
+    "canReply": true,
+    "category": "problem",
+    "categoryLabel": "Something isn't working",
+    "context": {
+     "appVersion": null,
+     "browser": null,
+     "page": null,
+     "timezone": null,
+     "viewport": null
+    },
+    "createdAt": 1796313600003,
+    "description": "Why was my number rejected?",
+    "diagnostics": {
+     "at": 1796313600003,
+     "rows": [
+      {
+       "checkedAt": 1796310000000,
+       "details": [
+        "No reason was recorded."
+       ],
+       "issues": [],
+       "key": "texting",
+       "label": "Phone and texting",
+       "stale": false,
+       "summary": "Registration wasn't approved.",
+       "tone": "problem"
+      }
+     ]
+    },
+    "escalation": null,
+    "id": "00000000000010022supportRequests",
+    "incidentId": null,
+    "mine": true,
+    "reference": "S-5UB42X",
+    "references": [],
+    "requesterName": "Maya Lopez",
+    "resolution": null,
+    "resolvedAt": null,
+    "source": "email",
+    "status": "waiting_on_you",
+    "statusLabel": "Waiting on you",
+    "subject": "Texting number",
+    "unread": true,
+    "updatedAt": 1796313600005
+   }
+  }
+ },
+ "handed": {
+  "request": {
+   "automation": {
+    "active": false,
+    "canResume": true,
+    "checkInsOff": false,
+    "costMicros": 400,
+    "delivery": "delivered",
+    "draft": null,
+    "maxReminders": 2,
+    "mode": "auto",
+    "next": {
+     "at": 1796486460009,
+     "kind": "review"
+    },
+    "overdue": false,
+    "phase": "staff",
+    "reason": "They tried the step and it didn't help",
+    "reminders": 1,
+    "turns": [
+     {
+      "at": 1796400060009,
+      "decision": "They tried the step and it didn't help.\nChecked: Your business texting registration was declined. The latest update doesn't include a reason.\nAlready given or tried: Open Texting and check the registration notice. Looked for a reason on the registration notice.\nStill unknown: Which part of the registration needs changing.",
+      "delivery": "delivered",
+      "evidence": [
+       {
+        "checkedAt": 1796310000000,
+        "label": "Business texting registration",
+        "say": "Your business texting registration was declined. The latest update doesn't include a reason.",
+        "stale": false,
+        "unknown": "Which part of the registration needs changing."
+       }
+      ],
+      "id": "000000000010051supportEmailTurns",
+      "kind": "handoff",
+      "reason": "They tried the step and it didn't help",
+      "sent": "Hi Maya,\n\nThanks for checking. I've passed this to a person on our team, with what the record shows and what you've already tried.\n\nThey'll reply on this same request. You don't need to do anything for now.\n\nSelestial AI Support",
+      "sentAt": 1796400060011,
+      "state": "published"
+     },
+     {
+      "at": 1796400060006,
+      "decision": "Check-in 1 of 2. The record is the same as when it was answered.",
+      "delivery": "delivered",
+      "evidence": [
+       {
+        "checkedAt": 1796310000000,
+        "label": "Business texting registration",
+        "say": "Your business texting registration was declined. The latest update doesn't include a reason.",
+        "stale": false,
+        "unknown": "Which part of the registration needs changing."
+       }
+      ],
+      "id": "000000000010038supportEmailTurns",
+      "kind": "reminder",
+      "reason": null,
+      "sent": "Hi Maya,\n\nWere you able to check the registration notice in Texting?\n\nReply here with what you see.\n\nSelestial AI Support",
+      "sentAt": 1796400060008,
+      "state": "published"
+     },
+     {
+      "at": 1796313600003,
+      "decision": "Answered from: Business texting registration.",
+      "delivery": "delivered",
+      "evidence": [
+       {
+        "checkedAt": 1796310000000,
+        "label": "Business texting registration",
+        "say": "Your business texting registration was declined. The latest update doesn't include a reason.",
+        "stale": false,
+        "unknown": "Which part of the registration needs changing."
+       }
+      ],
+      "id": "000000000010029supportEmailTurns",
+      "kind": "answer",
+      "reason": null,
+      "sent": "Hi Maya,\n\nYour business texting registration was declined. The latest update doesn't include a reason, so I can't tell which part needs changing yet.\n\nOpen Texting and check the registration notice. Does it show a reason next to the declined status?\n\nSelestial AI Support",
+      "sentAt": 1796313600005,
+      "state": "published"
+     }
+    ]
+   },
+   "company": {
+    "cancelled": false,
+    "closing": false,
+    "createdAt": 1796313600000,
+    "id": "00000000000000000010000companies",
+    "locked": false,
+    "name": "Bright Test Cleaning",
+    "plan": "operate",
+    "timezone": "America/Chicago"
+   },
+   "desk": [
+    {
+     "id": "000000000000000000000010036staff",
+     "name": "Robin Desk"
+    }
+   ],
+   "earlier": [],
+   "escalation": null,
+   "fixes": [],
+   "health": [
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/connected-apps?tool=gmail",
+      "label": "Connect email"
+     },
+     "guide": "help-connect-email",
+     "issues": [],
+     "key": "email",
+     "label": "Email connection",
+     "noCheck": "Connect an inbox first.",
+     "stale": false,
+     "summary": "No inbox is connected.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": 1796310000000,
+     "details": [
+      "No reason was recorded."
+     ],
+     "finding": "texting_rejected",
+     "fix": {
+      "href": "/app/texting",
+      "label": "Open texting"
+     },
+     "guide": "help-phone-messaging",
+     "issues": [],
+     "key": "texting",
+     "label": "Phone and texting",
+     "noCheck": "A decision on a registration isn't checked again; Selestial's team can help with a new one.",
+     "stale": false,
+     "summary": "Registration wasn't approved.",
+     "tone": "problem"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/connected-apps",
+      "label": "Open connected apps"
+     },
+     "guide": "help-connection-problems",
+     "issues": [],
+     "key": "apps",
+     "label": "Other connected apps",
+     "noCheck": "Nothing to check.",
+     "stale": false,
+     "summary": "No other apps are connected.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/migration",
+      "label": "Bring in your records"
+     },
+     "guide": "help-import-records",
+     "issues": [],
+     "key": "imports",
+     "label": "Importing records",
+     "noCheck": "No import to check.",
+     "stale": false,
+     "summary": "No import has been started.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": true,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & usage"
+     },
+     "guide": "help-manage-subscription",
+     "issues": [],
+     "key": "billing",
+     "label": "Plan and billing",
+     "noCheck": null,
+     "stale": false,
+     "summary": "Your plan is active. Billing details haven't been read yet.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/first-work",
+      "label": "Activate your first agent"
+     },
+     "guide": "help-agent-controls",
+     "issues": [],
+     "key": "agents",
+     "label": "Agents",
+     "noCheck": "Agents report their own progress as they work.",
+     "stale": false,
+     "summary": "No agents have been activated yet.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": 1796313600000,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/setup",
+      "label": "Continue setup"
+     },
+     "guide": "help-activate-first-agent",
+     "issues": [],
+     "key": "setup",
+     "label": "Setup",
+     "noCheck": "Setup progress updates as you go.",
+     "stale": false,
+     "summary": "Setup isn't finished yet.",
+     "tone": "attention"
+    }
+   ],
+   "history": [
+    {
+     "at": 1796400060009,
+     "from": null,
+     "id": "00000000000000010049supportAudit",
+     "kind": "ai_handoff",
+     "to": "remedy_exhausted",
+     "who": "Selestial"
+    },
+    {
+     "at": 1796400060009,
+     "from": null,
+     "id": "00000000000000010047supportAudit",
+     "kind": "email_in",
+     "to": null,
+     "who": "Maya Lopez (company)"
+    },
+    {
+     "at": 1796400060009,
+     "from": "waiting_customer",
+     "id": "00000000000000010045supportAudit",
+     "kind": "state",
+     "to": "investigating",
+     "who": "Selestial"
+    },
+    {
+     "at": 1796313600005,
+     "from": "new",
+     "id": "00000000000000010035supportAudit",
+     "kind": "state",
+     "to": "waiting_customer",
+     "who": "Selestial"
+    },
+    {
+     "at": 1796313600003,
+     "from": "email",
+     "id": "00000000000000010024supportAudit",
+     "kind": "created",
+     "to": "new",
+     "who": "Maya Lopez (company)"
+    }
+   ],
+   "incident": null,
+   "messages": [
+    {
+     "ai": false,
+     "asksForInfo": false,
+     "at": 1796313600001,
+     "attachments": [],
+     "author": "customer",
+     "body": "Why was my number rejected?",
+     "cards": [],
+     "id": "00000000000010023supportMessages",
+     "name": "Maya Lopez",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "email"
+    },
+    {
+     "ai": true,
+     "asksForInfo": false,
+     "at": 1796313600004,
+     "attachments": [],
+     "author": "assistant",
+     "body": "Hi Maya,\n\nYour business texting registration was declined. The latest update doesn't include a reason, so I can't tell which part needs changing yet.\n\nOpen Texting and check the registration notice. Does it show a reason next to the declined status?\n\nSelestial AI Support",
+     "cards": [],
+     "id": "00000000000010034supportMessages",
+     "name": "Selestial AI Support",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "app"
+    },
+    {
+     "ai": true,
+     "asksForInfo": false,
+     "at": 1796400060007,
+     "attachments": [],
+     "author": "assistant",
+     "body": "Hi Maya,\n\nWere you able to check the registration notice in Texting?\n\nReply here with what you see.\n\nSelestial AI Support",
+     "cards": [],
+     "id": "00000000000010041supportMessages",
+     "name": "Selestial AI Support",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "app"
+    },
+    {
+     "ai": false,
+     "asksForInfo": false,
+     "at": 1796400060007,
+     "attachments": [],
+     "author": "customer",
+     "body": "There's no reason there either.",
+     "cards": [],
+     "id": "00000000000010046supportMessages",
+     "name": "Maya Lopez",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "email"
+    },
+    {
+     "ai": true,
+     "asksForInfo": false,
+     "at": 1796400060010,
+     "attachments": [],
+     "author": "assistant",
+     "body": "Hi Maya,\n\nThanks for checking. I've passed this to a person on our team, with what the record shows and what you've already tried.\n\nThey'll reply on this same request. You don't need to do anything for now.\n\nSelestial AI Support",
+     "cards": [],
+     "id": "00000000000010054supportMessages",
+     "name": "Selestial AI Support",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "app"
+    }
+   ],
+   "notes": [],
+   "openIssues": [],
+   "priorities": [
+    "low",
+    "normal",
+    "high",
+    "urgent"
+   ],
+   "request": {
+    "area": "phone_texting",
+    "areaLabel": "Phone and texting",
+    "assigneeId": null,
+    "assigneeName": null,
+    "awaitingStaff": true,
+    "blocking": false,
+    "category": "problem",
+    "context": {},
+    "createdAt": 1796313600003,
+    "customerStatusLabel": "Investigating",
+    "description": "Why was my number rejected?",
+    "firstStaffReplyAt": null,
+    "id": "00000000000010022supportRequests",
+    "lockedWhenSent": false,
+    "nextStates": [
+     {
+      "label": "Triaged",
+      "state": "triaged"
+     },
+     {
+      "label": "Waiting on customer",
+      "state": "waiting_customer"
+     },
+     {
+      "label": "Waiting on engineering",
+      "state": "waiting_engineering"
+     },
+     {
+      "label": "Waiting on a provider",
+      "state": "waiting_provider"
+     }
+    ],
+    "priority": "normal",
+    "reference": "S-5UB42X",
+    "references": [],
+    "reopenedCount": 0,
+    "resolution": null,
+    "resolvedAt": null,
+    "source": "email",
+    "state": "investigating",
+    "stateLabel": "Investigating",
+    "subject": "Texting number",
+    "updatedAt": 1796400060010
+   },
+   "requester": {
+    "active": true,
+    "email": "maya@example.com",
+    "name": "Maya Lopez",
+    "role": "owner"
+   },
+   "sessions": [],
+   "snapshot": {
+    "at": 1796313600003,
+    "rows": [
+     {
+      "checkedAt": 1796310000000,
+      "details": [
+       "No reason was recorded."
+      ],
+      "issues": [],
+      "key": "texting",
+      "label": "Phone and texting",
+      "stale": false,
+      "summary": "Registration wasn't approved.",
+      "tone": "problem"
+     }
+    ]
+   }
+  },
+  "counts": {
+   "inbox": 0,
+   "incident": 0,
+   "mine": 0,
+   "needsStaff": 1,
+   "unassigned": 1,
+   "urgent": 0,
+   "waitingCustomer": 0
+  },
+  "queue": [
+   {
+    "area": "phone_texting",
+    "areaLabel": "Phone and texting",
+    "assigneeName": null,
+    "automation": {
+     "deliveryFailed": false,
+     "mode": "auto",
+     "overdue": false,
+     "phase": "staff"
+    },
+    "awaitingStaff": true,
+    "blocking": false,
+    "category": "problem",
+    "categoryLabel": "Something isn't working",
+    "companyId": "00000000000000000010000companies",
+    "companyName": "Bright Test Cleaning",
+    "createdAt": 1796313600003,
+    "customerStatusLabel": "Investigating",
+    "id": "00000000000010022supportRequests",
+    "incident": null,
+    "locked": false,
+    "mine": false,
+    "priority": "normal",
+    "reference": "S-5UB42X",
+    "requesterName": "Maya Lopez",
+    "source": "email",
+    "state": "investigating",
+    "stateLabel": "Investigating",
+    "subject": "Texting number",
+    "updatedAt": 1796400060010
+   }
+  ]
+ },
+ "metrics": {
+  "assistant": {
+   "answers": 1,
+   "backupRate": 0,
+   "backups": 0,
+   "conversations": 1,
+   "costMicros": 400,
+   "escalations": 0,
+   "failed": 0,
+   "helpful": 0,
+   "helpfulRate": null,
+   "limited": 0,
+   "questions": 1,
+   "sentToTeamRate": 0,
+   "spend": [
+    {
+     "micros": 400,
+     "month": "2026-12",
+     "runs": 1
+    },
+    {
+     "micros": 0,
+     "month": "2026-11",
+     "runs": 0
+    },
+    {
+     "micros": 0,
+     "month": "2026-10",
+     "runs": 0
+    }
+   ],
+   "unhelpful": 0
+  },
+  "days": 30,
+  "emailAgent": {
+   "answered": 1,
+   "confirmedRate": 0,
+   "confirmedWithoutStaff": 0,
+   "costMicros": 400,
+   "deliveryFailures": 0,
+   "drafted": 0,
+   "eligible": 1,
+   "firstAnswer": {
+    "count": 1,
+    "median": 2,
+    "p90": 2
+   },
+   "handedOff": 1,
+   "handoffs": [
+    {
+     "count": 1,
+     "key": "remedy_exhausted",
+     "label": "They tried the step and it didn't help",
+     "open": 1
+    }
+   ],
+   "open": 1,
+   "overdue": 0,
+   "reopenRate": null,
+   "reopened": 0,
+   "resolvedOnce": 0
+  },
+  "partial": false,
+  "problems": {
+   "byAccount": [],
+   "byAgent": [],
+   "byIntegration": [
+    {
+     "count": 1,
+     "key": "phone_texting",
+     "label": "Phone and texting",
+     "open": 1
+    }
+   ],
+   "incidentsByArea": [],
+   "incidentsByKind": [],
+   "incidentsByProvider": []
+  },
+  "readAt": 1796400060011,
+  "requests": {
+   "byArea": [
+    {
+     "awaitingReply": 1,
+     "group": "integration",
+     "key": "phone_texting",
+     "label": "Phone and texting",
+     "open": 1,
+     "reply": {
+      "count": 0,
+      "median": null,
+      "p90": null
+     },
+     "requests": 1,
+     "resolution": {
+      "count": 0,
+      "median": null,
+      "p90": null
+     }
+    }
+   ],
+   "byPriority": [
+    {
+     "awaitingReply": 1,
+     "key": "normal",
+     "label": "Normal",
+     "open": 1,
+     "reply": {
+      "count": 0,
+      "median": null,
+      "p90": null
+     },
+     "requests": 1,
+     "resolution": {
+      "count": 0,
+      "median": null,
+      "p90": null
+     }
+    }
+   ],
+   "oldestWaiting": 86460008,
+   "overall": {
+    "awaitingReply": 1,
+    "key": "all",
+    "label": "All requests",
+    "open": 1,
+    "reply": {
+     "count": 0,
+     "median": null,
+     "p90": null
+    },
+    "requests": 1,
+    "resolution": {
+     "count": 0,
+     "median": null,
+     "p90": null
+    }
+   },
+   "reopen": {
+    "rate": null,
+    "reopened": 0,
+    "resolved": 0
+   }
+  },
+  "since": 1793808060011
+ },
+ "draft": {
+  "request": {
+   "automation": {
+    "active": true,
+    "canResume": false,
+    "checkInsOff": false,
+    "costMicros": 400,
+    "delivery": null,
+    "draft": {
+     "asks": true,
+     "id": "000000000010033supportEmailTurns",
+     "text": "Hi Maya,\n\nYour business texting registration was declined. The latest update doesn't include a reason, so I can't tell which part needs changing yet.\n\nOpen Texting and check the registration notice. Does it show a reason next to the declined status?\n\nSelestial AI Support"
+    },
+    "maxReminders": 2,
+    "mode": "draft",
+    "next": null,
+    "overdue": false,
+    "phase": "replying",
+    "reason": null,
+    "reminders": 0,
+    "turns": [
+     {
+      "at": 1796400060014,
+      "decision": "Answered from: Business texting registration.",
+      "delivery": null,
+      "evidence": [
+       {
+        "checkedAt": 1796310000000,
+        "label": "Business texting registration",
+        "say": "Your business texting registration was declined. The latest update doesn't include a reason.",
+        "stale": false,
+        "unknown": "Which part of the registration needs changing."
+       }
+      ],
+      "id": "000000000010033supportEmailTurns",
+      "kind": "answer",
+      "reason": null,
+      "sent": null,
+      "sentAt": null,
+      "state": "proposed"
+     }
+    ]
+   },
+   "company": {
+    "cancelled": false,
+    "closing": false,
+    "createdAt": 1796400060010,
+    "id": "00000000000000000010000companies",
+    "locked": false,
+    "name": "Bright Test Cleaning",
+    "plan": "operate",
+    "timezone": "America/Chicago"
+   },
+   "desk": [
+    {
+     "id": "000000000000000000000010036staff",
+     "name": "Robin Desk"
+    }
+   ],
+   "earlier": [],
+   "escalation": null,
+   "fixes": [],
+   "health": [
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/connected-apps?tool=gmail",
+      "label": "Connect email"
+     },
+     "guide": "help-connect-email",
+     "issues": [],
+     "key": "email",
+     "label": "Email connection",
+     "noCheck": "Connect an inbox first.",
+     "stale": false,
+     "summary": "No inbox is connected.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": 1796310000000,
+     "details": [
+      "No reason was recorded."
+     ],
+     "finding": "texting_rejected",
+     "fix": {
+      "href": "/app/texting",
+      "label": "Open texting"
+     },
+     "guide": "help-phone-messaging",
+     "issues": [],
+     "key": "texting",
+     "label": "Phone and texting",
+     "noCheck": "A decision on a registration isn't checked again; Selestial's team can help with a new one.",
+     "stale": false,
+     "summary": "Registration wasn't approved.",
+     "tone": "problem"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/connected-apps",
+      "label": "Open connected apps"
+     },
+     "guide": "help-connection-problems",
+     "issues": [],
+     "key": "apps",
+     "label": "Other connected apps",
+     "noCheck": "Nothing to check.",
+     "stale": false,
+     "summary": "No other apps are connected.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/migration",
+      "label": "Bring in your records"
+     },
+     "guide": "help-import-records",
+     "issues": [],
+     "key": "imports",
+     "label": "Importing records",
+     "noCheck": "No import to check.",
+     "stale": false,
+     "summary": "No import has been started.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": true,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & usage"
+     },
+     "guide": "help-manage-subscription",
+     "issues": [],
+     "key": "billing",
+     "label": "Plan and billing",
+     "noCheck": null,
+     "stale": false,
+     "summary": "Your plan is active. Billing details haven't been read yet.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": null,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/first-work",
+      "label": "Activate your first agent"
+     },
+     "guide": "help-agent-controls",
+     "issues": [],
+     "key": "agents",
+     "label": "Agents",
+     "noCheck": "Agents report their own progress as they work.",
+     "stale": false,
+     "summary": "No agents have been activated yet.",
+     "tone": "neutral"
+    },
+    {
+     "canCheck": false,
+     "checkedAt": 1796400060010,
+     "details": [],
+     "finding": null,
+     "fix": {
+      "href": "/app/setup",
+      "label": "Continue setup"
+     },
+     "guide": "help-activate-first-agent",
+     "issues": [],
+     "key": "setup",
+     "label": "Setup",
+     "noCheck": "Setup progress updates as you go.",
+     "stale": false,
+     "summary": "Setup isn't finished yet.",
+     "tone": "attention"
+    }
+   ],
+   "history": [
+    {
+     "at": 1796400060013,
+     "from": "email",
+     "id": "00000000000000010024supportAudit",
+     "kind": "created",
+     "to": "new",
+     "who": "Maya Lopez (company)"
+    }
+   ],
+   "incident": null,
+   "messages": [
+    {
+     "ai": false,
+     "asksForInfo": false,
+     "at": 1796400060011,
+     "attachments": [],
+     "author": "customer",
+     "body": "Why was my number rejected?",
+     "cards": [],
+     "id": "00000000000010023supportMessages",
+     "name": "Maya Lopez",
+     "notice": null,
+     "phase": null,
+     "staffFullName": null,
+     "via": "email"
+    }
+   ],
+   "notes": [],
+   "openIssues": [],
+   "priorities": [
+    "low",
+    "normal",
+    "high",
+    "urgent"
+   ],
+   "request": {
+    "area": "phone_texting",
+    "areaLabel": "Phone and texting",
+    "assigneeId": null,
+    "assigneeName": null,
+    "awaitingStaff": true,
+    "blocking": false,
+    "category": "problem",
+    "context": {},
+    "createdAt": 1796400060013,
+    "customerStatusLabel": "Received",
+    "description": "Why was my number rejected?",
+    "firstStaffReplyAt": null,
+    "id": "00000000000010022supportRequests",
+    "lockedWhenSent": false,
+    "nextStates": [
+     {
+      "label": "Triaged",
+      "state": "triaged"
+     },
+     {
+      "label": "Investigating",
+      "state": "investigating"
+     },
+     {
+      "label": "Waiting on customer",
+      "state": "waiting_customer"
+     },
+     {
+      "label": "Waiting on engineering",
+      "state": "waiting_engineering"
+     },
+     {
+      "label": "Waiting on a provider",
+      "state": "waiting_provider"
+     }
+    ],
+    "priority": "normal",
+    "reference": "S-UXW7NG",
+    "references": [],
+    "reopenedCount": 0,
+    "resolution": null,
+    "resolvedAt": null,
+    "source": "email",
+    "state": "new",
+    "stateLabel": "New",
+    "subject": "Texting number",
+    "updatedAt": 1796400060013
+   },
+   "requester": {
+    "active": true,
+    "email": "maya@example.com",
+    "name": "Maya Lopez",
+    "role": "owner"
+   },
+   "sessions": [],
+   "snapshot": {
+    "at": 1796400060013,
+    "rows": [
+     {
+      "checkedAt": 1796310000000,
+      "details": [
+       "No reason was recorded."
+      ],
+      "issues": [],
+      "key": "texting",
+      "label": "Phone and texting",
+      "stale": false,
+      "summary": "Registration wasn't approved.",
+      "tone": "problem"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -140,6 +140,7 @@ Every credential a company gives Selestial is stored in the database, never in a
 | `taxDocuments` | Cleaners' taxpayer numbers (sealed with `TAX_ID_KEY`, bound to the worker) | `companyId` |
 | `careMessages` | Sealed client-care intake text | `companyId` |
 | `googleOAuthStates`, `squareOAuthStates`, `oauthStates` (recruiter) | Tokens between Google/Square/Gmail's return and the connection being saved, bound to the state | hashed one-time state; minutes |
+| `stripeSignIns` | No token: only the hash of the state, and which Stripe account answered | hashed one-time state; deleted within the hour |
 | `highlevelPendingInstalls` | Tokens of an install no company has claimed yet | hashed one-time claim; expires |
 
 **Fixed:** deleting a company removed `quoConnections` but not `quoSecrets`, which has no `companyId`. A
@@ -217,7 +218,7 @@ the code has a safe default.
 | `TURNSTILE_SECRET_KEY` | Siteverify from the form actions, and the build's check that Cloudflare knows it (`scripts/turnstile-secret-check.mjs`) | Vercel | Secret | Prod (real key, **Production only**); Preview and Dev only Cloudflare's test secret |
 | `TURNSTILE_HOSTNAMES` | Host names a token may be solved on for the public site's forms (default: its host). No wildcards, no preview hosts on production | Vercel | Config | Optional |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
-| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_`/`HQ_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `HQ_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `UPDATES_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_`/`HQ_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
 | `GOOGLE_PLACE_API` | Address search from the site's server (`src/app/api/address/route.ts`), tried first | Vercel | Secret (server key; never shipped to browsers, and not accepted as a plain name for the browser key) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search in the browser, used when the server key is missing or can't answer | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
@@ -225,7 +226,9 @@ the code has a safe default.
 | `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google Drive picker app id | Vercel | Public | Prod |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |
+| `NEXT_PUBLIC_SENTRY_DSN` | Where the signed-in product and customers’ quote, pay, sign and portal links report what broke. Unset: nothing is loaded or sent. Do the steps in docs/operations/14-error-tracking.md first | Vercel | Public | **Prod only**, not set |
 | `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
+| `NEXT_PUBLIC_GHL_CHAT_WIDGET` | The public marketing chat widget. On unless set to `off` (`src/lib/marketing/ghl-chat.ts`) | Vercel | Public | Optional; unset means on |
 | `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
 | `CONVEX_DEPLOY_KEY` | Lets the production build deploy the live backend (`scripts/build.mjs`) | Vercel | Secret | **Prod only** |
 | `VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` | Set by Vercel | Vercel (system) | Config | Automatic |
@@ -282,6 +285,9 @@ the code has a safe default.
 | `PLATFORM_SMS_CODES_FROM`, `PLATFORM_SMS_CODES_PROFILE_ID`, `PLATFORM_SMS_NOTICES_FROM`, `PLATFORM_SMS_NOTICES_PROFILE_ID`, `PLATFORM_SMS_CODES_PER_HOUR` | Selestial's own platform texts | Config | Optional |
 | `ADDRESS_SEARCHES_PER_DAY` | The daily ceiling on server address searches for everyone together (`convex/rateLimits.ts`); default 20,000 | Config | Optional |
 | `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE` | Send-rate limits | Config | Optional |
+| `MOBILE_APP` | Opens the backend to the mobile app (docs/mobile/00-architecture.md). `on`: its functions answer, phones can register and its in-app notices are written. Anything else: all of it is closed | Setting | Development and sandbox only; unset on production |
+| `MOBILE_PUSH` | `on`, with `MOBILE_APP=on`: notices also go to registered phones through Expo (`exp.host`) | Setting | Optional; unset: in-app notices only |
+| `MOBILE_DEV_SEED` | `on` lets the mobile test seed run on a development backend that isn't the sandbox. It refuses production whatever this says | Setting | Development only |
 | `MESSAGING_BILLING`, `MESSAGING_RATE_CARD`, `MESSAGING_BILLING_SUBSIDY_NOTE` | Metering texts against credits | Config | Optional |
 
 ### Convex: money
@@ -290,12 +296,20 @@ the code has a safe default.
 |---|---|---|---|
 | `STRIPE_SECRET_KEY` | Selestial's Stripe platform key (Connect) | Secret | Prod `sk_live_`; test backend `sk_test_` (live keys are ignored there) |
 | `STRIPE_PUBLISHABLE_KEY` | Served by Convex to the pay page | Public | Prod; test `pk_test_` |
+| `CONNECT_PAY_KEY` | Contractor pay's own Stripe account (docs/finance/connect-pay.md). Never the key above itself | Secret | Unset: off |
+| `CONNECT_PAY_COMPANIES`, `CONNECT_PAY_SEND`, `CONNECT_PAY_LIVE_URL`, `CONNECT_PAY_MAX_RUN_CENTS` | Who contractor pay is open to, its on switch, the one deployment for real money, and the most one run can charge | Setting | Unset: off |
+| `COMPANY_STRIPE_PAY`, `COMPANY_STRIPE_PAY_SEND`, `COMPANY_STRIPE_PAY_MAX_RUN_CENTS` | Contractor pay from a company's own Stripe account (docs/finance/own-stripe-pay.md): who it is open to (IDs, or `all`), its on switch (`live` on production, `test` elsewhere), and the most one run can pay | Setting | Unset: off |
+| `STRIPE_CONNECT_CLIENT_ID` | Lets companies sign in with the Stripe account they already have (docs/finance/stripe-sign-in.md). It starts with `ca_`, is in the same mode as `STRIPE_SECRET_KEY`, and is public | Setting | Unset: off, and Selestial opens each account as before |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
+| `BOOKING_AUTOMATIC_CHARGES` | `live` lets companies' live Stripe accounts save and charge a customer's card with their permission (docs/booking/00-architecture.md, section 13). Anything else: test accounts only | Setting | Optional; unset until it was checked against Stripe |
+| `PAYMENT_HOLDS` | Card holds before a visit (docs/finance/payment-protection.md). `test`: companies on Stripe test accounts. `live`: live accounts too, and only with `BOOKING_AUTOMATIC_CHARGES=live`. Unset: off everywhere | Setting | Optional; unset until the sandbox step in that document is done |
+| `BOOKING_CAPABILITIES_OFF` | Stops `pairs`, `plans`, `auto_balance`, `credits` or `referrals` (comma separated) for every company at once | Setting | Optional |
 | `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET` | Plans and credits | Secret | Prod `am_sk_live_`; test `am_sk_test_` |
 | `BILLING_RATE_CARD`, `BILLING_TOP_UP_PACKS`, `EARLY_OFFER`, `RECRUITER_CHECKOUT`, `SELESTIAL_RECRUITER_CREDITS` (sandbox override only), `RETENTION_OFFERS`, `RETENTION_ACROSS_PRICE_CHANGE` | Pricing and offers | Config | Prod |
 | `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET` | Square OAuth app (each company connects its own account) | ID: Public · Secret: Secret | Prod |
 | `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_OAUTH_REDIRECT_URI`, `SQUARE_WEBHOOK_URL` | Square webhook verification and exact registered addresses | Key: Secret · others Config | Prod |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI` | QuickBooks OAuth app (docs/integrations/quickbooks.md) | Secret for the secret, Config otherwise | Prod `production` keys; test `sandbox` |
+| `QUICKBOOKS_SYNC` | `on` offers copying invoices, payments and refunds on live QuickBooks companies (docs/integrations/quickbooks.md) | Config | Unset until the sandbox check has passed |
 
 ### Convex: Google, CRM and scheduling
 
@@ -305,7 +319,8 @@ the code has a safe default.
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLOUD_PROJECT` | Selestial's own Google Cloud project (Pub/Sub management) | Secret / Config | Prod |
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Gmail push notifications | Config | Prod |
 | `GOOGLE_MAPS_SERVER_KEY` | Routes API drive times (server key) | Secret | Prod |
-| `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads API | Secret / Config | Prod |
+| `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads. The first is Selestial's switch for it: Google retired the token and ignores the value | Secret / Config | Prod |
+| `AD_LAUNCHES` | Opens Marketing › Launch ads: `on` for everyone, `test:<company id>` for one company on Google test accounts. Any other value keeps it closed (`docs/marketing/07-launch.md`) | Config | Off in Prod until the live checks are done |
 | `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION`, `HIGHLEVEL_REDIRECT_URI` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
 | `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID` | Selestial's **own** HighLevel sub-account, for its prospects | Secret / Config | Prod only |
 | `GHL_TRACKING_TOKEN`, `GHL_TRACKING_LOCATION_ID` | Funnel tracking into the Selestial Trial pipeline (`docs/marketing/ghl-funnel-tracking.md`) | Secret / Config | Prod only |
@@ -314,6 +329,10 @@ the code has a safe default.
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Prospector's data source (Hunter). No paid call until `HUNTER_PLATFORM_USE=approved`; Key health reads the free account endpoint for plan and credits left | Secret (the key) | Prod only |
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
 | `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
+| `RELEASE_EMAILS`, `RELEASE_EMAIL_FROM` | Product news from HQ (docs/releases/00-runbook.md): whether it may really send (unset: never), and its own address, with no fallback | Config | Prod only |
+| `UPDATES_ORIGIN` | Only to give the updates page another name than `updates.` in front of the site's. On Convex, where update emails link to; unset, they link to `/updates` on `SITE_ORIGIN`, which leads to the same page | Config | Optional |
+| `DOCS_ORIGIN` | On Convex too, the same value as the site's: where the public changelog is read, and where product news links go. Unset: `SITE_ORIGIN` | Config | Optional |
+| `VISIT_NOTICES` | `on` lets companies turn on automatic notices to customers, cleaners and the office (docs/notifications/02-rollout.md). Unset: every automatic one is off and can only be previewed. A message a person chooses to send is not behind it | Config | Unset until the rollout is approved |
 | `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
 | `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and the address copied on every booking email and told when something is waiting | Config | Prod only |
 | `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |

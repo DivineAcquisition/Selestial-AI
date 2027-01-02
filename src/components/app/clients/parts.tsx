@@ -13,11 +13,12 @@ import { ArrowUpRight, CalendarIcon, Mail, MapPin, Phone } from "@/components/ic
 import { Badge } from "@/components/ui/badge";
 import { CADENCE_LABELS, clientPath, PROPERTY_KIND_LABELS, propertyPath } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import type { api } from "../../../../convex/_generated/api";
 import { arrival, Card, day, money, PropertyKindIcon, StaffingLine, when } from "./bits";
 
-type Summary = FunctionReturnType<typeof api.clients.summary>;
+export type Summary = FunctionReturnType<typeof api.clients.summary>;
 type Profile = FunctionReturnType<typeof api.clients.profile>;
 export type Visit = Summary["upcoming"][number];
 export type PropertyRow = Profile["properties"][number];
@@ -146,7 +147,7 @@ export function AttentionCard({ item, timezone, customerId, onAction }: { item: 
   const detail = item.ref.kind === "job" || item.ref.kind === "task" ? { kind: item.ref.kind, id: item.ref.id } : null;
   const href = detail ? null : item.ref.kind === "plan" ? `${clientPath(customerId, "services")}?view=plans&plan=${item.ref.id}` : item.ref.id === "new" ? null : propertyPath(customerId, item.ref.id);
   return (
-    <li className="rounded-xl border border-warning/40 bg-warning/[0.06] px-3 py-2.5 text-sm">
+    <li className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm">
       <p className="font-medium text-strong">{item.title}</p>
       <p className="text-muted-foreground">{item.detail}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
@@ -215,7 +216,7 @@ export function PropertyCard({ property, customerId, nextAt, timezone, className
         : [d.bedrooms ? `${d.bedrooms} bed` : null, d.bathrooms ? `${d.bathrooms} bath` : null, d.squareFeet ? `${Number(d.squareFeet).toLocaleString()} sq ft` : null];
   const missing = property.kind === "short_term_rental" ? !d.beds : property.kind === "home" ? !d.bedrooms : false;
   return (
-    <Link href={propertyPath(customerId, property.id)} className={cn("group grid min-w-0 gap-2 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50", property.status === "archived" && "opacity-70", className)}>
+    <Link href={propertyPath(customerId, property.id)} className={cn("group grid min-w-0 gap-2 rounded-2xl white-box p-4 transition-colors hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500/50", property.status === "archived" && "opacity-70", className)}>
       <div className="flex items-start gap-3">
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-300">
           <PropertyKindIcon kind={property.kind} className="size-5" />
@@ -279,7 +280,7 @@ export function ContactList({ contacts, properties, onEdit }: { contacts: Contac
           <div className="mt-1.5 grid gap-0.5 text-xs">
             {contact.phone ? (
               <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 text-strong hover:underline">
-                <Phone aria-hidden className="size-3.5 text-muted-foreground" /> {contact.phone}
+                <Phone aria-hidden className="size-3.5 text-muted-foreground" /> {phoneWords(contact.phone)}
               </a>
             ) : null}
             {contact.email ? (

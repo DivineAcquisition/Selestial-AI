@@ -2,11 +2,12 @@
 
 /**
  * How Prospector's pages look (docs/prospector/06-calls-and-visits.md): a small quiet icon for each kind of business in a
- * list, a drawn building only on the few big panels, one colour for each way of reaching a business, a sketch of a trip's stops, and the street outside a door. The buildings are
+ * list, a drawn building only on the few big boxes, a sketch of a trip's stops, and the street outside a door. The buildings are
  * drawings of a kind of place, never presented as a picture of the business itself.
  */
 import type { ReactNode } from "react";
 
+import { TRACE, WHITE } from "@/components/app/glass";
 import { Barbell, Bed, Building2, BuildingsIcon, Church, Footprints, GraduationCap, Mail, Phone, Store, Tooth, Warehouse, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -69,26 +70,20 @@ export function BuildingRow({ targets, className }: { targets: readonly (string 
 // ── The three ways ──────────────────────────────────────────────────────────────────────
 
 export type Way = "email" | "call" | "visit";
-/** Dark enough under the words for white; the bright colour sits behind the drawing. */
-export const WAY: Record<Way, { label: string; icon: LucideIcon; paint: string; ink: string; solid: string; soft: string }> = {
-  email: { label: "Email", icon: Mail, paint: "radial-gradient(62% 62% at 84% 80%, #a688ff, transparent 74%), linear-gradient(150deg,#6d42ee,#4419b4)", ink: "text-[#4a22be]", solid: "#6838ef", soft: "bg-brand-soft text-brand-300" },
-  call: { label: "Call", icon: Phone, paint: "radial-gradient(62% 62% at 84% 78%, #3cc698, transparent 74%), linear-gradient(150deg,#147d5e,#0b6049)", ink: "text-[#0a6048]", solid: "#147d5e", soft: "bg-[#d3f3e6] text-[#0a6048] dark:bg-[#12392f] dark:text-[#8be8c8]" },
-  visit: { label: "Visit", icon: Footprints, paint: "radial-gradient(62% 62% at 84% 80%, #7cc0ff, transparent 74%), linear-gradient(150deg,#2c6fd6,#17479b)", ink: "text-[#1b4d9f]", solid: "#2563c9", soft: "bg-[#d8e9ff] text-[#1b4d9f] dark:bg-[#182f52] dark:text-[#a9d0ff]" },
+export const WAY: Record<Way, { label: string; icon: LucideIcon }> = {
+  email: { label: "Email", icon: Mail },
+  call: { label: "Call", icon: Phone },
+  visit: { label: "Visit", icon: Footprints },
 };
 
-export function WayPanel({ way, children, className, label }: { way: Way; children: ReactNode; className?: string; label?: string }) {
+/** A box with a building drawn in its corner. `trace`: the one to start with. */
+export function WayPanel({ way, children, className, label, trace }: { way: Way; children: ReactNode; className?: string; label?: string; trace?: boolean }) {
   return (
-    <section aria-label={label} data-way={way} className={cn("relative isolate overflow-hidden rounded-[1.75rem] text-white shadow-[0_28px_44px_-34px_rgb(20_10_60/.85)]", className)} style={{ background: WAY[way].paint }}>
+    <section aria-label={label} data-way={way} className={cn("relative isolate overflow-hidden rounded-3xl text-foreground", WHITE, trace && TRACE, className)}>
       {children}
     </section>
   );
 }
-
-/** The white press on a coloured panel. */
-export const onWay = (way: Way) => cn("inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-base font-semibold transition-[transform,background-color] hover:bg-white/90 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60 motion-reduce:transition-none", WAY[way].ink);
-/** The one press in the way's own colour, on the page. */
-export const wayPress = "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold text-white transition-[transform,filter] hover:brightness-110 active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 motion-reduce:transition-none";
-export const wayPaint = (way: Way) => ({ background: way === "email" ? "linear-gradient(150deg,#7347f0,#5023c8)" : way === "call" ? "linear-gradient(150deg,#168564,#0c6049)" : "linear-gradient(150deg,#2f74dc,#1b51aa)" });
 
 // ── A trip, sketched ─────────────────────────────────────────────────────────────────────
 
@@ -194,13 +189,13 @@ export function Street({ target, children, className }: { target: string | null;
 // ── Small shared parts ────────────────────────────────────────────────────────────────────
 
 /** How far through the day's list, as pieces: done, this one, and what is left. */
-export function Through({ at, of, way }: { at: number; of: number; way: Way }) {
+export function Through({ at, of }: { at: number; of: number }) {
   if (of < 2) return null;
   const shown = Math.min(of, 10);
   return (
     <span role="img" aria-label={`${at} of ${of}`} className="flex gap-1.5">
       {Array.from({ length: shown }, (_, i) => (
-        <span key={i} className={cn("h-2 rounded-full", i === Math.min(at, shown) - 1 ? "w-9" : "w-5", i < at ? "" : "bg-line-strong/70")} style={i < at ? { background: WAY[way].solid } : undefined} />
+        <span key={i} className={cn("h-2 rounded-full", i === Math.min(at, shown) - 1 ? "w-9" : "w-5", i < at ? "bg-brand-500" : "bg-brand-500/15")} />
       ))}
     </span>
   );

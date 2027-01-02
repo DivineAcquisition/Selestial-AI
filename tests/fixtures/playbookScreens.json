@@ -840,7 +840,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=ads",
+      "href": "/app/settings/connected-apps?tool=ads",
       "label": "Connect Google Ads"
      },
      "reason": "Blocked: Google Ads isn't connected.",
@@ -1364,7 +1364,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=business_profile",
+      "href": "/app/settings/connected-apps?tool=business_profile",
       "label": "Connect Google Business Profile"
      },
      "reason": "Blocked: Google Business Profile isn't connected.",
@@ -2495,7 +2495,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=ads",
+      "href": "/app/settings/connected-apps?tool=ads",
       "label": "Connect Google Ads"
      },
      "reason": "Blocked: Google Ads isn't connected.",
@@ -2535,7 +2535,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=ads",
+      "href": "/app/settings/connected-apps?tool=ads",
       "label": "Connect Google Ads"
      },
      "reason": "Blocked: Google Ads isn't connected.",
@@ -2763,7 +2763,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=inbox",
+      "href": "/app/settings/connected-apps?tool=inbox",
       "label": "Connect an outreach inbox"
      },
      "reason": "Blocked: No inbox is connected for Outreach, so Prospector can research and prepare but not send. Prospecting email must carry your business name and a postal address, and none is set.",
@@ -2803,7 +2803,7 @@
     "status": {
      "expired": false,
      "next": {
-      "href": "/app/settings/integrations?tool=inbox",
+      "href": "/app/settings/connected-apps?tool=inbox",
       "label": "Connect an outreach inbox"
      },
      "reason": "Blocked: No inbox is connected for Outreach, so Prospector can research and prepare but not send. Prospecting email must carry your business name and a postal address, and none is set.",
@@ -4029,6 +4029,7 @@
  },
  "dispatchOps:checklistTemplates": [
   {
+   "areas": [],
    "by": "owner-a",
    "createdAt": 1803902400001,
    "items": [
@@ -4053,11 +4054,13 @@
     }
    ],
    "retired": false,
+   "service": null,
    "serviceType": "Move-out clean",
    "templateId": "00000000010032checklistTemplates",
    "version": 1
   },
   {
+   "areas": [],
    "by": "owner-a",
    "createdAt": 1803902400001,
    "items": [
@@ -4068,6 +4071,11 @@
     }
    ],
    "retired": false,
+   "service": {
+    "category": "residential",
+    "name": "Standard clean",
+    "status": "active"
+   },
    "serviceType": "Standard clean",
    "templateId": "00000000010021checklistTemplates",
    "version": 1
@@ -4995,6 +5003,7 @@
    "paymentProvider": "stripe",
    "paymentTermsDays": 7,
    "remindersOn": true,
+   "requestBalance": true,
    "replyTo": null,
    "revision": 0,
    "taxLabel": "Sales tax",

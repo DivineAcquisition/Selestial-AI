@@ -305,8 +305,8 @@ export function SentNotice({ sent, emailUpdates, onOpen, onDone }: { sent: Sent;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   return (
-    <div className="grid gap-4 rounded-2xl border border-success/30 bg-success/5 p-5" role="status" aria-live="polite">
-      <CheckCircle2 className="size-7 text-success-foreground" aria-hidden />
+    <div className="grid gap-4 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-5" role="status" aria-live="polite">
+      <CheckCircle2 className="size-7 text-brand-300" aria-hidden />
       <div className="grid gap-1">
         <h3 ref={heading} tabIndex={-1} className="font-heading text-lg tracking-tight text-strong outline-none">
           {sent.existing ? "We already have this one" : "Selestial has your request"}

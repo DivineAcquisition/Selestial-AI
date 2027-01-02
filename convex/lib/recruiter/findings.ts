@@ -24,13 +24,15 @@ import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { liveInterview, openSlots } from "./interviews";
 import { applicantLinkState, liveApplicantLink } from "./links";
 import { payWords } from "./offers";
-import { applicationMessages } from "./outbox";
+import { applicationMessages, plannedUnder } from "./outbox";
 import { nextReminderAttempt, reminderDesignFor, remindersFor } from "./reminderRule";
 import { AWAITING_FORM, OPEN_FINDING, USABLE_CONTACT, type FindingKind, type FindingStatus, type PreparedKind } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
 import { designedFollowUpEmail, inquiryReplyEmail, interviewInvitationEmail, interviewReminderEmail, partsFor, payReplyEmail } from "./words";
 import { notifyMembers } from "../notify/route";
+import { syncSearch } from "./match/search";
+import { isLive, routeOf } from "./match/route";
 
 export type Prepared = NonNullable<Doc<"recruiterFindings">["prepared"]>;
 
@@ -272,7 +274,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
       return { ...base, kind: "follow_up_ended", headline: `${name} has not finished the ${need.title} application`, explanation: `${what} Not answering is not a no.`, next: "Send a new link, reach them another way, or close the application.", status: "needs_attention" };
     }
     // A reminder already planned for this attempt is on its way: nothing more to prepare until it settles.
-    if (messages.some((row) => row.dedupeKey === `followup:${application._id}:${attempt}` && went(row))) return null;
+    if (messages.some((row) => plannedUnder(row, `followup:${application._id}:${attempt}`) && went(row))) return null;
     const due = application.invitedAt + gap * HOUR;
     // The workflow's words, or the Playbook's. Where AI writes part of them, these are the fallback words until it has
     // (lib/recruiter/reminderWriting.ts); a person sees which before sending.
@@ -293,6 +295,8 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
 
   // 8. A decision that is a person's.
   if (application.stage === "application_submitted" || application.stage === "screening" || application.stage === "decision_pending") {
+    // On its role's hiring path the path says what happens next, and asks a person itself when it needs one.
+    if (isLive(await routeOf(ctx, application._id))) return null;
     return { ...base, kind: "decision_needed", headline: `${name} finished the ${need.title} application`, explanation: application.stage === "decision_pending" ? "The interview is done." : "Recruiter read it against the role's requirements. A person decides what happens next.", next: "Review it and decide: interview, hold, offer or decline.", status: "needs_attention" };
   }
   return null;
@@ -313,6 +317,12 @@ export async function openFinding(ctx: QueryCtx | MutationCtx, applicationId: Id
  * finding a person edited keeps their words as long as the facts are the same.
  */
 export async function refresh(ctx: MutationCtx, applicationId: Id<"applications">, now = Date.now()): Promise<Doc<"recruiterFindings"> | null> {
+  // Every change to an application comes through here, so this is where its search copy is kept in step.
+  await syncSearch(ctx, applicationId);
+  return refreshFinding(ctx, applicationId, now);
+}
+
+async function refreshFinding(ctx: MutationCtx, applicationId: Id<"applications">, now: number): Promise<Doc<"recruiterFindings"> | null> {
   const application = await ctx.db.get(applicationId);
   if (!application) return null;
   const derived = await derive(ctx, application, now);

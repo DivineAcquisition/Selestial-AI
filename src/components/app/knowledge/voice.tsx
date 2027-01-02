@@ -60,7 +60,7 @@ export function RecordingTeach() {
   const tooLong = seconds !== null && seconds > RECORDING_MAX_SECONDS;
   return (
     <form
-      className="grid gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+      className="grid gap-4 rounded-2xl white-box px-4 py-4 sm:px-5"
       aria-label="Upload a recording"
       onSubmit={(e) => {
         e.preventDefault();
@@ -87,7 +87,7 @@ export function RecordingTeach() {
             setSeconds(null);
             if (picked) void readDuration(picked).then(setSeconds);
           }}
-          className="block w-full text-sm text-strong file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700"
+          className="block w-full text-sm text-strong file:mr-3 file:rounded-lg file:border-0 file:bg-brand-950 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-300"
         />
       </Field>
       {file ? (
@@ -131,7 +131,7 @@ export function CallTeach() {
   const add = useMutation(api.knowledgeCalls.add);
   const { busy, error, run } = useRun();
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5" aria-label="Calls already transcribed">
+    <section className="grid gap-3 rounded-2xl white-box px-4 py-4 sm:px-5" aria-label="Calls already transcribed">
       <div className="grid gap-1">
         <h3 className="font-heading text-sm tracking-tight text-strong">A call HighLevel or Quo already transcribed</h3>
         <p className="text-xs text-muted-foreground">Free: the phone platform made the transcript. Turn on call transcription in HighLevel or Quo itself; calls after that show up here once Selestial has read them.</p>
@@ -139,7 +139,7 @@ export function CallTeach() {
       {calls === undefined ? (
         <p className="text-sm text-muted-foreground">Looking for calls…</p>
       ) : calls.calls.length === 0 ? (
-        <Notice>No transcribed calls from the last 90 days yet. Connect HighLevel or Quo under Settings › Integrations and turn on call transcription in their app.</Notice>
+        <Notice>No transcribed calls from the last 90 days yet. Connect HighLevel or Quo under Settings › Connected apps and turn on call transcription in their app.</Notice>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {calls.calls.map((call) => (

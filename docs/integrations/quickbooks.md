@@ -1,9 +1,8 @@
 # QuickBooks Online
 
 The Owner connects the company's QuickBooks Online company from **Settings › Connected apps › QuickBooks**
-(`/app/settings/integrations/quickbooks`). Today the connection is made, checked (the company's name is read
-back) and kept working. Syncing customers, invoices and payments is the next step; nothing is written to
-QuickBooks yet.
+(`/app/settings/connected-apps/quickbooks`). The connection is made, checked (the company's name is read back) and kept working.
+Once the Owner turns it on, invoices, payments and refunds are copied into QuickBooks: see "Copying" below.
 
 Code: `convex/quickbooks.ts` (functions), `convex/lib/quickbooks/oauth.ts` (configuration, discovery, token
 calls), `convex/lib/quickbooks/api.ts` (accounting API calls and retries), `convex/lib/quickbooks/schema.ts`
@@ -29,6 +28,45 @@ calls), `convex/lib/quickbooks/api.ts` (accounting API calls and retries), `conv
 
 No OAuth Playground or offline tool is used: every token comes from the Owner's own sign-in.
 
+## Copying invoices, payments and refunds
+
+One way, from Selestial to QuickBooks. Code: `convex/quickbooksSync.ts`, what each record becomes: `convex/lib/quickbooks/map.ts`,
+screen: `src/components/app/integrations/quickbooks-copying.tsx`, tests: `convex/quickbooksSync.test.ts` (a stand-in for Intuit).
+
+**Not proven against Intuit yet.** On a live QuickBooks company it is offered only while `QUICKBOOKS_SYNC` is `on` for the Convex
+deployment. A sandbox company may always use it. Run the sandbox check below before setting it.
+
+| Selestial | QuickBooks |
+|---|---|
+| Client | Customer. The one already there with the same name, unless its email says it is someone else; then a new one with a mark after the name. |
+| Issued invoice | Invoice, with each line on the product "Cleaning services (Selestial)", posting to the income account the Owner chose. |
+| Sales tax | A line on "Sales tax collected (Selestial)", posting to the account chosen for tax. Every line is marked not taxable, so QuickBooks adds none of its own. It doesn't appear in QuickBooks' own sales tax reports. |
+| Credit | A line below zero on the invoice. |
+| Payment | Payment against the invoice, into the account chosen for money received. |
+| Refund that settled the bill | Refund receipt. |
+| Refund the customer still owes | Nothing: it is listed for the bookkeeper. |
+| Voided invoice or payment | Voided. |
+| Tips, card fees, expenses, pay, disputes | Not copied. |
+
+- **When:** every ten minutes, and on "Copy now". Only invoices issued from the day the Owner chose.
+- **Never twice:** `quickbooksRecords` keeps which record there is which record here, by QuickBooks company, so reconnecting copies nothing
+  again. When an answer is lost, the record is looked for by Selestial's note on it before it is asked for again.
+- **Checked:** QuickBooks' total has to equal the invoice's, or the invoice is listed and takes no payments.
+- **Changes:** an invoice changed here is written again there, over any edit made to its lines in QuickBooks.
+
+### The sandbox check, before turning it on for anyone
+
+With a sandbox company connected (see "Testing with a sandbox company"), turn copying on and compare in QuickBooks:
+
+1. An invoice with two lines, a discount and tax: same total, tax in the chosen account.
+2. A part payment, then the rest: the invoice shows paid, the money is in the chosen account.
+3. A credit, a refund with credit, and a voided invoice.
+4. Turn on automated sales tax in the sandbox company and repeat 1. This is the likeliest place for Intuit to differ from the stand-in.
+5. Press "Copy now" several times, disconnect, connect again and turn it on: nothing appears twice.
+
+Then set `QUICKBOOKS_SYNC` to `on`, and update the wording in `src/lib/app/integrations.ts` and `src/lib/marketing/content.ts`, which say it
+isn't open yet.
+
 ## Setting it up
 
 1. In the Intuit Developer portal, create an app with the **Accounting** scope (`com.intuit.quickbooks.accounting`).
@@ -36,7 +74,7 @@ No OAuth Playground or offline tool is used: every token comes from the Owner's 
    (passed straight through to the backend by `next.config.ts`), or the backend's own
    `https://<deployment>.convex.site/oauth/quickbooks/callback`.
 3. Disconnect URL: `https://www.selestial.io/quickbooks/disconnected`. Launch URL / Connect URL:
-   `https://app.selestial.io/app/settings/integrations/quickbooks`. Privacy policy:
+   `https://app.selestial.io/app/settings/connected-apps/quickbooks`. Privacy policy:
    `https://www.selestial.io/privacy`. EULA: `https://www.selestial.io/eula`.
 4. On the Convex deployment (`npx convex env set`):
 
@@ -46,6 +84,7 @@ No OAuth Playground or offline tool is used: every token comes from the Owner's 
 | `QUICKBOOKS_ENVIRONMENT` | `sandbox` (default) or `production`, matching the keys |
 | `QUICKBOOKS_REDIRECT_URI` | Optional: `https://app.selestial.io/oauth/quickbooks/callback` |
 | `MAILBOX_TOKEN_KEY` | Already set for Google; seals the QuickBooks tokens too |
+| `QUICKBOOKS_SYNC` | `on` offers copying on live QuickBooks companies. Leave unset until the sandbox check has passed |
 
 Without the client id and secret the screen says QuickBooks isn't available and nothing is attempted.
 

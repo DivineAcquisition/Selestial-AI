@@ -10,11 +10,12 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ConfirmInbox } from "@/components/app/integrations/confirm-inbox";
 import { messageOf } from "@/components/app/form";
-import { AlertTriangle, CheckCircle2, Lock, Mail, Plug } from "@/components/icons";
+import { AlertTriangle, CheckCircle2, Lock, Mail } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { comingSoonAgent } from "@/lib/app/coming-soon";
@@ -47,6 +48,9 @@ const PURPOSES: { id: Purpose; label: string; agent: "sales" | "recruiter" | "re
   { id: "operations", label: "Operations", agent: "dispatch", does: "Kept for operations mail. Dispatch texts cleaners, so nothing is sent from it yet." },
   { id: "outreach", label: "Outreach", agent: "prospector", does: "Prospector's emails to commercial businesses go from this address, and only from it. Ideally a dedicated address on your business domain." },
 ];
+
+/** One connection for every agent: a new inbox starts with all of them on, and the Owner takes off what it isn't for. */
+const OFFERED = PURPOSES.filter((p) => !comingSoonAgent(p.agent));
 
 const HISTORY = [
   { days: 0, label: "From now on" },
@@ -92,7 +96,7 @@ function PurposePicker({ value, onChange, disabled }: { value: Purpose[]; onChan
 
 function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: { purposes: Purpose[]; label: string | null; canSend: boolean } }) {
   const { start } = useActions();
-  const [purposes, setPurposes] = useState<Purpose[]>(initial?.purposes ?? ["sales"]);
+  const [purposes, setPurposes] = useState<Purpose[]>(initial?.purposes ?? OFFERED.map((p) => p.id));
   const [label, setLabel] = useState(initial?.label ?? "");
   const [history, setHistory] = useState(initial ? 0 : 30);
   const [canSend, setCanSend] = useState(initial?.canSend ?? true);
@@ -155,7 +159,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" loading={busy} disabled={purposes.length === 0}>
-          <Plug aria-hidden className="size-4" />
+          <IntegrationMark id="google" size="xs" />
           Continue to Google
         </Button>
         {onCancel ? (
@@ -196,7 +200,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
 
   if (reconnecting) {
     return (
-      <li className="rounded-xl border border-border bg-card p-4">
+      <li className="rounded-xl white-box p-4">
         <p className="mb-3 text-sm font-medium text-strong">Reconnect {inbox.address}</p>
         <ConnectForm initial={{ purposes: inbox.purposes.map((p) => p.id as Purpose), label: inbox.label, canSend: inbox.canSend }} onCancel={() => setReconnecting(false)} />
       </li>
@@ -204,7 +208,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
   }
 
   return (
-    <li className={cn("grid gap-3 rounded-xl border bg-card p-4", broken ? "border-red-500/40" : "border-border")}>
+    <li className={cn("grid gap-3 rounded-xl white-box p-4", broken ? "border-red-500/40" : "")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex items-center gap-2 font-medium break-all text-strong">
@@ -404,13 +408,15 @@ function InboxesView({ listing, owner, result }: { listing: Listing; owner: bool
 
       {owner ? (
         adding ? (
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="mb-3 font-medium text-strong">Connect a Gmail inbox</p>
+          <div className="rounded-xl white-box p-4">
+            <p className="mb-3 flex items-center gap-2 font-medium text-strong">
+              <IntegrationMark id="gmail" size="sm" /> Connect a Gmail inbox
+            </p>
             {listing.canConnect ? <ConnectForm onCancel={() => setAdding(false)} /> : <p className="text-sm text-muted-foreground">Connecting Gmail isn&apos;t switched on for your account yet. Selestial&apos;s team has to finish Google&apos;s setup first.</p>}
           </div>
         ) : (
           <Button variant={active.length ? "secondary" : "primary"} className="w-fit" onClick={() => setAdding(true)}>
-            <Plug aria-hidden className="size-4" />
+            <IntegrationMark id="gmail" size="xs" />
             {active.length ? "Connect another inbox" : "Connect a Gmail inbox"}
           </Button>
         )

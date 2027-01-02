@@ -12,6 +12,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { CheckCircle2, RotateCcw, ShieldCheck } from "@/components/icons";
@@ -49,7 +50,7 @@ export function ConnectionsView() {
         <span>Read only. Selestial reads spend, clicks, the platform&apos;s own lead count and each campaign&apos;s status for the campaigns in the account you connect. Reading never changes anything in your ad accounts. Campaigns Selestial created are run from each campaign&apos;s own page, under Agent Controls and the Owner&apos;s ad-spend authorization.</span>
       </p>
       <GoogleCard data={data} />
-      <section id="import" aria-labelledby="by-hand" className="scroll-mt-20 rounded-2xl border border-border bg-card p-4">
+      <section id="import" aria-labelledby="by-hand" className="scroll-mt-20 rounded-2xl white-box p-4">
         <h3 id="by-hand" className="text-sm font-semibold text-strong">
           Google Local Services Ads, organic posts, and anything not connected
         </h3>
@@ -69,12 +70,12 @@ export function ConnectionsView() {
 function GoogleCard({ data }: { data: Connections }) {
   const g = data.google;
   return (
-    <section aria-labelledby="google-ads" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
+    <section aria-labelledby="google-ads" className="grid content-start gap-2 rounded-2xl white-box p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 id="google-ads" className="text-sm font-semibold text-strong">
-          Google Ads
+        <h3 id="google-ads" className="flex items-center gap-2 text-sm font-semibold text-strong">
+          <IntegrationMark id="google-ads" size="sm" /> Google Ads
         </h3>
-        <span className="text-xs font-medium text-muted-foreground">{!g.available ? "Not available on this deployment" : g.connected ? (g.accounts.some((a) => a.verified) ? "Connected, read only" : "Connected, no ad account confirmed") : "Not connected"}</span>
+        <span className="text-xs font-medium text-muted-foreground">{!g.available ? "Not available yet" : g.connected ? (g.accounts.some((a) => a.verified) ? "Connected, read only" : "Connected, no ad account confirmed") : "Not connected"}</span>
       </div>
       {g.connected && g.accounts.length ? (
         <ul className="grid gap-1 text-sm">
@@ -88,7 +89,7 @@ function GoogleCard({ data }: { data: Connections }) {
       ) : null}
       <p className="text-xs text-muted-foreground">Google&apos;s permission can&apos;t be limited to reading. Selestial&apos;s code reads here, and changes only campaigns Selestial created, from each campaign&apos;s own page. If you never want that, give the Google user you connect Read only access to the ad account in Google Ads.</p>
       {data.canConnect && g.available ? (
-        <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/integrations?tool=ads" />}>
+        <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/connected-apps?tool=ads" />}>
           {g.connected ? "Manage in Connected apps" : "Connect in Connected apps"}
         </Button>
       ) : null}

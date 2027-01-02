@@ -84,6 +84,7 @@ export const forArea = companyQuery({
  *  - Billing (Owner): refreshes the plan and credits from billing, and asks Stripe about an unpaid invoice.
  */
 export const checkAgain = managerMutation({
+  anyArea: true,
   args: { key: healthKeyValidator },
   whileLocked: true,
   support: { capability: "agents.recover", summary: "checked account health again" },
@@ -140,6 +141,7 @@ async function plan(ctx: Ctx, company: Doc<"companies">, key: HealthKey): Promis
     const migration = await ctx.db
       .query("migrations")
       .withIndex("by_company", (q) => q.eq("companyId", company._id))
+      .order("desc")
       .first();
     if (migration && migration.status === "open" && !migration.checking) {
       runs.push(async () => {

@@ -15,6 +15,7 @@
  */
 import { v } from "convex/values";
 
+import { noSpend, paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
@@ -23,7 +24,7 @@ import { onTriage } from "./lib/clientCare/triage";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
-import { applyReading } from "./lib/clientCare/intake";
+import { applyReading, joinNext } from "./lib/clientCare/intake";
 import { careModel } from "./lib/clientCare/model";
 import { checkedReading, readByRule, type Reading } from "./lib/clientCare/read";
 import { isOpen } from "./lib/clientCare/requests";
@@ -83,6 +84,10 @@ export const begin = internalMutation({
       await finish(ctx, run, "skipped", "There was nothing to read.");
       return null;
     }
+    if (await joinNext(ctx, message)) {
+      await finish(ctx, run, "skipped", "They were still writing. Read together with their next text.");
+      return null;
+    }
     await ctx.db.patch(run._id, { status: "running", attempts: run.attempts + 1, startedAt: now, leaseUntil: now + LEASE });
     let executionId: Id<"aiExecutions"> | null = null;
     let billingNote: string | null = null;
@@ -93,7 +98,7 @@ export const begin = internalMutation({
       else billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
-    return { text: message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
+    return { text: message.readText ?? message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };
   },
 });
 
@@ -109,9 +114,10 @@ export const apply = internalMutation({
       return null;
     }
     // Whatever came back is checked against the message and the rules again here, inside the transaction.
-    const rules = readByRule(message.text, message.receivedAt, company.timezone);
+    const text = message.readText ?? message.text;
+    const rules = readByRule(text, message.receivedAt, company.timezone);
     const given = args.reading as Reading | null;
-    const reading = given && Array.isArray(given.intents) && given.reader !== "rules" ? checkedReading(given, rules, message.text) : rules;
+    const reading = given && Array.isArray(given.intents) && given.reader !== "rules" ? checkedReading(given, rules, text) : rules;
     const result = await applyReading(ctx, company, message, reading, { recordOnly: await recordOnly(ctx, company) });
     await ctx.db.patch(run._id, { reader: reading.reader });
     await finish(ctx, (await ctx.db.get(run._id))!, "done", [result, ...args.notes].join(" "));
@@ -152,7 +158,7 @@ export const read = internalAction({
       const started = await ctx.runMutation(internal.clientCareWork.begin, { runId: args.runId });
       if (!started) return null;
       const notes: string[] = [];
-      const meter = usageMeter();
+      const meter = usageMeter(started.executionId ? paidAi(ctx, { payer: { executionId: started.executionId }, agent: "customer-care", what: "care.message_read" }) : noSpend);
       let model = careModel(undefined, meter);
       if (model.name !== "rules") {
         const held = started.executionId ? await reserveExecution(ctx, started.executionId) : null;
@@ -223,14 +229,14 @@ export const sweep = internalMutation({
 
 /** The rest of one list, after the row at `after` (its queuedAt or nextCheckAt). */
 export const sweepFrom = internalMutation({
-  args: { list: v.union(v.literal("running"), v.literal("queued"), v.literal("checks")), after: v.number(), now: v.number() },
-  handler: async (ctx, args) => ({ done: await sweepList(ctx, args.list, args.now, args.after) }),
+  args: { list: v.union(v.literal("running"), v.literal("queued"), v.literal("checks")), after: v.number(), afterCreation: v.optional(v.number()), now: v.number() },
+  handler: async (ctx, args) => ({ done: await sweepList(ctx, args.list, args.now, { at: args.after, creation: args.afterCreation ?? 0 }) }),
 });
 
 const READ_CAP = 1000;
 const BUDGET = { running: 100, queued: 100, checks: 50 } as const;
 
-async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks", now: number, after: number | null): Promise<number> {
+async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks", now: number, from: { at: number; creation: number } | null): Promise<number> {
   const companies = new Map<string, Doc<"companies"> | null>();
   const companyOf = async (id: Id<"companies">) => {
     if (!companies.has(id)) companies.set(id, await ctx.db.get(id));
@@ -239,14 +245,18 @@ async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks"
   const stopped = (company: Doc<"companies"> | null, suspendedToo: boolean) => !company || company.pausedAgents.includes("customer-care") || (suspendedToo && company.suspendedAt !== undefined);
   let read = 0;
   let done = 0;
-  const more = async (at: number) => {
-    await ctx.scheduler.runAfter(0, internal.clientCareWork.sweepFrom, { list, after: at, now });
+  // A step that stops carries on from the row it did not reach, that row included. Starting after its time skipped it, and
+  // with the same paused companies' rows ahead of it every time, it was never looked at.
+  const more = async (at: number, creation: number) => {
+    await ctx.scheduler.runAfter(0, internal.clientCareWork.sweepFrom, { list, after: at, afterCreation: creation, now });
   };
+  const passed = (at: number, creation: number) => from !== null && at === from.at && creation < from.creation;
   if (list === "checks") {
-    const rows = ctx.db.query("careRequests").withIndex("by_check", (q) => q.gt("nextCheckAt", after ?? 0).lte("nextCheckAt", now));
+    const rows = ctx.db.query("careRequests").withIndex("by_check", (q) => (from === null ? q.gt("nextCheckAt", 0) : q.gte("nextCheckAt", from.at)).lte("nextCheckAt", now));
     for await (const request of rows) {
+      if (passed(request.nextCheckAt!, request._creationTime)) continue;
       if (++read > READ_CAP) {
-        await more(request.nextCheckAt!);
+        await more(request.nextCheckAt!, request._creationTime);
         break;
       }
       if (stopped(await companyOf(request.companyId), true)) continue;
@@ -257,12 +267,13 @@ async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks"
   }
   const rows = ctx.db.query("careRuns").withIndex("by_status_queued", (q) => {
     const status = q.eq("status", list);
-    const from = after === null ? status : status.gt("queuedAt", after);
-    return list === "queued" ? from.lt("queuedAt", now - 2 * MINUTE) : from;
+    const onward = from === null ? status : status.gte("queuedAt", from.at);
+    return list === "queued" ? onward.lt("queuedAt", now - 2 * MINUTE) : onward;
   });
   for await (const run of rows) {
+    if (passed(run.queuedAt, run._creationTime)) continue;
     if (++read > READ_CAP) {
-      await more(run.queuedAt);
+      await more(run.queuedAt, run._creationTime);
       break;
     }
     if (list === "running") {

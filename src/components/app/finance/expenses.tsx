@@ -1,5 +1,7 @@
 "use client";
 
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useMemo, useRef, useState } from "react";
@@ -14,6 +16,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { guessSign, guessStatementColumns, parseCsv, statementRows, type SpendSign, type StatementColumns } from "@/lib/app/expenses";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, PERIODS, todayKey, usd, type PeriodId } from "@/lib/app/finance";
+import { inParts } from "@/lib/app/in-parts";
 import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
@@ -109,7 +112,8 @@ function useReceiptUpload() {
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────
 
 export function ExpensesTab({ nav }: { nav: Nav }) {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
+  const owner = role === "owner";
   const filter = (FILTERS.find((f) => f.id === nav.filter)?.id ?? "review") as Filter;
   const data = useQuery(api.expenses.overview, { companyId, period: nav.period, filter });
   const recordMany = useMutation(api.expenses.recordMany);
@@ -202,11 +206,11 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
         </Notice>
       ) : null}
 
-      <section aria-label="Expenses summary" className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3">
+      <section aria-label="Expenses summary" className="grid grid-cols-1 overflow-hidden rounded-2xl white-box sm:grid-cols-3">
         {[
           { label: `Spent · ${data.period.label}`, value: t.spentCents, sub: t.spentCount ? `Job costs ${usd(t.jobCostCents)} · Overhead ${usd(t.overheadCents)}` : "Nothing recorded in this period", filter: "recorded" as const },
           { label: "To review", value: t.reviewCents, sub: `${t.reviewCount} waiting${t.reading ? ` · ${t.reading} being read` : ""}${t.reviewMissing - t.reading > 0 ? ` · ${t.reviewMissing - t.reading} with no amount yet` : ""}${t.repeats ? ` · ${t.repeats} possible repeat${t.repeats === 1 ? "" : "s"}` : ""}`, tone: t.reviewCount ? "warning" : undefined, filter: "review" as const },
-          { label: "Owed back to you", value: t.owedBackCents, sub: t.owedBackCount ? `${t.owedBackCount} you paid personally` : "Nothing you paid personally is waiting", filter: "owed_back" as const },
+          { label: owner ? "Owed back to you" : "Owed back to the Owner", value: t.owedBackCents, sub: t.owedBackCount ? `${t.owedBackCount} ${owner ? "you" : "they"} paid personally` : `Nothing ${owner ? "you" : "they"} paid personally is waiting`, filter: "owed_back" as const },
         ].map((cell, i) => (
           <button
             key={cell.label}
@@ -242,7 +246,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
           </div>
           {recordResult ? <Notice tone="success" title={recordResult} action={<Button size="xs" variant="ghost" onClick={() => setRecordResult(null)}>Dismiss</Button>} /> : null}
           <FormError message={error} />
-          <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Expenses">
+          <section className="overflow-hidden rounded-2xl white-box" aria-label="Expenses">
             {data.rows.length === 0 ? (
               <EmptyState inline icon={ReceiptIcon} title={filter === "review" ? "Nothing waiting" : "Nothing here"} detail={filter === "review" ? "Snap or upload a receipt, add an expense by hand, or import a bank or card statement. Selestial prepares each one for you to check." : filter === "owed_back" ? "Expenses you paid personally show here until the business pays you back." : "No expenses in this view for the period."} />
             ) : (
@@ -253,7 +257,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
               </ul>
             )}
           </section>
-          {filter === "owed_back" && data.rows.length ? <RepaidBar rows={data.rows} /> : null}
+          {owner && filter === "owed_back" && data.rows.length ? <RepaidBar rows={data.rows} /> : null}
         </div>
 
         <aside className="grid min-w-0 gap-4 @4xl/main:sticky @4xl/main:top-app-sticky">
@@ -294,8 +298,9 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  const result = await recordMany({ companyId, items: ready });
-                  setRecordResult(`${result.recorded} recorded${result.skipped.length ? `; ${result.skipped.length} left for you: ${result.skipped.join("; ")}` : ""}`);
+                  const parts = await inParts(ready, 100, (items) => recordMany({ companyId, items }));
+                  const skipped = parts.flatMap((part) => part.skipped);
+                  setRecordResult(`${parts.reduce((sum, part) => sum + part.recorded, 0)} recorded${skipped.length ? `; ${skipped.length} left for you: ${skipped.join("; ")}` : ""}`);
                   setDialog(null);
                 })
               }
@@ -359,7 +364,7 @@ function ExpenseRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
 function CategoryBreakdown({ data }: { data: Overview }) {
   const max = Math.max(1, ...data.byCategory.map((c) => c.cents));
   return (
-    <section className="rounded-2xl border border-border bg-card" aria-labelledby="where-title">
+    <section className="rounded-2xl white-box" aria-labelledby="where-title">
       <header className="border-b border-border px-4 py-3">
         <h2 id="where-title" className="font-heading text-base tracking-tight text-strong">
           Where it went
@@ -665,7 +670,7 @@ function ExpenseEditor({ e, onClose }: { e: Detail; onClose: () => void }) {
         </Notice>
       ) : null}
       {e.repeat && editable ? (
-        <section aria-label="Possible repeat" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/6 p-3.5 text-sm">
+        <section aria-label="Possible repeat" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5 text-sm">
           <p className="font-medium text-strong">Same amount within a few days of this one:</p>
           <p className="text-strong">
             {e.repeat.vendor ?? "No vendor"} · {calendarDate(e.repeat.spentOn)} · {e.repeat.amountCents === null ? "—" : usd(e.repeat.amountCents)} <span className="text-muted-foreground">({e.repeat.statusWords}, {e.repeat.sourceWords.toLowerCase()})</span>
@@ -876,7 +881,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const preview = useQuery(api.expenses.statementPreview, rows.length && rows.length <= 500 ? { companyId, rows } : "skip");
   const header = file?.table[0] ?? [];
   return (
-    <Modal open onClose={onClose} title="Import a bank or card statement" description="Export a CSV from your bank or card website. Each row is checked against what's already here before anything is added.">
+    <Modal open onClose={onClose} title="Import a bank or card statement" description="Download the transactions, as Excel or CSV, from your bank or card website. Each row is checked against what's already here before anything is added.">
       {done ? (
         <div className="grid gap-4">
           <Notice tone="success" title={`${done.added} added, ${done.matched} matched`}>
@@ -892,11 +897,11 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-3">
           <label className="grid cursor-pointer place-items-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground hover:border-brand-500/50">
             <FileText className="size-6" aria-hidden />
-            <span className="font-medium text-strong">Choose a CSV file</span>
+            <span className="font-medium text-strong">Choose an Excel or CSV file</span>
             Up to 500 rows. Most banks call it &ldquo;Download transactions&rdquo;.
             <input
               type="file"
-              accept=".csv,text/csv"
+              accept={SPREADSHEET_ACCEPT}
               className="sr-only"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
@@ -904,10 +909,14 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                 if (!f) return;
                 setError(null);
                 if (f.size > STATEMENT_MAX_BYTES) return setError("That file is over 5 MB. Download a shorter date range from your bank.");
-                const text = await f.text().catch(() => null);
-                if (text === null) return setError("That file couldn't be read. Download it from your bank again and choose the new copy.");
+                let text: string;
+                try {
+                  text = await listText(f);
+                } catch (caught) {
+                  return setError(caught instanceof InputNotice ? caught.message : "That file couldn't be read. Download it from your bank again and choose the new copy.");
+                }
                 const table = parseCsv(text);
-                if (table.length < 2) return setError("That file has no rows to read. Choose the CSV of transactions your bank downloads.");
+                if (table.length < 2) return setError("That file has no rows to read. Choose the file of transactions your bank downloads.");
                 const guessed = guessStatementColumns(table[0] ?? []);
                 setFile({ name: f.name, table });
                 setColumns(guessed);

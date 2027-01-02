@@ -44,7 +44,7 @@ describe("Sales agent: behaviours restored after the rebuild", () => {
     const { opportunityId } = await quoted(s);
     const before = s.textsTo(PROSPECT.phone).length;
     const first = (await s.followUps()).find((row) => row.status === "scheduled")!;
-    expect(first).toMatchObject({ purpose: "quote", attempt: 1, maxAttempts: 2 });
+    expect(first).toMatchObject({ purpose: "quote", attempt: 1, maxAttempts: 3 });
     vi.setSystemTime(first.dueAt + 1000);
     await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
     await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
@@ -56,7 +56,15 @@ describe("Sales agent: behaviours restored after the rebuild", () => {
     await s.t.mutation(internal.salesFollowUps.due, { followUpId: second._id });
     await flush(s.t);
     expect(s.textsTo(PROSPECT.phone)).toHaveLength(before + 2);
-    // No third reminder exists, and the opportunity is a person's to decide.
+    const third = (await s.followUps()).find((row) => row.status === "scheduled")!;
+    vi.setSystemTime(third.dueAt + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: third._id });
+    await flush(s.t);
+    // The next day, then a question they can say no to, then a kind goodbye. Each has the price, the date and the link.
+    const sent = s.textsTo(PROSPECT.phone).slice(before);
+    expect(sent.map((text) => /Checking in on your|did you go with someone else|No worries if the timing isn't right/.exec(text)?.[0])).toEqual(["Checking in on your", "did you go with someone else", "No worries if the timing isn't right"]);
+    for (const text of sent) expect(text).toMatch(/\$185\.00.*open until \w+ \d+: http/);
+    // No fourth reminder exists, and the opportunity is a person's to decide.
     expect((await s.followUps()).filter((row) => row.status === "scheduled")).toHaveLength(0);
     expect((await s.opportunity(opportunityId)).card.nextAction).toMatchObject({ by: "owner" });
   });
@@ -298,6 +306,13 @@ describe("Sales agent: behaviours restored after the rebuild", () => {
     // A stage whose condition does not hold is refused with the reason.
     expect(await refusal(s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, stage: "new" }))).toContain("cannot move straight");
     expect((await s.opportunities())[0].stage).toBe("quoting");
+    // The same rules hold for the finer stages people see: what a customer does is never a hand on the board.
+    const place = async () => (await s.as.query(api.pipeline.list, { companyId: s.companyId })).opportunities.find((row) => row._id === opportunityId)!.place;
+    expect(await place()).toBe("sent");
+    expect(await refusal(s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place: "won" }))).toContain("booking is confirmed");
+    expect(await refusal(s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place: "agreement" }))).toContain("accepted the quote");
+    await s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, place: "details" });
+    expect([await place(), (await s.opportunities())[0].stage]).toEqual(["details", "qualifying"]);
     // Losing it by hand closes it properly: reminders stop and the reason is kept.
     await s.as.mutation(api.pipeline.update, { companyId: s.companyId, opportunityId, stage: "lost", closedReason: "Went with a friend's cleaner." });
     await flush(s.t);

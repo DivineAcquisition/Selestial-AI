@@ -22,7 +22,8 @@ import { planName } from "../../../convex/lib/subscriptions/names";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
-import { CompanyDeletionPanel } from "@/components/staff/company-deletion";
+import { CompanyDeletionPanel, TestCompaniesPanel } from "@/components/staff/company-deletion";
+import { CollaborationSwitch } from "@/components/staff/collaboration-switch";
 import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
 import { WorkflowResults } from "./workflow-results";
@@ -794,6 +795,9 @@ export function Companies() {
           </div>
         )}
       </div>
+      <div className="mt-5">
+        <TestCompaniesPanel />
+      </div>
     </>
   );
 }
@@ -858,7 +862,9 @@ function CompanyActions({ company }: { company: PickedCompany }) {
       </div>
       <WorkflowsSwitch companyId={company.id} />
       <AssistantsSwitch companyId={company.id} />
+      <SignOnSwitch companyId={company.id} />
       <ObjectivesSwitch companyId={company.id} />
+      <CollaborationSwitch companyId={company.id} />
       <InternalCompanySwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
         Plan: {planName(company.plan) ?? "none verified"}. Plans are bought and changed through Autumn, never set here.
@@ -922,6 +928,57 @@ function InternalCompanySwitch({ companyId }: { companyId: Id<"companies"> }) {
             Admins only, with a note; every change is kept. Marked internal, this company&rsquo;s agent work that has no price in production (billing not connected, or no published rate) runs as test work: uncharged, paid by Selestial, and not raised as an unmetered-work alert. Unreleased agents stay unreleased, and a company with billing and a price is charged as usual.
           </p>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
+          <FormError message={error} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Single sign-on for one company: whether it is offered (each connection costs Selestial money), and the way to let a team
+ * back in when its own identity provider has locked everyone out. Admin only, with a reason, recorded.
+ */
+function SignOnSwitch({ companyId }: { companyId: Id<"companies"> }) {
+  const status = useQuery(api.singleSignOn.staffStatus, { companyId });
+  const now = useNow();
+  const setOpen = useMutation(api.singleSignOn.setOpen);
+  const turnOff = useMutation(api.singleSignOn.staffTurnOff);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState("");
+  const act = (what: () => Promise<unknown>) => void run(async () => (await what(), setNote("")));
+  return (
+    <section aria-label="Single sign-on">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Single sign-on</h3>
+      {status === undefined ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className="grid gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+            <Badge variant={status.open || status.inPlan ? "success" : "outline"} size="sm">
+              {status.inPlan ? "In their plan" : status.open ? "Offered" : "Not offered"}
+            </Badge>
+            <span className="text-muted-foreground">
+              {status.changedAt ? `Changed ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : status.inPlan ? "Nothing to do here: the Owner sets it up in Settings." : "Off until you offer it. Each company's connection counts toward the sign-in service's bill."}
+              {status.connection ? ` ${status.connection.domain}: ${status.connection.onAt ? `on since ${ago(status.connection.onAt, now)}` : status.connection.made ? "connected, off" : status.connection.proved ? "domain proved" : "domain not proved"}.` : ""}
+            </span>
+          </p>
+          {status.connection?.problem ? <p className="text-sm text-strong">{status.connection.problem}</p> : null}
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Why" className="min-w-56 flex-1">
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="Who asked, and what was agreed" />
+            </Field>
+            {status.inPlan ? null : (
+              <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => setOpen({ companyId, open: !status.open, note: note.trim() }))}>
+                {status.open ? "Stop offering" : "Offer it"}
+              </Button>
+            )}
+            {status.connection?.onAt ? (
+              <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => act(() => turnOff({ companyId, note: note.trim() }))}>
+                Turn it off for them
+              </Button>
+            ) : null}
+          </div>
           <FormError message={error} />
         </div>
       )}
@@ -1626,13 +1683,15 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
   const { busy, error, run } = useRun();
   const [note, setNote] = useState("");
   const now = useNow();
-  const daysLeft = !row.stopped && now ? Math.max(0, Math.ceil((row.stopAt - now) / 86_400_000)) : null;
+  // A bank payment is settling: the workspace is open, the countdown waits, and nothing is canceled until it ends.
+  const settling = row.processingSince !== null;
+  const daysLeft = !settling && !row.stopped && now ? Math.max(0, Math.ceil((row.stopAt - now) / 86_400_000)) : null;
   return (
     <QueueCard
       tone={row.stopped || (daysLeft !== null && daysLeft <= 2) ? "danger" : "warning"}
       title={row.company}
       meta={`Locked ${new Date(row.lockedAt).toLocaleDateString()}`}
-      status={row.stopped ? <Badge variant="error">Systems stopped</Badge> : daysLeft !== null ? <Badge variant={daysLeft <= 2 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} until systems stop</Badge> : null}
+      status={settling ? <Badge variant="info">Bank payment settling</Badge> : row.stopped ? <Badge variant="error">Systems stopped</Badge> : daysLeft !== null ? <Badge variant={daysLeft <= 2 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} until systems stop</Badge> : null}
     >
       <div className="grid gap-3 text-sm">
         <dl className="flex flex-wrap gap-6">
@@ -1659,7 +1718,7 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
             size="sm"
             variant="outline"
             loading={busy}
-            disabled={note.trim().length < 10}
+            disabled={settling || note.trim().length < 10}
             onClick={() => {
               if (window.confirm(`Cancel ${row.company}'s plan for non-payment? Their workspace closes until they choose a plan again, and the 90-day deletion clock starts.`)) void run(() => cancel({ id: row.id, note }));
             }}
@@ -1667,8 +1726,12 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
             Cancel plan for non-payment
           </Button>
         </form>
-        <p className="text-xs text-muted-foreground">Selestial never cancels an unpaid plan by itself. Cancel only when the company has gone and you have said why above.</p>
-        <FormError message={error} />
+        <p className="text-xs text-muted-foreground">
+          {settling
+            ? `They paid by bank on ${new Date(row.processingSince!).toLocaleDateString()} and it's still settling, so their workspace is open and the plan can't be canceled. If the bank returns it, the account locks again.`
+            : "Selestial never cancels an unpaid plan by itself. Cancel only when the company has gone and you have said why above."}
+        </p>
+        <FormError message={error ?? (settling ? null : row.cancelProblem)} />
       </div>
     </QueueCard>
   );

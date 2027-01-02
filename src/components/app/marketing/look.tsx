@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { useCompany } from "@/components/app/company";
 import { Search } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { WHITE } from "@/components/app/white-glass";
 
 import type { Channel, ServiceKind } from "../../../../convex/lib/marketing/spec";
 import type { CampaignRow } from "./shared";
@@ -114,14 +115,14 @@ export function AdPreview({ channel, ad, room, className, caption = true }: { ch
   );
 }
 
-/** The soft ground an ad stands on beside a form. */
+/** The box an ad stands in beside a form. */
 export function AdStage({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid place-items-center rounded-[1.75rem] bg-[linear-gradient(160deg,#efe8ff,#c9b5ff)] px-4 py-7 text-[#2a1a55] dark:bg-[linear-gradient(160deg,#392a6b,#231a45)] dark:text-white", className)}>{children}</div>;
+  return <div className={cn("grid place-items-center rounded-3xl px-4 py-7 text-strong", WHITE, className)}>{children}</div>;
 }
 
 /** Where a campaign stands, in the words the person acts on. The platform's own word is never used here. */
 export const STANDING: Record<CampaignRow["state"], { words: string; tone: string; press: string }> = {
-  in_review: { words: "Waiting for your yes", tone: "bg-[#fff0d2] text-[#7a4600] dark:bg-[#40301a] dark:text-[#ffd79a]", press: "Read it" },
+  in_review: { words: "Waiting for your yes", tone: "bg-[#efe9ff] text-[#4f26c6] dark:bg-[#33265f] dark:text-[#dacbff]", press: "Read it" },
   approved: { words: "Ready to launch", tone: "bg-[#efe9ff] text-[#4f26c6] dark:bg-[#33265f] dark:text-[#dacbff]", press: "Launch" },
   draft: { words: "Draft", tone: "bg-[#efecf6] text-[#544c69] dark:bg-[#2a273b] dark:text-[#cdc7dc]", press: "Finish" },
   launched: { words: "Launched by you", tone: "bg-[#dcf5e9] text-[#0b6a50] dark:bg-[#15382f] dark:text-[#7fe0ba]", press: "Open" },

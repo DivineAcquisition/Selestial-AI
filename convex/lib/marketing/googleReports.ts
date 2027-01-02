@@ -84,7 +84,7 @@ export async function keywordIdeas(token: string, developerToken: string, accoun
     {
       method: "POST",
       body: { language: "languageConstants/1000", keywordPlanNetwork: "GOOGLE_SEARCH", ...(geo.length ? { geoTargetConstants: geo.map((id) => `geoTargetConstants/${id}`) } : {}), keywordSeed: { keywords: words }, pageSize: 50 },
-      headers: { "developer-token": developerToken, ...(login && /^\d{10}$/.test(login) ? { "login-customer-id": login } : {}) },
+      headers: { ...(developerToken ? { "developer-token": developerToken } : {}), ...(login && /^\d{10}$/.test(login) ? { "login-customer-id": login } : {}) },
       fetcher,
     },
   );

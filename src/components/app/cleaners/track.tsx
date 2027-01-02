@@ -115,7 +115,7 @@ export function TrackRow({ row }: { row: QueueRow }) {
   const href = profilePath(row.cleanerId, "onboarding");
   const press = "w-28 max-sm:h-11";
   return (
-    <li data-group={row.group} className="rounded-[1.35rem] border border-border bg-card p-4 shadow-(--elevation-xs)">
+    <li data-group={row.group} className="rounded-2xl white-box p-4">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 @4xl/main:grid-cols-[13rem_minmax(0,1fr)_10.5rem_auto]">
         <Link href={href} className="col-span-2 flex min-w-0 items-center gap-3 @4xl/main:col-span-1 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
           <Avatar name={row.name} initials={initials(row.name)} />

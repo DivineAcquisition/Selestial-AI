@@ -24,11 +24,13 @@ import { companyLetter, type CompanyBrand } from "./lib/email/templates/company"
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { fileGate, fileView, type FileGate } from "./lib/files/intake";
 import { recordEvent, byMember } from "./lib/events";
+import { appOrigin } from "./lib/invitations";
 import { companyBrand, reasonFor } from "./lib/messaging/companyMail";
 import { addressLine } from "./lib/prospector/settings";
 import { allow } from "./lib/rateLimit";
 import { isManager } from "./lib/roles";
 import { replyDomain } from "./lib/sales/replyAddress";
+import { dueIn } from "./lib/messaging/planning";
 import { isEmail } from "./lib/text";
 
 const HOUR = 60 * 60 * 1000;
@@ -217,7 +219,7 @@ export const preview = managerQuery({
     const status = await emailStatus(ctx, ctx.company);
     const marketing = args.kind === "marketing";
     const identity = status[args.team as EmailTeam];
-    const brand = await companyBrand(ctx, ctx.company, ctx.company.name);
+    const brand = await companyBrand(ctx, ctx.company);
     const hiring = args.team === "hiring" && !marketing;
     const text = marketing
       ? `Hi Sam,\n\nIt's been a while since your last standard cleaning. If you'd like us back, reply here and we'll find a time that works for you.`
@@ -227,7 +229,7 @@ export const preview = managerQuery({
     // The reason and footer are the ones real email gets, for a made-up person. The sample link opens nothing.
     const reason = reasonFor(marketing ? { purpose: "return_offer" } : hiring ? { purpose: "email_test", applicationId: "sample" as Id<"applications"> } : { purpose: "customer_message", customerId: "sample" as Id<"customers"> }, brand.name);
     const letter = companyLetter({ brand, text, reason, signature: status.signature, ...(marketing ? { unsubscribeUrl: `${siteOrigin()}/b/unsubscribe` } : {}) });
-    const fromName = identity?.fromName ?? fromNameFor(ctx.company.name, undefined, args.team as EmailTeam);
+    const fromName = identity?.fromName ?? fromNameFor(args.team === "team" ? brand.name : ctx.company.name, undefined, args.team as EmailTeam);
     const known = (await readProfile(ctx, ctx.companyId)).identity;
     const missing = missingDetails(brand, { address: addressLine(known.address), email: known.supportEmail ?? null });
     return {
@@ -245,10 +247,11 @@ export const preview = managerQuery({
 
 /**
  * The Owner's test: an email from the hiring address to their own sign-in address. Replying to it proves replies
- * come back into Selestial. Free, and only ever to the Owner.
+ * come back into Selestial. Free, and only ever to the Owner. `show: "branding"` is the same test with a
+ * button in it, to see how Email branding looks in a real inbox (convex/emailBranding.ts).
  */
 export const sendTest = ownerMutation({
-  args: { clientKey: v.string() },
+  args: { clientKey: v.string(), show: v.optional(v.literal("branding")) },
   handler: async (ctx, args) => {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.clientKey)) throw userError("Something went wrong preparing the test. Reload and try again.");
     const settings = await settingsOf(ctx, ctx.companyId);
@@ -259,6 +262,20 @@ export const sendTest = ownerMutation({
     if (!to || !isEmail(to) || ctx.identity.emailVerified === false) throw userError("Your sign-in email isn't confirmed, so the test has nowhere safe to go.");
     if (!(await allow(ctx, `email-test:${ctx.companyId}`, 5, HOUR))) throw userError("That's several tests in the last hour. Try again later.");
     const thread = await ownTestThread(ctx, to);
+    if (args.show === "branding") {
+      const page = appOrigin();
+      const message = await queueThreadEmail(ctx, {
+        thread,
+        purpose: "email_test",
+        subject: "[Test] Your email branding",
+        body: `This is a test of how your email looks. Customers and applicants see your own words here, in this same frame.${page ? `\n\nChange it any time:\n${page}/app/settings/email-branding` : ""}\n\nReply to this email if you want to check where replies go.`,
+        action: "Open Email branding",
+        memberId: ctx.member._id,
+        dedupeKey: `email-test:${args.clientKey}`,
+      });
+      await recordEvent(ctx, { companyId: ctx.companyId, type: "email.test_sent", actor: byMember(ctx), subject: { table: "emailThreads", id: thread._id }, data: { show: "branding" } });
+      return { messageId: message._id, status: message.status, problem: message.problem ?? null, to };
+    }
     const message = await queueThreadEmail(ctx, {
       thread,
       purpose: "email_test",
@@ -411,6 +428,7 @@ export const thread = companyQuery({
 });
 
 export const markRead = companyMutation({
+  anyArea: true,
   args: { threadId: v.id("emailThreads") },
   handler: async (ctx, args) => {
     const row = await threadOf(ctx, args.threadId);
@@ -460,7 +478,7 @@ export const returnToAgents = companyMutation({
         await ctx.db.patch(message._id, { status: "not_sent", problem: "It waited more than 3 days for a person to read the conversation, so it wasn't sent." });
         continue;
       }
-      await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined });
+      await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined, ...dueIn(i * 1000) });
       await ctx.scheduler.runAfter(i * 1000, internal.messaging.deliver, { messageId: message._id });
     }
     return null;
@@ -496,6 +514,7 @@ export const reply = companyMutation({
 
 /** Opens an attachment someone sent: a short-lived link for members who can see the conversation. Recorded. */
 export const openAttachment = companyMutation({
+  anyArea: true,
   args: { inboundId: v.id("emailInbound"), index: v.number() },
   handler: async (ctx, args) => {
     const email = await ctx.db.get(args.inboundId);

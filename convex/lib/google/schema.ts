@@ -11,11 +11,11 @@ import { FEATURES } from "./features";
 export const featureValidator = literals(FEATURES);
 
 export const CONNECTION_STATUS = ["connected", "expired", "disconnected"] as const;
-export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", "calendar_busy", "business_location", "ads_account", "conversion_destination"] as const;
+export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", "calendar_busy", "calendar_show", "business_location", "ads_account", "conversion_destination"] as const;
 export const resourceKindValidator = literals(RESOURCE_KINDS);
 export const JOB_STATUS = ["queued", "running", "done", "failed", "uncertain", "cancelled"] as const;
 export const jobStatusValidator = literals(JOB_STATUS);
-export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results", "marketing_keywords", "applicant_file", "marketing_post", "marketing_ads"] as const;
+export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results", "marketing_keywords", "applicant_file", "marketing_post", "marketing_ads", "marketing_account", "marketing_observe"] as const;
 export const jobKindValidator = literals(JOB_KINDS);
 
 export const googleTables = {
@@ -206,7 +206,10 @@ export const googleTables = {
     /** Google's "send test data": kept so the connection can be checked, never turned into a customer. */
     test: v.optional(v.boolean()),
     receivedAt: v.number(),
+    /** Since when it waits to become a client and an inquiry, and when convex/stuckWork.ts looks at it next. Taken off once it is one, or once a person has it. */
+    filing: v.optional(v.object({ since: v.number(), lookAt: v.optional(v.number()), tries: v.optional(v.number()) })),
   })
+    .index("by_filing", ["filing.lookAt"])
     .index("by_company_external", ["companyId", "source", "externalId"])
     .index("by_company_received", ["companyId", "receivedAt"])
     .index("by_company_customer", ["companyId", "customerId"]),
@@ -264,6 +267,21 @@ export const googleTables = {
     createdBy: v.optional(v.id("members")),
     /** Made for a Marketing campaign by its step (convex/marketingExecution.ts), which follows what Google confirms. */
     marketing: v.optional(v.object({ campaignId: v.id("marketingCampaigns"), actionId: v.id("marketingActions") })),
+    /** Campaign-level negative keywords, sent with the campaign. */
+    negativeKeywords: v.optional(v.array(v.string())),
+    /** The first and last day it may run (YYYY-MM-DD, the ad account's time zone), set in Google Ads itself. */
+    startOn: v.optional(v.string()),
+    endOn: v.optional(v.string()),
+    /** A campaign total budget: Google charges no more than this over its dates. Replaces the daily average. */
+    totalBudgetCents: v.optional(v.number()),
+    /** Every area must match one exact place, or nothing is created. Always on for Marketing's campaigns. */
+    exactAreas: v.optional(v.boolean()),
+    /** Google's own ids for those places, as sent. */
+    geoTargets: v.optional(v.array(v.string())),
+    /** A paused campaign that never ran, which this one takes the place of: removed once this one exists. */
+    replaces: v.optional(v.id("googleAdDrafts")),
+    /** What Google Ads returned when it was read back, against what was approved. */
+    readback: v.optional(v.object({ at: v.number(), matches: v.boolean(), differences: v.array(v.string()), applied: v.array(v.string()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_company_updated", ["companyId", "updatedAt"]),
@@ -313,6 +331,37 @@ export const googleTables = {
     from: v.number(),
     to: v.number(),
     busy: v.array(v.object({ start: v.number(), end: v.number() })),
+    problem: v.optional(v.string()),
+    fetchedAt: v.number(),
+  }).index("by_company_calendar", ["companyId", "calendarId"]),
+
+  /**
+   * Events on the calendars the Owner chose to show on Selestial's Calendar, as last read: one row for each calendar,
+   * replaced on every read. A copy to look at, never a record: nothing is scheduled from it, and it goes when the calendar
+   * is no longer chosen or Google is disconnected. Descriptions, guests and attachments are not kept, and an event marked
+   * private in Google is kept as "Busy" with its times alone.
+   */
+  googleEvents: defineTable({
+    companyId: v.id("companies"),
+    calendarId: v.string(),
+    from: v.number(),
+    to: v.number(),
+    events: v.array(
+      v.object({
+        id: v.string(),
+        title: v.string(),
+        place: v.optional(v.string()),
+        startsAt: v.number(),
+        endsAt: v.number(),
+        /** The first day of an event with no time of day (YYYY-MM-DD). */
+        allDay: v.optional(v.string()),
+        private: v.optional(v.boolean()),
+        /** The event's own page in Google Calendar. */
+        link: v.optional(v.string()),
+      }),
+    ),
+    /** There were more than are kept. */
+    more: v.optional(v.boolean()),
     problem: v.optional(v.string()),
     fetchedAt: v.number(),
   }).index("by_company_calendar", ["companyId", "calendarId"]),

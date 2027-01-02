@@ -48,3 +48,18 @@ export function tags(values: string[], label: string, max = 30): string[] {
   if (out.length > max || out.some((value) => value.length > 60)) throw userError(`${label} has too many or too long entries.`);
   return out;
 }
+
+/** Phones type a curly apostrophe: "don\u2019t". Rules that read what a person wrote read it as a plain one. */
+export function straightQuotes(text: string): string {
+  return text.replace(/[\u2018\u2019\u02bc\u2032\u00b4`]/g, "'");
+}
+
+const STOPS_EMAIL = /^\s*(?:please\s+|pls\s+)?(?:unsubscribe|stop|remove (?:me|us)|opt.?out|no more e-?mails?)\b|\b(?:stop|quit) (?:e-?mailing|contacting|messaging|writing(?: to)?|sending)\b|\b(?:don't|do not|never) (?:e-?mail|contact|message|write(?: to)?) (?:me|us)\b|\b(?:don't|do not) send (?:me |us )?any ?more\b|\bunsubscribe (?:me|us)\b|\b(?:remove|take) (?:me|us|my (?:e-?mail|address|name)) (?:off|from)\b/i;
+
+/** An email that asks not to be emailed again, in a keyword or in plain words, wherever in the message it is said. */
+export function asksToStopEmail(text: string): boolean {
+  return STOPS_EMAIL.test(straightQuotes(text));
+}
+
+/** "Thanks from Juniper Cleaning Co.." has one stop too many: a company's name that ends in one is at the end of a sentence. An ellipsis stays. */
+export const oneStop = (text: string): string => text.replace(/(?<!\.)\.\.(?!\.)/g, ".");

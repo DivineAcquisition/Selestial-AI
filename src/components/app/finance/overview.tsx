@@ -25,7 +25,7 @@ type Overview = FunctionReturnType<typeof api.finance.overview>;
 type Finding = Overview["findings"][number];
 
 export function OverviewTab({ nav }: { nav: FinanceNav & { set: (c: Record<string, string | null>, push?: boolean) => void } }) {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
   const data = useQuery(api.finance.overview, { companyId, period: nav.period });
   if (!data) return <OverviewSkeleton />;
   return (
@@ -54,7 +54,7 @@ export function OverviewTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
           </div>
         </div>
         <div className="order-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 @4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:order-2">
-          <ReadyForYou onReview={() => nav.set({ queue: "1" }, true)} onOpenInvoice={nav.openInvoice} />
+          {role === "owner" ? <ReadyForYou onReview={() => nav.set({ queue: "1" }, true)} onOpenInvoice={nav.openInvoice} /> : null}
           <Attention findings={data.findings} checkedAt={data.checkedAt} nav={nav} hasInvoices={data.hasInvoices} />
         </div>
       </div>
@@ -77,13 +77,14 @@ function OverviewSkeleton() {
 
 /** The four figures, each with what it counts. Overdue and outstanding open the matching invoice list. */
 function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOverdue: () => void; onOutstanding: () => void }) {
+  const { role } = useCompany();
   const m = data.metrics;
   const cells = [
     {
       key: "collected",
       label: "Collected",
       value: m.collected.cents,
-      sub: m.collected.count ? `${m.collected.count} payment${m.collected.count === 1 ? "" : "s"}${m.refunded.cents ? ` · ${usd(m.refunded.cents)} refunded` : ""}` : "No payments in this period",
+      sub: !m.collected.complete ? `Only the newest ${m.collected.count.toLocaleString("en-US")} payments are added up here` : m.collected.count ? `${m.collected.count} payment${m.collected.count === 1 ? "" : "s"}${m.refunded.cents ? ` · ${usd(m.refunded.cents)} refunded` : ""}` : "No payments in this period",
       define: `Payments that arrived in the period (${data.period.label}): card and bank payments Stripe confirmed, plus payments you recorded. Refunds are listed separately, not subtracted.${m.collected.feesCents ? ` Stripe fees on these: ${usd(m.collected.feesCents)}.` : ""}${m.collected.feesMissing ? ` Fees not reported yet on ${m.collected.feesMissing}.` : ""}`,
       tone: "brand" as const,
     },
@@ -108,12 +109,12 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
       key: "invoiced",
       label: "Invoiced",
       value: m.invoiced.cents,
-      sub: m.invoiced.count ? `${m.invoiced.count} invoice${m.invoiced.count === 1 ? "" : "s"} issued` : "No invoices issued in this period",
+      sub: !m.invoiced.complete ? `Only the newest ${m.invoiced.count.toLocaleString("en-US")} invoices are added up here` : m.invoiced.count ? `${m.invoiced.count} invoice${m.invoiced.count === 1 ? "" : "s"} issued` : "No invoices issued in this period",
       define: "The total of invoices issued in this period, including tax. Drafts and void invoices are not counted. Invoiced is not collected.",
     },
   ];
   return (
-    <section aria-label="Money summary" className="overflow-hidden rounded-2xl border border-border bg-card">
+    <section aria-label="Money summary" className="overflow-hidden rounded-2xl white-box">
       {/* One column on the narrowest phones, where two full dollar amounts side by side would not fit. */}
       <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4">
         {cells.map((cell, i) => {
@@ -146,7 +147,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
         })}
       </div>
       <p className="border-t border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-        Job profit isn&apos;t worked out in Revenue yet, so nothing here is net profit. Expenses and team pay are shown on their own below.
+        Job profit isn&apos;t worked out in Revenue yet, so nothing here is net profit. {role === "owner" ? "Expenses and team pay are" : "Expenses are"} shown on their own below.
       </p>
     </section>
   );
@@ -162,7 +163,7 @@ function TeamPayRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string
     { key: "paid", label: `Paid · ${data.period.label}`, cents: t.paidInPeriodCents, sub: `${t.paidInPeriodCount} payment${t.paidInPeriodCount === 1 ? "" : "s"} you confirmed`, filter: "paid" },
   ];
   return (
-    <section aria-label="Team pay" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
+    <section aria-label="Team pay" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl white-box sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 sm:border-r sm:border-b-0 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-500/10 text-info-foreground">
           <Users className="size-4" aria-hidden />
@@ -193,15 +194,16 @@ function TeamPayRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string
 
 /** Expenses at a glance: recorded spending in the period, what waits for review, and what is owed back to the Owner. */
 function ExpensesRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string) => void }) {
+  const { role } = useCompany();
   const x = data.expenses;
   if (!x.any) return null;
   const parts = [
     { key: "spent", label: `Spent · ${data.period.label}`, cents: x.spentCents, sub: `${x.spentCount} recorded expense${x.spentCount === 1 ? "" : "s"}`, filter: "recorded" },
     { key: "review", label: "To review", cents: null, sub: `${x.reviewCount} receipt${x.reviewCount === 1 ? "" : "s"} or row${x.reviewCount === 1 ? "" : "s"} waiting`, count: x.reviewCount, filter: undefined },
-    { key: "owed", label: "Owed back to you", cents: x.owedBackCents, sub: "What you paid personally", filter: "owed_back" },
+    { key: "owed", label: role === "owner" ? "Owed back to you" : "Owed back to the Owner", cents: x.owedBackCents, sub: role === "owner" ? "What you paid personally" : "What they paid personally", filter: "owed_back" },
   ];
   return (
-    <section aria-label="Expenses" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
+    <section aria-label="Expenses" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl white-box sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 sm:border-r sm:border-b-0 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-500/10 text-info-foreground">
           <ReceiptIcon className="size-4" aria-hidden />
@@ -240,9 +242,9 @@ const TONE_RING: Record<Finding["tone"], string> = {
 type Nav = FinanceNav & { set: (c: Record<string, string | null>, push?: boolean) => void };
 
 function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Finding[]; checkedAt: number; nav: Nav; hasInvoices: boolean }) {
-  const { timezone } = useCompany();
+  const { timezone, role } = useCompany();
   return (
-    <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
+    <section aria-labelledby="attention-title" className="rounded-2xl white-box">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
         <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-pressed dark:text-brand-200">
           <Sparkles className="size-4" aria-hidden />
@@ -258,7 +260,7 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
       </header>
       {findings.length === 0 ? (
         hasInvoices ? (
-          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
+          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail={role === "owner" ? "No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." : "No visits waiting for an invoice, and no expenses to review."} />
         ) : (
           <EmptyState art="pricing" inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
         )
@@ -341,7 +343,7 @@ function FindingCard({ finding, nav }: { finding: Finding; nav: Nav }) {
                   )}
                 </li>
               ))}
-              {finding.records.length > 3 ? <li className="px-1 text-xs text-muted-foreground">and {finding.records.length - 3} more</li> : null}
+              {finding.recordCount > 3 ? <li className="px-1 text-xs text-muted-foreground">and {finding.recordCount - 3} more</li> : null}
             </ul>
           ) : null}
           <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">

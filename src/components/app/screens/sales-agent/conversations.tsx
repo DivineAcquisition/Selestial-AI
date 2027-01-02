@@ -77,7 +77,7 @@ export function SalesConversationsScreen() {
       ) : rows.length === 0 ? (
         <EmptyState title="No conversation yet" detail="A conversation starts when someone texts your business number, submits a booking form, or is added by hand. A reply to one of Sales’s emails comes back here. An email a customer sends to your own address does not." />
       ) : shown.length === 0 ? (
-        <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
+        <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">Nothing matches.</p>
       ) : (
         <ul className="grid gap-2">
           {shown.map((row) => (
@@ -85,7 +85,7 @@ export function SalesConversationsScreen() {
               <button
                 type="button"
                 onClick={() => open(row.opportunityId)}
-                className={cn("grid w-full gap-1.5 rounded-xl border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.unanswered ? "border-brand-500/40" : "border-border")}
+                className={cn("grid w-full gap-1.5 rounded-xl white-box px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.unanswered ? "border-brand-500/40" : "")}
               >
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">

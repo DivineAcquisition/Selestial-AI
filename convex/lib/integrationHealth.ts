@@ -1,6 +1,6 @@
 /**
  * One vocabulary for where an integration stands (section 19), mapped from each integration's own record rather than
- * a second state system: Settings › Integrations (convex/integrations.ts) reads each connection as it always has,
+ * a second state system: Settings › Connected apps (convex/integrations.ts) reads each connection as it always has,
  * and this names its health and says, for the ones that need the Owner, what keeps working and what waits.
  *
  * Nothing here holds or returns a token, key or provider answer: only a state, a few times and counts, and words.

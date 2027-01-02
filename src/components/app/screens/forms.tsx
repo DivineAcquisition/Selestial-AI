@@ -18,7 +18,7 @@ import { quote as runQuote, type PropertyExtra, type QuoteInput } from "../../..
 import type { Spec } from "../../../../convex/lib/services/spec";
 import { visitScope } from "../../../../convex/lib/services/operations";
 import { lowerFirst } from "../../../../convex/lib/services/words";
-import { Checkbox, ChoiceChips, customerOption, propertyOption, SearchableSelect, Select, serviceOption } from "@/components/ui/selection";
+import { Checkbox, ChoiceChips, customerOption, propertyOption, SearchableSelect, Select } from "@/components/ui/selection";
 import { markComposite } from "@/components/ui/selection/field-context";
 import { AssistedTextArea, CountField, DurationField, EmailInput, PhoneInput, organizeIntoSteps, type WritingAction } from "@/components/ui/fields";
 
@@ -127,7 +127,7 @@ export function NewCustomerForm({ onDone }: { onDone: () => void }) {
         <TextArea value={form.access} onChange={set("access")} rows={2} />
       </Field>
       <FormError message={error} />
-      <Submit busy={busy} label="Add customer" onCancel={onDone} />
+      <Submit busy={busy} label="Add client" onCancel={onDone} />
     </form>
   );
 }
@@ -220,35 +220,17 @@ function PropertySelect({ customerId, value, onChange }: { customerId: Id<"custo
 // Its SearchableSelect names itself from the Field, so the Field must not wrap it in a label.
 markComposite(PropertySelect);
 
-type Template = { id: string; name: string; scope: string; skills: string[]; startingPriceCents?: number; durationMinutes: number; defaultCrew: number };
-
-/** The service templates from Settings. Reading them is optional: if they cannot be read, visits are made by typing, as before. */
-function TemplateField({ serviceId, onChoose }: { serviceId: string; onChoose: (template: Template | null) => void }) {
-  const { companyId } = useCompany();
-  const business = useQuery(api.settings.business, { companyId });
-  const templates = (business?.services ?? []).filter((service) => service.status === "active");
-  if (templates.length === 0) return null;
-  const template = templates.find((service) => service.id === serviceId);
-  return (
-    <Field label="Service template" hint={template ? `${template.durationMinutes} minutes, ${template.defaultCrew} ${template.defaultCrew === 1 ? "cleaner" : "cleaners"}. Fields below can still be changed.` : "Optional. Fills the fields below from Settings."}>
-      <SearchableSelect value={serviceId} onValueChange={(next) => onChoose(templates.find((service) => service.id === next) ?? null)} options={templates.map(serviceOption)} placeholder="No template" />
-    </Field>
-  );
-}
-
 type Live = { key: string; name: string; version: number; spec: Spec };
 
 /**
  * The company's live services, from Services. Choosing one fills the visit from its published
- * version and prices it with the pricing engine from the job's facts. Until the Owner's services move out
- * of Settings, the old templates still serve.
+ * version and prices it with the pricing engine from the job's facts.
  */
-function ServiceField({ value, onChoose, onLegacy }: { value: string; onChoose: (service: Live | null) => void; onLegacy: (template: Template | null) => void }) {
+function ServiceField({ value, onChoose }: { value: string; onChoose: (service: Live | null) => void }) {
   const { companyId } = useCompany();
   const data = useQuery(api.services.studio, { companyId });
-  const catalog = useQuery(api.services.catalog, { companyId });
   const live = (data?.services ?? []).filter((s) => s.live).map((s) => ({ key: s.key, name: s.name, version: s.live!.version, spec: s.live!.spec }));
-  if (live.length === 0) return catalog && catalog.legacyWaiting > 0 ? <TemplateField serviceId={value} onChoose={onLegacy} /> : null;
+  if (live.length === 0) return null;
   const picked = live.find((s) => s.key === value);
   return (
     <Field label="Service" hint={picked ? `Live version ${picked.version} from Services. Its scope, crew and price are filled in; the visit keeps this version.` : "From Services. Or leave it and type the service below."}>
@@ -293,14 +275,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
     const next = runQuote(service.spec, { ...input, ...(propertyPrice ? { propertyPrice } : {}) });
     setForm((current) => ({ ...current, duration: next.time.elapsedMinutes || current.duration, crew: String(next.time.crewSize) }));
   };
-  /** Fills the fields from the template. Everything stays editable; the visit keeps a copy of the template as it is now. */
-  const choose = (picked: Template | null) =>
-    setForm((current) =>
-      picked
-        ? { ...current, serviceId: picked.id, duration: picked.durationMinutes, serviceType: picked.name, scope: picked.scope, skills: picked.skills.join(", "), crew: String(picked.defaultCrew), price: picked.startingPriceCents === undefined ? "" : (picked.startingPriceCents / 100).toFixed(2) }
-        : { ...current, serviceId: "", duration: 0 },
-    );
-  /** With a template chosen, the end follows the start by the template's duration. */
+  /** With a service chosen, the end follows the start by how long it takes. */
   const startAt = (from: string) =>
     setForm((current) => {
       const [hours, minutes] = from.split(":").map(Number);
@@ -310,7 +285,8 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
     });
   const setValue = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setValue(key, event.target.value);
-  if (customers && customers.length === 0) return <p className="text-sm text-muted-foreground">Add a customer under Customers & Properties first, then schedule their visit here.</p>;
+  if (customers && customers.length === 0) return <p className="text-sm text-muted-foreground">Add a client in Clients first, then schedule their visit here.</p>;
+  const customersCapped = (customers?.length ?? 0) >= 5000;
   return (
     <form
       className="grid gap-3"
@@ -320,6 +296,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
         if (startsAt === null || endsAt === null) return setError("Choose the day, the start time and the end time.");
         const priceCents = form.price.trim() ? centsFrom(form.price) : undefined;
         if (priceCents === null) return setError("Enter the price as an amount in dollars and cents, or leave it empty.");
+        if (customersCapped && !customers?.some((row) => row._id === form.customerId)) return setError("That client is not in the first 5,000. Open Clients, find them, and book from their page.");
         // A service from Services is priced by the engine unless the person typed their own price.
         const fromEngine = service !== null && !typedPrice;
         if (fromEngine && priced && priced.outcome === "incomplete") return setError(`The price needs: ${priced.missing.join(", ")}. Answer them, or type a price.`);
@@ -352,18 +329,19 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Customer">
-          <SearchableSelect value={form.customerId} onValueChange={(next) => setForm((current) => ({ ...current, customerId: next ?? "", propertyId: "" }))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search customers by name, email or phone" required />
+        <Field label="Client">
+          <SearchableSelect value={form.customerId} onValueChange={(next) => setForm((current) => ({ ...current, customerId: next ?? "", propertyId: "" }))} options={(customers ?? []).map(customerOption)} loading={customers === undefined} placeholder="Search clients by name, email or phone" required />
+          {customersCapped ? <p className="mt-1 text-xs text-muted-foreground">Showing the first 5,000 customers. Open Clients to find anyone older.</p> : null}
         </Field>
         <Field label="Property">
           {form.customerId ? (
             <PropertySelect customerId={form.customerId as Id<"customers">} value={form.propertyId} onChange={(propertyId) => setForm((current) => ({ ...current, propertyId }))} />
           ) : (
-            <Select value={null} onValueChange={() => undefined} options={[]} placeholder="Choose a customer first" disabled />
+            <Select value={null} onValueChange={() => undefined} options={[]} placeholder="Choose a client first" disabled />
           )}
         </Field>
         <Guard fallback={() => null}>
-          <ServiceField value={form.serviceId} onChoose={pick} onLegacy={choose} />
+          <ServiceField value={form.serviceId} onChoose={pick} />
         </Guard>
         <Field label="Service name">
           <TextInput value={form.serviceType} onChange={set("serviceType")} required maxLength={80} />

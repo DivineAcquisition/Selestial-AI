@@ -150,9 +150,9 @@ function PartRow({ part, setup, owner, ask }: { part: Part; setup: Setup; owner:
               <ChoiceChips aria-label="Days applicants should be able to work" density="compact" value={days} onValueChange={setDays} options={DAYS.map((day) => ({ value: day, label: day.slice(0, 3) }))} />
             </div>
           )}
-          {!draft ? <p className="rounded-lg border border-warning/30 bg-warning/8 px-3 py-2 text-xs text-warning-foreground">This role is {role.status === "open" ? "open for applicants" : role.status}. Saving changes it right away. Applicants already in progress keep the version of the application they started on.</p> : null}
+          {!draft ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">This role is {role.status === "open" ? "open for applicants" : role.status}. Saving changes it right away. Applicants already in progress keep the version of the application they started on.</p> : null}
           {conflicted ? (
-            <div role="alert" className="rounded-lg border border-warning/40 bg-warning/8 p-3 text-xs text-warning-foreground">
+            <div role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-xs text-strong">
               <p className="font-semibold">This changed while you were editing.</p>
               <p className="mt-1">Now: {part.value ?? "empty"}</p>
               <p>Yours: {value || "empty"}</p>
@@ -209,8 +209,8 @@ export function RolePreview({ setup, owner, ask }: { setup: Setup; owner: boolea
         </div>
         <StatusBadge status={item.status} label={item.words} />
       </header>
-      {item.blockers.length ? <p className="rounded-lg border border-warning/30 bg-warning/8 px-3 py-2 text-xs text-warning-foreground">To publish: {item.blockers.join(" ")}</p> : null}
-      <dl className="rounded-xl border border-border bg-card px-4">
+      {item.blockers.length ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">To publish: {item.blockers.join(" ")}</p> : null}
+      <dl className="rounded-xl white-box px-4">
         {role.parts.map((part) => (
           <PartRow key={part.key} part={part} setup={setup} owner={owner} ask={ask} />
         ))}
@@ -230,7 +230,7 @@ export function RolePreview({ setup, owner, ask }: { setup: Setup; owner: boolea
         <Button size="sm" variant="outline" onClick={() => ask("Revise the hiring role: ")}>
           <Sparkles aria-hidden /> Ask Recruiter to revise
         </Button>
-        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/hiring-setup#roles" />}>
+        <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/playbook#roles" />}>
           Open in Recruiter&apos;s Playbook <ExternalLink aria-hidden />
         </Button>
       </div>

@@ -6,10 +6,10 @@
  * Dispatch's own rules, the reason anyone cannot take it is shown, and places still open stay visible.
  * Offers go out through Dispatch, so a crew cannot be offered around the checks that protect a cleaner's time.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
@@ -92,7 +92,7 @@ export function CrewsScreen() {
               ))}
             </div>
           ) : permanent.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
+            <div className="rounded-2xl white-box px-5 py-8 text-center">
               <Users className="mx-auto size-6 text-muted-foreground" aria-hidden />
               <p className="mt-2 font-medium text-strong">No crews yet</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">A crew is people who usually work together, with one lead. Jobs can still be staffed person by person.</p>
@@ -144,7 +144,7 @@ function CrewCard({ crew, onEdit }: { crew: Crew; onEdit?: () => void }) {
   const team = crew.staffing;
   const cancelled = crew.job?.status === "cancelled";
   return (
-    <article className="flex h-full flex-col rounded-2xl border border-border bg-card p-4">
+    <article className="flex h-full flex-col rounded-2xl white-box p-4">
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate font-semibold text-strong">{crew.name}</h3>
@@ -210,19 +210,31 @@ function CrewCard({ crew, onEdit }: { crew: Crew; onEdit?: () => void }) {
 
 // ── Choosing a job ──────────────────────────────────────────────────────────────────────────────────
 
+/** How many jobs with open places are found before the picker stops reading and asks. */
+const ENOUGH = 30;
+
 function JobPicker({ selected }: { selected: string | null }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const from = now ? Math.floor(now / DAY) * DAY : 0;
-  const board = useStableQuery(api.dispatchViews.board, now ? { companyId, from, to: from + 15 * DAY } : "skip");
+  // Read a page at a time, until enough open jobs are found or every job was read. Only the second can say all are staffed.
+  const { results, status, loadMore } = usePaginatedQuery(api.crews.jobsToStaff, now ? { companyId, from, to: from + 15 * DAY } : "skip", { initialNumItems: 100 });
+  const [wanted, setWanted] = useState(ENOUGH);
   const [chosen, setChosen] = useState(selected);
-  const jobs = (board?.jobs ?? []).filter((job) => job.status === "scheduled" && job.startsAt > now && (job.openPlaces > 0 || job.jobId === chosen));
+  const upcoming = results.filter((job) => job.startsAt > now);
+  const open = upcoming.filter((job) => job.openPlaces > 0).length;
+  const jobs = upcoming.filter((job) => job.openPlaces > 0 || job.jobId === chosen);
+  const allRead = status === "Exhausted";
+  const reading = !allRead && open < wanted;
+  useEffect(() => {
+    if (reading && status === "CanLoadMore") loadMore(100);
+  }, [reading, status, loadMore]);
   const pick = (jobId: string | null) => {
     setChosen(jobId);
     setJobParam(jobId);
   };
   return (
-    <section aria-labelledby="builder-heading" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="builder-heading" className="rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="builder-heading" className="font-display text-lg font-semibold text-strong">
@@ -237,10 +249,12 @@ function JobPicker({ selected }: { selected: string | null }) {
           </Button>
         ) : null}
       </div>
-      {!board ? (
+      {status === "LoadingFirstPage" ? (
         <Skeleton className="mt-3 h-20 rounded-xl" />
       ) : jobs.length === 0 ? (
-        <p className="mt-3 rounded-xl bg-muted/40 px-3 py-3 text-sm text-muted-foreground">Every scheduled job in the next two weeks has the cleaners it needs.</p>
+        <p role="status" className="mt-3 rounded-xl bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
+          {allRead ? "Every scheduled job in the next two weeks has the cleaners it needs." : "No open places so far. Still checking the later jobs."}
+        </p>
       ) : (
         <ul className="-mx-1 mt-3 flex snap-x gap-2 overflow-x-auto px-1 pb-1" aria-label="Jobs with open places">
           {jobs.map((job) => (
@@ -250,7 +264,7 @@ function JobPicker({ selected }: { selected: string | null }) {
                   {dayName(job.startsAt, timezone)} · {clock(job.startsAt, timezone)}
                 </span>
                 <span className="truncate font-medium text-strong">
-                  {job.customer ?? "Customer"} · {job.serviceType}
+                  {job.customer ?? "Client"} · {job.serviceType}
                 </span>
                 <StaffingDots required={job.requiredCrew} accepted={job.acceptedCrew} offered={job.offersOut} />
               </button>
@@ -258,6 +272,19 @@ function JobPicker({ selected }: { selected: string | null }) {
           ))}
         </ul>
       )}
+      {jobs.length > 0 && reading && status !== "LoadingFirstPage" ? (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          Still checking the later jobs.
+        </p>
+      ) : null}
+      {!allRead && !reading ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>These are the first {open} jobs with open places. Later jobs aren’t checked yet.</span>
+          <Button variant="outline" size="sm" onClick={() => setWanted(open + ENOUGH)}>
+            Check later jobs
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -319,7 +346,7 @@ function CrewBuilder({ jobId, manager }: { jobId: Id<"jobs">; manager: boolean }
   };
   const tooMany = chosen.length > open;
   return (
-    <section aria-label={`Crew for ${job.label}`} className="@container rounded-2xl border border-border bg-card">
+    <section aria-label={`Crew for ${job.label}`} className="@container rounded-2xl white-box">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div className="min-w-0">
           <button type="button" onClick={() => openJob({ kind: "job", id: jobId })} className="text-left font-display text-lg font-semibold text-strong underline-offset-4 hover:underline">

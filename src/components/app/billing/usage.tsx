@@ -21,6 +21,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { creditAutoTopUpWording } from "../../../../convex/lib/billing/autoTopUp";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { ListInput, NumberField } from "@/components/ui/fields";
+import { calendarDate } from "@/lib/app/finance";
 
 type Usage = Extract<NonNullable<ReturnType<typeof useQuery<typeof api.billingUsage.usage>>>, { connected: true }>;
 
@@ -34,7 +35,7 @@ const AGENT_SLOT: Record<string, number> = { chat: 1, recruiter: 2, dispatch: 3,
 const TASK_SLOT: Record<string, number> = { chat_response_standard: 1, chat_response_advanced: 7, hiring_message_reading: 2, image_generation: 4, image_edit: 5, video_generation: 3 };
 const color = (slot: number | undefined) => (slot ? `var(--viz-${slot})` : "var(--viz-other)");
 
-/** Settings → Plan & Usage → Usage. The Owner only; the query is never sent for anyone else. */
+/** Settings → Plan & usage → Usage. The Owner only; the query is never sent for anyone else. */
 export function UsageDashboard({ afterOverview }: { afterOverview?: React.ReactNode } = {}) {
   const { companyId } = useCompany();
   const [range, setRange] = useState<{ from?: number; to?: number }>({});
@@ -81,7 +82,7 @@ function Overview({ data }: { data: Usage }) {
           Selestial Credits
         </h2>
         <div className="flex flex-wrap gap-2">
-          <BuyCreditsButton origin="usage" />
+          {overview.aiWork.state === "open" ? <BuyCreditsButton origin="usage" /> : null}
           <Button size="sm" variant="outline" render={<a href="#spending" />}>
             Manage spending
           </Button>
@@ -95,8 +96,15 @@ function Overview({ data }: { data: Usage }) {
           Updating usage: the latest balance from billing has not arrived yet{overview.syncedAt ? ` (last confirmed ${date(overview.syncedAt, true)})` : ""}. Numbers appear once billing confirms them.
         </p>
       ) : null}
-      {overview.zero ? (
-        <div role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+      {overview.aiWork.words ? (
+        <div role={overview.aiWork.state === "low" ? "status" : "alert"} className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
+          <p className="font-semibold">{overview.aiWork.state === "low" ? "Most of this month's AI work is used" : overview.aiWork.state === "used" ? "This month's AI work is used" : "AI work is paused"}</p>
+          <p className="mt-1 text-muted-foreground">{overview.aiWork.words}</p>
+          <p className="mt-1 text-muted-foreground">Credits you already have are kept.</p>
+        </div>
+      ) : null}
+      {overview.zero && overview.aiWork.state === "open" ? (
+        <div role="alert" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           <p className="font-semibold">No credits left. New AI work is paused.</p>
           <p className="mt-1 text-muted-foreground">
             Paused: Company Chat answers, Recruiter&apos;s AI reading of hiring email (emails are still filed and read by rules), and Creative Studio generations. Still working: schedules, records, manual work, cleaner text-message links and jobs in progress.
@@ -154,7 +162,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
   const scale = pace && pace.state !== "too_early" ? Math.max(pace.allowance, pace.high) * 1.08 : 0;
   const at = (value: number) => `${Math.min(100, (value / Math.max(1, scale)) * 100)}%`;
   return (
-    <section aria-labelledby="usage-pace" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="usage-pace" className="grid gap-4 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="usage-pace" className="flex items-center gap-2 font-heading text-base tracking-tight text-strong">
           <TrendingUp aria-hidden className="size-4 text-brand-300" />
@@ -380,7 +388,7 @@ function UsageTable({ data, keys, group, compare }: { data: Usage; keys: Key[]; 
         <tbody>
           {data.series.map((day, i) => (
             <tr key={day.day} className="border-t border-border">
-              <td className="py-1 text-strong">{day.day}</td>
+              <td className="py-1 text-strong">{calendarDate(day.day)}</td>
               {keys.map((key) => (
                 <td key={key.key} className="py-1 text-right tabular-nums text-muted-foreground">
                   {n(((group === "agent" ? day.byAgent : day.byTask) as Record<string, number>)[key.key] ?? 0)}
@@ -573,9 +581,10 @@ function ActivityAndHistory({ data, filters, onFilters }: { data: Usage; filters
 function ExecutionDetail({ executionId, onClose }: { executionId: Id<"aiExecutions">; onClose: () => void }) {
   const { companyId } = useCompany();
   const row = useQuery(api.billingUsage.execution, { companyId, executionId });
+  if (row === undefined) return <Skeleton className="mt-4 h-40 rounded-2xl" />;
   if (!row) return null;
   return (
-    <div role="dialog" aria-label={`${row.agent}: ${row.action}`} className="mt-4 rounded-2xl border border-brand-500/40 bg-card p-4 text-sm">
+    <div role="dialog" aria-label={`${row.agent}: ${row.action}`} className="mt-4 rounded-2xl white-box border-brand-500/40 p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-base font-semibold text-strong">
@@ -675,6 +684,7 @@ function CreditAutoTopUp() {
   const [below, setBelow] = useState("");
   const [max, setMax] = useState("1");
   const [agreed, setAgreed] = useState(false);
+  if (data === undefined) return <Skeleton className="h-32 rounded-2xl" />;
   if (!data) return null;
   const pack = data.packs.find((row) => row.credits === (credits ?? data.credits ?? data.packs[0]?.credits)) ?? null;
   const belowValue = Number((below || String(data.belowCredits ?? "")).replace(/,/g, ""));

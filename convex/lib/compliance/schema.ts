@@ -138,6 +138,8 @@ export type Registration = typeof registrationValidator.type;
 export const messagingSetupValidator = v.object({
   /** The business name every text starts with or names. */
   senderName: v.optional(v.string()),
+  /** The first name the Owner gave the assistant that writes to clients ("Jess"). Absent: it writes as the business. Never chosen by Selestial. */
+  assistantName: v.optional(v.string()),
   /** The company's texting number, E.164. Inbound texts find the company by it. */
   smsNumber: v.optional(v.string()),
   /**
@@ -355,6 +357,8 @@ export const complianceTables = {
     recordedBy: recordedByValidator,
     /** Set when the withdrawal came from a STOP reply, so only START undoes it. */
     stopKeyword: v.optional(v.boolean()),
+    /** Set when it ended because the customer's phone number changed: not their choice, so a new yes is taken as usual. */
+    numberChanged: v.optional(v.boolean()),
     at: v.number(),
   })
     .index("by_company_recipient", ["companyId", "recipient.kind", "recipient.id", "channel", "category"])
@@ -391,6 +395,8 @@ export const complianceTables = {
     scope: suppressionScopeValidator,
     reason: suppressionReasonValidator,
     at: v.number(),
+    /** When they last asked for it again while it stood. A START written before that doesn't lift it. */
+    askedAt: v.optional(v.number()),
     /** The first 200 characters of what the person wrote, with any link taken out. */
     sourceMessage: v.optional(v.string()),
     note: v.optional(v.string()),
@@ -427,6 +433,8 @@ export const complianceTables = {
     agent: v.optional(agentValidator),
     recipient: v.optional(recipientValidator),
     reply: v.optional(replyKindValidator),
+    /** An agent's own words in a conversation, which wait while a person has it (lib/quo/route.ts ownerBlocks). */
+    conversation: v.optional(v.boolean()),
     at: v.number(),
   })
     .index("by_message", ["messageId"])

@@ -16,6 +16,7 @@ import { authorize } from "./lib/actions/contract";
 import { PUBLISH_SERVICE } from "./lib/actions/services";
 import { toolsFor } from "./lib/chat/tools";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 let keys = 0;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -71,7 +72,12 @@ async function callTool(s: S, who: As, tool: string, input: Record<string, unkno
   return { conversationId: sent.conversationId, step: steps.filter((row) => row.tool === tool).at(-1)! };
 }
 
-const decide = (s: S, who: As, stepId: Id<"chatActionSteps">, approve = true) => who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve });
+/** Decides, and lets the answer go on as it does by itself afterwards. */
+async function decide(s: S, who: As, stepId: Id<"chatActionSteps">, approve = true) {
+  const decided = await who.mutation(api.chat.decideStep, { companyId: s.companyId, stepId, approve });
+  await settle(s.t);
+  return decided;
+}
 const serviceView = (s: S, serviceId: Id<"services">) => s.as.query(api.services.service, { companyId: s.companyId, serviceId });
 const resultOf = (s: S, stepId: Id<"chatActionSteps">) => s.t.run(async (ctx) => JSON.parse((await ctx.db.get(stepId))!.result ?? "null") as Record<string, unknown> | null);
 
@@ -79,7 +85,7 @@ const RULES = {
   handle: "alpha-clean",
   profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
   scheduling: { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-  paymentPolicies: [],
+  paymentPolicies: [PAY_LATER],
   agreements: [],
 };
 
@@ -87,7 +93,9 @@ async function bookingReady(s: S) {
   await dispatchCleaner(s.as, s.companyId, "Cleaner 1");
   const current = await s.as.query(api.bookingExperiences.rules, { companyId: s.companyId });
   await s.as.mutation(api.bookingExperiences.saveRules, { companyId: s.companyId, expectedRevision: current.revision, ...RULES } as never);
-  return s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "Home cleaning" });
+  const experienceId = await s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "Home cleaning" });
+  await choosePayLater(s.t, experienceId);
+  return experienceId;
 }
 
 describe("publishing from Company Chat", () => {

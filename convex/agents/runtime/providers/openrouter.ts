@@ -6,16 +6,20 @@
  * Model ids are OpenRouter's ("anthropic/claude-sonnet-5.5"). The registry's Anthropic ids ("claude-sonnet-5-5") are
  * translated by `openRouterModelId`, so the router's per-level choice still applies through OpenRouter.
  */
+import { boundCompletion } from "../../../lib/aiBudget/bounds";
+import type { PaidAi } from "../../../lib/aiBudget/paid";
+import { completionCost } from "../../../lib/aiBudget/settle";
+import { openRouterMaxPrice } from "../../../lib/aiBudget/tariffs";
 import { openRouterModelId } from "../../../lib/ai/claude";
 import { AiError } from "../../../lib/ai/errors";
 import { providerFetch, readJson } from "../../../lib/ai/http";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
-type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"] };
+type Options = { spend: PaidAi; apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"] };
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } };
 type OpenAiMessage =
-  | { role: "system"; content: string }
+  | { role: "system"; content: string | { type: "text"; text: string; cache_control: { type: "ephemeral" } }[] }
   | { role: "user"; content: string | Part[] }
   | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
   | { role: "tool"; tool_call_id: string; content: string };
@@ -43,8 +47,9 @@ function imageParts(images: ImageRef[] | undefined): Part[] {
   });
 }
 
-export function toOpenRouterMessages(system: string, messages: LLMMessage[]): OpenAiMessage[] {
-  const out: OpenAiMessage[] = [{ role: "system", content: system }];
+/** `cached`: marks the instructions, and the tools before them, for the prompt cache, so the later turns of a run read them at a tenth of the price. */
+export function toOpenRouterMessages(system: string, messages: LLMMessage[], cached = false): OpenAiMessage[] {
+  const out: OpenAiMessage[] = [{ role: "system", content: cached ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system }];
   for (const message of messages) {
     if (message.role === "user") {
       const pictures = imageParts(message.images);
@@ -69,11 +74,14 @@ export function fromOpenRouter(body: Completion, fallbackModel: string): LLMRepl
   const choice = body.choices?.[0];
   if (!choice?.message) throw new ProviderError(body.error?.message ? `The model provider had a problem: ${body.error.message.slice(0, 200)}` : "The model returned no answer.", true);
   const text = choice.message.content ?? "";
+  const cutOff = choice.finish_reason === "length";
   const toolCalls = (choice.message.tool_calls ?? []).map((call) => {
     let input: unknown;
     try {
       input = JSON.parse(call.function.arguments || "{}");
     } catch {
+      // Cut off at the length limit: the run is told so and asks again (loop.ts). The provider isn't down.
+      if (cutOff) return { id: call.id, name: call.function.name, input: {} };
       // Fails closed: an action whose input can't be read is never carried out.
       throw new ProviderError("The model's action could not be read, so it was not carried out.", true);
     }
@@ -98,19 +106,24 @@ export function openRouterProvider(options: Options): LLMProvider {
     model: options.model,
     rates: options.rates,
     async chat(request: LLMRequest): Promise<LLMReply> {
+      const cap = openRouterMaxPrice(options.model);
+      const body = {
+        model: options.model,
+        // Anthropic's models cache only what is marked, as its own adapter does (anthropic.ts).
+        messages: toOpenRouterMessages(request.system, request.messages, options.model.startsWith("anthropic/")),
+        ...(request.tools.length ? { tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })), tool_choice: "auto" } : {}),
+        max_tokens: request.maxTokens,
+        // Only hosts that keep no data, at the price on record: OpenRouter refuses a dearer one itself (lib/aiBudget/tariffs.ts).
+        provider: { data_collection: "deny", ...(cap ? { max_price: cap } : {}) },
+      };
       try {
         const response = await providerFetch("openrouter", "https://openrouter.ai/api/v1/chat/completions", {
+          charge: { spend: options.spend, bound: boundCompletion(body, Date.now()), cost: (answer) => completionCost(options.model, answer) },
           method: "POST",
           timeoutMs: options.timeoutMs,
           signal: request.signal,
           headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json", "X-Title": "Selestial" },
-          body: JSON.stringify({
-            model: options.model,
-            messages: toOpenRouterMessages(request.system, request.messages),
-            ...(request.tools.length ? { tools: request.tools.map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.input_schema } })), tool_choice: "auto" } : {}),
-            max_tokens: request.maxTokens,
-            provider: { data_collection: "deny" },
-          }),
+          body: JSON.stringify(body),
         });
         const reply = fromOpenRouter(await readJson<Completion>(response), options.model);
         if (reply.text && request.onText) request.onText(reply.text);
@@ -119,6 +132,8 @@ export function openRouterProvider(options: Options): LLMProvider {
         if (error instanceof ProviderError) throw error;
         if (error instanceof AiError) {
           if (error.kind === "cancelled") throw new ProviderError("Stopped.", false);
+          if (error.kind === "business_refusal") throw new ProviderError(error.words, true);
+          if (error.kind === "budget") throw new ProviderError(error.words, false);
           if (error.kind === "not_configured" || error.status === 401 || error.status === 403) throw new ProviderError("The model provider refused the key.", false);
           if (error.kind === "rejected_input") throw new ProviderError("The model could not take this request.", false);
           // A model call writes nothing, so a lost answer may be asked again.

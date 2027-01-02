@@ -24,7 +24,9 @@ import { categoryOf, invoiceRow, type InvoiceCategory } from "./lib/billing/work
 import { staffMutation, staffQuery } from "./lib/builders";
 import { MONTH_RE, monthRange } from "./lib/economics/costs";
 import { userError } from "./lib/errors";
-import { getPlatformTaxSettings, listPlatformBalanceTransactions, listPlatformPaidInvoices, listPlatformTaxRegistrations } from "./lib/finance/stripe";
+import { setAsideCents } from "./lib/finance/connectRuns";
+import { connectPlatform } from "./lib/finance/stripeConnectPay";
+import { chargeOfMovement, getPlatformTaxSettings, listPlatformBalanceTransactions, listPlatformPaidInvoices, listPlatformTaxRegistrations } from "./lib/finance/stripe";
 
 const DAY = 86_400_000;
 /** Pages of 100 read from Stripe per month: past this, the month is marked partial. */
@@ -101,9 +103,13 @@ export const overview = staffQuery({
       return names.get(id)!;
     };
 
+    const pay = connectPlatform();
+    const theirs = await setAsideCents(ctx);
     return {
       connected: true as const,
       env,
+      /** Contractors' money on its way into Selestial's own Stripe balance or waiting in it: never to be withdrawn. Null where contractor pay isn't in it. */
+      contractorPayCents: theirs > 0 || (pay.ok && pay.platform.shared) ? theirs : null,
       subscriptions: {
         mrrCents,
         arrCents: mrrCents * 12,
@@ -162,7 +168,7 @@ export const readMonth = staffMutation({
   args: { month: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const state = billingState();
-    if (!state.connected) throw userError("Billing isn't connected on this deployment.");
+    if (!state.connected) throw userError("Billing isn't connected right now.");
     const month = args.month ?? currentMonth(Date.now());
     if (!MONTH_RE.test(month) || month > currentMonth(Date.now())) throw userError("Choose a month up to this one.");
     await ctx.scheduler.runAfter(0, internal.staffFinance.read, { month });
@@ -219,15 +225,23 @@ export const read = internalAction({
 
     // The balance: charges, refunds, dispute withdrawals and fees, as Stripe moved the money.
     const balance = { charges: 0, refunds: 0, disputes: 0, fees: 0, net: 0 };
+    let [named, unnamed] = [true, false];
     cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const answer = await listPlatformBalanceTransactions(from, to, cursor);
+      let answer = await listPlatformBalanceTransactions(from, to, cursor, named);
+      // A restricted key may not be let read what each movement was for. The figures are read without it, and staff are told.
+      if (answer.kind === "refused" && named) answer = await listPlatformBalanceTransactions(from, to, cursor, (named = false));
       if (answer.kind !== "ok") {
         problems.push(answer.kind === "unavailable" || answer.kind === "refused" ? `Stripe balance: ${answer.message}` : "Stripe's balance could not be read.");
         partial = true;
         break;
       }
+      // Contractor pay passes through this balance and is no income of Selestial's: its charges, returns and chargebacks are left out.
+      const theirs = new Set(await ctx.runQuery(internal.connectPay.contractorCharges, { charges: answer.data.data.flatMap((row) => chargeOfMovement(row) ?? []) }));
       for (const row of answer.data.data) {
+        const charge = chargeOfMovement(row);
+        if (charge && theirs.has(charge)) continue;
+        if (!named && !charge && /refund|dispute|adjustment/.test(`${row.reporting_category} ${row.type}`)) unnamed = true;
         const category = row.reporting_category ?? row.type;
         if (category === "charge" || row.type === "charge" || row.type === "payment") balance.charges += row.amount;
         else if (category === "refund" || row.type === "refund" || row.type === "payment_refund") balance.refunds += -row.amount;
@@ -242,6 +256,8 @@ export const read = internalAction({
       cursor = last.id;
       if (page === MAX_PAGES - 1) partial = true;
     }
+
+    if (unnamed) problems.push("Stripe wouldn't say what each refund and dispute was for, so contractor pay's may be counted. The billing key needs to read charges, refunds and disputes.");
 
     // Stripe Tax: whether it is on, and where Selestial collects.
     const tax = { status: "unknown", registrations: [] as string[], missing: [] as string[] };

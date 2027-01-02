@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useOptionalTutorials } from "@/components/app/tutorials/host";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { HealthKey } from "../../../../convex/lib/support/health";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 
 /**
@@ -19,13 +20,21 @@ export type HelpView =
   | { name: "answers"; conversation?: Id<"supportRequests"> }
   | { name: "report"; area?: Area; subject?: string; kind?: "problem" | "question" }
   | { name: "requests" }
-  | { name: "health" }
+  /** What's new: the latest changes to Selestial. */
+  | { name: "updates" }
+  /** Account health; with a part, scrolled to that part. */
+  | { name: "health"; part?: HealthKey }
   | { name: "request"; id: Id<"supportRequests"> };
 
 type HelpStore = {
   open: boolean;
   view: HelpView;
   openHelp: (view?: HelpView) => void;
+  /**
+   * For something that opens Help only once an answer comes back: call it when the person asks, and call what it returns
+   * with the view. Help opens only if nobody opened, moved or closed it in between; false says it stayed as it was.
+   */
+  openLater: () => (view: HelpView) => boolean;
   show: (view: HelpView) => void;
   closeHelp: () => void;
   launcher: React.RefObject<HTMLElement | null>;
@@ -41,8 +50,12 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
   // Whatever opened the panel ("Need help?", a guide's "Ask our team"); focus goes back there when it closes.
   const opener = useRef<HTMLElement | null>(null);
 
+  // Counts every time Help is opened, moved or closed, so a late answer can tell the person has gone elsewhere.
+  const moves = useRef(0);
+
   const openHelp = useCallback(
     (next?: HelpView) => {
+      moves.current += 1;
       const from = document.activeElement;
       if (from instanceof HTMLElement && from !== document.body && !from.closest("#help-support")) opener.current = from;
       if (next) setView(next);
@@ -50,7 +63,20 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
     },
     [],
   );
+  const show = useCallback((next: HelpView) => {
+    moves.current += 1;
+    setView(next);
+  }, []);
+  const openLater = useCallback(() => {
+    const asked = moves.current;
+    return (next: HelpView) => {
+      if (moves.current !== asked) return false;
+      openHelp(next);
+      return true;
+    };
+  }, [openHelp]);
   const closeHelp = useCallback(() => {
+    moves.current += 1;
     setOpen(false);
     // Focus returns to what opened it, or to the sidebar's Help & Support when that is gone or hidden.
     window.setTimeout(() => {
@@ -69,7 +95,7 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
     return () => setAsk(null);
   }, [setAsk, enabled, openHelp]);
 
-  const value = useMemo(() => ({ open, view, openHelp, show: setView, closeHelp, launcher }), [open, view, openHelp, closeHelp]);
+  const value = useMemo(() => ({ open, view, openHelp, openLater, show, closeHelp, launcher }), [open, view, openHelp, openLater, show, closeHelp]);
   return <HelpContext.Provider value={enabled ? value : null}>{children}</HelpContext.Provider>;
 }
 

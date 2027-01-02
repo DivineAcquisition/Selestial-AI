@@ -39,7 +39,7 @@ export const eyebrow = "text-xs font-semibold text-muted-foreground";
 
 export function Section({ title, description, action, children, className, flush }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-card", className)}>
+    <section className={cn("rounded-2xl white-box", className)}>
       <header className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
           <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2>
@@ -54,11 +54,11 @@ export function Section({ title, description, action, children, className, flush
 
 /** A notice in words: the kind of thing a person should know before acting. */
 export function Notice({ tone = "info", title, children, action }: { tone?: "info" | "warning" | "danger" | "success"; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
-  const look = { info: "border-border bg-muted/40", warning: "border-warning/35 bg-warning/8", danger: "border-destructive/35 bg-destructive/6", success: "border-success/35 bg-success/8" }[tone];
+  const look = { info: "border-border bg-muted/40", warning: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15", danger: "border-destructive/35 bg-destructive/6", success: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" }[tone];
   const Icon = tone === "success" ? CheckCircle2 : tone === "info" ? Clock : AlertTriangle;
   return (
     <div role={tone === "danger" || tone === "warning" ? "alert" : "status"} className={cn("flex flex-wrap items-start gap-3 rounded-xl border px-3.5 py-3", look)}>
-      <Icon className={cn("mt-0.5 size-4 shrink-0", tone === "success" ? "text-success-foreground" : tone === "info" ? "text-muted-foreground" : tone === "warning" ? "text-warning-foreground" : "text-destructive-foreground")} aria-hidden />
+      <Icon className={cn("mt-0.5 size-4 shrink-0", tone === "success" ? "text-brand-300" : tone === "info" ? "text-muted-foreground" : tone === "warning" ? "text-brand-300" : "text-destructive-foreground")} aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-strong">{title}</p>
         {children ? <div className="mt-0.5 text-sm text-muted-foreground">{children}</div> : null}

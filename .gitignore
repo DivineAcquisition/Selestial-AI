@@ -63,6 +63,12 @@ public/tutorial-media/
 # Lesson videos: footage, voice and renders are made again from videos/lessons
 videos/lessons/build/
 
+# Release note drafts: private reports with internal references (docs/releases/00-runbook.md)
+/.release-notes/
+
+# The compiler CI type-checks with
+/tools/typescript/node_modules
+
 # Feed ads: carousel slides and mixes are made again from videos/feed-ads
 videos/feed-ads/carousels/k/
 videos/feed-ads/*/audio/mix.wav

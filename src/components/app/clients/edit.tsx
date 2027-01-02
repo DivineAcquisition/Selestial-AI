@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { Notice } from "@/components/app/services/shared";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
@@ -80,18 +81,18 @@ export function EditClientForm({ profile, onDone }: { profile: Profile; onDone: 
         <Field label="Kind of client">
           <Select value={form.type} onValueChange={(next) => setField("type", next ?? "")} options={[{ value: "person", label: "A person or household" }, { value: "business", label: "A business" }]} />
         </Field>
-        <Field label="Mainly serves">
+        <Field label="What you clean">
           <Select value={form.kind} onValueChange={(next) => setField("kind", next ?? "")} options={[{ value: "home", label: "Homes" }, { value: "short_term_rental", label: "Short-term rentals" }, { value: "commercial", label: "Commercial or office" }, { value: "property_manager", label: "Property management" }]} />
         </Field>
-        <Field label="Account owner" hint="The team member responsible for the relationship.">
-          <Select value={form.owner} onValueChange={(next) => setField("owner", next ?? "")} options={[...(overview?.owners?.map((o) => ({ value: o.id, label: o.name })) ?? [])]} emptyLabel="No account owner" placeholder="No account owner" searchable="auto" />
+        <Field label="Who looks after them" hint="Someone on your team.">
+          <Select value={form.owner} onValueChange={(next) => setField("owner", next ?? "")} options={[...(overview?.owners?.map((o) => ({ value: o.id, label: o.name })) ?? [])]} emptyLabel="Nobody yet" placeholder="Nobody yet" searchable="auto" />
         </Field>
       </div>
-      <Field label="Service preferences" hint="What every crew should know about how this client likes things done. Cleaners see it with their visits.">
+      <Field label="What they like" hint="Every crew sees this with their visits.">
         <TextArea value={form.preferences} onChange={set("preferences")} rows={3} maxLength={2000} />
       </Field>
       <fieldset className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-3">
-        <legend className="px-1 text-sm font-medium text-strong">Communication</legend>
+        <legend className="px-1 text-sm font-medium text-strong">How to reach them</legend>
         <Field label="Prefers">
           <Select value={form.channel} onValueChange={(next) => setField("channel", next ?? "")} options={[{ value: "sms", label: "Text" }, { value: "email", label: "Email" }, { value: "phone", label: "Phone call" }]} emptyLabel="No preference" placeholder="No preference" />
         </Field>
@@ -101,10 +102,10 @@ export function EditClientForm({ profile, onDone }: { profile: Profile; onDone: 
         <Field label="Language">
           <TextInput value={form.language} onChange={set("language")} maxLength={60} />
         </Field>
-        <p className="text-xs text-muted-foreground sm:col-span-3">Preferences guide people. Whether a text or email may be sent is decided by the client&apos;s consent and opt-outs, which are kept separately.</p>
+        <p className="text-xs text-muted-foreground sm:col-span-3">This guides your team. Whether a text or email may be sent depends on what they agreed to, which is kept apart.</p>
       </fieldset>
       {profile.canManage ? (
-        <Field label="Private notes" hint="Owners and Managers only. Never shown to cleaners, the client, search, or agent summaries.">
+        <Field label="Private notes" hint="Owners and Managers only. Cleaners, the client, search and agents never see it.">
           <TextArea value={form.privateNotes} onChange={set("privateNotes")} rows={3} maxLength={4000} />
         </Field>
       ) : null}
@@ -114,11 +115,12 @@ export function EditClientForm({ profile, onDone }: { profile: Profile; onDone: 
   );
 }
 
+const RELATIONSHIP_NAMES: Record<string, string> = { prospect: "Not a client yet", active: "Active client", paused: "On a break", former: "No longer a client" };
 const RELATIONSHIP_HELP: Record<string, string> = {
-  prospect: "Not a client yet.",
-  active: "A current client.",
-  paused: "A current client taking a break. Plans and visits are not changed by this; pause a plan on its own.",
-  former: "No longer a client. Kept with its history.",
+  prospect: "They become one when a visit is booked.",
+  active: "They have work with you.",
+  paused: "Still a client, taking a break. Their plan and visits aren't changed by this; pause the plan on its own.",
+  former: "Kept with their history.",
 };
 
 export function RelationshipForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
@@ -139,8 +141,8 @@ export function RelationshipForm({ profile, onDone }: { profile: Profile; onDone
         });
       }}
     >
-      <RadioGroup aria-label="Relationship" value={value} onValueChange={setValue} options={options.map((option) => ({ value: option, label: option === "active" ? "Active client" : option.charAt(0).toUpperCase() + option.slice(1), description: RELATIONSHIP_HELP[option] }))} />
-      {!profile.canManage && profile.relationship !== "prospect" ? <p className="text-sm text-muted-foreground">Only an Owner or Manager can pause or end a relationship.</p> : null}
+      <RadioGroup aria-label="Where they are with you" value={value} onValueChange={setValue} options={options.map((option) => ({ value: option, label: RELATIONSHIP_NAMES[option], description: RELATIONSHIP_HELP[option] }))} />
+      {!profile.canManage && profile.relationship !== "prospect" ? <p className="text-sm text-muted-foreground">Only an Owner or Manager can change this.</p> : null}
       <Field label="Note (optional)">
         <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Why, in a few words" />
       </Field>
@@ -167,6 +169,10 @@ export function ContactForm({ customerId, contact, properties, onDone }: { custo
   const [roles, setRoles] = useState<string[]>(contact?.roles ?? []);
   const [sites, setSites] = useState<string[]>(contact?.propertyIds ?? []);
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  // The main contact's number is the one texts go to. A yes to texts is for one number, so a new one ends it.
+  const consent = useQuery(api.consent.forRecipient, roles.includes("primary") ? { companyId, recipient: { kind: "customer", id: customerId } } : "skip");
+  const digits = (phone: string | null | undefined) => (phone ?? "").replace(/\D/g, "").slice(-10);
+  const endsTexts = Boolean(consent?.recipient.phone && digits(form.phone) !== digits(consent.recipient.phone) && consent.permissions.some((row) => row.channel === "sms" && row.status === "granted"));
   return (
     <form
       className="grid gap-3"
@@ -192,6 +198,11 @@ export function ContactForm({ customerId, contact, properties, onDone }: { custo
           <PhoneInput value={form.phone} onChange={(text) => set("phone")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} />
         </Field>
       </div>
+      {endsTexts ? (
+        <Notice tone="warning" title="They'll need to agree to texts again">
+          They agreed to texts on their old number. Once you save, texts to them stop until they agree on the new one. Only record a new yes if they gave you one.
+        </Notice>
+      ) : null}
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="mb-1 text-sm font-medium text-strong">Roles</legend>
         {ROLES.map((role) => (
@@ -251,7 +262,7 @@ export function ArchiveForm({ profile, onDone }: { profile: Profile; onDone: () 
   const archive = useMutation(api.clients.archive);
   const { busy, error, run } = useRun();
   const [reason, setReason] = useState("");
-  if (!preview) return <p className="text-sm text-muted-foreground">Checking what depends on this client…</p>;
+  if (!preview) return <p data-loading className="text-sm text-muted-foreground">Checking what depends on this client…</p>;
   return (
     <form
       className="grid gap-3"
@@ -264,14 +275,14 @@ export function ArchiveForm({ profile, onDone }: { profile: Profile; onDone: () 
       }}
     >
       {preview.blockers.length ? (
-        <div role="alert" className="rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm">
-          <p className="font-medium text-strong">Not yet: something is still to come</p>
+        <div role="alert" className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-3 text-sm dark:bg-brand-500/15">
+          <p className="font-semibold text-strong">Not yet: something is still to come</p>
           <ul className="mt-1 grid gap-0.5 text-strong">
             {preview.blockers.map((b) => (
               <li key={b}>• {b}</li>
             ))}
           </ul>
-          <p className="mt-1 text-muted-foreground">Archiving never cancels visits or ends plans on its own, so nothing stops without someone deciding it.</p>
+          <p className="mt-1 text-muted-foreground">Putting someone away never cancels a visit or ends a plan, so nothing stops without someone deciding it.</p>
         </div>
       ) : null}
       <ul className="grid gap-0.5 text-sm text-muted-foreground">
@@ -285,7 +296,7 @@ export function ArchiveForm({ profile, onDone }: { profile: Profile; onDone: () 
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="destructive" loading={busy} disabled={preview.blockers.length > 0}>
-          Archive client
+          Put them away
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

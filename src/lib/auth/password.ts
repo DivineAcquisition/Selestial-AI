@@ -61,3 +61,13 @@ export function splitName(full: string): { firstName: string; lastName: string }
   if (parts.length === 0) return { firstName: "", lastName: "" };
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
 }
+
+/**
+ * What is wrong with a full name, or null. The sign-in service makes no account without a first and a last name, and says so
+ * only after the email is confirmed, when it is too late to add one: so it is asked for here, before anything is sent.
+ */
+export function nameProblem(full: string): string | null {
+  const { firstName, lastName } = splitName(full);
+  if (firstName === "") return "Enter your name.";
+  return lastName === "" ? "Add your last name too." : null;
+}

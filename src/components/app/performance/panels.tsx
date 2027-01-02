@@ -18,7 +18,7 @@ import type { AttentionData, CapacityData } from "./types";
 
 export function PanelFrame({ title, clock, action, children, className, id }: { title: string; clock?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col rounded-2xl border border-line bg-card shadow-(--elevation-xs)", className)}>
+    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col rounded-2xl white-box", className)}>
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-4 pt-4 sm:px-5">
         <div className="min-w-0">
           <h2 id={id} className="font-heading type-card text-strong">

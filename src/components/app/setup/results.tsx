@@ -11,6 +11,8 @@ import { SettingUp, TeamBloom, type SetupAgent } from "@/components/art/setup-te
 import { AgentAvatar } from "@/components/app/agent";
 import { ArrowRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { avatarOf, EvidenceRow, IssueList, RetryButton, StagePill, useStageAnnouncements, type Outcome, type Overview } from "./status-parts";
 
@@ -75,7 +77,7 @@ export function ResultScreen({ status, onOpen }: { status: Overview; onOpen: (hr
         <TeamBloom agents={agents.map((row) => row.agent)} />
       ) : null}
       <header className="grid max-w-2xl gap-3 text-center">
-        <h1 id="step-heading" tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+        <h1 id="step-heading" tabIndex={-1} className={cn(BIG, "outline-none sm:text-[2rem]")}>
           {title}
         </h1>
         <p className="text-base text-balance text-muted-foreground sm:text-lg">{line}</p>
@@ -104,7 +106,7 @@ function Group({ id, title, count, children }: { id: string; title: string; coun
 
 function Card({ outcome, children }: { outcome: Outcome; children?: React.ReactNode }) {
   return (
-    <li className="grid gap-2 rounded-xl border border-border bg-card p-3.5">
+    <li className="grid gap-2 rounded-xl white-box p-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <AgentAvatar agent={avatarOf(outcome)} size="xs" />
         <p className="min-w-0 flex-1 basis-40 text-sm font-medium text-strong">{outcome.title}</p>

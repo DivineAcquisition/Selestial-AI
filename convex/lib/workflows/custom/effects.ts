@@ -8,9 +8,13 @@
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { enqueueAgentRun } from "../../../agents/runtime/runs";
+import { arrivalSpoken } from "../../dispatch/sms";
+import { signedAs } from "../../messaging/smsVoice";
 import { coverJob } from "../../dispatch/workflow";
 import { handOff } from "../../dispatch/handoffs";
 import type { Actor } from "../../events";
+import { knownFirstName } from "../../greeting";
+import { agentName, agentSender } from "../../messaging/sender";
 import { handOff as handToSales } from "../../prospector/handoff";
 import { liveApplicantLink } from "../../recruiter/links";
 import { queueApplicantMessage } from "../../recruiter/outbox";
@@ -27,10 +31,12 @@ import { clock, dayName } from "../../time";
 import { cleanDesign, compose, LINK, MESSAGE_SPECS, type MergeValues, type MessageKind } from "../messageDesign";
 import type { WriteInput, WritingAgent } from "../messageWriter";
 import { AGENT_LABELS, RECORD_TYPES, type ActionDef, type RecordKind } from "./catalog";
+import { answersSoFar } from "./agentStep";
 import type { Loaded } from "./records";
 import { operationKey } from "./runs";
 import type { StepOf } from "./types";
 import { queueClientUpdate } from "./clientMessage";
+import { WIN_BACK } from "../../launch/programs";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 3_600_000;
@@ -58,11 +64,6 @@ export function aiPart(step: StepOf<"action">): "line" | "body" | null {
   return mode === "personalize" ? "line" : mode === "instructions" ? "body" : null;
 }
 
-const firstOf = (name: string | undefined): string | null => {
-  const text = name?.trim() ?? "";
-  return !text || /^[+\d\s().-]+$/.test(text) || text.includes("@") ? null : text.split(/\s+/)[0];
-};
-
 /** Which way a customer message goes: the owner's choice, or the one the conversation already uses. */
 function salesChannel(step: StepOf<"action">, loaded: Loaded, opportunity: Opp | null): "email" | "sms" {
   const chosen = step.inputs?.channel;
@@ -72,7 +73,7 @@ function salesChannel(step: StepOf<"action">, loaded: Loaded, opportunity: Opp |
 
 /** The details a message's fields are filled from, from the records as they are now. */
 async function valuesFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind, loaded: Loaded): Promise<MergeValues> {
-  const values: MergeValues = { "{first_name}": firstOf(loaded.customer?.name), "{company}": company.name };
+  const values: MergeValues = { "{first_name}": knownFirstName(loaded.customer?.name), "{company}": await agentSender(ctx, company), "{sender}": signedAs(await agentSender(ctx, company), await agentName(ctx, company)) };
   if (kind === "proposal_reminder") {
     const proposal = await ctx.db.get(loaded.id as Id<"proposals">);
     values["{proposal}"] = proposal?.title ?? null;
@@ -87,8 +88,36 @@ async function valuesFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind,
     values["{service}"] = loaded.job.serviceType;
     values["{visit_day}"] = dayName(loaded.job.startsAt, company.timezone);
     values["{visit_time}"] = clock(loaded.job.startsAt, company.timezone);
+    values["{arrival}"] = arrivalSpoken(loaded.job, company.timezone);
   }
   return values;
+}
+
+/** The details of a record a message may state, as they are now: only the ones that come from the record itself. */
+async function detailsFor(ctx: Ctx, company: Doc<"companies">, kind: MessageKind, loaded: Loaded): Promise<Map<string, string>> {
+  const values = await valuesFor(ctx, company, kind, loaded);
+  if (kind === "quote_reminder") {
+    const quote = await ctx.db.get(loaded.id as Id<"salesQuotes">);
+    if (quote) Object.assign(values, { "{service}": quoteService(quote), "{valid_until}": shortDate(quote.expiresAt, company.timezone) });
+  }
+  const out = new Map<string, string>();
+  for (const field of MESSAGE_SPECS[kind].fields) if (field.protected && values[field.token]?.trim()) out.set(field.token, values[field.token]!.trim());
+  return out;
+}
+
+const says = (words: Words, detail: string | undefined) => detail !== undefined && (words.body.includes(detail) || Boolean(words.subject?.includes(detail)));
+
+/** Which of the record's details these words state. Kept with them, so they can be checked again before they go. */
+export async function statedIn(ctx: Ctx, company: Doc<"companies">, action: ActionDef, loaded: Loaded, words: Words): Promise<string[]> {
+  if (!action.message) return [];
+  return [...(await detailsFor(ctx, company, action.message.kind, loaded))].filter(([, detail]) => says(words, detail)).map(([token]) => token);
+}
+
+/** Whether the words still say what the record says: a visit moved since they were written, and its old time is no longer true. */
+export async function stillTrue(ctx: Ctx, company: Doc<"companies">, action: ActionDef, loaded: Loaded, words: Words | undefined, states: readonly string[] | undefined): Promise<boolean> {
+  if (!words || !states?.length || !action.message) return true;
+  const now = await detailsFor(ctx, company, action.message.kind, loaded);
+  return states.every((token) => says(words, now.get(token)));
 }
 
 /** The exact words of a step's message for this record now, or why there can't be any. */
@@ -118,7 +147,7 @@ export async function wordsFor(ctx: Ctx, company: Doc<"companies">, step: StepOf
   const one = compose(step.message, spec, await valuesFor(ctx, company, kind, loaded), written ?? undefined);
   if (kind === "client_update" || kind === "client_check_in") return { words: { subject: one.subject, body: one.body, byAi } };
   const channel = kind === "proposal_reminder" ? "email" : salesChannel(step, loaded, opportunity);
-  const voice: Voice = opportunity ? { ...(await voiceOf(ctx, company, opportunity)), channel } : { company: company.name, tone: "warm", signature: null, firstContact: false, channel };
+  const voice: Voice = opportunity ? { ...(await voiceOf(ctx, company, opportunity)), channel } : { company: await agentSender(ctx, company), assistant: await agentName(ctx, company), tone: "warm", signature: null, firstContact: false, channel };
   return { words: { subject: one.subject, body: `${one.body}${closer(voice)}`, channel, byAi } };
 }
 
@@ -154,7 +183,7 @@ export async function writingFor(ctx: Ctx, company: Doc<"companies">, step: Step
     const wanted = step.inputs?.channel;
     channel = kind === "proposal_reminder" ? "email" : wanted === "sms" || wanted === "best" ? "sms" : kind === "client_update" || kind === "client_check_in" ? "email" : salesChannel(step, loaded, opportunity);
   }
-  const input: WriteInput = { kind, part, company: company.name, channel, facts, template: part === "line" ? `${design.body}` : null, instructions: design.instructions ?? null };
+  const input: WriteInput = { kind, part, company: kind === "application_reminder" ? company.name : await agentSender(ctx, company), channel, facts, template: part === "line" ? `${design.body}` : null, instructions: design.instructions ?? null };
   const agent: WritingAgent = action.agent === "recruiter" ? "recruiter" : action.agent === "customer-care" || action.agent === "retention" ? action.agent : "sales";
   return { agent, input, approved: [facts.join("\n"), design.instructions, design.body, design.subject].filter(Boolean).join("\n") };
 }
@@ -163,6 +192,8 @@ export async function writingFor(ctx: Ctx, company: Doc<"companies">, step: Step
 
 export type Effect =
   | { kind: "done"; words: string; taskId?: Id<"tasks">; agentRunId?: Id<"agentRuns"> }
+  /** An agent works on it and the step waits for the end of that work (agentStep.ts). `own`: this step started it. */
+  | { kind: "agent"; words: string; agentRunId: Id<"agentRuns">; own: boolean }
   /** In the outbox. What became of it comes back as the message's own events. */
   | { kind: "message"; message: Doc<"messages"> }
   | { kind: "failed"; words: string };
@@ -229,6 +260,8 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
       if (loaded.customer.conversationHeld) return { kind: "failed", words: "A person is handling this client's conversation, so nothing was sent." };
       const channel = step.inputs?.channel;
       const job = loaded.job;
+      // Words that name an upcoming visit's day or time stop being true if it moves while they wait for morning.
+      const named = job && job.status === "scheduled" && job.startsAt > now && [dayName(job.startsAt, company.timezone), clock(job.startsAt, company.timezone)].some((part) => words.body.includes(part));
       return {
         kind: "message",
         message: await queueClientUpdate(ctx, {
@@ -239,8 +272,10 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
           subject: words.subject ?? "",
           body: words.body,
           ...(job ? { jobId: job._id, about: { table: "jobs", id: job._id, label: `${job.serviceType}, ${dayName(job.startsAt, company.timezone)}` } } : {}),
+          ...(named ? { visitAt: job.startsAt } : {}),
           dedupeKey,
           workflowRunId: run._id,
+          marketing: action.key === "retention.check_in" && (await ctx.db.get(run.workflowId))?.templateKey === WIN_BACK,
         }),
       };
     }
@@ -288,18 +323,25 @@ export async function carryOut(ctx: MutationCtx, d: Doer, step: StepOf<"action">
     }
     case "team.ask_agent": {
       const to = text(step.inputs?.agent) as Agent;
+      const waits = step.inputs?.then === "wait";
+      const earlier = await answersSoFar(ctx, run);
       const started = await enqueueAgentRun(ctx, {
         companyId: company._id,
         agent: to,
         trigger: { kind: "event", name: "workflow.step" },
         entityKey: loaded.about ? `${loaded.about.table}:${loaded.about.id}` : `${loaded.kind}:${loaded.id}`,
         dedupKey: dedupeKey,
+        ...(earlier.length ? { untrusted: earlier } : {}),
         goal: `The company's workflow “${d.workflow.name}” asks you to work on this ${RECORD_TYPES[loaded.kind].label.toLowerCase()}: ${loaded.label} (${loaded.about ? `${loaded.about.table}:${loaded.about.id}` : loaded.id}).\n\nWhat the owner wrote for this step:\n${text(step.inputs?.note)}\n\nWork within your own permissions. Don't change a price, move money or decide anything about hiring.`,
       });
+      if (started && waits) return { kind: "agent", words: `${AGENT_LABELS[to]} is working on it.`, agentRunId: started.runId, own: started.outcome === "started" };
       if (started) return { kind: "done", words: `${AGENT_LABELS[to]} was asked to work on it.`, agentRunId: started.runId };
+      // The step was to wait for the work, so it can't count as done. Its own rule for a failure decides, and that puts it to a person.
+      if (waits && step.onFailure === "person") return { kind: "failed", words: `${AGENT_LABELS[to]} can't take work right now.` };
       // The agent can't take work right now. The request isn't lost: a person gets it.
       const taskId = await taskFor(ctx, d, { title: `${AGENT_LABELS[to]} can't take this now: ${loaded.label}`, note: text(step.inputs?.note), dueAt: now + DAY, agent: to, actor });
-      return { kind: "done", words: `${AGENT_LABELS[to]} can't take work right now, so a person has a task for it.`, taskId };
+      const words = `${AGENT_LABELS[to]} can't take work right now, so a person has a task for it.`;
+      return waits ? { kind: "failed", words } : { kind: "done", words, taskId };
     }
     default:
       return { kind: "failed", words: `“${action.label}” isn't something Selestial can do.` };

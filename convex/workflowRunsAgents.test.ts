@@ -97,9 +97,37 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     await until(s.t, WEDNESDAY_10);
     const sent = await s.w.messages();
     expect(sent, await s.told()).toHaveLength(1);
-    expect(sent[0].body).toMatch(/Wed, Mar 3 at 10:00 AM/);
-    expect(s.texts().filter((body) => body.includes("a reminder from"))).toHaveLength(1);
+    expect(sent[0].body).toBe("Hi Dana, it's Alpha Cleaning. Still good for your standard visit Wed, Mar 3, arriving at 10:00 AM? Will someone be home, or is there another way for us to get in? Reply STOP to opt out.");
+    expect(s.texts().filter((body) => body.includes("Still good for"))).toHaveLength(1);
   });
+
+  it("asks how the crew gets in the way that fits: a plan's client, or a building's contact", async () => {
+    const s = await setup();
+    await s.allow("care.send_update");
+    await s.w.live("Remind a customer of a visit", template("remind_visit"));
+    const home = await s.visit(WEDNESDAY_10);
+    await s.t.run((ctx) => ctx.db.patch(home, { arrivalWindowMinutes: 60 }));
+    const { jobs } = await s.weeklyPlan([WEDNESDAY_10 + 24 * HOUR]);
+    await until(s.t, WEDNESDAY_10 + 23 * HOUR);
+    const said = new Map((await s.w.messages()).map((row) => [row.jobId, row.body]));
+    expect(said.get(home)).toContain("arriving between 10:00 AM and 11:00 AM? Will someone be home");
+    expect(said.get(jobs[0])).toMatch(/Same plan for getting in as last time\?$/);
+  });
+
+  it.each([true, false])("with reminders at each step, gives a heads-up, checks the day before, and asks once more only without an answer (answered: %s)", async (answers) => {
+    const s = await setup();
+    await s.allow("care.send_update");
+    await s.w.live("Remind a customer at each step", template("visit_reminders"));
+    const at = WEDNESDAY_10 + 5 * 24 * HOUR;
+    await s.visit(at);
+    await until(s.t, at - 16 * HOUR);
+    const bodies = async () => (await s.w.messages()).map((row) => row.body);
+    expect(await bodies(), await s.told()).toEqual([expect.stringMatching(/A heads up that your .+ visit is Mon, Mar 8, arriving at 10:00 AM/), expect.stringMatching(/Still good for your/)]);
+    if (answers) await s.text("Yes, someone will be home");
+    await until(s.t, at);
+    expect(await bodies()).toHaveLength(answers ? 2 : 3);
+    if (!answers) expect((await bodies())[2]).toMatch(/^Morning Dana! It's Alpha Cleaning, making sure today still works/);
+  }, 60_000);
 
   it("a visit that moves is reminded at its new time, and a cancelled one never", async () => {
     const s = await setup();
@@ -115,7 +143,7 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     const sent = await s.w.messages();
     expect(early).toHaveLength(0);
     expect(sent.map((row) => row.jobId)).toEqual([moved]);
-    expect(sent[0].body).toMatch(/Thu, Mar 4 at 10:00 AM/);
+    expect(sent[0].body).toMatch(/Thu, Mar 4, arriving at 10:00 AM/);
     expect((await s.w.runs()).map((row) => row.status).sort()).toEqual(["completed", "stopped"]);
     expect((await s.w.runs({ status: "stopped" }))[0].words).toBe("The visit was cancelled");
   });
@@ -186,7 +214,7 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     await s.visit(WEDNESDAY_10);
     await until(s.t, WEDNESDAY_10 - 30 * HOUR);
     await s.allow("care.send_update", "off");
-    await until(s.t, WEDNESDAY_10 - 20 * HOUR);
+    await until(s.t, WEDNESDAY_10 - 14 * HOUR);
     expect(await s.w.messages()).toHaveLength(0);
     const [run] = await s.w.runs();
     expect(run.status, await s.told()).toBe("needs_person");
@@ -205,7 +233,7 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     await s.visit(WEDNESDAY_10);
     await until(s.t, WEDNESDAY_10 - 30 * HOUR);
     await s.allow("care.send_update", "propose");
-    await until(s.t, WEDNESDAY_10 - 20 * HOUR);
+    await until(s.t, WEDNESDAY_10 - 14 * HOUR);
     expect(await s.w.messages()).toHaveLength(0);
     expect((await s.w.runs())[0].words).toMatch(/Waiting for your approval/);
   });
@@ -218,7 +246,7 @@ describe("Own workflows: Care, Quality, Retention and Marketing", { timeout: 30_
     await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Booking form." });
     await s.w.live("Remind a customer of a visit", template("remind_visit"));
     await s.visit(WEDNESDAY_10);
-    await until(s.t, WEDNESDAY_10 - 23 * HOUR);
+    await until(s.t, WEDNESDAY_10 - 17 * HOUR);
     // The sweep that finds a send nobody heard back from.
     vi.setSystemTime(Date.now() + 30 * MINUTE);
     await s.t.mutation(internal.messaging.sweepStuck, {});

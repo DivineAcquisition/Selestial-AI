@@ -37,7 +37,7 @@ export function WorkflowsHub() {
     return (
       <div className="grid gap-4">
         <PageHeader title="Workflows" crumbs={CRUMBS} />
-        <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">You don’t have access to Workflows. Your Owner decides who does, in Settings, Team.</p>
+        <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">You don’t have access to Workflows. Your Owner decides who does, in Settings, Team.</p>
       </div>
     );
   return (
@@ -122,7 +122,7 @@ function Hub() {
         }
       />
       {!online ? (
-        <p className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-xs text-strong">
+        <p className="flex items-center gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2 text-xs text-strong">
           <WifiOff aria-hidden className="size-4" /> You’re offline. This may be out of date, and nothing here can be changed until you’re back.
         </p>
       ) : null}
@@ -214,7 +214,7 @@ class Guard extends Component<{ children: ReactNode }, { error: unknown }> {
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div role="alert" className="grid justify-items-start gap-3 rounded-2xl border border-border bg-card p-5 text-sm">
+      <div role="alert" className="grid justify-items-start gap-3 rounded-3xl white-box p-5 text-sm">
         <p className="font-medium text-strong">This couldn’t load</p>
         <p className="text-muted-foreground">{messageOf(this.state.error)}</p>
         <Button size="sm" variant="outline" onClick={() => this.setState({ error: null })}>

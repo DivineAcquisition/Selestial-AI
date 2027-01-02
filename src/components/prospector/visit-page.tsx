@@ -340,7 +340,7 @@ export function VisitPage({ token }: { token: string }) {
   useEffect(() => {
     if (counted.current || !view || view.state !== "open" || view.preview) return;
     counted.current = true;
-    void opened({ token }).catch(() => undefined);
+    void opened({ token }).catch(() => { /* An "opened" mark for the company; nothing for the visitor to do. */ });
   }, [view, opened, token]);
 
   if (view === undefined) {

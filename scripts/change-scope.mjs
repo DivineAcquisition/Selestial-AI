@@ -44,6 +44,7 @@ export const DOCS_READ_BY_CODE = new Map([
   ["docs/billing/07-plan-simulation.md", "the billing simulation report, checked by convex/lib/billing/simulator.test.ts"],
   ["docs/economics/06-plan-margin-simulation.md", "the platform margin simulation report, checked by convex/lib/economics/platformSimulator.test.ts"],
   ["docs/operations/", "the runbooks, read and cross-checked by scripts/runbooks.test.mjs"],
+  ["docs/releases/", "the release ledger, the drafting instruction and the evidence example, read by scripts/release-notes.mjs"],
   ["docs/agents/capability-matrix.md", "the agent capability matrix, checked by convex/lib/controls/matrix.test.ts"],
 ]);
 const readByCode = (p) => {
@@ -86,7 +87,7 @@ const CRITICAL_PREFIXES = [
   ["src/app/api/", "server routes"],
 ];
 
-const FRONTEND_PREFIXES = ["src/", "public/", "tests/interaction/", "tests/objectives/", "tests/visual/", "tests/e2e/", "tests/presenter/", "tests/fixtures/"];
+const FRONTEND_PREFIXES = ["src/", "public/", "tests/interaction/", "tests/objectives/", "tests/collab/", "tests/visual/", "tests/e2e/", "tests/presenter/", "tests/fixtures/"];
 const BACKEND_PREFIXES = ["convex/", "tests/backend/", "tests/load/"];
 
 export const ORDER = ["docs", "frontend", "backend", "critical"];
@@ -164,7 +165,7 @@ export function classify(changes) {
 
 /** Every validation job CI knows. The names are the `changes` job's outputs. */
 // Backend journeys are not scoped: their own configuration job decides whether they run (scripts/journey-evidence.mjs).
-export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions"];
+export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions", "browser_journeys"];
 
 /**
  * Which CI jobs run for a classification. `mode` is "full" (push to main, manual runs, anything uncertain) or

@@ -128,9 +128,15 @@ npx convex run restoration:status
 
 ### Messages that lost their timers
 
-Each message is sent by its own scheduled timer. A restore brings back the rows but not the timers, and no
-sweep re-sends `queued` or `held` messages: sending something hours or days late, after a restore, is worse
-than not sending it. So:
+Each message is sent by its own scheduled timer. A restore brings back the rows but not the timers, and nothing
+re-sends a restored `queued` or `held` message: it may have gone after the backup was taken, and sending something
+hours or days late is worse than not sending it.
+
+On an ordinary day `messaging:sweepWaiting` gives a `queued` message that lost its timer another try within the hour, and
+closes it after that. It has a `held` one looked at again once its own time has passed (`docs/sms/held-messages.md`).
+`agreementSigning:sweepWaiting` does the same for an agreement that was never handed over for signing. Each does nothing while a lock-down is open, and after `restoration:release` it still leaves alone every
+message that was due before the release. So lock down first, before the restored deployment's own schedule runs (it runs every
+five minutes), and settle these rows by hand whether before or after releasing:
 
 - `restoration:status` returns `stuckMessages` (up to 100): messages `queued` for more than two hours, and
   scheduled (`held`) messages whose time passed more than two hours ago, with their company and purpose.
@@ -169,6 +175,17 @@ than not sending it. So:
 ## Rehearsal
 
 **Rehearsed on throwaway backends; not yet against a production backup.**
+
+### The weekly drill (since December 31, 2026)
+
+GitHub runs `tests/backend/restore-drill.mjs` every Tuesday, and on any pull request that changes how restoring works
+(`.github/workflows/restore-drill.yml`; "Run workflow" runs it now). It puts a large made-up company in one throwaway backend,
+backs it up with files, restores it into an empty one, and fails if anything is different.
+
+First run: 5,000 clients, 400 cleaners and 20,000 visits. **All 497 tables matched, nobody could be written to from the copy,
+and the whole restore took 3 minutes 32 seconds**, of which the import was 2 minutes 16.
+
+It proves the procedure and the tools, every week. It says nothing about production's own backups: see below.
 
 ### Throwaway rehearsal (December 6, 2026)
 

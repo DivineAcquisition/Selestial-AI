@@ -121,6 +121,24 @@ export async function suggestionsFor(ctx: Ctx, company: Doc<"companies">): Promi
   };
 }
 
+/**
+ * The services Prospector may offer: the ones chosen, while they are still published commercial services. When none is
+ * (they were set before one existed, or have since been archived), every published commercial service. A company that
+ * runs Prospector without campaigns keeps exactly what its Owner confirmed.
+ */
+export async function servicesToOffer(ctx: Ctx, companyId: Id<"companies">, settings: Pick<Settings, "serviceIds" | "status" | "campaignsAt"> | null): Promise<Id<"services">[]> {
+  const live: Id<"services">[] = [];
+  for (const id of settings?.serviceIds ?? []) {
+    const row = await ctx.db.get(id);
+    if (row && row.companyId === companyId && row.status === "active" && (COMMERCIAL_CATEGORIES as readonly string[]).includes(row.category)) live.push(id);
+  }
+  if (live.length || (settings?.status === "active" && settings.campaignsAt === undefined)) return live;
+  return (await publishedCatalog(ctx as QueryCtx, companyId)).filter(({ service }) => (COMMERCIAL_CATEGORIES as readonly string[]).includes(service.category)).map(({ service }) => service._id);
+}
+
+/** Said wherever a search or a campaign stops for want of one. */
+export const NO_SERVICE = "No commercial service is published yet, and Prospector only offers your published services. Ask in chat and it drafts one with you, or publish one in Services.";
+
 // ── Words ─────────────────────────────────────────────────────────────────────────────────────────────
 
 export function targetLabel(target: string, custom: readonly CustomSegment[]): string {
@@ -131,7 +149,7 @@ export function targetLabel(target: string, custom: readonly CustomSegment[]): s
 
 const list = (items: string[]) => (items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
-/** The strategy in one plain sentence, as onboarding and Adjust strategy show it (the brief, section 8). */
+/** The strategy in one plain sentence, as onboarding and Prospector's Playbook show it (the brief, section 8). */
 export function strategySentence(input: { targets: string[]; customSegments: CustomSegment[]; mode: Mode; serviceNames: string[] }): string {
   const who = input.targets.length ? list(input.targets.map((t) => targetLabel(t, input.customSegments).toLowerCase())) : "the businesses you choose";
   const offer = input.serviceNames.length ? `, offering ${list(input.serviceNames.slice(0, 3))}` : "";
@@ -193,7 +211,7 @@ export function cleanCustom(rows: readonly CustomSegment[]): CustomSegment[] {
 
 /**
  * The part of the strategy whose widening needs the Owner's confirmation. `sources` is compared when both sides
- * have it (Adjust strategy and Chat always pass it); it isn't part of the confirmed strategy's hash.
+ * have it (Prospector's Playbook and Chat always pass it); it isn't part of the confirmed strategy's hash.
  */
 export type Scope = Pick<Settings, "mode" | "targets" | "limits" | "excludedPostalCodes" | "serviceIds" | "claims"> & { minEmployees?: number; maxEmployees?: number; sources?: Settings["sources"] };
 

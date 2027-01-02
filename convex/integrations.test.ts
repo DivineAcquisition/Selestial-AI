@@ -1,16 +1,16 @@
 /**
- * Settings › Integrations: every card has something to do. Built integrations report their live state and
+ * Settings › Connected apps: every card has something to do. Built integrations report their live state and
  * link to where they are set up; planned ones can be requested by the Owner, once, for this company only.
  *
  * @vitest-environment edge-runtime
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { INTEGRATIONS } from "../src/lib/app/integrations";
 import { addMember, company, NOW, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
-import { BUILT, INTEGRATION_IDS } from "./lib/integrations";
+import { BUILT, INTEGRATION_IDS, INTEGRATION_PLACES } from "./lib/integrations";
 
 const BRAND = { displayName: "Alpha Cleaning", companyName: "Alpha Cleaning LLC", ein: "12-3456789", phone: "+15125550199", street: "1 Main St", city: "Austin", state: "TX", postalCode: "78701", email: "owner@alpha.example", website: "https://alpha.example", vertical: "PROFESSIONAL" };
 
@@ -21,6 +21,15 @@ describe("Integrations", () => {
     const built = INTEGRATIONS.filter((row) => row.status.kind !== "planned").map((row) => row.id).sort();
     expect([...BUILT].sort()).toEqual(built);
     for (const row of INTEGRATIONS) if (row.status.kind === "available") expect(row.status.href).toMatch(/^(\/app\/settings\/|\/app\/finance\/setup$|#google$|\/app\/setup\?step=records$|\/app\/texting$)/);
+  });
+
+  it("calls each by the page's name in chat, and opens where the page sets it up", () => {
+    const TOOL: Record<string, string> = { "google-drive": "drive", "google-calendar": "calendar", "google-business-profile": "business_profile", "google-ads": "ads", "google-local-services-ads": "ads" };
+    for (const { id, name, status } of INTEGRATIONS) {
+      const place = INTEGRATION_PLACES[id as keyof typeof INTEGRATION_PLACES];
+      expect(place.name, id).toBe(name);
+      if (status.kind === "available") expect(place.href, id).toBe(status.href === "#google" ? `/app/settings/connected-apps?tool=${TOOL[id]}` : status.href);
+    }
   });
 
   it("lets the Owner request a planned integration once, and nobody else", async () => {
@@ -41,6 +50,28 @@ describe("Integrations", () => {
     const other = await company(t, "owner-b", "Beta Cleaning");
     expect((await other.as.query(api.integrations.overview, { companyId: other.companyId })).requested).toEqual([]);
     expect(await refusal(other.as.query(api.integrations.overview, { companyId }))).toBe(NOT_FOUND);
+  });
+
+  it("says whether QuickBooks can be written to, and names Jobber only to a company that has it", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const read = () => as.query(api.integrations.overview, { companyId });
+    expect(await read()).toMatchObject({ quickbooksCopies: false, jobber: null });
+
+    vi.stubEnv("QUICKBOOKS_SYNC", "on");
+    expect((await read()).quickbooksCopies).toBe(true);
+    vi.unstubAllEnvs();
+
+    const connectedBy = await t.run(async (ctx) => (await ctx.db.query("members").first())!._id);
+    const id = await t.run((ctx) => ctx.db.insert("connectorConnections", { companyId, system: "jobber", status: "connected", connectedBy, connectedAt: NOW }));
+    expect((await read()).jobber).toBe("connected");
+    await t.run((ctx) => ctx.db.patch(id, { status: "expired" }));
+    expect((await read()).jobber).toBe("reconnect_required");
+    await t.run((ctx) => ctx.db.patch(id, { status: "disconnected" }));
+    expect((await read()).jobber).toBeNull();
+    // What to do with its records still waits for an answer.
+    await t.run((ctx) => ctx.db.patch(id, { recordChoice: "pending" }));
+    expect((await read()).jobber).toBe("needs_attention");
   });
 
   it("reports the texting number and Gmail as they really stand", async () => {

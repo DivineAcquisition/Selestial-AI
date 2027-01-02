@@ -17,14 +17,16 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
-import { serviceTemplateKey } from "./lib/dispatch/templates";
+import { rulesFor } from "./lib/checklist/records";
+import { newest, serviceTemplateKey } from "./lib/dispatch/templates";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
+import { keepsOf, shortPrice, usualJob } from "./lib/services/card";
 import { checkSpec, priceSummary, quote as runQuote, type QuoteInput } from "./lib/services/engine";
 import { emptyCosts, profitability } from "./lib/services/profit";
 import { contextValidator, evidenceValidator, quoteInputValidator } from "./lib/services/schema";
-import { blankSpec, categoryValidator, specValidator, type Spec } from "./lib/services/spec";
+import { categoryValidator, specValidator, type Spec } from "./lib/services/spec";
 import {
   canonical,
   describeChanges,
@@ -35,12 +37,12 @@ import {
   ownedService,
   priceComparison,
   publishedSpec,
-  specHash,
+  specialistNotes,
   submissionProblems,
   versionOf,
 } from "./lib/services/store";
 import { costsValidator } from "./lib/services/profit";
-import { businessSettingsOf } from "./lib/settings/business";
+import { moveOldList } from "./lib/services/fromSettings";
 import { actorLabel, bookingForms, changeHash, closeChange, createDraft, impactLines, STALE_DRAFT, submitDraft, writeDraft } from "./lib/services/workflow";
 import { assumptionsFor, emptyContext } from "./lib/services/setup";
 import { PART_LABELS, undone } from "./lib/services/edits";
@@ -55,10 +57,55 @@ type WriteCtx = MutationCtx & MemberAccess;
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A change on its way to going live, as a card and a service's own page show it: who sent it, which agents checked it
+ * and what they said, what the price was and will be, and whether anything moved since. The Owner says yes to its hash.
+ */
+async function waitingView(ctx: Ctx, change: Doc<"serviceChanges">, service: Doc<"services">, live: Spec | null, draftRevision: number | null) {
+  const after = change.kind === "publish" && change.versionId ? ((await ctx.db.get(change.versionId))?.spec ?? null) : null;
+  const usual = after ? usualJob(after) : null;
+  const was = usual && live && live.pricing.method === after!.pricing.method ? runQuote(live, usual.input).totalCents : null;
+  return {
+    id: change._id,
+    kind: change.kind,
+    state: change.state,
+    hash: change.hash,
+    title: change.title,
+    reason: change.reason,
+    effectiveAt: change.effectiveAt ?? null,
+    submittedAt: change.submittedAt,
+    by: await actorLabel(ctx, change.submittedBy),
+    mine: change.submittedBy.kind === "member" && change.submittedBy.memberId === ctx.member._id,
+    checks: change.agentNotes.map((note) => ({ agent: note.agent, status: note.status, title: note.title, detail: note.detail, suggestion: note.suggestion ?? null })),
+    was: live ? shortPrice(live) : null,
+    now: after ? shortPrice(after) : null,
+    usual: usual ? { label: usual.label, wasCents: was, nowCents: runQuote(after!, usual.input).totalCents } : null,
+    changes: after ? describeChanges(live, after) : [],
+    prices: after ? priceComparison(live, after) : [],
+    /** The live version or the draft moved since this was sent, so it can't be said yes to as it is. */
+    moved: change.kind !== "property_price" && (service.publishedVersion !== change.fromVersion || (change.kind === "publish" && change.draftRevision !== undefined && draftRevision !== null && draftRevision !== change.draftRevision)),
+  };
+}
+
+/** The Owner's first name, for people whose changes wait on them. */
+async function ownerFirstName(ctx: Ctx): Promise<string | null> {
+  if (isOwner(ctx.role)) return null;
+  const members = await ctx.db.query("members").withIndex("by_company_user", (q) => q.eq("companyId", ctx.companyId)).take(200);
+  const owner = members.find((row) => row.role === "owner" && row.status === "active");
+  return owner?.name?.trim().split(/\s+/)[0] || null;
+}
+
+async function costsOf(ctx: Ctx) {
+  if (!isOwner(ctx.role)) return null;
+  const row = await ctx.db.query("pricingProfiles").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+  return row?.costs ?? null;
+}
+
 /** The catalog: every service with its live version, its draft and any change waiting on a person. */
 export const catalog = companyQuery({
   args: {},
   handler: async (ctx) => {
+    const costs = await costsOf(ctx);
     const rows = [
       ...(await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(200)),
       ...(await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "draft")).take(200)),
@@ -68,7 +115,9 @@ export const catalog = companyQuery({
     for (const service of rows) {
       const live = await publishedSpec(ctx, service);
       const draft = await draftOf(ctx, ctx.companyId, service._id);
-      const open = (await openChanges(ctx, ctx.companyId, service._id))[0] ?? null;
+      const waiting = await openChanges(ctx, ctx.companyId, service._id);
+      const open = waiting[0] ?? null;
+      const asked = waiting.find((change) => change.kind !== "property_price") ?? null;
       services.push({
         id: service._id,
         key: service.key,
@@ -79,6 +128,14 @@ export const catalog = companyQuery({
         live: live ? { version: live.version, summary: priceSummary(live.spec), method: live.spec.pricing.method, publishedAt: service.publishedAt ?? live.createdAt, description: live.spec.summary, included: live.spec.included.length, addOns: live.spec.addOns.length, crew: live.spec.team.crewSize, skills: live.spec.team.skills } : null,
         draft: draft ? { revision: draft.revision, updatedAt: draft.updatedAt, by: await actorLabel(ctx, draft.updatedBy, draft.via), step: draft.step, name: draft.spec.name, summary: priceSummary(draft.spec), priced: hasPrice(draft.spec), illustrative: draft.spec.illustrative, blockers: submissionProblems(draft.spec).length, firstBlocker: submissionProblems(draft.spec)[0] ?? null, changed: live !== null && canonical(live.spec) !== canonical(draft.spec) } : null,
         openChange: open ? { id: open._id, state: open.state, effectiveAt: open.effectiveAt ?? null } : null,
+        /** The price as a card shows it: what is live, or the draft of one that isn't live yet. */
+        price: live ? shortPrice(live.spec) : draft ? shortPrice(draft.spec) : null,
+        /** The change waiting to go live, with who checked it. Only people who draft see what is being changed. */
+        waiting: asked && isManager(ctx.role) ? await waitingView(ctx, asked, service, live?.spec ?? null, draft?.revision ?? null) : null,
+        /** Homes whose own price waits for the Owner. */
+        ownPriceWaiting: isManager(ctx.role) ? waiting.filter((change) => change.kind === "property_price").length : 0,
+        /** What a usual job leaves. The Owner's alone. */
+        keeps: costs && live ? keepsOf(live.spec, costs) : null,
         /** Prepared by Selestial (business configuration or setup), not started by a person. */
         prepared: service.createdBy.kind !== "member",
         /** How customers get it: a firm price on a live booking form, an estimate request, or not online yet. */
@@ -86,7 +143,6 @@ export const catalog = companyQuery({
       });
     }
     services.sort((a, b) => a.name.localeCompare(b.name));
-    const legacy = businessSettingsOf(ctx.company).services;
     const profile = await ctx.db
       .query("pricingProfiles")
       .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
@@ -95,8 +151,10 @@ export const catalog = companyQuery({
       role: ctx.role,
       canDraft: isManager(ctx.role),
       canPublish: isOwner(ctx.role),
-      /** Services still only in Settings, waiting to be copied into this catalog. */
-      legacyWaiting: ctx.company.servicesMigratedAt === undefined ? legacy.length : 0,
+      /** Who says yes to a price, for everyone else. */
+      owner: await ownerFirstName(ctx),
+      /** The least the Owner wants to keep of a price, in percent. The Owner's alone. */
+      keepAtLeast: costs?.floorMarginPercent ?? null,
       setupDone: profile?.setupCompletedAt !== undefined,
       services,
       counts: {
@@ -201,7 +259,24 @@ export const service = companyQuery({
       .withIndex("by_company_service", (q) => q.eq("companyId", ctx.companyId).eq("serviceId", service._id))
       .order("desc")
       .take(50);
+    const waiting = (await openChanges(ctx, ctx.companyId, service._id)).find((change) => change.kind !== "property_price") ?? null;
+    let plans = 0;
+    for (const state of ["active", "paused"] as const) {
+      const rows = await ctx.db.query("servicePlans").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state)).take(500);
+      plans += rows.filter((plan) => plan.serviceId === service._id).length;
+    }
+    const lastStopped = service.status === "archived" ? (changes.find((row) => row.kind === "archive" && row.state === "published")?.publishedAt ?? null) : null;
     return {
+      /** The booking forms that offer it, live or not. */
+      forms: await bookingForms(ctx, ctx.companyId, service.key),
+      /** Properties that pay their own price. */
+      ownPrices: await ownPricesFor(ctx, ctx.companyId, service._id),
+      /** Regular clients whose plan uses it: they stop booking when it is no longer offered. */
+      plans,
+      waiting: waiting && isManager(ctx.role) ? await waitingView(ctx, waiting, service, live?.spec ?? null, draft?.revision ?? null) : null,
+      owner: await ownerFirstName(ctx),
+      stoppedAt: lastStopped,
+      prepared: service.createdBy.kind !== "member",
       service: { id: service._id, key: service.key, name: service.name, category: service.category, status: service.status, origin: service.origin, templateId: service.templateId ?? null, publishedVersion: service.publishedVersion ?? null, publishedAt: service.publishedAt ?? null },
       live: live ? { version: live.version, spec: live.spec, hash: live.hash } : null,
       draft: draft ? { spec: draft.spec, revision: draft.revision, baseVersion: draft.baseVersion ?? null, step: draft.step, updatedAt: draft.updatedAt, by: await actorLabel(ctx, draft.updatedBy, draft.via), rollbackOf: draft.rollbackOf ?? null } : null,
@@ -587,6 +662,8 @@ export const reviewPreview = companyQuery({
         warnings: problems.filter((p) => p.severity === "warning").map((p) => p.message),
         impact: await impactLines(ctx, { service, liveName: live?.spec.name ?? null, spec: draft.spec, version: null }),
         ownPrices: (await ownPricesFor(ctx, ctx.companyId, service._id)).length,
+        /** What Dispatch and Recruiter find in the record for this draft, before it is sent or published. */
+        checks: (await specialistNotes(ctx, ctx.company, draft.spec)).map((note) => ({ agent: note.agent, status: note.status, title: note.title, detail: note.detail, suggestion: note.suggestion ?? null })),
       },
       live: live ? { version: live.version } : null,
       forms,
@@ -630,6 +707,25 @@ export async function publishServiceDraft(
   await recordEvent(ctx, { companyId: ctx.companyId, type: "service.approved", actor: byMember(ctx), subject: { table: "serviceChanges", id: change._id }, data: { version, ...(args.via === "chat" ? { inChat: true } : { inWorkspace: true }) } });
   const result = await publishOrSchedule(ctx, (await ctx.db.get(change._id))!);
   return { state: result.state, version, changeId };
+}
+
+/**
+ * Stops offering a service a launch published, when the Owner takes that launch back. The same archive as the one they
+ * review themselves: visits already booked keep it, and it can be restored.
+ */
+export async function archiveFromLaunch(ctx: WriteCtx, serviceId: Id<"services">): Promise<boolean> {
+  if (!isOwner(ctx.role)) throw userError("Only the Owner archives a service.", "not_allowed");
+  const service = await ownedService(ctx, ctx.companyId, serviceId);
+  if (service.status !== "active" || !service.publishedVersionId) return false;
+  const now = Date.now();
+  const hash = changeHash({ kind: "archive", versionHash: null, fromVersion: service.publishedVersion ?? null, effectiveAt: null, serviceId: service._id });
+  const changeId = await ctx.db.insert("serviceChanges", {
+    companyId: ctx.companyId, serviceId: service._id, kind: "archive", state: "approved", versionId: service.publishedVersionId, version: service.publishedVersion, fromVersion: service.publishedVersion, hash,
+    title: `Archive ${service.name}`, reason: "You took back what your setup published.", evidence: [], agentNotes: [], impact: ["New quotes and visits can no longer choose this service.", "Visits already booked keep it."],
+    customerNotice: { required: false, note: "" }, contractReview: { required: false, note: "" }, submittedBy: byMember(ctx), submittedAt: now, approval: { by: ctx.member._id, at: now, hash }, updatedAt: now,
+  });
+  await applyChange(ctx, (await ctx.db.get(changeId))!, byMember(ctx), ctx.member._id);
+  return true;
 }
 
 /** Asks to stop offering a live service. Visits already booked keep it; new ones cannot choose it. */
@@ -791,13 +887,26 @@ async function syncChecklist(ctx: MutationCtx, companyId: Id<"companies">, spec:
   const items = spec.included.map((item) => ({ label: item.label, ...(item.section ? { section: item.section } : {}), requiresPhoto: item.requiresPhoto }));
   // Filed under the service itself, never its name (P3-038).
   const key = serviceTemplateKey(ownKey);
-  const latest = await ctx.db
-    .query("checklistTemplates")
-    .withIndex("by_company_service_version", (q) => q.eq("companyId", companyId).eq("serviceKey", key))
-    .order("desc")
-    .first();
-  if (latest && latest.retiredAt === undefined && canonical(latest.items) === canonical(items)) return;
-  await ctx.db.insert("checklistTemplates", { companyId, serviceKey: key, serviceType: spec.name, version: (latest?.version ?? 0) + 1, items, createdBy: memberId, createdAt: Date.now() });
+  const latest = await newest(ctx, companyId, key);
+  // What the service itself last put here. While its scope stays the same, a checklist edited in Dispatch since then
+  // stands: publishing a new price is not a reason to undo someone's checklist.
+  let published = latest;
+  for (let version = latest?.version ?? 0; published?.edited && version > 1; version -= 1) {
+    published = await ctx.db
+      .query("checklistTemplates")
+      .withIndex("by_company_service_version", (q) => q.eq("companyId", companyId).eq("serviceKey", key).eq("version", version - 1))
+      .first();
+  }
+  const plain = (rows: Doc<"checklistTemplates">["items"]) => canonical(rows.map(({ label, section, requiresPhoto }) => ({ label, ...(section ? { section } : {}), requiresPhoto })));
+  // The same goes for one somebody stopped using: only a new scope starts a checklist again.
+  if (latest && ((published && !published.edited && plain(published.items) === canonical(items)) || plain(latest.items) === canonical(items))) return;
+  // An area that asked for its own photos or confirmation still does, wherever the new scope has it by the same name.
+  const areas = rulesFor(latest?.areas, items.map((item) => item.section));
+  const ruled = items.map((item) => {
+    const area = areas.find((row) => row.name.trim().toLowerCase() === item.section?.trim().toLowerCase());
+    return area ? { ...item, areaId: area.id } : item;
+  });
+  await ctx.db.insert("checklistTemplates", { companyId, serviceKey: key, serviceType: spec.name, version: (latest?.version ?? 0) + 1, items: ruled, ...(areas.length ? { areas } : {}), createdBy: memberId, createdAt: Date.now() });
 }
 
 /** The scheduler's half of a scheduled change. It checks everything again; if anything moved, nothing goes live and the Owner is told. */
@@ -973,51 +1082,25 @@ function checkCosts(c: Doc<"pricingProfiles">["costs"]): Doc<"pricingProfiles">[
 
 // ── Moving services out of Settings ─────────────────────────────────────────────────────────────────
 
-/**
- * Copies the services kept under Settings into this catalog, once. Each becomes version 1, live, with the
- * same key, so visits that name it still find it. Settings' copy is left as it was, as a record.
- */
-export const migrateFromSettings = ownerMutation({
-  fullPlan: true,
-  args: {},
-  handler: async (ctx) => migrate(ctx, ctx.company, byMember(ctx)),
-});
+/** Companies looked at in one go. */
+const MOVES = 200;
 
-export const migrateCompany = internalMutation({
-  args: { companyId: v.id("companies") },
-  handler: async (ctx, args) => {
-    const company = await ctx.db.get(args.companyId);
-    if (!company) return { migrated: 0 };
-    return migrate(ctx, company, { kind: "system" });
+/** Every company whose old Settings list hasn't been copied here yet, each in its own step so one that fails holds up no other. */
+export const moveOldLists = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("companies")
+      .withIndex("by_services_moved", (q) => q.eq("servicesMigratedAt", undefined))
+      .take(MOVES);
+    for (const company of waiting) await ctx.scheduler.runAfter(0, internal.services.moveOldListOf, { companyId: company._id });
   },
 });
 
-export async function migrate(ctx: MutationCtx, company: Doc<"companies">, actor: Actor): Promise<{ migrated: number }> {
-  if (company.servicesMigratedAt !== undefined) return { migrated: 0 };
-  const legacy = businessSettingsOf(company).services;
-  const now = Date.now();
-  let migrated = 0;
-  for (const old of legacy) {
-    const existing = await ctx.db
-      .query("services")
-      .withIndex("by_company_key", (q) => q.eq("companyId", company._id).eq("key", old.id))
-      .first();
-    if (existing) continue;
-    const base = blankSpec("residential");
-    const spec = normalizeSpec({
-      ...base,
-      name: old.name,
-      summary: old.scope,
-      pricing: old.startingPriceCents === undefined ? { method: "custom_quote", fromCents: null, laborMinutes: old.durationMinutes * old.defaultCrew } : { method: "fixed", amountCents: old.startingPriceCents, laborMinutes: old.durationMinutes * old.defaultCrew },
-      team: { ...base.team, crewSize: old.defaultCrew, maxCrew: Math.max(old.defaultCrew, base.team.maxCrew), skills: old.skills, maxVisitMinutes: Math.max(old.durationMinutes, base.team.maxVisitMinutes) },
-    });
-    const status = old.status === "archived" ? "archived" : "active";
-    const serviceId = await ctx.db.insert("services", { companyId: company._id, key: old.id, name: spec.name, category: spec.category, status, latestVersion: 1, origin: "settings", createdBy: actor, createdAt: now, updatedAt: now });
-    const versionId = await ctx.db.insert("serviceVersions", { companyId: company._id, serviceId, version: 1, spec, hash: specHash(spec), source: "settings", note: "Copied from Settings › Services & pricing", author: actor, createdAt: now });
-    await ctx.db.patch(serviceId, { publishedVersion: 1, publishedVersionId: versionId, publishedAt: now });
-    migrated += 1;
-  }
-  await ctx.db.patch(company._id, { servicesMigratedAt: now });
-  await recordEvent(ctx, { companyId: company._id, type: "service.migrated", actor, subject: { table: "companies", id: company._id }, data: { services: migrated } });
-  return { migrated };
-}
+export const moveOldListOf = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    return company ? await moveOldList(ctx, company, { kind: "system" }) : { moved: 0 };
+  },
+});

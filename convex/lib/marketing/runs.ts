@@ -23,7 +23,9 @@ export const DAILY_RUN_CAP = 20;
 export const DRAFT_STEPS = ["Read your records and setup", "Write the offer and message", "Write the ads for the channel", "Check claims, limits and destination", "Save a new version for you to review"] as const;
 export const PLAN_STEPS = ["Read your records and setup", "Plan the month's posts", "Check claims and media", "Save the plan for you to review"] as const;
 
-export const NO_WRITER = "Marketing's writer isn't connected on this deployment, so it can't draft. You can still fill in every stage yourself. Nothing was charged.";
+export const CREATIVE_STEPS = ["Read the brief and your records", "Write the openings and words", "Check claims, offer and openings", "Save a new version of each ad"] as const;
+
+export const NO_WRITER = "Marketing's writer isn't connected right now, so it can't draft. You can still fill in every stage yourself. Nothing was charged.";
 
 export const waitingSteps = (labels: readonly string[], at: number): Step[] => labels.map((label) => ({ label, state: "waiting" as const, at }));
 
@@ -37,7 +39,7 @@ async function underDailyCap(ctx: MutationCtx, companyId: Id<"companies">, now: 
     .query("marketingRuns")
     .withIndex("by_company_queued", (q) => q.eq("companyId", companyId).gte("queuedAt", now - DAY))
     .take(200);
-  const billed = recent.filter((r) => r.kind === "campaign_draft" || r.kind === "content_plan");
+  const billed = recent.filter((r) => r.kind === "campaign_draft" || r.kind === "content_plan" || r.kind === "creative_set");
   if (billed.length >= DAILY_RUN_CAP) throw userError(`Marketing has drafted ${DAILY_RUN_CAP} times in the last day, its daily limit. Try again tomorrow, or edit the stages yourself.`, "limit");
 }
 
@@ -185,5 +187,31 @@ export async function startContentPlan(
   await ctx.db.patch(runId, { executionId: opened.executionId });
   await ctx.scheduler.runAfter(0, internal.marketingWork.runPlan, { runId });
   await recordEvent(ctx, { companyId: input.company._id, type: "marketing.plan_requested", actor: input.actor, subject: { table: "marketingRuns", id: runId }, data: { month: input.month, origin: input.origin } });
+  return { runId, state: "queued", message: null, repeated: false };
+}
+
+/** New words for the ads of a creative set. One open run per set: asking twice finds it. */
+export async function startCreativeWords(
+  ctx: MutationCtx,
+  input: { company: Doc<"companies">; member: Doc<"members">; actor: Actor; set: Doc<"marketingCreativeSets">; itemIds: Id<"marketingCreativeItems">[]; request?: string },
+): Promise<Started> {
+  requireAgent(input.company);
+  if (!drafterConfigured()) throw userError("Marketing's writer isn't connected here. You can still write every word yourself, or use another opening. Nothing was charged.");
+  const { set } = input;
+  const open = set.runId ? await ctx.db.get(set.runId) : null;
+  if (open && (open.state === "queued" || open.state === "running")) return { runId: open._id, state: "queued", message: null, repeated: true };
+  const now = Date.now();
+  await underDailyCap(ctx, set.companyId, now);
+  const request = (input.request ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
+  const runId = await ctx.db.insert("marketingRuns", { companyId: set.companyId, kind: "creative_set", key: `creative:${set._id}:${now}`, state: "queued", steps: waitingSteps(CREATIVE_STEPS, now), creative: { setId: set._id, itemIds: input.itemIds }, ...(request ? { request } : {}), origin: "member", requestedBy: input.member._id, attempts: 0, queuedAt: now });
+  await ctx.db.patch(set._id, { runId });
+  const opened = await openExecution(ctx, { company: input.company, key: `marketing:run:${runId}`, agent: "marketing", task: "campaign_generation", units: 1, autonomous: false, memberId: input.member._id, source: { table: "marketingRuns", id: runId }, origin: "member", link: { label: set.name, path: `/app/agents/marketing/content-creative?view=sets&set=${set._id}` } });
+  if (!opened.ok) {
+    await ctx.db.patch(runId, { state: "blocked", error: opened.message.slice(0, 300), finishedAt: now });
+    return { runId, state: "blocked", message: opened.message, repeated: false };
+  }
+  await ctx.db.patch(runId, { executionId: opened.executionId });
+  await ctx.scheduler.runAfter(0, internal.marketingWork.runCreative, { runId });
+  await recordEvent(ctx, { companyId: set.companyId, type: "marketing.creative_words_requested", actor: input.actor, subject: { table: "marketingCreativeSets", id: set._id }, data: { run: runId, ads: input.itemIds.length } });
   return { runId, state: "queued", message: null, repeated: false };
 }

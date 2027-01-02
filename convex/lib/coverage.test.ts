@@ -71,7 +71,7 @@ describe("coverage: bulk ZIP entry", () => {
 });
 
 describe("coverage: owner overrides and every booking path", () => {
-  const settings = (patch: Partial<BusinessSettings> = {}): BusinessSettings => ({ serviceAreas: ["78701"], excludedAreas: [], radii: [], hours: [], services: [], ...patch });
+  const settings = (patch: Partial<BusinessSettings> = {}): BusinessSettings => ({ serviceAreas: ["78701"], excludedAreas: [], radii: [], hours: [], ...patch });
   const property = (postalCode: string, override?: { postalCode: string; line1: string; revokedAt?: number }) => ({
     address: { line1: "10 Main St", postalCode },
     ...(override ? { coverageOverride: { by: "m" as never, role: "owner" as const, at: 1, reason: "Long-time client", coverageWas: "x", ...override } } : {}),

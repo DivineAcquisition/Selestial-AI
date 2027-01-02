@@ -27,7 +27,7 @@ export function ImportStep() {
 
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">
-      <StepHeading eyebrow="Step 5 of 6" title="Import" lead="Selestial writes your records in the background: customers first, then properties, your team, recurring services, bookings, service history and opening balances. You can leave this page; it keeps going." />
+      <StepHeading eyebrow="Step 5 of 6" title="Import" lead="Selestial writes your records in the background: clients first, then properties, your team, recurring services, bookings, service history and opening balances. You can leave this page; it keeps going." />
 
       <div className="grid gap-2 rounded-2xl border border-border bg-muted/20 p-4 text-xs text-muted-foreground">
         <p className="flex items-center gap-2 text-sm font-semibold text-strong">

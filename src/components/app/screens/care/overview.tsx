@@ -74,8 +74,8 @@ export function CareOverviewScreen() {
         <OperationsBriefing lines={h.lines} next={h.next} />
 
         {overview.unread ? (
-          <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+          <p className="flex items-start gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
             {plural(overview.unread.count, "client message")} {overview.unread.count === 1 ? "is" : "are"} kept and not yet read{overview.agent.paused ? " because Care is paused" : ""}. The oldest arrived {now ? whenLabel(overview.unread.oldest, now, timezone) : ""}; each is in the client’s conversation.
           </p>
         ) : null}

@@ -20,6 +20,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { RECRUITING_PURPOSES } from "../messagingBilling/classify";
 import { replyDomain } from "../sales/replyAddress";
 import { emailProvider } from "./provider";
+import { audienceOf, publicName } from "../messaging/identity";
 import { addressOf, displayName, domainOf, isVerifiedFrom, mockSending, verifiedDomains } from "./senders";
 import type { EmailTeam, EmailWorkflow } from "./managedSchema";
 
@@ -32,7 +33,7 @@ export const DEFAULT_DAILY_LIMIT = 500;
 /** Characters that can't be confused with each other when read aloud or in a small font. */
 const SUFFIX_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 /** Words no company's address may start with: they would read as Selestial, a mail system, or a role. */
-const RESERVED = new Set(["selestial", "admin", "administrator", "support", "help", "billing", "security", "abuse", "postmaster", "hostmaster", "webmaster", "noreply", "no-reply", "mailer-daemon", "root", "info", "notify", "notifications", "team", "hiring", "sales", "mail", "test", "staff", "legal", "privacy"]);
+const RESERVED = new Set(["selestial", "hello", "contact", "admin", "administrator", "support", "help", "billing", "security", "abuse", "postmaster", "hostmaster", "webmaster", "noreply", "no-reply", "mailer-daemon", "root", "info", "notify", "notifications", "team", "hiring", "sales", "mail", "test", "staff", "legal", "privacy"]);
 
 export const TEAM_DEFAULT_LABEL: Record<EmailTeam, string> = { hiring: "Hiring Team", team: "Team" };
 
@@ -47,19 +48,19 @@ export function managedDomain(): string | null {
   return mock ? "mail.selestial.test" : null;
 }
 
-/** The first part of an address, from a company's name: lower case, letters, digits and single hyphens, at most 20 characters. */
-export function nameSlug(name: string): string {
+/** The first part of an address, from a company's name: lower case, letters, digits and single hyphens, at most `max` characters. */
+export function nameSlug(name: string, max = 20): string {
   const ascii = name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
   let slug = ascii.replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   slug = slug.replace(/-(llc|inc|co|corp|ltd)$/g, "");
-  if (slug.length > 20) slug = slug.slice(0, 20).replace(/-[^-]*$/, "") || slug.slice(0, 20);
+  if (slug.length > max) slug = slug.slice(0, max).replace(/-[^-]*$/, "") || slug.slice(0, max);
   slug = slug.replace(/-+$/g, "");
   const first = slug.split("-")[0];
-  if (!slug || RESERVED.has(slug) || RESERVED.has(first)) slug = `co-${slug || "company"}`.slice(0, 20).replace(/-+$/g, "");
+  if (!slug || RESERVED.has(slug) || RESERVED.has(first)) slug = `co-${slug || "company"}`.slice(0, max).replace(/-+$/g, "");
   return slug;
 }
 
-function suffix(length = 4): string {
+export function suffix(length = 4): string {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => SUFFIX_ALPHABET[byte % SUFFIX_ALPHABET.length]).join("");
@@ -120,7 +121,7 @@ export async function managedSenderOf(ctx: Ctx, companyId: Id<"companies">, team
     .query("emailSenders")
     .withIndex("by_company", (q) => q.eq("companyId", companyId).eq("team", team))
     .take(20);
-  return rows.find((row) => row.source === "managed" && row.status === "active") ?? null;
+  return rows.find((row) => row.source === "managed" && row.status === "active" && row.purpose === undefined) ?? null;
 }
 
 /**
@@ -377,7 +378,7 @@ export async function resolveManagedFrom(ctx: MutationCtx, message: Message, inp
     }
   }
   sender ??= await ensureManagedSender(ctx, company, team);
-  if (!sender) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't set up on this deployment, so this email is waiting." };
+  if (!sender) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't set up yet, so this email is waiting." };
   // A conversation keeps the address it started from (a custom domain added later only applies to new conversations).
   if (thread?.sentFrom && thread.sentFrom !== sender.address) {
     const earlier = await ctx.db
@@ -392,7 +393,9 @@ export async function resolveManagedFrom(ctx: MutationCtx, message: Message, inp
     }
   }
   const label = settings.labels?.[team];
-  const from = `"${fromNameFor(company.name, label, team)}" <${sender.address}>`;
+  // A customer sees the business's public name here too, as in the words beneath it (lib/messaging/identity.ts).
+  const known = audienceOf(message) === "customer" ? await publicName(ctx, company) : company.name;
+  const from = `"${fromNameFor(known, label, team)}" <${sender.address}>`;
   // The managed domain must be one this deployment really sends from; a custom domain was checked as verified above.
   if (!customDomain && !isVerifiedFrom(from)) return { kind: "wait", code: "not_ready", words: "Selestial's business email domain isn't verified on this deployment, so this email is waiting." };
   // Replies come back into Selestial through the conversation's own address, unless the Owner chose their own
@@ -443,16 +446,16 @@ export async function emailStatus(ctx: Ctx, company: Doc<"companies">): Promise<
     if (sender && (sender.status !== "active" || domain?.status !== "verified")) sender = null;
     sender ??= await managedSenderOf(ctx, company._id, team);
     if (!sender) return null;
-    const fromName = fromNameFor(company.name, settings.labels?.[team], team);
+    const fromName = fromNameFor(team === "team" ? await publicName(ctx, company) : company.name, settings.labels?.[team], team);
     return { team, address: sender.address, fromName, from: `"${fromName}" <${sender.address}>`, source: sender.source, customDomain: sender.source === "custom" ? (domain?.domain ?? null) : null };
   };
   const hiring = await identity("hiring");
   const team = await identity("team");
   const out = { hiring, team, ...base };
   if (settings.restriction) return { state: "paused", why: settings.restriction.kind === "suspended" ? `Paused by Selestial: ${settings.restriction.reason}` : `Paused to protect delivery: ${settings.restriction.reason}`, ...out };
-  if (!emailProvider()) return { state: "waiting", why: "Selestial's email service isn't connected on this deployment yet.", ...out };
-  if (!managedDomain() || !hiring || !team) return { state: "waiting", why: "Selestial's business email domain isn't set up on this deployment yet.", ...out };
+  if (!emailProvider()) return { state: "waiting", why: "Selestial's email service isn't connected yet.", ...out };
+  if (!managedDomain() || !hiring || !team) return { state: "waiting", why: "Selestial's business email domain isn't set up yet.", ...out };
   if (hiring.source === "managed" && !isVerifiedFrom(hiring.from)) return { state: "waiting", why: "Selestial's business email domain isn't verified yet.", ...out };
-  if (settings.replies === "selestial" ? !replyDomain() : !addressOf(settings.businessReplyTo)) return { state: "waiting", why: settings.replies === "selestial" ? "Replies can't come back into Selestial on this deployment yet." : "Choose the address replies should go to.", ...out };
+  if (settings.replies === "selestial" ? !replyDomain() : !addressOf(settings.businessReplyTo)) return { state: "waiting", why: settings.replies === "selestial" ? "Replies can't come back into Selestial yet." : "Choose the address replies should go to.", ...out };
   return { state: "ready", why: null, ...out };
 }

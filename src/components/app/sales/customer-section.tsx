@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompany } from "@/components/app/company";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
@@ -10,6 +11,7 @@ import { MapPin, Plus, Search, TriangleAlert, User, X } from "@/components/icons
 import { Button } from "@/components/ui/button";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
 import { money } from "@/lib/app/format";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -98,7 +100,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
     return (
       <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-medium text-strong">New customer</p>
+          <p className="text-sm font-medium text-strong">New client</p>
           <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
             Back to search
           </Button>
@@ -115,8 +117,8 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
           </Field>
         </div>
         {possible && possible.length ? (
-          <div role="status" className="rounded-lg border border-warning/30 bg-warning/8 p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-medium text-warning-foreground">
+          <div role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium text-strong">
               <TriangleAlert aria-hidden className="size-4" /> Possibly already a customer
             </p>
             <ul className="mt-2 grid gap-1.5">
@@ -126,7 +128,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
                     <span className="font-medium text-strong">{match.name}</span> <span className="text-xs text-muted-foreground">({match.why})</span>
                   </span>
                   <Button size="sm" variant="outline" onClick={() => onPick(match.customerId, null)}>
-                    Use this customer
+                    Use this client
                   </Button>
                 </li>
               ))}
@@ -135,7 +137,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
         ) : null}
         <AddressInputs value={address} onChange={setAddress} />
         {dupes ? (
-          <div role="alert" className="rounded-lg border border-warning/30 bg-warning/8 p-3 text-sm text-strong">
+          <div role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
             {dupes.map((d) => d.name).join(", ")} has the same {dupes[0]?.why}. Choose them above, or confirm this is a different customer.
             <div className="mt-2">
               <Button size="sm" onClick={() => create(true)} disabled={busy}>
@@ -147,7 +149,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
         <FormError message={error} />
         <div>
           <Button onClick={() => create(false)} disabled={busy || person.name.trim().length < 2}>
-            <Plus aria-hidden className="size-4" /> Add customer
+            <Plus aria-hidden className="size-4" /> Add client
           </Button>
         </div>
       </div>
@@ -158,7 +160,7 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
         <label className="relative min-w-60 flex-1">
-          <span className="sr-only">Search customers by name, email, phone or address</span>
+          <span className="sr-only">Search clients by name, email, phone or address</span>
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input className={fieldClass("pl-9")} placeholder="Search by name, email, phone or address" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         </label>
@@ -166,15 +168,15 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
           <Plus aria-hidden className="size-4" /> Quick add
         </Button>
       </div>
-      {results && results.length === 0 ? <p className="text-sm text-muted-foreground">No customer matches “{query}”. Use Quick add.</p> : null}
+      {results && results.length === 0 ? <p className="text-sm text-muted-foreground">No client matches “{query}”. Use Quick add.</p> : null}
       {results && results.length ? (
-        <ul className="grid gap-2" aria-label="Matching customers">
+        <ul className="grid gap-2" aria-label="Matching clients">
           {results.map((customer) => (
-            <li key={customer._id} className="rounded-xl border border-border bg-card p-3">
+            <li key={customer._id} className="rounded-xl white-box p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-strong">{customer.name}</p>
-                  <p className="text-xs text-muted-foreground">{[customer.email, customer.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
+                  <p className="text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No contact details"}</p>
                 </div>
                 {customer.properties.length === 0 ? (
                   <Button size="sm" variant="outline" onClick={() => onPick(customer._id, null)}>
@@ -215,6 +217,7 @@ function NewAddressCoverage({ config, address, canOverride }: { config: Coverage
 const VISIT_WORDS: Record<string, string> = { scheduled: "Scheduled", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
 
 export function CustomerSection({ n, data, working, update, setBody, done, companyId, booking }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies">; booking?: PlaceBooking | null }) {
+  const { timezone } = useCompany();
   const draftId = data.draft._id;
   const customer = data.customer && data.customer._id === working.customerId ? data.customer : null;
   const context = useQuery(api.sales.customerContext, working.customerId ? { companyId, customerId: working.customerId } : "skip");
@@ -239,10 +242,10 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
               </span>
               <div>
                 <p className="text-sm font-semibold text-strong">{customer.name}</p>
-                <p className="text-xs text-muted-foreground">{[customer.email, customer.phone].filter(Boolean).join(" · ") || "No email or phone yet"}</p>
+                <p className="text-xs text-muted-foreground">{[customer.email, phoneWords(customer.phone)].filter(Boolean).join(" · ") || "No email or phone yet"}</p>
                 {context ? (
                   <p className="mt-1 flex flex-wrap gap-1.5">
-                    {context.visits.length ? <Chip>{context.visits.length === 6 ? "6+" : context.visits.length} past visit{context.visits.length === 1 ? "" : "s"}</Chip> : <Chip tone="brand">New customer</Chip>}
+                    {context.visits.length ? <Chip>{context.visits.length === 6 ? "6+" : context.visits.length} past visit{context.visits.length === 1 ? "" : "s"}</Chip> : <Chip tone="brand">New client</Chip>}
                     {context.plans.some((p) => p.status === "active") ? <Chip tone="success">Recurring plan active</Chip> : null}
                     {context.quotes.some((q) => q.status === "saved" || q.status === "sent") ? <Chip tone="warning">Open quote</Chip> : null}
                   </p>
@@ -260,7 +263,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                 {context.visits.map((visit) => (
                   <li key={visit._id} className="flex justify-between gap-2 text-xs">
                     <span className="text-strong">
-                      {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" })}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
                       {visit.priceCents !== null ? money(visit.priceCents) : ""} {VISIT_WORDS[visit.status] ?? visit.status}

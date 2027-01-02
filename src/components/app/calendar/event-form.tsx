@@ -259,7 +259,7 @@ export function EventForm({ kind, existing, day, moveTo, onDone }: { kind: Event
         </div>
       ) : null}
       {check?.ready && check.warnings.length > 0 ? (
-        <div className="grid gap-1 rounded-xl border border-warning/50 bg-warning/10 p-3 text-sm text-warning-foreground">
+        <div className="grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
           {check.warnings.map((words) => (
             <p key={words} className="flex items-start gap-1.5">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

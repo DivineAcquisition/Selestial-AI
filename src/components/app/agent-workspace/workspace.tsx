@@ -7,37 +7,44 @@
  */
 import { useQuery } from "convex/react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { ArrowLeft, ArrowUp, ChatIcon, HistoryIcon, ListChecks, Settings2 } from "@/components/icons";
+import { ArrowLeft, ArrowUp, ChatIcon } from "@/components/icons";
 import { LiveStatus } from "@/components/motion/live";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { chatLink } from "@/lib/app/chat/links";
 import { linkTo } from "@/lib/app/navigation-helpers";
-import { recordHref } from "@/lib/app/record-link";
 import { useOnline } from "@/lib/app/use-online";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Agent } from "../../../../convex/lib/statuses";
 import { ACTIVITY_WORDS, AgentOrb } from "../agent-chat/orb";
-import { BriefingReturn } from "../agent-operations/layout";
+import { CareHome } from "../agent-home/care";
+import { DispatchHome } from "../agent-home/dispatch";
+import { AgentFrame, HomeNotice, type Frame } from "../agent-home/frame";
+import { MarketingAgentHome } from "../agent-home/marketing";
+import { ProspectorAgentHome } from "../agent-home/prospector";
+import { QualityHome } from "../agent-home/quality";
+import { RetentionAgentHome } from "../agent-home/retention";
+import { SalesAgentHome } from "../agent-home/sales";
+import { BriefingReturn, defaultTools, MoreMenu } from "../agent-operations/layout";
 import { controlsHref } from "../agent-operations/views";
-import { AgentFacts, AgentProfileHeader } from "../agent-profile";
 import { ChatBoundary } from "../chat/boundary";
 import { useChat } from "../chat/chat-context";
 import { MovedChat } from "../chat/hub/screens";
-import { useCompany } from "../company";
+import { mayDo, useCompany } from "../company";
+import { PRESS } from "../glass";
 import { Modal } from "../modal";
-import { NewInquiryButton } from "../screens/sales-agent/new-inquiry";
-import { ViewWorkflows } from "../workflows/view-workflows";
-import { RecruiterBrief } from "./briefing";
+import { workflowsOf } from "../workflows/view-workflows";
+import { RecruiterHome } from "../screens/recruiter/home";
 import { domains } from "./domains";
 
 const ChooseApplication = lazy(() => import("./application").then((m) => ({ default: m.ChooseApplication })));
-type Released = Exclude<Agent, "prospector">;
+
+/** Every agent's Home, one layout (agent-home/frame.tsx). */
+const HOMES: Record<Exclude<Agent, "recruiter">, () => ReactNode> = { sales: SalesAgentHome, marketing: MarketingAgentHome, prospector: ProspectorAgentHome, dispatch: DispatchHome, quality: QualityHome, "customer-care": CareHome, retention: RetentionAgentHome };
 
 function watchAnchor(notify: () => void) {
   window.addEventListener("hashchange", notify);
@@ -48,11 +55,11 @@ function watchAnchor(notify: () => void) {
   };
 }
 
-export default function AgentWorkspace({ agent, children }: { agent: Released; children: ReactNode }) {
+export default function AgentWorkspace({ agent, children }: { agent: Agent; children: ReactNode }) {
   const params = useSearchParams();
   const thread = params.get("thread");
   const root = linkTo(agent)!;
-  const records = params.get("work") === "records" && agent !== "recruiter";
+  const records = params.get("work") === "records" && agent in domains;
   // Existing bookmarks with a filter or an overview anchor still land on the operational screen.
   const anchor = useSyncExternalStore(
     watchAnchor,
@@ -71,11 +78,11 @@ export default function AgentWorkspace({ agent, children }: { agent: Released; c
 }
 
 /** Looks like the place to write because it leads to it: one press opens Chat with this agent addressed. */
-function AskBox({ agent, name, waiting, blocked }: { agent: Released; name: string; waiting: boolean; blocked: string | null }) {
+function AskBox({ agent, name, waiting, blocked }: { agent: Agent; name: string; waiting: boolean; blocked: string | null }) {
   const { hrefFor } = useChat();
-  if (blocked) return <p className="rounded-2xl border border-(--glass-line) bg-card px-4 py-3.5 text-left text-sm text-muted-foreground">{blocked} You can still read earlier conversations in Chat.</p>;
+  if (blocked) return <p className="rounded-2xl border border-dashed border-border px-4 py-3.5 text-left text-sm text-muted-foreground">{blocked} You can still read earlier conversations in Chat.</p>;
   return (
-    <Link href={hrefFor({ to: agent })} data-ask-agent={agent} className="group flex min-h-14 w-full items-center gap-3 rounded-[1.375rem] border border-(--glass-line) bg-card py-2 pr-2 pl-4 text-left shadow-(--glass-lift) hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={hrefFor({ to: agent })} data-ask-agent={agent} className={cn("group flex min-h-14 w-full items-center gap-3 rounded-full py-2 pr-2 pl-5 text-left", PRESS)}>
       <ChatIcon className="size-[18px] shrink-0 text-brand-600" aria-hidden />
       <span className="min-w-0 flex-1 text-base text-muted-foreground group-hover:text-strong">{waiting ? `Finish your message to ${name}` : `Message ${name}`}</span>
       <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-state-selected text-state-selected-ink" aria-hidden>
@@ -85,10 +92,10 @@ function AskBox({ agent, name, waiting, blocked }: { agent: Released; name: stri
   );
 }
 
-function Desk({ agent, root, records }: { records: boolean; agent: Released; root: string }) {
-  const { companyId, role } = useCompany();
+function Desk({ agent, root, records }: { records: boolean; agent: Agent; root: string }) {
+  const company = useCompany();
+  const { companyId, role } = company;
   const online = useOnline();
-  const router = useRouter();
   const { openChat, drafts } = useChat();
   const operations = root + "?view=operations";
   const agents = useQuery(api.agentChat.agents, { companyId, agent });
@@ -116,11 +123,8 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
     setChoosing(false);
     openChat({ to: agent, text });
   };
-  const Domain = agent === "recruiter" ? null : domains[agent];
+  const Domain = agent in domains ? domains[agent as keyof typeof domains] : null;
   const composer = <AskBox agent={agent} name={info.name} waiting={drafts.waiting(`new:${agent}`)} blocked={info.available ? null : info.why} />;
-  const props = { agent, activity: info.activity, composer, ask, create: () => setChoosing(true), operations };
-  // Sales and Marketing open on their own headline (screens/sales-agent/home.tsx, marketing/home.tsx), with the same status and buttons beside it.
-  const ownHome = !records && (agent === "sales" || agent === "marketing");
   const state = (
     <span role="status">
       <LiveStatus value={status}>
@@ -141,74 +145,44 @@ function Desk({ agent, root, records }: { records: boolean; agent: Released; roo
       </LiveStatus>
     </span>
   );
-  const controls = (
-    <>
-      <ViewWorkflows agent={agent} variant="ghost" />
-      <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
-        <ListChecks aria-hidden />
-        <span className="hidden sm:inline">Operations</span>
-      </Button>
-      <Button size="sm" variant="ghost" aria-label={info.unread ? "Conversations, something new" : "Conversations"} title="Conversations" render={<Link href={chatLink({ kind: "history", to: agent })} />}>
-        <HistoryIcon aria-hidden />
-        <span className="hidden sm:inline">Conversations</span>
-        {info.unread && <span className="text-xs text-brand-300">New</span>}
-      </Button>
-      <Button size="icon-sm" variant="ghost" aria-label="Agent controls" title="Agent controls" render={<Link href={controlsHref(root)} />}>
-        <Settings2 aria-hidden />
-      </Button>
-    </>
-  );
+  const earlier = chatLink({ kind: "history", to: agent });
+  const tools = [
+    ...defaultTools(agent, root, role),
+    { label: "Everything, in full", href: operations },
+    ...(mayDo(company, "view") ? [{ label: "Workflows", href: workflowsOf(agent) }] : []),
+    { label: "Earlier chats", href: earlier },
+    { label: "Controls", href: controlsHref(root) },
+  ];
+  // Asking first is a choice the Owner made, not a problem: the word beside the name is enough.
+  const stopped = info.why ?? (readiness && readiness.status !== "ready" && readiness.status !== "limited" ? readiness.headline : null);
+  const notice = !online ? (
+    <HomeNotice>Offline. What you see may be out of date.</HomeNotice>
+  ) : stopped ? (
+    <HomeNotice href={controlsHref(root)} press="Review controls">{stopped}</HomeNotice>
+  ) : null;
+  const frame: Frame = { agent, name: info.name, root, state, responsibility: info.responsibility, notice, tools, composer, ask, unread: info.unread ? earlier : null, operations };
+  const Home = agent === "recruiter" ? null : HOMES[agent];
   return (
     <div className="@container/desk min-w-0">
-      {ownHome ? null : records ? (
-        <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-          <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
-            <ArrowLeft aria-hidden className="size-4" />
-            <AgentOrb agent={agent} activity={info.activity} size="sm" />
-            {info.name}
-          </Link>
-          {state}
-          <div className="ml-auto flex items-center gap-1">{controls}</div>
-        </header>
-      ) : (
-        <AgentProfileHeader agent={agent} title={info.name} heading="p" lead={info.responsibility} status={state} actions={controls}>
-          <AgentFacts agent={agent} />
-        </AgentProfileHeader>
-      )}
-      {!online && (
-        <p role="status" className="p-2 text-sm">
-          Offline. What you see may be out of date.
-        </p>
-      )}
-      {info.why || (readiness && readiness.status !== "ready") ? (
-        <p role="status" className="mt-2 rounded-lg bg-warning/10 p-3 text-sm">
-          {info.why || readiness?.headline}{" "}
-          <Link className="underline" href={controlsHref(root)}>
-            Review controls
-          </Link>
-        </p>
-      ) : null}
       {records && Domain ? (
-        <div className="mx-auto grid max-w-4xl gap-4 pt-4 [overflow-wrap:anywhere]">
-          {composer}
-          <Domain {...props} preview />
-        </div>
-      ) : Domain ? (
-        <Domain
-          {...props}
-          preview={false}
-          controls={
-            ownHome ? (
-              <>
-                {state}
-                <NewInquiryButton onCreated={(opportunity) => router.push(recordHref("opportunity", opportunity))} />
-                {controls}
-              </>
-            ) : undefined
-          }
-        />
+        <>
+          <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
+              <ArrowLeft aria-hidden className="size-4" />
+              <AgentOrb agent={agent} activity={info.activity} size="sm" />
+              {info.name}
+            </Link>
+            {state}
+            <MoreMenu name={info.name} items={[]} tools={tools} className="ml-auto" />
+          </header>
+          {notice}
+          <div className="mx-auto grid max-w-4xl gap-4 pt-4 [overflow-wrap:anywhere]">
+            {composer}
+            <Domain agent={agent} ask={ask} />
+          </div>
+        </>
       ) : (
-        <RecruiterBrief {...props} />
+        <AgentFrame.Provider value={frame}>{Home ? <Home /> : <RecruiterHome create={() => setChoosing(true)} />}</AgentFrame.Provider>
       )}
       <Modal open={choosing} onClose={() => setChoosing(false)} title="Create application">
         {choosing && (

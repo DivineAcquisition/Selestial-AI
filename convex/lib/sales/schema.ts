@@ -53,6 +53,14 @@ export const MILESTONES = [
 ] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
+/** Where a deal stands on the pipeline people see: finer than a stage, worked out in board.ts, never stored as the truth. */
+export const PLACES = ["new", "details", "walkthrough", "ready", "sent", "changes", "agreement", "startup", "won", "lost"] as const;
+export type Place = (typeof PLACES)[number];
+export const placeValidator = literals(PLACES);
+/** Where a person put a deal nothing on record decides, and how the deal stood then: once it moves on, this no longer counts. */
+export const placedValidator = v.object({ at: placeValidator, milestone: v.optional(literals(MILESTONES)), walkthrough: v.optional(v.union(v.literal("open"), v.literal("done"))) });
+export type Placed = typeof placedValidator.type;
+
 export const DRAFT_MODES = ["booking", "proposal"] as const;
 export type DraftMode = (typeof DRAFT_MODES)[number];
 export const BOOKING_KINDS = ["one_time", "recurring"] as const;
@@ -127,6 +135,7 @@ export const salesTables = {
     customerId: v.optional(v.id("customers")),
     stage: literals(STAGES),
     milestone: v.optional(literals(MILESTONES)),
+    placed: v.optional(placedValidator),
     ownerMemberId: v.optional(v.id("members")),
     nextAction: v.optional(v.string()),
     nextActionAt: v.optional(v.number()),
@@ -150,6 +159,8 @@ export const salesTables = {
     .index("by_followup_due", ["followUps", "nextActionAt"])
     .index("by_company_dedupe", ["companyId", "dedupeKey"])
     .index("by_stage_updated", ["stage", "updatedAt"])
+    // What Sales owes, longest overdue first, whatever else has moved since (convex/salesAgent.ts pickUp).
+    .index("by_next_due", ["nextBy", "nextActionAt"])
     .index("by_replyKey", ["replyKey"]),
 
   salesDrafts: defineTable({
@@ -290,6 +301,8 @@ export const salesTables = {
     createdAt: v.number(),
   })
     .index("by_company_day_status", ["companyId", "day", "status"])
+    // Live holds by when they start: both the office's check and the booking page's read them (lib/sales/capacity.ts, lib/booking/capacity.ts).
+    .index("by_company_status_start", ["companyId", "status", "startsAt"])
     .index("by_status_expires", ["status", "expiresAt"])
     .index("by_company_booking", ["companyId", "bookingId"]),
 
@@ -330,6 +343,8 @@ export const salesTables = {
     version: v.number(),
     /** The first date this version applies to. Visits before it keep the version they were made with. */
     effectiveFrom: v.string(),
+    /** The date its weeks are counted from, when that isn't its own first date: a change that keeps how often the crew comes keeps the weeks it comes on. */
+    anchorDate: v.optional(v.string()),
     cadence: cadenceValidator,
     arrivalMinute: v.number(),
     arrivalWindowMinutes: v.number(),

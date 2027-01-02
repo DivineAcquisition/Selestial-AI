@@ -23,7 +23,7 @@ const AT = Date.parse("2026-12-03T15:00:00Z");
 
 const base = { details: [], issues: [], checkedAt: null, stale: false, fix: null, guide: null, canCheck: false, noCheck: null, checking: false, unanswered: false, askedAt: null };
 const rows = [
-  { ...base, key: "email", label: "Email connection", tone: "problem", summary: "An inbox needs reconnecting. Agents can't read new mail there.", details: ["Gmail · hiring@alpha.example: Reconnect needed"], fix: { label: "Reconnect", href: "/app/settings/integrations?tool=gmail" }, noCheck: "An inbox that needs reconnecting can't be read until it is reconnected." },
+  { ...base, key: "email", label: "Email connection", tone: "problem", summary: "An inbox needs reconnecting. Agents can't read new mail there.", details: ["Gmail · hiring@alpha.example: Reconnect needed"], fix: { label: "Reconnect", href: "/app/settings/connected-apps?tool=gmail" }, noCheck: "An inbox that needs reconnecting can't be read until it is reconnected." },
   { ...base, key: "texting", label: "Phone and texting", tone: "working", summary: "Registration is in progress.", checkedAt: AT - 60_000, noCheck: "Selestial checks registrations in progress with the carriers every 30 minutes on its own." },
   { ...base, key: "apps", label: "Other connected apps", tone: "good", summary: "QuickBooks is connected.", checkedAt: AT, canCheck: true },
   { ...base, key: "billing", label: "Plan and billing", tone: "attention", summary: "Your plan is active.", details: ["Credits are running low."], canCheck: true, checkedAt: AT },
@@ -40,7 +40,7 @@ describe("Account health", () => {
     expect(html).toContain("Email connection");
     expect(html).toContain("Needs action");
     expect(html).toContain("Reconnect needed");
-    expect(html).toContain('href="/app/settings/integrations?tool=gmail"');
+    expect(html).toContain('href="/app/settings/connected-apps?tool=gmail"');
     // Something that can't be checked says why, instead of offering a button that does nothing.
     expect(html).toContain("can&#x27;t be read until it is reconnected");
     expect(html).toContain("every 30 minutes on its own");

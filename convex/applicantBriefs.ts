@@ -26,7 +26,7 @@ import { liveTaskByKey, openTask } from "./lib/taskState";
 import { setPermission } from "./lib/compliance/permissions";
 import { text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
-import { isActive } from "./lib/recruiter/applications";
+import { applicantsByEmail, currentApplicant, isActive } from "./lib/recruiter/applications";
 import { compareVersions, identityOf, joinUnits, mismatchWith, nameKey, type Identity } from "./lib/recruiter/brief";
 import { changeBriefFor, MAX_FILES_PER_IMPORT, queueReads, readBefore } from "./lib/recruiter/briefActions";
 import { forgetFile, linkDocument, linksOf, readingOf, rebuildBrief, RESTRICTED_NAME, writeChanges } from "./lib/recruiter/briefRecords";
@@ -679,7 +679,7 @@ async function organize(ctx: MutationCtx, batch: Doc<"applicantImports">, docs: 
 }
 
 async function matchExisting(ctx: MutationCtx, companyId: Id<"companies">, identity: Identity): Promise<Group["match"]> {
-  const byEmail = identity.email ? await ctx.db.query("applicants").withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", identity.email)).first() : null;
+  const byEmail = identity.email ? await currentApplicant(ctx, await applicantsByEmail(ctx, companyId, identity.email)) : null;
   const byPhone = !byEmail && identity.phone ? await ctx.db.query("applicants").withIndex("by_company_phone", (q) => q.eq("companyId", companyId).eq("phone", identity.phone)).first() : null;
   const found = byEmail ?? byPhone;
   if (found && !found.redactedAt) {
@@ -1002,7 +1002,7 @@ export const documentView = managerQuery({
     return {
       document: documentRow(doc, isOwner(ctx.role), { people: reading?.people.length, dropped: reading?.dropped, unclear: reading?.unclear }),
       url,
-      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : refused ? `${refused}, so it can't be opened here.` : doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
+      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : refused ? `${refused}, so it can't be opened here.` : doc.storageId && !url ? "The original can't be opened here: Selestial hasn't finished setting up file links." : null,
       method: reading?.method ?? null,
       segments: reading?.segments ?? [],
       changes,

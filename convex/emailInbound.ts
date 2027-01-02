@@ -26,10 +26,11 @@ import { staffMutation } from "./lib/builders";
 import { admitFile } from "./lib/files/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { receive as careReceive } from "./lib/clientCare/intake";
-import { addressOf } from "./lib/email/senders";
+import { addressOf, isVerifiedFrom } from "./lib/email/senders";
 import { senderForRecipients, threadForRecipients } from "./lib/email/managed";
 import { cleanMessageId } from "./lib/email/managedSend";
 import { sanitizeEmailHtml } from "./lib/email/sanitize";
+import { receiveAtSupport, supportCheckArrived } from "./lib/email/support";
 import { recordEvent, type Subject } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
@@ -37,6 +38,7 @@ import { isActive } from "./lib/recruiter/applications";
 import { applicantReplied } from "./lib/recruiter/intake";
 import { replyIntentOf } from "./lib/recruiter/interpret";
 import { isAutomatic, replyText, textFromHtml } from "./lib/sales/replyAddress";
+import { deleteStored } from "./lib/uploads";
 import { receiveReply } from "./salesInbound";
 
 const MINUTE = 60_000;
@@ -139,7 +141,7 @@ export const fetchAndFile = internalAction({
     if (attempt === null) return "already_done";
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey) {
-      await ctx.runMutation(internal.emailInbound.stepFailed, { inboundId: args.inboundId, why: "The email service isn't connected on this deployment.", retry: false });
+      await ctx.runMutation(internal.emailInbound.stepFailed, { inboundId: args.inboundId, why: "The email service isn't connected right now.", retry: false });
       return "not_configured";
     }
     let response: Response;
@@ -213,7 +215,7 @@ export const file = internalMutation({
     const ownAddress = thread ? null : await senderForRecipients(ctx, recipients);
     if (!thread && !ownAddress) {
       // Not managed email: Support, Growth, Prospector or Sales, exactly as before. Nothing of its content is kept here.
-      const handed = await receiveReply(ctx, { providerId: `resend-in:${row.providerEmailId}`, from: email.from, recipients, subject: email.subject, text: email.text, automatic: email.automatic, failedAuthentication, receivedAt: facts.receivedAt });
+      const handed = await receiveReply(ctx, { providerId: `resend-in:${row.providerEmailId}`, from: email.from, recipients, subject: email.subject, text: email.text, automatic: email.automatic, failedAuthentication, receivedAt: facts.receivedAt, authentication: email.authentication, ...(email.messageId ? { messageId: email.messageId } : {}) });
       await ctx.db.patch(row._id, { ...facts, status: handed.taken ? "passed" : "unmatched", note: handed.taken ? `Handed on: ${handed.why}.` : `No conversation matched (${handed.why}).`, attachments: [] });
       return { status: handed.taken ? "passed" : "unmatched", storeAttachments: false };
     }
@@ -222,6 +224,11 @@ export const file = internalMutation({
     const company = await ctx.db.get(companyId);
     if (!company || company.deletedAt) {
       await ctx.db.patch(row._id, { ...facts, status: "ignored", note: "The company no longer exists.", attachments: [] });
+      return { status: "ignored", storeAttachments: false };
+    }
+    // Selestial's own check that this support address works: noted, never filed as someone writing in.
+    if (ownAddress?.purpose === "support" && (await supportCheckArrived(ctx, ownAddress, { from: email.from, subject: email.subject }))) {
+      await ctx.db.patch(row._id, { ...facts, companyId, status: "ignored", note: "Selestial's own check of your support address. It arrived.", attachments: [] });
       return { status: "ignored", storeAttachments: false };
     }
     const sender = addressOf(email.from);
@@ -235,7 +242,7 @@ export const file = internalMutation({
       await ctx.db.patch(row._id, { ...facts, status: "ignored", note: `More than ${DIRECT_PER_DAY} emails reached this business address directly today; this one wasn't kept.`, attachments: [] });
       return { status: "ignored", storeAttachments: false };
     }
-    const conversation = thread ?? (await directThread(ctx, companyId, ownAddress!, sender ?? email.from, email.fromName));
+    const conversation = thread ?? (await directThread(ctx, companyId, ownAddress!, sender ?? email.from, email.fromName, ownAddress!.purpose === "support" ? "care" : "general"));
     const verified = Boolean(sender) && sender === conversation.counterpart && !failedAuthentication && Boolean(thread);
     const now = Date.now();
     const references = [...new Set([...(conversation.references ?? []), ...(email.references ?? []), ...(email.messageId ? [email.messageId] : [])].map(cleanMessageId).filter((id): id is string => Boolean(id)))].slice(-10);
@@ -254,6 +261,14 @@ export const file = internalMutation({
     const flooded = !(await allow(ctx, `email-in:${conversation._id}`, THREAD_PER_HOUR, HOUR));
     const agentsMayAct = conversation.owner.kind === "agents" && conversation.agentsPausedAt === undefined && !flooded;
 
+    // Someone wrote to the company's support address: Care's, when they are one known client whose email proved itself.
+    if (!thread && ownAddress!.purpose === "support") {
+      const proven = !failedAuthentication && (email.authentication.dmarc === "pass" || email.authentication.dkim === "pass");
+      const care = await receiveAtSupport(ctx, { thread: conversation, sender, proven, flooded, text: reply || email.text.slice(0, 4000), receivedAt: facts.receivedAt, providerKey: `resend-in:${row.providerEmailId}` });
+      if (!care.taken) await toReview(ctx, (await ctx.db.get(conversation._id))!, care.why);
+      await ctx.db.patch(row._id, { ...base, ...(care.taken ? { verifiedSender: true } : {}), status: "filed", handledBy: care.taken ? "Care" : "a person", note: care.taken ? "Care took it." : `${care.why} It is in your Care queue for a person.` });
+      return { status: "filed", storeAttachments: true };
+    }
     if (!verified) {
       const why = !thread
         ? `${sender ?? "Someone"} wrote straight to your business address.`
@@ -310,17 +325,17 @@ async function toReview(ctx: MutationCtx, thread: Doc<"emailThreads">, why: stri
 }
 
 /** A conversation for mail that came straight to a company's own address. Never answered by an agent. */
-async function directThread(ctx: MutationCtx, companyId: Id<"companies">, own: Doc<"emailSenders">, from: string, name?: string): Promise<Doc<"emailThreads">> {
+async function directThread(ctx: MutationCtx, companyId: Id<"companies">, own: Doc<"emailSenders">, from: string, name?: string, workflow: "general" | "care" = "general"): Promise<Doc<"emailThreads">> {
   const counterpart = (addressOf(from) ?? from).toLowerCase().slice(0, 320);
   const existing = await ctx.db
     .query("emailThreads")
-    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", counterpart).eq("workflow", "general"))
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", counterpart).eq("workflow", workflow))
     .first();
   if (existing) return existing;
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   const now = Date.now();
-  const id = await ctx.db.insert("emailThreads", { companyId, replyKey: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), workflow: "general", team: own.team, counterpart, ...(name ? { counterpartName: name.slice(0, 80) } : {}), sentFrom: own.address, owner: { kind: "review" }, ownerReason: "Written straight to your business address.", ownerChangedAt: now, activityAt: now, createdAt: now });
+  const id = await ctx.db.insert("emailThreads", { companyId, replyKey: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""), workflow, team: own.team, counterpart, ...(name ? { counterpartName: name.slice(0, 80) } : {}), ...(own.purpose !== "support" || isVerifiedFrom(own.address) ? { sentFrom: own.address } : {}), owner: { kind: "review" }, ownerReason: "Written straight to your business address.", ownerChangedAt: now, activityAt: now, createdAt: now });
   return (await ctx.db.get(id))!;
 }
 
@@ -459,7 +474,7 @@ export const sweep = internalMutation({
       .take(100);
     for (const row of old) {
       if (row.purgedAt) continue;
-      for (const attachment of row.attachments ?? []) if (attachment.storageId) await ctx.storage.delete(attachment.storageId);
+      for (const attachment of row.attachments ?? []) if (attachment.storageId) await deleteStored(ctx, attachment.storageId);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the stored file is deleted above; drop its id.
       if (row.status === "filed" || row.threadId) await ctx.db.patch(row._id, { text: undefined, replyText: undefined, html: undefined, attachments: (row.attachments ?? []).map(({ storageId: _storageId, ...rest }) => ({ ...rest, state: "blocked" as const, why: "Removed after the retention period." })), purgedAt: now, purgeAfter: Number.MAX_SAFE_INTEGER });
       else await ctx.db.delete(row._id);

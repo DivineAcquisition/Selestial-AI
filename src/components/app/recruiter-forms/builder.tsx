@@ -48,6 +48,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
   const [past, setPast] = useState<FormDefinition[]>([]);
   const [future, setFuture] = useState<FormDefinition[]>([]);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
+  const naming = useRun({ repeatable: true });
   const [selected, setSelected] = useState<string>("look");
   const [jump, setJump] = useState<{ key: string; n: number } | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("mobile");
@@ -175,12 +176,14 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
 
   return (
     <div className="grid gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Link href={FORMS_ROOT} aria-label="All application forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
-          <NameField key={data.form.name} formId={formId} name={data.form.name} disabled={!canEdit} />
+          {/* The name is a field here, so the page's heading is said only to a screen reader. */}
+          <h1 className="sr-only">{data.form.name}</h1>
+          <NameField key={data.form.name} formId={formId} name={data.form.name} disabled={!canEdit} naming={naming} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.form.isDefault ? <Badge variant="info">Default</Badge> : null}
           {data.form.publishedVersion ? <span className="hidden text-xs text-muted-foreground md:inline">v{data.form.publishedVersion} live</span> : null}
@@ -229,6 +232,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           </span>
         </Notice>
       ) : null}
+      <FormError message={naming.error && `The new name isn’t saved. ${naming.error}`} onRetry={naming.again} busy={naming.busy} />
       {save.kind === "error" ? <FormError message={`Not saved: ${save.message}`} /> : null}
       {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change application forms. You can look around.</Notice> : null}
       {canEdit && role !== "owner" && data.form.draftDiffers ? <Notice tone="info" title="Your changes are saved as a draft">Applicants see them once the Owner publishes.</Notice> : null}
@@ -242,7 +246,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
       </div>
 
       <div className="grid gap-3 @5xl/main:grid-cols-[260px_minmax(0,1fr)_360px]">
-        <nav aria-label="Form sections and settings" className={cn("space-y-4 rounded-2xl border border-border bg-card p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
+        <nav aria-label="Form sections and settings" className={cn("space-y-4 rounded-2xl white-box p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Form">
             <RailItem active={selected === "look"} onClick={() => select("look")} icon={<Palette aria-hidden className="size-4" />} label="Layout and look" />
             <RailItem active={selected === "copy"} onClick={() => select("copy")} icon={<TextAa aria-hidden className="size-4" />} label="Page words" />
@@ -332,10 +336,10 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
           </div>
         </section>
 
-        <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
+        <aside aria-label="Controls" className={cn("rounded-2xl white-box p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the links to copy stay usable; sending has its own permission. */}
           {selected === "share" ? (
-            <SharePanel roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
+            <SharePanel screening={data.screening} roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
           ) : (
             <fieldset disabled={!canEdit} className="min-w-0">
               {selected === "look" ? (
@@ -361,7 +365,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
   );
 }
 
-function SharePanel({ roles, careersUrl, published, onSend, canSend }: { roles: { id: Id<"hiringNeeds">; title: string; status: string; publicApply: boolean; url: string | null }[]; careersUrl: string | null; published: boolean; onSend: () => void; canSend: boolean }) {
+function SharePanel({ screening, roles, careersUrl, published, onSend, canSend }: { screening: boolean; roles: { id: Id<"hiringNeeds">; title: string; status: string; publicApply: boolean; url: string | null }[]; careersUrl: string | null; published: boolean; onSend: () => void; canSend: boolean }) {
   return (
     <section className="space-y-4">
       <header>
@@ -400,6 +404,11 @@ function SharePanel({ roles, careersUrl, published, onSend, canSend }: { roles: 
               </Badge>
             </p>
             {role.publicApply && role.url ? <Snippets url={role.url} /> : <p className="text-xs text-muted-foreground">Turn on the public page for this role in Application forms.</p>}
+            {screening ? (
+              <p className="text-xs text-muted-foreground">
+                <Link className="font-medium text-strong underline-offset-4 hover:underline" href={`/app/agents/recruiter/playbook?role=${role.id}&section=screening#roles`}>Choose what {role.title} requires</Link>, and how its answers are screened.
+              </p>
+            ) : null}
           </div>
         ))}
       </div>
@@ -446,7 +455,7 @@ function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: stri
   return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="hidden max-w-[220px] px-1 md:inline-flex" />;
 }
 
-function NameField({ formId, name, disabled }: { formId: Id<"applicationForms">; name: string; disabled: boolean }) {
+function NameField({ formId, name, disabled, naming }: { formId: Id<"applicationForms">; name: string; disabled: boolean; /** What was typed stays in the box when it isn't saved; the page says so under its bar, with Retry. */ naming: ReturnType<typeof useRun> }) {
   const { companyId } = useCompany();
   const rename = useMutation(api.applicationForms.rename);
   const [value, setValue] = useState(name);
@@ -455,9 +464,13 @@ function NameField({ formId, name, disabled }: { formId: Id<"applicationForms">;
       aria-label="Form name"
       value={value}
       disabled={disabled}
+      readOnly={naming.busy}
       maxLength={80}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => value.trim() && value !== name && void rename({ companyId, formId, name: value }).catch(() => setValue(name))}
+      onBlur={() => {
+        if (value === name) naming.setError(null);
+        else if (value.trim()) void naming.run(() => rename({ companyId, formId, name: value }));
+      }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className="min-w-0 max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
     />

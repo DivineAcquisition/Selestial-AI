@@ -11,6 +11,7 @@ import { useCompany } from "@/components/app/company";
 import { ArrowRight, FolderOpen } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -78,14 +79,14 @@ export function MigrationBanner() {
   if (!status.status && status.hasClients) return null;
   const words = WORDS[status.status ?? "none"];
   return (
-    <Link href={MIGRATION_PATH} className="group flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/30 bg-gradient-to-r from-brand-500/[0.08] via-brand-500/[0.03] to-transparent px-4 py-3 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={MIGRATION_PATH} className={cn("group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3", PRESS)}>
       <span className="grid size-9 place-items-center rounded-lg bg-brand-500/15 text-brand-300">
         <FolderOpen className="size-4" aria-hidden />
       </span>
       <span className="grid min-w-0 flex-1">
         <span className="text-sm font-semibold text-strong">{status.status ? words.action : "Moving from another system?"}</span>
         <span className="text-xs text-muted-foreground">
-          {status.status === "imported" ? "Your records are in. Check what moved, then release your schedule when you're ready." : status.status === "importing" ? "Your import is running in the background." : status.attention ? `${status.attention} records need your attention.` : "Bring your customers, properties and upcoming work into Selestial."}
+          {status.status === "imported" ? "Your records are in. Check what moved, then release your schedule when you're ready." : status.status === "importing" ? "Your import is running in the background." : status.attention ? `${status.attention} records need your attention.` : "Bring your clients, properties and upcoming work into Selestial."}
         </span>
       </span>
       <ArrowRight className="size-4 text-brand-300 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />

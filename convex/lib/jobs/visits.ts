@@ -10,20 +10,29 @@ import type { MutationCtx } from "../../_generated/server";
 import { owned } from "../access";
 import { refreshClient, visitBooked } from "../clients/directory";
 import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
+import type { Displaced } from "../dispatch/displaced";
+import { commitMove, planMove } from "../dispatch/reschedule";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
+import { purchaseVisitCancelled } from "../booking/purchase";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { visitChanged } from "../finance/holds";
+import { liveInvoiceForJob } from "../finance/ledger";
 import { syncJobEarnings } from "../finance/teamPay";
-import { businessSettingsOf, checkArea, checkHours, findService } from "../settings/business";
+import { supersede } from "../notices/engine";
+import { onVisitEnded } from "../quality/requests";
+import { businessSettingsOf, checkArea, checkHours } from "../settings/business";
 import type { Quote, QuoteInput } from "../services/engine";
 import { quote as runQuote, saveQuote, visitInput, visitScope } from "../services/operations";
+import { moveOldList } from "../services/fromSettings";
 import { addPropertyTasks, dayOf, engineInput, priceInForce, withPropertyTasks } from "../services/propertyPrices";
 import { quoteInputValidator } from "../services/schema";
 import { publishedByKey } from "../services/store";
 import { formatCents } from "../services/words";
 import { ACTIVE_ASSIGNMENT, assertChange, JOB_CHANGES } from "../statuses";
 import { cents, instant, tags, text } from "../text";
+import { clock, dayName } from "../time";
 
 type Ctx = MutationCtx & { company: Doc<"companies">; companyId: Id<"companies"> };
 
@@ -93,16 +102,15 @@ function deadlineFor(at: number, endsAt: number): number {
 export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs, origin?: VisitOrigin, recovery?: VisitRecovery): Promise<Id<"jobs">> {
     const customer = await owned(ctx, args.customerId);
     const settings = businessSettingsOf(ctx.company);
-    // The one catalog is Services. Until a company's Settings services are copied there, the old list still serves.
-    const catalog = args.serviceId === undefined ? null : await publishedByKey(ctx, ctx.companyId, args.serviceId);
-    const legacy = args.serviceId === undefined || catalog || ctx.company.servicesMigratedAt !== undefined ? null : findService(settings, args.serviceId);
+    // Services is the one catalog. A company whose old Settings list hasn't been copied there yet has it copied now.
+    let catalog = args.serviceId === undefined ? null : await publishedByKey(ctx, ctx.companyId, args.serviceId);
     if (args.serviceId !== undefined) {
-      if (!catalog && !legacy) throw userError("That service is not in the company's catalog, or it has no published version.");
-      const status = catalog?.service.status ?? legacy?.status;
-      if (status === "archived") throw userError(`"${catalog?.service.name ?? legacy?.name}" is archived, so new visits cannot use it. Choose an active service.`);
+      if (!catalog && (await moveOldList(ctx, ctx.company, { kind: "system" })).moved) catalog = await publishedByKey(ctx, ctx.companyId, args.serviceId);
+      if (!catalog) throw userError("That service is not in the company's catalog, or it has no published version.");
+      if (catalog.service.status === "archived") throw userError(`"${catalog.service.name}" is archived, so new visits cannot use it. Choose an active service.`);
     }
     const spec = catalog?.version.spec ?? null;
-    const service = legacy ? { name: legacy.name, scope: legacy.scope, defaultCrew: legacy.defaultCrew, skills: legacy.skills, startingPriceCents: legacy.startingPriceCents } : spec ? { name: spec.name, scope: visitScope(spec), defaultCrew: spec.team.crewSize, skills: spec.team.skills, startingPriceCents: undefined } : null;
+    const service = spec ? { name: spec.name, scope: visitScope(spec, args.quoteInput?.spaces), defaultCrew: spec.team.crewSize, skills: spec.team.skills } : null;
     const serviceType = args.serviceType ?? service?.name;
     const scope = args.scope ?? service?.scope;
     if (serviceType === undefined || scope === undefined) throw userError("Choose a service, or enter the service type and scope.");
@@ -129,7 +137,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
         priced = { input, result };
       }
     }
-    const price = args.priceCents ?? priced?.result.totalCents ?? service?.startingPriceCents;
+    const price = args.priceCents ?? priced?.result.totalCents ?? undefined;
     const priceSource = origin?.priceSource === "plan" && args.priceCents !== undefined ? ("plan" as const) : args.priceCents !== undefined ? ("manual" as const) : priced ? ("quote" as const) : ("none" as const);
     const jobId = await ctx.db.insert("jobs", {
       companyId: ctx.companyId,
@@ -138,15 +146,13 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
       serviceType: text(serviceType, "Service type", 80),
       scope: text(withPropertyTasks(scope, own?.addedTasks ?? []), "Scope", 2000),
       requiredSkills: tags(args.requiredSkills ?? service?.skills ?? [], "Required skills"),
-      // What the template said when this visit was made. Editing or archiving it later leaves this alone.
-      ...(legacy
-        ? { serviceSnapshot: { serviceId: legacy.id, name: legacy.name, scope: legacy.scope, durationMinutes: legacy.durationMinutes, defaultCrew: legacy.defaultCrew, skills: legacy.skills, ...(legacy.startingPriceCents !== undefined ? { startingPriceCents: legacy.startingPriceCents } : {}), capturedAt: Date.now() } }
-        : catalog && spec
+      // What the service said when this visit was made. Editing or archiving it later leaves this alone.
+      ...(catalog && spec
           ? {
               serviceSnapshot: {
                 serviceId: catalog.service.key,
                 name: spec.name,
-                scope: visitScope(spec),
+                scope: visitScope(spec, args.quoteInput?.spaces),
                 durationMinutes: priced?.result.time.elapsedMinutes ?? Math.max(15, Math.round((times.endsAt - times.startsAt) / 60_000)),
                 defaultCrew: spec.team.crewSize,
                 skills: spec.team.skills,
@@ -181,11 +187,43 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     return jobId;
 }
 
-/** Cancels a visit and ends every offer and acceptance on it. A skipped plan visit is marked so, kept apart from a cancellation. */
-export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"> }, job: Doc<"jobs">, reason: string, actor: Actor, skipped = false) {
+/**
+ * Whether a visit was already sold on its own: it has an invoice, or it is the first visit somebody booked with their plan
+ * on the booking page. When its series changes it is moved, never cancelled and made again. The new one had no invoice, so
+ * a customer who had paid for their first visit was charged for it a second time once it was done.
+ */
+export async function soldAlready(ctx: MutationCtx, job: Doc<"jobs">): Promise<boolean> {
+  if (await liveInvoiceForJob(ctx, job)) return true;
+  const plan = job.planId ? await ctx.db.get(job.planId) : null;
+  const session = plan?.billing?.sessionId ? await ctx.db.get(plan.billing.sessionId) : null;
+  return session?.jobId === job._id;
+}
+
+/** Moves a visit that was already sold with its series, as long as it is. Refused, with why, when it can't go there. */
+export async function moveSold(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, startsAt: number, actor: Actor): Promise<void> {
+  if (startsAt === job.startsAt) return;
+  const move = { startsAt, endsAt: startsAt + (job.endsAt - job.startsAt) };
+  const refuse = (why: string) => userError(`The visit on ${dayName(job.startsAt, company.timezone)} is already sold to the client, so it moves with the plan, and it can't go to ${dayName(startsAt, company.timezone)} at ${clock(startsAt, company.timezone)}: ${why} Start the change after that visit, or choose another time.`);
+  try {
+    checkHours(businessSettingsOf(company), move, company.timezone);
+  } catch (error) {
+    throw refuse((error as { data?: { message?: string } }).data?.message ?? "it breaks one of the company's scheduling rules.");
+  }
+  const { plan } = await planMove(ctx, company, job, move);
+  if (plan.problems.length) throw refuse(plan.problems[0]);
+  await commitMove(ctx, company, job, move, plan.version, actor);
+}
+
+/**
+ * Cancels a visit and ends every offer and acceptance on it. A skipped plan visit is marked so, kept apart from a cancellation.
+ * Its crew are told here, one visit at a time; a change that cancels several passes `displaced` and tells each of them once
+ * for all of it (lib/dispatch/displaced.ts).
+ */
+export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"> }, job: Doc<"jobs">, reason: string, actor: Actor, skipped = false, displaced?: Displaced[]) {
   assertChange(JOB_CHANGES, job.status, "cancelled", "job");
   await ctx.db.patch(job._id, { status: "cancelled", cancelReason: reason, ...(skipped ? { skipped: true } : {}) });
   await recordEvent(ctx, { companyId: job.companyId, type: skipped ? "job.skipped" : "job.cancelled", actor, subject: { table: "jobs", id: job._id }, data: { from: job.status } });
+  await supersede(ctx, job.companyId, { jobId: job._id }, "The visit was cancelled before this went.");
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -193,10 +231,15 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   for (const assignment of assignments) {
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: skipped ? "The visit was skipped." : "The job was cancelled.", endCause: "job_cancelled", data: { cause: "job_cancelled" } });
-    await tellCleanerEnded(ctx, assignment, actor);
+    if (displaced) displaced.push(assignment);
+    else await tellCleanerEnded(ctx, assignment, actor);
   }
   // A cleaner who had already checked in is owed something for their time: Team Pay puts it in front of the Owner.
   if (assignments.some((row) => row.checkIn !== undefined && ACTIVE_ASSIGNMENT.includes(row.status))) await syncJobEarnings(ctx, (await ctx.db.get(job._id))!);
+  await onVisitEnded(ctx, job, "cancelled");
   await coverJob(ctx, job._id);
+  await purchaseVisitCancelled(ctx, job);
+  // Anything held on the customer's card for it is let go. What was already paid is refunded by a person, by the company's terms.
+  await visitChanged(ctx, job);
   await refreshClient(ctx, job.customerId);
 }

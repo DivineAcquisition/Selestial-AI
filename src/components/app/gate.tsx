@@ -9,6 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNotice } from "@/components/app/connection-notice";
+import { SlowNotice } from "@/components/app/slow-notice";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
@@ -17,6 +18,7 @@ import { UpgradeProvider } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { HelpProvider } from "@/components/app/help/context";
 import { HelpPanel } from "@/components/app/help/panel";
+import { useNewsMark } from "@/components/app/help/whats-new";
 import { ChatProvider } from "@/components/app/chat/chat-context";
 import { AskButton, ChatSheets } from "@/components/app/chat/panel";
 import { CommandPaletteProvider } from "@/components/app/command-palette";
@@ -30,6 +32,7 @@ import { rememberCleanKind } from "@/lib/app/clean-suggestion";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { NotificationBell } from "@/components/app/activation/bell";
 import { AgentChatDock } from "@/components/app/agent-dock";
+import { AreaGate } from "@/components/app/area-gate";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -65,8 +68,10 @@ import { backoffDelay, RETRY_RULES } from "@/lib/app/retry-policy";
 import { api } from "../../../convex/_generated/api";
 import { currentVersion } from "../../../convex/lib/trust/documents";
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { Area } from "../../../convex/lib/areas";
 import type { WorkflowPower } from "../../../convex/lib/workflows/powers";
 import { Checkbox } from "@/components/ui/selection";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 const STORED = "selestial.company";
 const SETUP_KEY = "selestial.setupKey";
@@ -163,10 +168,10 @@ export function Onboarding() {
   const [name, setName] = useState("");
   // A Founding Access claim on its way in (/app/founding?claim=...) already named the company: start from it.
   const [claimKey] = useState(() => (typeof window !== "undefined" && window.location.pathname === "/app/founding" ? new URLSearchParams(window.location.search).get("claim") : null));
-  const claimed = useQuery(api.founding.claimPreview, claimKey ? { claimKey } : "skip");
+  const claimed = useFrameRead(api.founding.claimPreview, claimKey ? { claimKey } : "skip");
   // A Founding Partner invitation on its way in (/app/founding-partner?invite=...) named the company too.
   const [partnerToken] = useState(() => (typeof window !== "undefined" && window.location.pathname === "/app/founding-partner" ? new URLSearchParams(window.location.search).get("invite") : null));
-  const partnerInvite = useQuery(api.foundingPartners.preview, partnerToken ? { token: partnerToken } : "skip");
+  const partnerInvite = useFrameRead(api.foundingPartners.preview, partnerToken ? { token: partnerToken } : "skip");
   const partnerCompany = partnerInvite && partnerInvite.state === "invited" ? partnerInvite.companyName : null;
   const [touched, setTouched] = useState(false);
   // Shown from the claim until the person types their own.
@@ -198,7 +203,7 @@ export function Onboarding() {
         <div className="mb-6 grid gap-2">
           <p className="text-center text-sm font-medium text-strong">You have been invited</p>
           {invitations?.map((invitation) => (
-            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+            <div key={invitation.companyId} className="flex items-center justify-between gap-3 rounded-2xl white-box px-4 py-3">
               <span className="min-w-0 text-sm">
                 <span className="block truncate font-medium text-strong">{invitation.companyName}</span>
                 <span className="text-[#667085] dark:text-muted-foreground capitalize">as {invitation.role}</span>
@@ -229,7 +234,7 @@ export function Onboarding() {
             await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) }).catch((caught: unknown) => {
               // There is no workspace to report from yet, so this failure has its own way to staff: its kind, and nothing typed here.
               const failure = failureReport(caught, "signup.company", "/app", Date.now());
-              if (failure) void reportSignup({ kind: failure.kind, ...(failure.code ? { code: failure.code } : {}) }).catch(() => undefined);
+              if (failure) void reportSignup({ kind: failure.kind, ...(failure.code ? { code: failure.code } : {}) }).catch(() => { /* Reporting must never become a failure of its own; the form shows the real one. */ });
               throw caught;
             });
             clearSetupKey();
@@ -279,10 +284,12 @@ export function Onboarding() {
 function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: BusinessOption[]; onSwitch: (companyId: string) => void; onNavigate?: () => void }) {
   const { companyId, name, role } = useCompany();
   const now = useNow();
-  const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
-  const help = useQuery(api.supportRequests.overview, { companyId });
-  const entitlements = useQuery(api.billing.entitlements, { companyId });
-  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} />;
+  const facts = useFrameRead(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
+  const help = useFrameRead(api.supportRequests.overview, { companyId });
+  const entitlements = useFrameRead(api.billing.entitlements, { companyId });
+  // Never throws: a changelog that can't be read shows no mark, and the sidebar is drawn as usual.
+  const news = useNewsMark(companyId);
+  return <Sidebar branch={<BranchSwitch />} recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} helpNews={news} onNavigate={onNavigate} />;
 }
 
 /** The Supervisor's workspace, held to the company's two-step rule like any other. */
@@ -294,7 +301,7 @@ function SupervisorGate(props: { companyId: Id<"companies">; userId: string; bus
   return <SupervisorWorkspace {...props} onSignOut={() => void signOut()} loading={<Loading />} />;
 }
 
-type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; workflowPowers?: readonly WorkflowPower[]; limited?: true; areas?: readonly Area[]; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
 
 /**
  * A company whose Owner requires two-step verification refuses every read from a sign-in without it
@@ -322,9 +329,9 @@ function TeamTwoStepRequired() {
   );
 }
 
-function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, support, children }: WorkspaceProps) {
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflowPowers, limited, areas, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
-  const count = useQuery(api.overview.decisionCount, { companyId });
+  const count = useFrameRead(api.overview.decisionCount, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const router = useRouter();
   const pathname = usePathname();
@@ -374,6 +381,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   const banner = (
     <>
       <ConnectionNotice />
+      <SlowNotice />
       {presenting ? <DemoIndicator /> : null}
       {sandboxMember ? <SandboxIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}
@@ -383,7 +391,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, areas, support: support ? true : undefined }}>
         <UnhandledFailures />
         {/* Setup is part of the operator app: the same type, edges and Violet Glass, full screen without the sidebar. */}
         <div data-app-text data-operator className="contents">
@@ -394,7 +402,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId, workflowPowers, limited, areas, support: support ? true : undefined }}>
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
@@ -426,7 +434,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, workflo
               }
               dock={<AgentChatDock />}
             >
-              {children}
+              <AreaGate>{children}</AreaGate>
             </AppShell>
             </CommandPaletteProvider>
           </SidebarStateProvider>
@@ -571,7 +579,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   if (current.role === "supervisor") return <SupervisorGate key={current.companyId} companyId={current.companyId as Id<"companies">} userId={userId} businesses={businesses} onSwitch={switchTo} />;
   return (
     <BranchView key={current.companyId} companyId={current.companyId}>
-    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} userId={userId} businesses={businesses} onSwitch={switchTo}>
+    <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} workflowPowers={current.workflowPowers} limited={current.limited} areas={current.areas} userId={userId} businesses={businesses} onSwitch={switchTo}>
       {children}
     </Workspace>
     </BranchView>

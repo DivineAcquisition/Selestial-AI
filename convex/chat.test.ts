@@ -179,7 +179,10 @@ describe("Company Chat", () => {
     expect(queue[0].proposal).toMatchObject({ kind: "offer_assignment", jobId, cleanerId: rosa });
     view = await thread(as, companyId, conversationId);
     expect(steps(view)[0]).toMatchObject({ status: "proposed" });
-    expect(view.conversation.state).toBe("completed");
+    // Nobody has to say "continue": the rest of what they asked for goes on.
+    expect(view.conversation.state).toBe("working");
+    await settle(t);
+    expect((await thread(as, companyId, conversationId)).conversation.state).toBe("completed");
     // An approved action is not asked for, or carried out, again.
     expect(await refusal(as.mutation(api.chat.decideStep, { companyId, stepId: step.stepId, approve: true }))).toMatch(/already approved/);
     expect(await as.query(api.approvals.list, { companyId })).toHaveLength(1);
@@ -215,12 +218,15 @@ describe("Company Chat", () => {
     expect(await t.run((ctx) => ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")))).toEqual([]);
   });
 
-  it("gives advice on an unbuilt specialist's topic, and says plainly which of its actions cannot run", async () => {
+  it("gives advice on a specialist's topic, and says plainly which action cannot run", async () => {
     const { t, as, companyId } = await setup();
     mockChat.script = [{ text: "Here is a spring promotion plan…" }, { toolCalls: [{ name: "launch_campaign", input: { name: "Spring" } }] }, { text: "Launching isn't available yet." }];
     const conversationId = await ask(t, as, companyId, "Plan a spring promotion.");
     expect(replyText(await thread(as, companyId, conversationId))).toContain("spring promotion plan");
-    expect(mockChat.seen[0].system).toMatch(/Not built yet as working agents: Marketing/);
+    // Every agent works now, so none is said not to; a refusal is something to clear, not the end.
+    expect(mockChat.seen[0].system).toMatch(/Built and working: .*Marketing/);
+    expect(mockChat.seen[0].system).not.toMatch(/Not built yet/);
+    expect(mockChat.seen[0].system).toMatch(/A refusal is usually something missing/);
     await ask(t, as, companyId, "Launch it.", { conversationId });
     expect(steps(await thread(as, companyId, conversationId)).at(-1)).toMatchObject({ tool: "launch_campaign", status: "unavailable" });
   });

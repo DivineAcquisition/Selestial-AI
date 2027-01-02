@@ -47,10 +47,10 @@ export function Overview({ workspace }: { workspace: Workspace }) {
   ];
   return (
     <div className="grid gap-2">
-      {workspace.suspended ? <p className="rounded-xl border border-warning/30 bg-warning/8 px-3 py-2 text-sm text-warning-foreground">Selestial has suspended this company&rsquo;s outbound activity. No agent sends anything until it is lifted.</p> : null}
+      {workspace.suspended ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Selestial has suspended this company&rsquo;s outbound activity. No agent sends anything until it is lifted.</p> : null}
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {cells.map((cell) => (
-          <div key={cell.label} className="rounded-xl border border-border bg-card px-3 py-2.5">
+          <div key={cell.label} className="rounded-xl white-box px-3 py-2.5">
             <dt className="text-xs text-muted-foreground">{cell.label}</dt>
             <dd className={cn("font-heading text-xl tabular-nums text-strong", cell.attention && "text-warning-foreground")}>
               {cell.href && cell.value > 0 ? (
@@ -78,7 +78,7 @@ export function AgentSummary({ agent, owner, busy, onTogglePause, children }: { 
   const l = agent.levels;
   const entry = agentById(agent.agent);
   return (
-    <li data-agent-controls={agent.agent} className="overflow-hidden rounded-2xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+    <li data-agent-controls={agent.agent} className="overflow-hidden rounded-2xl white-box">
       <div className="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5 sm:pb-5">
         <AgentAvatar agent={agent.agent} state={agent.paused ? "paused" : undefined} size="lg" />
         <div className="min-w-0 flex-[1_1_15rem]">
@@ -189,7 +189,7 @@ export function Presets({ workspace }: { workspace: Workspace }) {
   const { busy, error, run } = useRun();
   const current = workspace.preset;
   return (
-    <section aria-labelledby="presets" className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="presets" className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
       <h2 id="presets" className="font-heading text-base tracking-tight text-strong">
         Starting point
       </h2>
@@ -279,7 +279,7 @@ export function RoutingEditor({ action, revision }: { action: Action; revision?:
   const [choice, setChoice] = useState<string | null>(null);
   const [backup, setBackup] = useState<string | null>(null);
   if (action.ownerDecides) return <p className="mt-1">Only an Owner decides this, always. That can&rsquo;t be changed.</p>;
-  if (!members) return null;
+  if (!members) return <Skeleton className="mt-2 h-10 rounded-lg" />;
   const deciders = members.filter((m) => m.status === "active" && (m.role === "owner" || m.role === "manager"));
   const options = [{ value: "any", label: "Any Owner or Manager" }, { value: "owner", label: "Owners only" }, ...deciders.map((m) => ({ value: m.id, label: `${m.name} (${m.role === "owner" ? "Owner" : "Manager"}), with any Owner` }))];
   const person = choice && choice !== "any" && choice !== "owner";
@@ -336,7 +336,7 @@ export function TestRules() {
   const records = useQuery(api.controls.scenarioRecords, { companyId, scenario });
   const result = useQuery(api.controls.simulate, ran ? { companyId, ...ran } : "skip");
   return (
-    <section aria-labelledby="test-rules" className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="test-rules" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div>
         <h2 id="test-rules" className="font-heading text-base tracking-tight text-strong">
           Test these rules
@@ -458,7 +458,7 @@ export function ControlHistory({ owner, agent }: { owner: boolean; agent?: strin
   const restore = useMutation(api.permissions.restore);
   const { busy, error, run } = useRun();
   return (
-    <section aria-labelledby="control-history" className="grid gap-2 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="control-history" className="grid gap-2 rounded-3xl white-box p-4 sm:p-5">
       <h2 id="control-history" className="font-heading text-base tracking-tight text-strong">
         History of changes
       </h2>

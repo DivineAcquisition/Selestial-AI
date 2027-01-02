@@ -29,8 +29,9 @@ export type RowFacts = {
   acceptedCrew: number;
   openPlaces: number;
   offersOut: number;
+  task: { status: string } | null;
   pendingApprovalIds: unknown[];
-  crew: { assignmentId: Id<"assignments">; cleanerId: Id<"cleaners">; arrival: string; late: { etaAt: number } | null; checkedInAt: number | null }[];
+  crew: { assignmentId: Id<"assignments">; cleanerId: Id<"cleaners">; arrival: string; late: { etaAt: number } | null; checkedInAt: number | null; departed?: unknown; departureFlaggedAt?: number | null }[];
   openReports: { reportId: Id<"jobReports">; status: string; kind: string; category: string | null; urgency: string | null; owner: string | null }[];
 };
 
@@ -97,6 +98,7 @@ export async function visitFacts(ctx: QueryCtx, input: { company: Doc<"companies
     if (member.checkedInAt !== null) continue;
     if (member.arrival === "cleaner_asked" || member.arrival === "operator_alerted" || member.arrival === "no_show_suspected" || member.arrival === "not_checked_in") arrivalProblems.push(member.arrival);
     else if (member.late && now > member.late.etaAt) arrivalProblems.push("late_eta_passed");
+    else if (member.departureFlaggedAt && !member.departed && !member.late) arrivalProblems.push("departure_unconfirmed");
   }
   const undecided = row.openReports
     .filter((r) => r.status === "awaiting_decision")
@@ -111,6 +113,8 @@ export async function visitFacts(ctx: QueryCtx, input: { company: Doc<"companies
     assignment,
     openPlaces: row.openPlaces,
     awaitingApproval,
+    offersOut: row.offersOut,
+    coverWithPerson: row.task?.status === "needs_decision",
     arrivalProblems,
     undecidedIssues: undecided,
     quality: quality.state,

@@ -18,8 +18,10 @@ import { staffing, type Staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { arrivalEndsAt, jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { dispatchPolicy } from "./lib/dispatch/policy";
+import { forVisit } from "./lib/dispatch/residential";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { coverKey } from "./lib/dispatch/workflow";
+import { holdForJob } from "./lib/finance/holds";
 import { isManager, isOwner } from "./lib/roles";
 import type { Agent } from "./lib/statuses";
 import { liveTaskByKey } from "./lib/taskState";
@@ -77,7 +79,7 @@ export type Detail = {
       review: Doc<"jobs">["completionReview"] | null;
       crew: { assignmentId: Id<"assignments">; cleaner: string; checkedInAt: number | null; submittedAt: number | null; incomplete: boolean | null; note: string | null }[];
       checklist: { total: number; done: number; pending: number; skipped: { label: string; reason: string | null; by: string | null }[] };
-      photos: { before: number; after: number; issue: number; requiredBefore: number; requiredAfter: number };
+      photos: { before: number; after: number; issue: number; requiredBefore: number; requiredAfter: number; /** Asked of each cleaner, not once for the visit. */ perCleaner: boolean };
       reports: { reportId: Id<"jobReports">; kind: Doc<"jobReports">["kind"]; text: string; status: Doc<"jobReports">["status"]; by: string }[];
     };
   };
@@ -203,7 +205,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
   const price = job.priceCents === undefined ? null : `$${(job.priceCents / 100).toFixed(2)}`;
   const arrival = job.arrivalWindowMinutes ? `Any time from ${when(job.startsAt, asOf, tz)} to ${when(arrivalEndsAt(job), asOf, tz).replace(/^.* at /, "")}` : `At ${when(job.startsAt, asOf, tz).replace(/^.* at /, "")}. No arrival window is set.`;
   const context: Fact[] = [
-    { label: "Customer", value: customer?.name ?? "Unknown", ref: null },
+    { label: "Client", value: customer?.name ?? "Unknown", ref: null },
     { label: "Property", value: address, ref: null },
     { label: "Service", value: job.serviceType, ref: null },
     { label: "Scope", value: job.scope, ref: null },
@@ -216,13 +218,14 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
     // Codes, keys and alarms are for Owners and Managers (and the assigned crew, on their own job page).
     { label: "Access instructions", value: !property?.accessInstructions ? "None recorded" : isManager(ctx.role) ? property.accessInstructions : "On file. Owners and Managers can see it.", ref: null, missing: !property?.accessInstructions },
     { label: "Price", value: price ?? "No price set", ref: null, missing: !price },
-    { label: "Payment", value: "Payments are not connected yet", ref: null, missing: true },
+    // A visit with a card hold says how its payment stands in its own part of the record (visitPayment.forJob).
+    ...((await holdForJob(ctx, job)) ? [] : [{ label: "Payment", value: "Payments are not connected yet", ref: null, missing: true }]),
     { label: "Conversation", value: "On the client's Conversations tab", ref: null },
   ];
 
   const items = await jobChecklist(ctx, job);
   const evidence = await jobEvidence(ctx, job);
-  const policy = dispatchPolicy(ctx.company);
+  const policy = dispatchPolicy(await forVisit(ctx, ctx.company, job));
   const reports = await ctx.db
     .query("jobReports")
     .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
@@ -273,6 +276,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
           issue: evidence.filter((row) => row.kind === "issue").length,
           requiredBefore: policy.beforePhotosRequired,
           requiredAfter: policy.afterPhotosRequired,
+          perCleaner: policy.photosPerCleaner && staff.required > 1,
         },
         reports: reports.map((row) => ({ reportId: row._id, kind: row.kind, text: row.text, status: row.status, by: nameOf(row.cleanerId) })),
       },
@@ -294,7 +298,7 @@ async function approvalDetail(ctx: Ctx, approvalId: Id<"approvals">, asOf: numbe
     if (job && job.companyId === ctx.companyId) {
       const customer = await ctx.db.get(job.customerId);
       context.push({ label: "Visit", value: `${when(job.startsAt, asOf, ctx.company.timezone)} · ${job.serviceType}`, ref: { kind: "job", id: job._id } });
-      context.push({ label: "Customer", value: customer?.name ?? "Unknown", ref: null });
+      context.push({ label: "Client", value: customer?.name ?? "Unknown", ref: null });
     }
   }
   if (approval.proposal?.kind === "offer_assignment") {

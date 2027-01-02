@@ -22,6 +22,8 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { BUILTINS, CUSTOM_KINDS, DISPLAY_LABELS, FIELD_KIND_LABELS, formDefinitionValidator, normalizeForm, WORK_AUTHORIZED_WORDING, type FormDefinition } from "./lib/recruiter/formDefinition";
 import { companyForms, versionOf } from "./lib/recruiter/forms";
+import { matchingAvailable } from "./lib/recruiter/match/store";
+import { isManager } from "./lib/roles";
 import { FORM_TEMPLATES, formTemplateKeys, type FormTemplateKey } from "./lib/recruiter/formTemplates";
 import { literals } from "./lib/statuses";
 import { canonical } from "./lib/services/store";
@@ -131,12 +133,14 @@ export const get = companyQuery({
       form: { id: form._id, name: form.name, template: form.template, isDefault: form.isDefault, publishedVersion: form.publishedVersion ?? null, publishedAt: form.publishedAt ?? null, archived: form.archivedAt !== undefined, draftRevision: form.draftRevision, draftSavedAt: form.draftSavedAt, draftSavedBy: form.draftSavedBy, draftDiffers: form.draftDiffers },
       draft: normalizeOrRaw(form.draft),
       versions: await Promise.all(versions.map(async (row) => ({ version: row.version, publishedAt: row.publishedAt, publishedBy: await memberName(ctx, row.publishedBy), note: row.note ?? null, restoredFrom: row.restoredFrom ?? null, current: row.version === form.publishedVersion }))),
+      /** Whether roles here can be screened by approved rules, so the builder can point at them. */
+      screening: matchingAvailable() && isManager(ctx.role),
       roles: usedBy.map((role) => ({ id: role._id, title: role.title, status: role.status, publicApply: role.publicApply === true, url: base && role.slug ? `${base}/${role.slug}` : null })),
       // The preview draws the form for a real role when there is one, so its areas and questions show.
       sample: sample ? { title: sample.title, coverageAreas: sample.coverageAreas, questions: sample.questions } : { title: "Cleaner", coverageAreas: [], questions: [] },
       brand: { companyName: settings.profile.displayName || ctx.company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       catalog: {
-        builtins: Object.entries(BUILTINS).map(([id, builtin]) => ({ id, name: builtin.name, kind: builtin.kind, label: builtin.label, help: builtin.help ?? "", locked: [...(builtin.locked ?? [])] })),
+        builtins: Object.entries(BUILTINS).map(([id, builtin]) => ({ id, name: builtin.name, kind: builtin.kind, label: builtin.label, help: builtin.help ?? "", note: builtin.note ?? "", locked: [...(builtin.locked ?? [])] })),
         kinds: CUSTOM_KINDS.map((kind) => ({ kind, label: FIELD_KIND_LABELS[kind] })),
         displays: Object.entries(DISPLAY_LABELS).map(([id, words]) => ({ id, ...words })),
         workAuthorizedWording: WORK_AUTHORIZED_WORDING,

@@ -4,6 +4,7 @@
  * a person's own words are never overwritten, and the result is a new version or draft posts for a person to
  * review. Nothing here publishes, launches or spends.
  */
+import { paidAi } from "./lib/aiBudget/paid";
 import { authorityFor } from "./lib/authority";
 import { v } from "convex/values";
 
@@ -23,7 +24,10 @@ import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/marketing/access";
 import { applyDraft, ownedCampaign, problemsFor, stagesText, startVersion, versionOf, writableStages } from "./lib/marketing/campaigns";
 import { claimProblems } from "./lib/marketing/claims";
-import { marketingDrafter, STARTING_PLAYBOOK, type DraftInput, type PlanInput } from "./lib/marketing/drafter";
+import { STYLE_SPECS, treatmentOf } from "./lib/marketing/creative/catalog";
+import { cleanContent, videoSeconds, wordProblems, type Content } from "./lib/marketing/creative/content";
+import { factsOf, itemsOf, revisionOf, today as todayIn, writeRevision } from "./lib/marketing/creative/sets";
+import { marketingDrafter, STARTING_PLAYBOOK, type ConceptInput, type DraftInput, type PlanInput } from "./lib/marketing/drafter";
 import { servicesOf, setupOf } from "./lib/marketing/records";
 import { postingDays, startCampaignDraft, startContentPlan, stepped } from "./lib/marketing/runs";
 import { CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLARS, GOAL_WORDS, SERVICE_KIND_WORDS, STAGE_WORDS, STAGES, type Stage } from "./lib/marketing/spec";
@@ -242,7 +246,7 @@ export const runDraft = internalAction({
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: reserved.message, blocked: true });
       return;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.draft_campaign" }));
     const drafter = marketingDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: "Marketing's writer isn't connected. Nothing was charged." });
@@ -371,7 +375,7 @@ export const runPlan = internalAction({
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: reserved.message, blocked: true });
       return;
     }
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.draft_content_plan" }));
     const drafter = marketingDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason: "Marketing's writer isn't connected. Nothing was charged." });
@@ -392,5 +396,142 @@ export const runPlan = internalAction({
     }
     await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 2 });
     await ctx.runMutation(internal.marketingWork.completePlan, { runId: args.runId, output: JSON.stringify(output).slice(0, 200_000) });
+  },
+});
+
+// ── New words for a creative set ───────────────────────────────────────────────────────────────────
+
+export const creativeContext = internalQuery({
+  args: { runId: v.id("marketingRuns") },
+  handler: async (ctx, args): Promise<{ state: string; executionId: Id<"aiExecutions"> | null; input: ConceptInput | null; about?: { companyId: Id<"companies">; record: { table: string; id: string; label: string }; serviceKeys: string[] } }> => {
+    const run = await ctx.db.get(args.runId);
+    const set = run?.creative ? await ctx.db.get(run.creative.setId) : null;
+    const company = run ? await ctx.db.get(run.companyId) : null;
+    if (!run?.creative || !set || !company || set.companyId !== run.companyId) return { state: "missing", executionId: null, input: null };
+    const [facts, setup] = await Promise.all([factsOf(ctx, company, set.brief), setupOf(ctx, company._id)]);
+    const ads: ConceptInput["ads"] = [];
+    const keepOpenings: string[] = [];
+    for (const item of await itemsOf(ctx, set)) {
+      const c = (await revisionOf(ctx, item, item.revisionId))?.content;
+      if (!c) continue;
+      if (!run.creative.itemIds.includes(item._id) || item.locked) {
+        keepOpenings.push(c.hook);
+        continue;
+      }
+      const spoken = c.scenes.filter((x) => x.say);
+      ads.push({ id: item._id, kind: STYLE_SPECS[item.style].name, way: treatmentOf(item.style, item.treatment).label, current: [c.hook, c.line, c.primaryText, ...spoken.map((x) => x.say), ...c.cards.map((x) => `${x.title}: ${x.body}`)].join("\n"), spokenBy: !spoken.length ? "nobody" : item.treatment === "ai_presenter" ? "an AI presenter" : "a person", scenes: spoken.length, cards: c.cards.length });
+    }
+    const { offer, destination, place, audience } = set.brief;
+    return {
+      state: run.state,
+      executionId: run.executionId ?? null,
+      about: { companyId: company._id, record: { table: "marketingCreativeSets", id: set._id, label: set.name }, serviceKeys: set.brief.serviceKey ? [set.brief.serviceKey] : [] },
+      input: { company: company.name, services: facts.service ? [{ name: facts.service.name, price: facts.service.fromCents !== null ? `from ${money(facts.service.fromCents)}` : "priced on quote", summary: facts.service.summary }] : [], included: facts.service?.included ?? [], place, audience, voice: set.brief.tone || (setup?.voice ?? ""), avoid: setup?.avoid ?? [], claims: facts.claims.map((c) => c.text), offer: [offer.text, offer.terms].filter(Boolean).join(" "), destination: destination.label, ads, keepOpenings, request: run.request ?? "" },
+    };
+  },
+});
+
+/** Only what passes the same rules as a person's words is kept. An ad edited or locked while it was being written stays as it is. */
+export const completeCreative = internalMutation({
+  args: { runId: v.id("marketingRuns"), output: v.string(), asked: v.array(v.object({ itemId: v.id("marketingCreativeItems"), revisionId: v.id("marketingCreativeRevisions") })) },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.state !== "running" || !run.creative) return null;
+    const fail = (reason: string) => endRunNow(ctx, run._id, reason);
+    const [company, set] = await Promise.all([ctx.db.get(run.companyId), ctx.db.get(run.creative.setId)]);
+    if (!company || !set || set.state !== "open") return fail("The set was put away while Marketing was writing. Nothing was charged.");
+    let rows: Record<string, unknown>[] = [];
+    try {
+      const parsed = JSON.parse(args.output) as { ads?: unknown };
+      rows = (Array.isArray(parsed.ads) ? parsed.ads : []).filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === "object");
+    } catch {
+      return fail("The writer's answer could not be read. Nothing was charged.");
+    }
+    const facts = await factsOf(ctx, company, set.brief);
+    const items = await itemsOf(ctx, set);
+    const openings = new Set<string>();
+    for (const item of items) if (!rows.some((r) => r.id === item._id) || item.locked) openings.add(((await revisionOf(ctx, item, item.revisionId))?.content.hook ?? "").toLowerCase());
+    let saved = 0;
+    let refused = 0;
+    for (const raw of rows.slice(0, 20)) {
+      const item = items.find((i) => i._id === raw.id);
+      const asked = args.asked.find((a) => a.itemId === item?._id);
+      if (!item || !asked || item.locked || item.revisionId !== asked.revisionId) continue;
+      const was = (await revisionOf(ctx, item, item.revisionId))!.content;
+      const word = (value: unknown, keep: string) => text(value, 3000) || keep;
+      const spoken = Array.isArray(raw.spoken) ? raw.spoken.map((x) => text(x, 400)) : [];
+      const cards = Array.isArray(raw.cards) ? raw.cards.map((x) => (x ?? {}) as Record<string, unknown>) : [];
+      let line = 0;
+      const next: Content = {
+        ...was,
+        hook: word(raw.hook, was.hook),
+        line: word(raw.line, was.line),
+        primaryText: word(raw.primaryText, was.primaryText),
+        headline: word(raw.headline, was.headline),
+        description: word(raw.description, was.description),
+        // As many lines as there were, in the same scenes: footage already placed keeps its place.
+        scenes: was.scenes.map((s) => (s.say ? { ...s, say: spoken[line++] || s.say } : s.show === was.hook ? { ...s, show: word(raw.hook, s.show) } : s)),
+        cards: was.cards.map((c, i) => (item.style === "before_after" ? c : { ...c, title: word(cards[i]?.title, c.title), body: word(cards[i]?.body, c.body) })),
+      };
+      const clean = cleanContent(next);
+      const quote = facts.quotes.find((q) => q.id === was.quoteId) ?? null;
+      const spokenLength = clean.ok ? videoSeconds(clean.content.scenes) : 0;
+      const problems = clean.ok ? wordProblems({ style: item.style, treatment: item.treatment, content: clean.content, brief: set.brief, facts, quote, generated: false, realPhotos: true, today: todayIn(company) }) : [];
+      if (!clean.ok || problems.length || spokenLength > 60 || openings.has(clean.content.hook.toLowerCase())) {
+        refused += 1;
+        continue;
+      }
+      openings.add(clean.content.hook.toLowerCase());
+      await writeRevision(ctx, item, { content: clean.content, origin: "agent", note: "New words from Marketing." });
+      saved += 1;
+    }
+    if (!saved) return fail(refused ? "What the writer sent said something you haven't confirmed, or repeated an opening, so none of it was kept. Nothing was charged." : "The writer's answer had nothing usable. Nothing was charged.");
+    const now = Date.now();
+    let steps = stepped(run.steps, 2, "done", now, refused ? `${refused} not kept: they broke a rule.` : "Nothing you haven't confirmed.");
+    steps = stepped(steps, 3, "done", now, `${saved} ${saved === 1 ? "ad" : "ads"}.`);
+    await ctx.db.patch(run._id, { state: "complete", steps, result: `New words for ${saved} ${saved === 1 ? "ad" : "ads"}.${refused ? ` ${refused} kept ${refused === 1 ? "its" : "their"} own.` : ""}`, finishedAt: now });
+    await ctx.db.patch(set._id, { revision: set.revision + 1, updatedAt: now });
+    if (run.executionId) await finishExecution(ctx, run.executionId, { completedUnits: 1 });
+    await recordEvent(ctx, { companyId: run.companyId, type: "marketing.creative_words_ready", actor: { kind: "agent", agent: "marketing" }, subject: { table: "marketingCreativeSets", id: set._id }, data: { ads: saved, refused } });
+    return null;
+  },
+});
+
+export const creativeVersions = internalQuery({
+  args: { runId: v.id("marketingRuns") },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    const out: { itemId: Id<"marketingCreativeItems">; revisionId: Id<"marketingCreativeRevisions"> }[] = [];
+    for (const itemId of run?.creative?.itemIds ?? []) {
+      const item = await ctx.db.get(itemId);
+      if (item?.revisionId) out.push({ itemId, revisionId: item.revisionId });
+    }
+    return out;
+  },
+});
+
+export const runCreative = internalAction({
+  args: { runId: v.id("marketingRuns") },
+  handler: async (ctx, args): Promise<void> => {
+    const work = await ctx.runQuery(internal.marketingWork.creativeContext, { runId: args.runId });
+    const end = (reason: string, blocked = false) => ctx.runMutation(internal.marketingWork.endRun, { runId: args.runId, reason, blocked });
+    if (work.state !== "queued" || !work.executionId || !work.input?.ads.length) {
+      if (work.state === "queued") await end("There was no ad left to write. Nothing was charged.");
+      return;
+    }
+    if (!(await ctx.runMutation(internal.marketingWork.markRunning, { runId: args.runId }))) return;
+    const asked = await ctx.runQuery(internal.marketingWork.creativeVersions, { runId: args.runId });
+    const reserved = await reserveExecution(ctx, work.executionId);
+    if (!reserved.ok) return void (await end(reserved.message, true));
+    const meter = usageMeter(paidAi(ctx, { payer: { executionId: work.executionId }, agent: "marketing", what: "marketing.write_creative_set" }));
+    const drafter = marketingDrafter(meter);
+    if (!drafter) return void (await end("Marketing's writer isn't connected. Nothing was charged."));
+    await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 1 });
+    const knowledge = work.about ? await ctx.runMutation(internal.knowledgeAgents.consult, { companyId: work.about.companyId, agent: "marketing", audience: "external", query: [work.input.request, ...work.input.services.map((s) => s.name)].join(" "), purpose: "Write a creative set", recordGap: false, record: work.about.record, serviceKeys: work.about.serviceKeys }) : null;
+    const output = await drafter.concepts({ ...work.input, knowledge: knowledge?.cited ? knowledge.block : null }).catch(() => null);
+    await recordMeter(ctx, meter, { agent: "marketing", task: "marketing.write_creative_set", executionId: work.executionId });
+    if (!output) return void (await end("The words could not be written. Nothing was charged."));
+    await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 2 });
+    await ctx.runMutation(internal.marketingWork.completeCreative, { runId: args.runId, output: JSON.stringify(output).slice(0, 200_000), asked });
   },
 });

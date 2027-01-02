@@ -3,7 +3,7 @@
  * "highlevel") onto the company's shared connection (`highlevelConnections` + `highlevelCredentials`). No reinstall.
  *
  * - Only Quality was ever allowed to read these, so the moved connection lets Quality alone read; the Owner can let
- *   other agents in from Settings › Integrations › HighLevel. Nothing is newly read and no history is imported.
+ *   other agents in from Settings › Connected apps › HighLevel. Nothing is newly read and no history is imported.
  * - The tokens are re-sealed under the new connection's id (sealing binds a secret to the row that owns it), then
  *   Quality's copy is deleted. A row whose tokens can't be read is moved as "reconnect required", never guessed at.
  * - Safe to run again: a row already linked is skipped.

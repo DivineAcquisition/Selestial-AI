@@ -36,9 +36,9 @@ export const MEMORY_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const scope = input.scope as "entity" | "company";
       if ((scope === "company" || input.kind === "rule") && !(await ownerTellsDirectly(ctx))) {
-        return { ok: false, why: "Only the Owner sets company-wide memory and rules, in their own chat with an agent or in Settings → Agents. Save it about this record instead, as a note or fact." };
+        return { ok: false, why: "Only the Owner sets company-wide memory and rules, in their own chat with an agent or in Settings → Agent permissions. Save it about this record instead, as a note or fact." };
       }
-      await remember(ctx, { companyId: ctx.run.companyId, scope, entityKey: scope === "entity" ? ctx.run.entityKey : undefined, agent: ctx.run.agent, kind: input.kind as "note", text: String(input.text), source: "agent", runId: ctx.run._id });
+      await remember(ctx, { companyId: ctx.run.companyId, scope, entityKey: scope === "entity" ? (ctx.run.subjectKey ?? ctx.run.entityKey) : undefined, agent: ctx.run.agent, kind: input.kind as "note", text: String(input.text), source: "agent", runId: ctx.run._id });
       return { ok: true, summary: "Saved to memory." };
     },
   }),
@@ -55,7 +55,7 @@ export const MEMORY_TOOLS: AgentTool[] = [
         .order("desc")
         .take(25);
       const now = Date.now();
-      const live = rows.filter((row) => isLive(row, now) && readableFor(row, ctx.run.entityKey));
+      const live = rows.filter((row) => isLive(row, now) && readableFor(row, ctx.run.subjectKey ?? ctx.run.entityKey));
       return { ok: true, summary: `${live.length} remembered.`, result: live.map(memoryLine) };
     },
   }),

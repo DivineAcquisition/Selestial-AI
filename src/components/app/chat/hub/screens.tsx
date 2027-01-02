@@ -25,11 +25,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { newSlot, threadSlot } from "@/lib/app/chat/drafts";
 import { rowTime } from "@/lib/app/chat/history";
 import { chatLink, CHAT_ROOT, isAgent, isChatPath, isRecipient, parseAbout, SELESTIAL, type AboutRef, type Recipient } from "@/lib/app/chat/links";
+import { MAX_WORDS } from "@/lib/app/chat/moved";
 import { topicFor } from "@/lib/app/chat/topic";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { codeOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -86,9 +88,9 @@ function Foot({ children }: { children: React.ReactNode }) {
 function Suggestions({ items, onPick }: { items: readonly string[]; onPick: (text: string) => void }) {
   return (
     <ul className="flex flex-wrap justify-center gap-2" aria-label="Suggestions. Choosing one fills the message box">
-      {items.map((text) => (
-        <li key={text} className="max-w-full">
-          <button type="button" onClick={() => onPick(text)} className="min-h-9 rounded-full border border-(--glass-line) bg-card px-3.5 py-1.5 text-left text-sm text-strong hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:min-h-11">
+      {items.map((text, index) => (
+        <li key={text} className="chat-enter max-w-full" style={{ "--chat-wait": `${index * 45}ms` } as React.CSSProperties}>
+          <button type="button" onClick={() => onPick(text)} className="min-h-9 rounded-full border border-(--glass-line) bg-card px-3.5 py-1.5 text-left text-sm text-strong transition-[border-color,translate] duration-(--duration-fast) ease-standard hover:-translate-y-px hover:border-brand-500/45 focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:min-h-11">
             {text}
           </button>
         </li>
@@ -119,7 +121,7 @@ function Resume({ who }: { who: Recipient }) {
   return (
     <section aria-label={`Recent conversations with ${nameOf(who)}`} className="w-full text-left">
       <h2 className="mb-1.5 text-center text-sm font-medium text-muted-foreground">Or go on with a recent one</h2>
-      <ul className="overflow-hidden rounded-xl border border-(--glass-line) bg-card">
+      <ul className="overflow-hidden rounded-xl white-box">
         {found.rows.map((row) => (
           <li key={row.key} className="border-line-subtle not-first:border-t">
             <Link href={rowHref(row)} className="flex min-h-11 items-center gap-3 px-3.5 py-2 text-sm hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
@@ -158,6 +160,16 @@ export function NewChat() {
   useEffect(() => {
     if (moved) drafts.readdress(newSlot(SELESTIAL), slot);
   }, [drafts, moved, slot]);
+
+  // Words an old address carried go to the box, never over ones already there, and leave the address.
+  const words = params.get("draft")?.trim();
+  useEffect(() => {
+    if (!words) return;
+    drafts.update(slot, (before) => (before.text.trim() ? {} : { text: words.slice(0, MAX_WORDS) }));
+    const rest = new URLSearchParams(window.location.search);
+    rest.delete("draft");
+    router.replace(rest.size ? `${CHAT_ROOT}?${rest}` : CHAT_ROOT, { scroll: false });
+  }, [drafts, router, slot, words]);
 
   const wanted = params.getAll("about").join(" ");
   const refs = useMemo(() => parseAbout(wanted ? wanted.split(" ") : []), [wanted]);
@@ -199,13 +211,13 @@ export function NewChat() {
             <span className={cn(team.length && "@min-[40rem]:hidden")}>
               <Face who={who} size="xl" className="size-14" />
             </span>
-            <h2 className="font-heading text-[1.75rem] leading-tight font-semibold tracking-tight text-balance text-strong sm:text-4xl">What can we work on?</h2>
+            <h2 className={BIG}>What can we work on?</h2>
             <p className="max-w-lg text-sm text-pretty text-muted-foreground">
               {who === SELESTIAL ? SELESTIAL_LINE : `This goes to ${nameOf(who)}. ${person?.about ?? ""}`}
             </p>
           </div>
           {nobody ? (
-            <div className="w-full rounded-2xl border border-(--glass-line) bg-card p-5 text-center" role="status">
+            <div className="w-full rounded-3xl white-box p-5 text-center" role="status">
               <p className="font-medium text-strong">Nobody is available to message right now.</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{general?.why ?? "Your agents are off or paused."} Your earlier conversations are still here to read.</p>
               {role === "owner" ? (
@@ -281,7 +293,7 @@ function General({ id }: { id: string }) {
           blocked={assistant && !assistant.available ? assistant.why : null}
           model={thread?.modelKey ?? null}
           onModel={(key) => setModel({ companyId, conversationId: id, model: key }).then(() => undefined)}
-          placeholder={thread?.conversation.state === "needs_input" ? "Answer, or choose one above…" : live ? "You can write your next message while this finishes…" : "Reply, or ask for something new…"}
+          placeholder={thread?.conversation.state === "needs_input" ? "Answer, or choose one above…" : live ? "Add something, or ask for the next thing…" : "Reply, or ask for something new…"}
           autoFocus
         />
       </Foot>
@@ -327,10 +339,11 @@ export function AgentChat({ id }: { id: string }) {
   const stamp = view ? `${view.messages.length}:${lastRun?.steps.length ?? 0}:${lastRun?.status ?? ""}` : "";
   useMarkRead(view?.kind === "chat" ? id : null, stamp);
   const feed = view?.kind === "feed" ? view.agent : null;
+  const backTo = back?.path;
   useEffect(() => {
     // An agent's updates have their own address, where they are said to be shared.
-    if (feed) router.replace(chatLink({ kind: "updates", agent: feed }));
-  }, [feed, router]);
+    if (feed) router.replace(chatLink({ kind: "updates", agent: feed, from: backTo }));
+  }, [backTo, feed, router]);
   // What the agent is preparing with the person (a job application, an estimate) opens beside the conversation when it first
   // appears and there is room, as something to read and edit; on a narrow screen it waits behind its button.
   const recruiting = view?.recruiting ?? null;
@@ -464,39 +477,11 @@ export function Updates({ agent }: { agent: string }) {
 // ── Addresses from before ────────────────────────────────────────────────────────────────────────
 
 /**
- * An address Chat had before it was one place: /app/chats, /app/agents/chat with an agent, a conversation or words left to
- * send, and an agent page's own conversation. It goes to the same conversation, in place of itself so Back still works.
- * It only reads: nothing is made, and words in an old address move to the message box and leave the address.
+ * An agent's page with a conversation in its address opens that conversation in Chat, in place of itself so Back still works.
+ * Chat's own earlier addresses (/app/chats, /app/agents/chat) are sent on by the server (lib/app/chat/moved.ts).
  */
-export function MovedChat({ to, thread, words, back }: { to?: string | null; thread?: string | null; words?: string | null; back?: string | null }) {
-  const { companyId } = useCompany();
-  const { drafts } = useChat();
+export function MovedChat({ thread, back }: { thread: string; back: string }) {
   const router = useRouter();
-  const found = useQuery(api.chatHistory.resolve, thread ? { companyId, threadId: thread } : "skip");
-  useEffect(() => {
-    if (thread) {
-      if (found === undefined) return;
-      // One that can't be opened goes to its own address, which says so.
-      router.replace(found?.kind === "updates" ? chatLink({ kind: "updates", agent: found.agent, from: back }) : chatLink({ kind: "agent", id: thread, from: back }));
-      return;
-    }
-    const who = isRecipient(to) ? to : SELESTIAL;
-    if (words?.trim()) drafts.update(newSlot(who), (draft) => (draft.text.trim() ? {} : { text: words.trim().slice(0, 1000) }));
-    router.replace(chatLink({ kind: "new", to: who, from: back }));
-  }, [back, drafts, found, router, thread, to, words]);
-  return (
-    <p role="status" className="py-16 text-center text-sm text-muted-foreground">
-      Opening Chat…
-    </p>
-  );
-}
-
-export function MovedHistory({ back }: { back?: string | null }) {
-  const router = useRouter();
-  useEffect(() => router.replace(`${chatLink({ kind: "history" })}${back ? `&from=${encodeURIComponent(back)}` : ""}`), [back, router]);
-  return (
-    <p role="status" className="py-16 text-center text-sm text-muted-foreground">
-      Opening Chat…
-    </p>
-  );
+  useEffect(() => router.replace(chatLink({ kind: "agent", id: thread, from: back })), [back, router, thread]);
+  return null;
 }

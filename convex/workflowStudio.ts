@@ -10,6 +10,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { readable } from "./agents/collab/access";
 import { authorityFor } from "./lib/authority";
 import { workflowBuilders, type MemberAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
@@ -164,7 +165,7 @@ export const availability = workflowQuery({
       if (action.permission && action.agent) {
         const authority = await authorityFor(ctx, ctx.companyId, action.permission, Date.now(), { revision: 1 });
         const name = AGENT_LABELS[action.agent];
-        const href = `/app/agents/${action.agent}/playbook`;
+        const href = `/app/settings/agents?agent=${action.agent}`;
         if (authority.kind === "paused") row = { ...row, state: "paused", why: `${name} is paused. Its steps wait until you resume it.`, href };
         else if (authority.kind === "unavailable") row = { ...row, state: "unavailable", why: authority.why, href: "/app/settings/billing" };
         else if (authority.kind !== "level") row = { ...row, state: "unavailable", why: "Only a person does this." };
@@ -408,6 +409,9 @@ export const run = workflowQuery({
         steps.map(async (step) => {
           const message = step.messageId ? await ctx.db.get(step.messageId) : null;
           const approval = step.approvalId ? await ctx.db.get(step.approvalId) : null;
+          const worked = step.agentRunId ? await ctx.db.get(step.agentRunId) : null;
+          // Only what this person may open under "Agent conversations" is linked.
+          const conversation = worked?.collab ? await readable(ctx, ctx, worked.collab.conversationId) : null;
           return {
             id: step._id,
             stepId: step.stepId,
@@ -420,6 +424,7 @@ export const run = workflowQuery({
             approval: approval ? { id: approval._id, status: approval.status } : null,
             task: step.taskId ?? null,
             agentRun: step.agentRunId ?? null,
+            conversation: conversation?._id ?? null,
           };
         }),
       ),
@@ -505,7 +510,7 @@ export const attention = workflowQuery({
       const workflow = await workflowOf(row.workflowId);
       if (workflow && row.pending?.approvalId) out.push({ key: `approval:${row._id}`, kind: "approval", workflowId: workflow._id, workflow: workflow.name, words: row.words, who: "Owners and Managers", records: 1, more: false, runs: [{ id: row._id, label: row.record.label }], next: { label: "Review it", href: `/app/approvals?open=approval:${row.pending.approvalId}` } });
     }
-    await group(active.filter((row) => row.doing === "paused_agent"), LIMIT, "waiting_agent", "The Owner, in Agent Controls", (row) => ({ label: `Open ${AGENT_LABELS[row.agent] ?? "the agent"}`, href: `/app/agents/${row.agent}/playbook` }));
+    await group(active.filter((row) => row.doing === "paused_agent"), LIMIT, "waiting_agent", "The Owner, in Agent Controls", (row) => ({ label: `Open ${AGENT_LABELS[row.agent] ?? "the agent"}`, href: `/app/settings/agents?agent=${row.agent}` }));
 
     for (const workflow of await store.listFor(ctx)) {
       if (workflow.state === "held") {

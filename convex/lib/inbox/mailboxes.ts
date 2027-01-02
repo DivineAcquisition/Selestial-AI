@@ -24,7 +24,7 @@ type Ctx = QueryCtx | MutationCtx;
 export const PURPOSE_INFO: Record<InboxPurpose, { label: string; agent: Agent | null; agentName: string; does: string }> = {
   sales: { label: "Sales", agent: "sales", agentName: "Sales", does: "Quotes, proposals and replies to people asking about service go from this address, in the same thread." },
   hiring: { label: "Hiring", agent: "recruiter", agentName: "Recruiter", does: "Recruiter reads job-board and applicant mail here, and applicant email goes from this address." },
-  care: { label: "Care & Retention", agent: "retention", agentName: "Retention", does: "Booking confirmations, invoices, payment reminders and Retention's email to customers go from this address. If you turn it on in Retention's Playbook, Retention also reads replies here from addresses on your customer records." },
+  care: { label: "Care & Retention", agent: "retention", agentName: "Retention", does: "Booking confirmations, invoices, payment reminders and Retention's email to customers go from this address. If you turn it on in Retention's Playbook, Retention also reads replies here from addresses on your client records." },
   operations: { label: "Operations", agent: "dispatch", agentName: "Dispatch", does: "Kept for operations mail. Dispatch texts cleaners, so nothing is sent from it yet." },
   // Prospector's first emails never go through Selestial's shared sender: without an outreach inbox they wait (convex/lib/prospector/mailbox.ts).
   outreach: { label: "Outreach", agent: "prospector", agentName: "Prospector", does: "Prospector's emails to commercial businesses go from this address, and only from it. Ideally a dedicated address on your business domain." },
@@ -41,12 +41,30 @@ export function agentsOf(purposes: readonly InboxPurpose[]): Agent[] {
   return [...new Set(purposes.map((p) => PURPOSE_INFO[p].agent).filter((a): a is Agent => a !== null))];
 }
 
+/** The company's inboxes as every agent is told about them: connected ones and ones that need reconnecting. */
+export async function inboxesOf(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">): Promise<Doc<"mailboxConnections">[]> {
+  return (
+    await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_company", (q) => q.eq("companyId", companyId))
+      .take(20)
+  ).filter((row) => row.status !== "disconnected" && (row.provider !== "mock" || process.env.EMAIL_PROVIDER === "mock"));
+}
+
+/** One inbox in a sentence, so no agent says Gmail isn't connected when it is, or that it may use one it may not. */
+export function inboxWords(row: Pick<Doc<"mailboxConnections">, "address" | "provider" | "status" | "canSend" | "purposes">): string {
+  const name = row.provider === "microsoft" ? "Microsoft 365" : "Gmail";
+  if (row.status !== "connected") return `${name} ${row.address} is connected but needs reconnecting before any agent can use it.`;
+  const used = purposesOf(row).map((p) => PURPOSE_INFO[p].label).join(", ");
+  return `${name} ${row.address} is connected for ${used}${row.canSend ? " and may send" : ", for reading only"}.`;
+}
+
 /** Which purpose a message would go out under, or null for mail that always uses Selestial's shared sender. */
 export function inboxPurposeOf(message: Pick<Doc<"messages">, "purpose" | "applicationId" | "salesLinks" | "opportunityId" | "invoiceId" | "bookingSessionId" | "channel" | "careRequestId">): InboxPurpose | null {
   if ((message.channel ?? "sms") !== "email") return null;
   if (message.applicationId) return "hiring";
   if (message.salesLinks || message.opportunityId) return "sales";
-  if (message.invoiceId || message.bookingSessionId || message.careRequestId) return "care";
+  if (message.invoiceId || message.bookingSessionId || message.careRequestId || message.purpose === "visit_notice") return "care";
   return null;
 }
 

@@ -85,7 +85,7 @@ export function RevisionsSheet({
               <h3 className="mt-2 text-sm font-semibold text-strong">Versions</h3>
               <ol className="grid gap-3">
                 {rows.map((row) => (
-                  <li key={row.revision} className="grid gap-2 rounded-xl border border-border bg-card p-4 text-sm">
+                  <li key={row.revision} className="grid gap-2 rounded-xl white-box p-4 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="font-semibold text-strong">Version {row.revision}</h4>
                       {row.live ? <Badge variant="success">Live</Badge> : null}

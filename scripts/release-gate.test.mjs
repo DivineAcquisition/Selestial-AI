@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGGREGATE_CHECK, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
+import { AGGREGATE_CHECK, ANONYMOUS, BROWSER_SHARDS, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
 const NEWER = "b".repeat(40);
+const LIVE = "a".repeat(40);
 const run = (name, status, conclusion, started = "2026-12-06T14:00:00Z", id = 1) => ({ name, status, conclusion, started_at: started, id });
 const allPassed = () => [...DEFAULT_REQUIRED_CHECKS, ...CI_REQUIRED_JOBS].map((name) => run(name, "completed", "success"));
 const settings = (extra = {}) => ({ ...gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r" }), ...extra });
@@ -80,7 +81,7 @@ describe("release gate: deciding from a commit's check runs", () => {
     expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("pass");
     expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("fail");
     // A failed shard that was re-run and passed no longer stops anything.
-    const shard = "Tests (1/4)";
+    const shard = `Tests (1/${TEST_SHARDS})`;
     expect(decide([run(shard, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(shard, "completed", "success", "2026-12-06T14:05:00Z", 2), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:06:00Z", 3)]).verdict).toBe("pass");
   });
 
@@ -121,8 +122,8 @@ describe("release gate: settings", () => {
     expect(s.timeoutMs).toBe(40 * 60_000);
   });
 
-  it("polls every 5 seconds with a token and every 20 without", () => {
-    expect(settings({}).intervalMs).toBe(20_000);
+  it("polls every 5 seconds with a token and once a minute without", () => {
+    expect(settings({}).intervalMs).toBe(60_000);
     expect(gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r", RELEASE_GATE_GITHUB_TOKEN: "t" }).intervalMs).toBe(5_000);
   });
 });
@@ -138,6 +139,27 @@ describe("release gate: waiting on GitHub", () => {
     expect(calls[0].init.headers.authorization).toBe("Bearer t");
   });
 
+  it("without a token, uses at most 15 of GitHub's 60 requests an hour for a release, and sees a pass within a minute", async () => {
+    // As CI really runs on main: the jobs for 12 minutes, then the aggregate, which has not started until they are done.
+    for (const passesAt of [9 * 60_000, 12 * 60_000 + 10_000, 14 * 60_000]) {
+      const c = clock();
+      const jobs = CI_REQUIRED_JOBS.map((name) => run(name, "in_progress", null));
+      const { fetchImpl, calls } = github([[]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "in_progress" }] }, "/commits/main": SHA } });
+      const timed = async (url, init) => (url.includes("/check-runs") ? (calls.push({ url }), new Response(JSON.stringify({ check_runs: c.now() >= passesAt ? allPassed() : jobs }))) : fetchImpl(url, init));
+      const result = await waitForChecks(settings({ branch: "main" }), { fetchImpl: timed, ...c, log: quiet });
+      expect(result, String(passesAt)).toMatchObject({ ok: true, outcome: "passed" });
+      expect(result.requests, String(passesAt)).toBeLessThanOrEqual(15);
+      expect(result.waitedMs - passesAt, String(passesAt)).toBeLessThanOrEqual(ANONYMOUS.intervalMs);
+    }
+  });
+
+  it("without a token, still stops within minutes when a job fails early", async () => {
+    const { fetchImpl } = github([[run("Lint", "in_progress", null)], [run("Lint", "completed", "failure")]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "in_progress" }] } } });
+    const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "failed" });
+    expect(result.waitedMs).toBeLessThanOrEqual(ANONYMOUS.earlyMs);
+  });
+
   it("detects a pass within one poll interval (5 seconds with a token)", async () => {
     const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)], allPassed()]);
     const c = clock();
@@ -147,10 +169,10 @@ describe("release gate: waiting on GitHub", () => {
   });
 
   it("stops at once when a required check fails (a failed security or unit test job)", async () => {
-    const { fetchImpl } = github([[run("Tests (3/4)", "completed", "failure"), run("Lint", "in_progress", null)]]);
+    const { fetchImpl } = github([[run(`Tests (3/${TEST_SHARDS})`, "completed", "failure"), run("Lint", "in_progress", null)]]);
     const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "failed", polls: 1, waitedMs: 0 });
-    expect(result.reason).toMatch(/Tests \(3\/4\) \(failure\)/);
+    expect(result.reason).toMatch(new RegExp(`Tests \\(3/${TEST_SHARDS}\\) \\(failure\\)`));
   });
 
   it("stops when the CI run was cancelled", async () => {
@@ -197,6 +219,77 @@ describe("release gate: waiting on GitHub", () => {
     const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
     expect(result.ok).toBe(true);
     expect(result.waitedMs).toBeGreaterThan(5_000);
+  });
+
+  /** GitHub with two allowances: the token's, spent until `backAt`, and the address's own. Every answer is the same checks. */
+  const spentToken = (c, backAt, answers, { remaining = 0, address = 60 } = {}) => {
+    const calls = [];
+    let i = 0;
+    let left = address;
+    return {
+      calls,
+      fetchImpl: async (url, init) => {
+        const signed = Boolean(init.headers.authorization);
+        calls.push({ at: c.now(), signed });
+        const out = (body, status, headers) => new Response(JSON.stringify(body), { status, headers });
+        if (signed && c.now() < backAt) {
+          const headers = { "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": String(backAt / 1000) };
+          return remaining ? out({ check_runs: answers[0] }, 200, headers) : out({}, 403, headers);
+        }
+        if (!signed && left <= 0) return out({}, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "7200" });
+        if (!signed) left -= 1;
+        return out({ check_runs: answers[Math.min(i++, answers.length - 1)] }, 200, { "x-ratelimit-remaining": signed ? "4000" : String(left), "x-ratelimit-reset": "7200" });
+      },
+    };
+  };
+  const waitingFor = (n) => [...Array(n).fill([run(AGGREGATE_CHECK, "in_progress", null)]), allPassed()];
+
+  it("asks without the token when the token's hourly allowance is spent, and says so (6a5b155, 31 Dec 2026)", async () => {
+    const c = clock();
+    const { fetchImpl, calls } = spentToken(c, 35 * 60_000, waitingFor(3));
+    const logs = [];
+    const result = await waitForChecks(settings({ token: "secret", intervalMs: 5_000 }), { fetchImpl, ...c, log: (line) => logs.push(line) });
+    expect(result).toMatchObject({ ok: true, outcome: "passed" });
+    expect(calls.filter((call) => call.signed)).toHaveLength(1);
+    expect(calls.length).toBeLessThanOrEqual(15);
+    expect(logs.join("\n")).toMatch(/used its hourly allowance.*asking without it/);
+    expect(logs.join("\n")).not.toContain("secret");
+  });
+
+  it("still stops for a failed check when it is asking without the token", async () => {
+    const c = clock();
+    const failed = [run("Lint", "completed", "failure")];
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(c, 35 * 60_000, [failed]).fetchImpl, ...c, log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("rests the token before its last requests are gone, instead of waiting for the reset", async () => {
+    const c = clock();
+    const { fetchImpl } = spentToken(c, 35 * 60_000, waitingFor(2), { remaining: 4 });
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(result.waitedMs).toBeLessThan(15 * 60_000);
+  });
+
+  it("goes back to the token once its allowance is back", async () => {
+    const c = clock();
+    const { fetchImpl, calls } = spentToken(c, 9 * 60_000, waitingFor(40));
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(calls.slice(1).filter((call) => call.at < 9 * 60_000).every((call) => !call.signed)).toBe(true);
+    expect(calls.at(-1).signed).toBe(true);
+  });
+
+  it("with both allowances spent, waits for the first one back, and fails closed when neither comes in time", async () => {
+    const c = clock();
+    const back = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(c, 12 * 60_000, [allPassed()], { address: 0 }).fetchImpl, ...c, log: quiet });
+    expect(back.ok).toBe(true);
+    expect(back.waitedMs).toBeGreaterThanOrEqual(12 * 60_000);
+    expect(back.waitedMs).toBeLessThan(13 * 60_000);
+    const d = clock();
+    const never = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl: spentToken(d, 90 * 60_000, [allPassed()], { address: 0 }).fetchImpl, ...d, log: quiet });
+    expect(never).toMatchObject({ ok: false, outcome: "rate_limited" });
+    expect(never.reason).toMatch(/with the token and without it/);
   });
 
   it("tells an invalid token apart and stops at once (invalid deployment credentials)", async () => {
@@ -265,22 +358,71 @@ describe("release gate: superseded commits and concurrent production builds", ()
     expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true, outcome: "passed" });
   });
 
-  it("stops an older build once main has moved on, so it can never replace the newer release", async () => {
-    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER) });
-    const result = await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet });
-    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
-    expect(result.reason).toMatch(/main has moved on to bbbbbbb \(2 newer commit/);
+  /**
+   * Main has moved from SHA to NEWER. `live` is what Vercel named when the build started; `since` are the releases reported
+   * after it (sha → state); `newer` are the newer commit's checks.
+   */
+  const moved = ({ since = [], newer = [run(AGGREGATE_CHECK, "in_progress", null)], liveToSha = "ahead", deployments } = {}) => ({
+    "/commits/main": NEWER,
+    [`/compare/${SHA}...${NEWER}`]: { status: "ahead", ahead_by: 2, commits: [] },
+    [`/compare/${LIVE}...${SHA}`]: { status: liveToSha },
+    [`/compare/${NEWER}...${SHA}`]: { status: "behind" },
+    [`/commits/${NEWER}/check-runs`]: { check_runs: newer },
+    "/deployments?": deployments ?? since.map(([sha], id) => ({ id, sha, created_at: new Date(1_000).toISOString() })),
+    "/deployments/": (path) => [{ state: since[Number(path.split("/")[2])][1] }],
+  });
+  const older = settings({ branch: "main", previousSha: LIVE });
+
+  it("releases a commit that passed although main has moved on, when nothing newer is live or ready", async () => {
+    // 28 Dec 2026: a merge every few minutes stopped every release for the next one, and nothing went live for over an hour.
+    const logs = [];
+    const { fetchImpl } = github([allPassed()], { routes: moved() });
+    expect(await waitForChecks(older, { fetchImpl, ...clock(), log: (line) => logs.push(line) })).toMatchObject({ ok: true, outcome: "passed" });
+    expect(logs.join("\n")).toMatch(/main has moved on to bbbbbbb \(2 newer commit\(s\)\), but nothing newer is live or ready, so 03fb6f9 is released now/);
+    // A newer build that ended without releasing anything changes nothing.
+    const failed = github([allPassed()], { routes: moved({ since: [[NEWER, "failure"]] }) });
+    expect(await waitForChecks(older, { fetchImpl: failed.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
   });
 
-  it("stops early while waiting, freeing the build machine, when a newer commit lands", async () => {
-    let head = SHA;
-    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)]], { routes: { "/commits/main": () => head, [`/compare/${SHA}...${NEWER}`]: { status: "ahead", ahead_by: 1 } } });
-    const c = clock();
-    const pending = waitForChecks(settings({ branch: "main", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet, supersededEveryMs: 30_000 });
-    head = NEWER;
-    const result = await pending;
+  it("never replaces a newer release", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: moved({ since: [[NEWER, "success"]] }) });
+    const result = await waitForChecks(older, { fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "superseded" });
-    expect(result.waitedMs).toBeLessThanOrEqual(35_000);
+    expect(result.reason).toMatch(/bbbbbbb is live, and it is not older/);
+    // A Redeploy of an old commit: what is live already contains it.
+    for (const liveToSha of ["behind", "identical", "diverged"]) {
+      const old = github([allPassed()], { routes: moved({ liveToSha }) });
+      expect(await waitForChecks(older, { fetchImpl: old.fetchImpl, ...clock(), log: quiet }), liveToSha).toMatchObject({ ok: false, outcome: "superseded" });
+    }
+  });
+
+  it("steps aside for a newer commit that has passed its checks too", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: moved({ newer: allPassed() }) });
+    const result = await waitForChecks(older, { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.reason).toMatch(/bbbbbbb is newer and has passed its checks too/);
+  });
+
+  it("stops the older build when nothing says what is live", async () => {
+    const outage = github([allPassed()], { routes: moved({ deployments: 503 }) });
+    expect(await waitForChecks(older, { fetchImpl: outage.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
+    const unknown = github([allPassed()], { routes: moved() });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl: unknown.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
+  });
+
+  it("still needs its own checks: a failure stops it whatever is newer", async () => {
+    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "completed", "failure")]], { routes: moved() });
+    expect(await waitForChecks(older, { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("keeps waiting for its checks when a newer commit lands, and stops early only when it has left main", async () => {
+    const waiting = [run(AGGREGATE_CHECK, "in_progress", null)];
+    const { fetchImpl } = github([...Array(100).fill(waiting), allPassed()], { routes: moved() });
+    expect(await waitForChecks({ ...older, intervalMs: 5_000 }, { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
+    const gone = github([waiting], { routes: routes(NEWER, "diverged") });
+    const result = await waitForChecks({ ...older, intervalMs: 5_000 }, { fetchImpl: gone.fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.waitedMs).toBeLessThanOrEqual(5_000);
   });
 
   it("refuses a commit that is no longer on main (a rewritten branch, or a Redeploy of an old commit)", async () => {
@@ -323,7 +465,7 @@ describe("the CI workflow and the gate agree", () => {
   const jobNames = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1].trim().replace(/^"(.*)"$/, "$1"));
 
   it("names every job the gate fails fast on, and the aggregate check", () => {
-    for (const name of CI_REQUIRED_JOBS.filter((name) => !name.startsWith("Tests ("))) expect(jobNames, name).toContain(name);
+    for (const name of CI_REQUIRED_JOBS.filter((name) => !/^(?:Tests|Browser journeys) \(/.test(name))) expect(jobNames, name).toContain(name);
     expect(jobNames).toContain("Tests (${{ matrix.shard }}/" + TEST_SHARDS + ")");
     expect(workflow).toMatch(new RegExp(`shard: \\[${Array.from({ length: TEST_SHARDS }, (_, i) => i + 1).join(", ")}\\]`));
     // Only a full run (push or manual) may carry the aggregate's name; a pull request's scoped run is named apart.
@@ -331,10 +473,22 @@ describe("the CI workflow and the gate agree", () => {
     expect(jobNames).not.toContain(AGGREGATE_CHECK);
   });
 
+  it("runs every shard of both browser suites, each over its own suite's files", () => {
+    expect(jobNames).toContain("Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})");
+    const rows = [...workflow.matchAll(/- \{ suite: (\w+), config: (\S+), shard: (\d+\/\d+) \}/g)].map(([, suite, config, shard]) => `${suite} ${config} ${shard}`);
+    const config = { owner: "tests/journey/vitest.config.ts", booking: "tests/booking/vitest.config.ts" };
+    // A shard left out would leave its test files unrun with everything still green.
+    expect(rows).toEqual(Object.entries(BROWSER_SHARDS).flatMap(([suite, count]) => Array.from({ length: count }, (_, i) => `${suite} ${config[suite]} ${i + 1}/${count}`)));
+    expect(workflow).toContain("npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}");
+    // Real Chrome and ffmpeg: without them the videos these journeys make neither render nor play (31 Dec 2026).
+    expect(workflow).toContain("JOURNEY_CHROMIUM: /usr/bin/google-chrome");
+    expect(workflow).toContain("--no-install-recommends ffmpeg");
+  });
+
   it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {
     const release = workflow.slice(workflow.indexOf("\n  readiness:\n"), workflow.indexOf("\n  report:\n"));
     const needs = /needs: \[([^\]]+)\]/.exec(release)?.[1].split(",").map((job) => job.trim());
-    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "journeys-config", "journeys"]));
+    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "browser-journeys", "journeys-config", "journeys", "first-day"]));
     expect(release).toMatch(/if: always\(\)/);
     // A skip only counts when the change-scope job planned it, and never on a push to main.
     expect(release).toContain("node scripts/release-readiness.mjs");

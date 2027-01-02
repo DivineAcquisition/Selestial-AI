@@ -30,7 +30,7 @@ export function WebTeach() {
   if (!frame) return <Skeleton className="h-40 rounded-2xl" />;
   return (
     <form
-      className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5"
+      className="grid max-w-3xl gap-4 rounded-2xl white-box px-4 py-4 sm:px-5"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {

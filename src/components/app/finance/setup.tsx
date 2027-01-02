@@ -21,6 +21,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { Notice, Section } from "./kit";
 import { ProviderChoice, SquareCard } from "./square-setup";
+import { OwnStripeButton, OwnStripeReturn } from "./stripe-own";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, PercentField, NumberField } from "@/components/ui/fields";
 
@@ -50,7 +51,7 @@ function Setup() {
     return (
       <>
         <PageHeader title="Payments setup" />
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">Payments setup is for the company&apos;s Owner.</p>
+        <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">Payments setup is for the company&apos;s Owner.</p>
       </>
     );
   }
@@ -130,6 +131,8 @@ function StripeCard({ data }: { data: Settings }) {
   }, [readyUrl]);
 
   const state = stripe.state;
+  /** No account yet, so there is one to choose. */
+  const fresh = state === "not_connected" || state === "disconnected";
   const look = {
     not_available: { word: "Not available yet", dot: "bg-muted-foreground/50" },
     not_connected: { word: "Not connected", dot: "bg-muted-foreground/50" },
@@ -140,7 +143,7 @@ function StripeCard({ data }: { data: Settings }) {
   }[state];
   return (
     <Section title="Card and bank payments" description="Through your own Stripe account">
-      <div className="grid gap-4">
+      <div id="stripe" className="grid scroll-mt-20 gap-4">
         <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
           <IntegrationMark id="stripe" size="lg" />
           <div className="min-w-0 flex-1">
@@ -181,14 +184,23 @@ function StripeCard({ data }: { data: Settings }) {
                 ? `Stripe still needs ${stripe.requirementsDue ? `${stripe.requirementsDue} detail${stripe.requirementsDue === 1 ? "" : "s"}` : "a few details"} before you can take payments.`
                 : state === "restricted"
                   ? (stripe.problem ?? "Stripe has paused payments until it gets more information.")
-                  : "Connect your own Stripe account. Customers pay you directly: Selestial never holds your money and takes no fee. Stripe charges its usual processing fee."}
+                  : stripe.canSignIn
+                    ? `Already have Stripe? Sign in and use the same account${stripe.paysTeam ? " to pay your contractors too" : ""}. Customers pay you directly: Selestial never holds your money and takes no fee.`
+                    : "Connect your own Stripe account. Customers pay you directly: Selestial never holds your money and takes no fee. Stripe charges its usual processing fee."}
             </p>
           </div>
         )}
+        <OwnStripeReturn />
+        {stripe.canSignIn && fresh ? <OwnStripeButton solid label="Use my Stripe account" /> : null}
 
-        {state !== "not_available" && state !== "active" ? (
+        {stripe.openedHere === false && (state === "onboarding" || state === "restricted") ? (
+          <Button render={<a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer" />}>
+            Finish in Stripe <ExternalLink aria-hidden />
+            <span className="sr-only">(opens in a new tab)</span>
+          </Button>
+        ) : state !== "not_available" && state !== "active" ? (
           <Button
-            variant="default"
+            variant={stripe.canSignIn && fresh ? "outline" : "default"}
             disabled={busy || waiting}
             onClick={() =>
               run(async () => {
@@ -200,10 +212,18 @@ function StripeCard({ data }: { data: Settings }) {
             }
           >
             {waiting ? <Loader2 className="motion-safe:animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
-            {waiting ? "Opening Stripe…" : state === "not_connected" || state === "disconnected" ? "Connect Stripe" : "Continue in Stripe"}
+            {waiting ? "Opening Stripe…" : fresh ? (stripe.canSignIn ? "Open a new Stripe account" : "Connect Stripe") : "Continue in Stripe"}
           </Button>
         ) : null}
         <FormError message={error ?? onboardingProblem} />
+        {stripe.canSignIn && !fresh ? (
+          <div className="grid gap-2 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">
+              {stripe.openedHere === false ? "This is your own Stripe account." : stripe.paysTeam ? "Selestial opened this account, and Stripe doesn’t let it pay contractors. One your company opened itself can do both." : "Selestial opened this account. You can use one your company already has instead."}
+            </p>
+            <OwnStripeButton label={stripe.openedHere === false ? "Use a different account" : "Use my own Stripe account"} />
+          </div>
+        ) : null}
         <p className="flex items-start gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           Stripe collects and checks your business details, not Selestial. You manage payouts, disputes and your bank in your Stripe Dashboard.
@@ -219,11 +239,12 @@ function Reminders({ data }: { data: Settings }) {
   const save = useMutation(api.financeMessages.saveReminders);
   const { busy, error, run } = useRun();
   const [on, setOn] = useState(data.settings.remindersOn);
+  const [balance, setBalance] = useState(data.settings.requestBalance);
   const [replyTo, setReplyTo] = useState(data.settings.replyTo ?? "");
   // What was last saved here, so words the server tidies on save are not taken for a new edit.
   const [savedAs, setSavedAs] = useState<string | null>(null);
-  const now = JSON.stringify([on, replyTo]);
-  const dirty = now !== (savedAs ?? JSON.stringify([data.settings.remindersOn, data.settings.replyTo ?? ""]));
+  const now = JSON.stringify([on, balance, replyTo]);
+  const dirty = now !== (savedAs ?? JSON.stringify([data.settings.remindersOn, data.settings.requestBalance, data.settings.replyTo ?? ""]));
   const leave = useUnsavedWarning(dirty, undefined, "invoice reminders");
   return (
     <Section title="Invoices and reminders to customers" description="Selestial prepares; you approve every message before it goes">
@@ -232,7 +253,7 @@ function Reminders({ data }: { data: Settings }) {
         onSubmit={(event) => {
           event.preventDefault();
           void run(async () => {
-            await save({ companyId, remindersOn: on, replyTo: replyTo || null });
+            await save({ companyId, remindersOn: on, requestBalance: balance, replyTo: replyTo || null });
             setSavedAs(now);
           });
         }}
@@ -244,11 +265,18 @@ function Reminders({ data }: { data: Settings }) {
             <span className="block text-xs text-muted-foreground">3 days before the due date, then 1, 7 and 14 days late. After that, Selestial flags the invoice for you instead.</span>
           </span>
         </label>
+        <label className="flex items-start gap-2.5 text-sm text-strong">
+          <Checkbox checked={balance} onCheckedChange={(checked) => setBalance(checked)} className="mt-0.5" />
+          <span>
+            Ask for the rest when a visit is closed
+            <span className="block text-xs text-muted-foreground">After a deposit, the pay link asks for the balance as soon as the visit is closed. Selestial prepares the message and you approve it. An open concern or a dispute leaves it to you, and a saved card is charged instead when the customer agreed to that.</span>
+          </span>
+        </label>
         <Field label="Replies go to" hint="Leave empty to use your own email. Emails go out under your company's name.">
           <EmailInput value={replyTo} onChange={(text) => setReplyTo(text)} placeholder="billing@yourcompany.com" />
         </Field>
         <p className="text-xs text-muted-foreground">
-          Email or text, the shared sending rules apply: your sending setup (Settings › Compliance), each customer&apos;s recorded permission, the do-not-contact list and quiet hours.
+          Email or text, the shared sending rules apply: your sending setup (Settings › Email &amp; texting), each customer&apos;s recorded permission, the do-not-contact list and quiet hours.
         </p>
         <FormError message={error} />
         <div className="flex items-center justify-end gap-3">

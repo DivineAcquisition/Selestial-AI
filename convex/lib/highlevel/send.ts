@@ -25,7 +25,10 @@ const SKEW_MS = 5_000;
 
 export type HighLevelClaim = {
   connectionId: Id<"highlevelConnections">;
-  contactId: string;
+  /** Null: HighLevel hasn't named them to Selestial yet. Found by number, or added, before the text goes. */
+  contactId: string | null;
+  /** The sub-account's number this conversation uses, when it is known to be one of its own. */
+  fromNumber?: string | null;
   conversationId: string | null;
   queuedAt: number;
   agentWritten: boolean;
@@ -54,7 +57,7 @@ export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messag
     }
     return { ok: false, retryable: true, problem: "HighLevel couldn't be reached to send this, so it is tried again." };
   }
-  if (!access || !app) return { ok: false, retryable: false, problem: "The HighLevel connection isn't available. The Owner can reconnect it in Settings › Integrations › HighLevel." };
+  if (!access || !app) return { ok: false, retryable: false, problem: "The HighLevel connection isn't available. The Owner can reconnect it in Settings › Connected apps › HighLevel." };
   const api = highLevelClient(access.token, app.version);
 
   if (claim.agentWritten && !claim.operational && claim.conversationId) {
@@ -77,7 +80,23 @@ export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messag
     if (since.some((m) => m.direction === "incoming" && m.occurredAt > claim.queuedAt + SKEW_MS)) return { ok: false, retryable: false, problem: "A newer reply arrived after this was written, so it wasn't sent. The agent reads the reply first." };
   }
 
-  const sent = claim.email ? await api.sendEmail(claim.contactId, { subject: claim.email.subject, html: emailHtml(claim.body), text: claim.body, emailTo: claim.to, replyMessageId: claim.email.replyMessageId }) : await api.sendText(claim.contactId, claim.body, claim.to || undefined);
+  let contactId = claim.contactId;
+  if (!contactId) {
+    // Nothing has gone yet, so every failure here is safe to try again except HighLevel saying no.
+    try {
+      const phone = claim.to;
+      const name = await ctx.runQuery(internal.highlevelSend.nameFor, { messageId });
+      contactId = (await api.findContact(access.locationId, phone)) ?? (await api.addContact(access.locationId, { phone, ...(name ? { name } : {}) }));
+    } catch (error) {
+      if (!(error instanceof HighLevelError)) throw error;
+      if (error.kind === "unauthorized") await ctx.runMutation(internal.highlevelSend.sendRefused, { connectionId: claim.connectionId });
+      return { ok: false, retryable: error.kind === "unavailable" || error.kind === "rate_limited", problem: `Selestial couldn't find or add this person in HighLevel, so nothing was sent: ${error.message}` };
+    }
+    if (!contactId) return { ok: false, retryable: false, problem: "HighLevel didn't say who this contact is, so nothing was sent." };
+    await ctx.runMutation(internal.highlevelSend.contactKnown, { messageId, contactId });
+  }
+
+  const sent = claim.email ? await api.sendEmail(contactId, { subject: claim.email.subject, html: emailHtml(claim.body), text: claim.body, emailTo: claim.to, replyMessageId: claim.email.replyMessageId }) : await api.sendText(contactId, claim.body, claim.to || undefined, ...(claim.fromNumber ? [claim.fromNumber] : []));
   if (sent.ok) {
     await ctx.runMutation(internal.highlevelSend.afterSend, { messageId, highlevelMessageId: sent.messageId, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) });
     // Taken by HighLevel. Whether the phone got it is HighLevel's to report; Selestial doesn't claim delivery.

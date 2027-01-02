@@ -60,7 +60,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
         </p>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Invoices">
+      <section className="overflow-hidden rounded-2xl white-box" aria-label="Invoices">
         {!data ? (
           <div className="grid gap-2 p-4">
             {[0, 1, 2, 3].map((i) => (
@@ -83,7 +83,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
               <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-5 py-2.5 font-medium">Invoice</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Customer</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Client</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Due</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">Total</th>
@@ -136,7 +136,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
             </ul>
             {owed > 0 ? (
               <p className="flex justify-between border-t border-border bg-muted/30 px-4 py-2.5 text-sm sm:px-5">
-                <span className="text-muted-foreground">Still owed on these {rows.length === 1 ? "invoice" : "invoices"}</span>
+                <span className="text-muted-foreground">Still owed on {rows.length === 1 ? "this invoice" : "these invoices"}</span>
                 <Amount cents={owed} className="font-semibold" />
               </p>
             ) : null}

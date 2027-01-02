@@ -2,28 +2,38 @@
  * What people do in Dispatch, and the schedule that watches the day of service. Everything a person
  * does here is recorded with who did it. Nothing here is reachable by a cleaner's link.
  */
+import { noticesReleased } from "./lib/notices/settings";
 import { atSiteClock } from "./lib/commercial/facilities";
 import { v } from "convex/values";
 import { keepVersion } from "./lib/playbookHistory";
 
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
+import { AREA_RULES, TEMPLATE_TASKS } from "./lib/checklist/areas";
+import { areaNamed, jobAreas, jobEvidence } from "./lib/checklist/records";
 import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { coverRuleOf } from "./lib/dispatch/coverRule";
 import { afterOfferTextRefused } from "./lib/dispatch/delivery";
 import { assignmentLinks, issueLink, linkPath, linkState, liveLink, revokeLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
-import { cannotAttend, declareNoShow, jobChecklist, noCheckInKey, noShowConditions, watchJob } from "./lib/dispatch/live";
+import { cannotAttend, declareNoShow, jobChecklist, liveAssignment, noShowConditions, recordEta, watchJob } from "./lib/dispatch/live";
+import { latestText, missingCheckIn } from "./lib/dispatch/prompts";
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS, type DispatchPolicy } from "./lib/dispatch/policy";
+import { jobCoverageRequests } from "./lib/dispatch/coverage";
+import { lateCover, takesOffers } from "./lib/dispatch/offers";
+import { offerMiles } from "./lib/dispatch/rankingFacts";
+import { forVisit } from "./lib/dispatch/residential";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
-import { serviceKey } from "./lib/dispatch/templates";
+import { newest, serviceKey, serviceRefOf } from "./lib/dispatch/templates";
+import { coverJob } from "./lib/dispatch/workflow";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { messageByKey, queueMessage } from "./lib/messaging/outbox";
 import { messagingProvider } from "./lib/messaging/provider";
-import { liveTaskByKey, setTaskState } from "./lib/taskState";
+import { setTaskState } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
 import { dispatchPolicyValidator } from "./schema";
 
@@ -35,26 +45,44 @@ export const watch = internalMutation({
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     await watchJob(ctx, args.jobId);
+    // Dispatch's own check for uncovered visits looks at visits that have not started (dispatch.sweep). A place lost near
+    // the start while Dispatch was paused is picked up here, so resuming finds cover for it as the task says it will.
+    const job = await ctx.db.get(args.jobId);
+    if (job && takesOffers(job) && lateCover(job) && (await jobCoverageRequests(ctx, job)).some((row) => row.status === "open")) await coverJob(ctx, job._id);
     return null;
   },
 });
+
+/**
+ * How many visits are looked at in the same moment, and the wait before the next few. A hundred at once took five times as long
+ * each as ten did on a small test machine, and twice, when it was overloaded, some ran out of time and waited for the next
+ * round. Twenty a second is 6,000 a round.
+ */
+const TOGETHER = 10;
+const APART = 500;
 
 /**
  * Run on a schedule: every job from twelve hours ago to two days ahead is looked at, each in its own
  * step, for a reminder that is due, an arrival that is overdue, or a visit running over.
  */
 export const monitor = internalMutation({
-  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()) },
+  args: { status: v.optional(v.union(v.literal("scheduled"), v.literal("in_progress"))), cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const status = args.status ?? "scheduled";
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", status).gt("startsAt", now - 12 * HOUR).lt("startsAt", now + 49 * HOUR))
       .paginate({ numItems: 100, cursor: args.cursor ?? null });
-    for (const job of page.page) await ctx.scheduler.runAfter(0, internal.dispatchOps.watch, { jobId: job._id });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status, cursor: page.continueCursor });
-    else if (status === "scheduled") await ctx.scheduler.runAfter(0, internal.dispatchOps.monitor, { status: "in_progress" });
+    for (const [i, job] of page.page.entries()) await ctx.scheduler.runAfter(Math.floor(i / TOGETHER) * APART, internal.dispatchOps.watch, { jobId: job._id });
+    const after = Math.ceil(page.page.length / TOGETHER) * APART;
+    if (!page.isDone) await ctx.scheduler.runAfter(after, internal.dispatchOps.monitor, { status, cursor: page.continueCursor, now });
+    else if (status === "scheduled") {
+      await ctx.scheduler.runAfter(after, internal.dispatchOps.monitor, { status: "in_progress" });
+      // Clients reminded several days ahead are further out than Dispatch looks (convex/notices.ts).
+      if (noticesReleased()) await ctx.scheduler.runAfter(0, internal.notices.early, { now });
+    }
     return page.page.length;
   },
 });
@@ -137,21 +165,63 @@ export async function saveDispatchRules(
 
 // ── Checklist ────────────────────────────────────────────────────────────────────────────────────
 
-/** Sets the job's checklist. Once a cleaner has marked anything on it, it is theirs and is not replaced. */
+/**
+ * Sets one visit's own checklist. Once a cleaner has marked anything on it, it is theirs and is not replaced.
+ *
+ * A task that stays (named by its id, or by the same words in the same area) keeps its record, with its photos and what
+ * its contract asks for. A contract's task can't be dropped here: that is agreed with the client. Nor can a task
+ * someone already photographed. The visit then says its checklist was changed, not that it is the saved version.
+ */
 export const setChecklist = companyMutation({
   fullPlan: true,
-  args: { jobId: v.id("jobs"), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
+  args: { jobId: v.id("jobs"), items: v.array(v.object({ itemId: v.optional(v.id("checklistItems")), label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     if (job.status === "completed" || job.status === "cancelled") throw userError("This job is closed.");
-    if (args.items.length > 200) throw userError("A checklist can have up to 200 items.");
-    const existing = await jobChecklist(ctx, job);
+    if (args.items.length > TEMPLATE_TASKS) throw userError(`A checklist can have up to ${TEMPLATE_TASKS} items.`);
+    const existing = (await jobChecklist(ctx, job)).sort((a, b) => a.order - b.order);
     if (existing.some((item) => item.state !== "pending")) throw userError("The crew has started this checklist, so it can no longer be replaced.");
-    for (const item of existing) await ctx.db.delete(item._id);
-    let order = 0;
-    for (const item of args.items) {
-      await ctx.db.insert("checklistItems", { companyId: ctx.companyId, jobId: job._id, order: order++, section: optionalText(item.section, "The section", 80), label: text(item.label, "A checklist item", 200), requiresPhoto: item.requiresPhoto === true, state: "pending" });
+    const areas = await jobAreas(ctx, job);
+    const wanted = args.items.map((item) => ({ itemId: item.itemId, section: optionalText(item.section, "The section", 80), label: text(item.label, "A checklist item", 200), requiresPhoto: item.requiresPhoto === true }));
+    const free = new Map(existing.map((item) => [item._id, item]));
+    const same = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+    const plan = wanted.map((item) => ({ item, kept: item.itemId ? free.get(item.itemId) : undefined }));
+    for (const row of plan) {
+      if (row.item.itemId && !row.kept) throw userError("This checklist changed since you opened it. Reload it to see the changes before you save.", "conflict");
+      if (row.kept) free.delete(row.kept._id);
     }
+    for (const row of plan) {
+      row.kept ??= [...free.values()].find((item) => same(item.label, row.item.label) && same(item.section, row.item.section));
+      if (row.kept) free.delete(row.kept._id);
+    }
+    const pictured = new Set((await jobEvidence(ctx, job)).map((row) => row.checklistItemId));
+    const contract = [...free.values()].find((item) => item.scopeTaskId);
+    if (contract) throw userError(`"${contract.label}" is in the client's contract, so it can't be taken off this visit here. Change the contract's scope, or move or waive the work there.`);
+    const photographed = [...free.values()].find((item) => pictured.has(item._id));
+    if (photographed) throw userError(`"${photographed.label}" already has a photo, so it can't be taken off. Remove the photo first, or keep the task.`);
+    for (const row of plan) {
+      const words = row.kept?.scopeTaskId ? row.kept.label : row.item.label;
+      if (words !== row.item.label) throw userError(`"${words}" is in the client's contract, so its words are changed there.`);
+    }
+    for (const item of free.values()) await ctx.db.delete(item._id);
+    // A new task joins the room of that name, whether or not the room has a rule: one room stays one card.
+    const roomOf = (section: string | undefined) => {
+      const rooms = new Set(section ? existing.filter((item) => same(item.section, section)).map((item) => item.areaKey) : []);
+      return areaNamed(areas, section) ?? (rooms.size === 1 ? [...rooms][0] : undefined);
+    };
+    let changed = free.size > 0;
+    let order = 0;
+    for (const { item, kept } of plan) {
+      const fields = { order: order++, section: item.section, label: item.label, requiresPhoto: item.requiresPhoto, areaKey: kept && same(kept.section, item.section) ? kept.areaKey : roomOf(item.section) };
+      if (!kept) {
+        await ctx.db.insert("checklistItems", { companyId: ctx.companyId, jobId: job._id, ...fields, state: "pending" });
+        changed = true;
+      } else {
+        changed ||= (["order", "section", "label", "requiresPhoto", "areaKey"] as const).some((key) => kept[key] !== fields[key]);
+        await ctx.db.patch(kept._id, fields);
+      }
+    }
+    if (changed && existing.length > 0) await ctx.db.patch(job._id, { checklistCustomized: { at: Date.now(), by: ctx.member._id } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "job.checklist_set", actor: byMember(ctx), subject: { table: "jobs", id: job._id }, data: { items: args.items.length } });
     return null;
   },
@@ -159,33 +229,70 @@ export const setChecklist = companyMutation({
 
 // ── Checklist templates ──────────────────────────────────────────────────────────────────────────
 
-/** Every service's checklist template: the version in use, and how many came before it. */
+/**
+ * Every service's checklist: the version in use, and which service it belongs to. A published service's checklist is
+ * filed under the service itself, so two services with one name are two rows here, each told apart by what it is for.
+ */
 export const checklistTemplates = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("checklistTemplates")
-      .withIndex("by_company_service_version", (q) => q.eq("companyId", ctx.companyId))
-      .take(500);
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) if ((latest.get(row.serviceKey)?.version ?? 0) < row.version) latest.set(row.serviceKey, row);
-    const out = [];
-    for (const row of latest.values()) {
-      out.push({ templateId: row._id, serviceType: row.serviceType, version: row.version, items: row.items, createdAt: row.createdAt, by: (await ctx.db.get(row.createdBy))?.name ?? null, retired: row.retiredAt !== undefined });
+    const latest: Doc<"checklistTemplates">[] = [];
+    let after = "";
+    // One step per family, so a checklist saved many times never hides another.
+    for (let families = 0; families < 300; families += 1) {
+      const from = after;
+      const next = await ctx.db
+        .query("checklistTemplates")
+        .withIndex("by_company_service_version", (q) => q.eq("companyId", ctx.companyId).gt("serviceKey", from))
+        .first();
+      if (!next) break;
+      after = next.serviceKey;
+      latest.push((await newest(ctx, ctx.companyId, next.serviceKey))!);
     }
-    return out.sort((a, b) => a.serviceType.localeCompare(b.serviceType));
+    const describe = async (row: Doc<"checklistTemplates">) => {
+      const ref = serviceRefOf(row.serviceKey);
+      const service = ref
+        ? await ctx.db
+            .query("services")
+            .withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", ref))
+            .first()
+        : null;
+      return {
+        templateId: row._id,
+        serviceType: row.serviceType,
+        /** The published service this checklist belongs to. Null: saved by name, for visits booked under that name. */
+        service: service ? { name: service.name, category: service.category, status: service.status } : null,
+        version: row.version,
+        items: row.items,
+        areas: row.areas ?? [],
+        createdAt: row.createdAt,
+        by: (await ctx.db.get(row.createdBy))?.name ?? null,
+        retired: row.retiredAt !== undefined,
+      };
+    };
+    const out = await Promise.all(latest.map(describe));
+    const name = (row: (typeof out)[number]) => `${row.serviceType.toLowerCase()} ${row.service?.category ?? ""}`;
+    return out.sort((a, b) => name(a).localeCompare(name(b)));
   },
 });
+
+const AREA_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /**
  * Saves a service's checklist as a new version. Visits created from now on start from it; visits that
  * already exist keep the checklist they were given.
+ *
+ * `templateId` names the checklist being edited. The company, the service and the newest version are read from that
+ * record, never from the name on the screen, so a save always lands on the checklist it was opened from.
  */
 export const setChecklistTemplate = managerMutation({
   fullPlan: true,
   args: {
+    templateId: v.optional(v.id("checklistTemplates")),
     serviceType: v.string(),
-    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })),
+    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()), areaId: v.optional(v.string()) })),
+    /** Areas that need photos of their own, or the crew lead's confirmation. Left out: none do. */
+    areas: v.optional(v.array(v.object({ id: v.string(), photos: v.boolean(), confirm: v.boolean() }))),
     /**
      * The version the editor started from (0 for a new checklist). When given, the save is refused if someone
      * saved another version in between, so one person's edit never silently replaces another's.
@@ -193,21 +300,33 @@ export const setChecklistTemplate = managerMutation({
     expectedVersion: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const serviceType = text(args.serviceType, "The service", 80);
+    const opened = args.templateId ? await owned(ctx, args.templateId) : null;
+    const serviceType = opened ? opened.serviceType : text(args.serviceType, "The service", 80);
     if (args.items.length === 0) throw userError("A checklist needs at least one item. To stop using one, retire it.");
-    if (args.items.length > 200) throw userError("A checklist can have up to 200 items.");
-    const items = args.items.map((item) => ({ label: text(item.label, "A checklist item", 200), section: optionalText(item.section, "The section", 80), requiresPhoto: item.requiresPhoto === true }));
-    const key = serviceKey(serviceType);
-    const latest = await ctx.db
-      .query("checklistTemplates")
-      .withIndex("by_company_service_version", (q) => q.eq("companyId", ctx.companyId).eq("serviceKey", key))
-      .order("desc")
-      .first();
+    if (args.items.length > TEMPLATE_TASKS) throw userError(`A checklist can have up to ${TEMPLATE_TASKS} items.`);
+    const items = args.items.map((item) => ({ label: text(item.label, "A checklist item", 200), section: optionalText(item.section, "The section", 80), requiresPhoto: item.requiresPhoto === true, ...(item.areaId ? { areaId: item.areaId } : {}) }));
+    const names = new Map<string, string>();
+    for (const item of items) {
+      if (!item.areaId) continue;
+      if (!AREA_ID.test(item.areaId) || (names.has(item.areaId) && names.get(item.areaId) !== (item.section ?? ""))) throw userError("An area on this checklist couldn't be read. Reload it and try again.");
+      names.set(item.areaId, item.section ?? "");
+    }
+    const rules = (args.areas ?? []).filter((area) => area.photos || area.confirm);
+    if (rules.length > AREA_RULES) throw userError(`At most ${AREA_RULES} areas can ask for their own photos or confirmation.`);
+    if (new Set(rules.map((area) => area.id)).size !== rules.length || rules.some((area) => !names.has(area.id))) throw userError("An area on this checklist couldn't be read. Reload it and try again.");
+    const unnamed = rules.find((area) => !names.get(area.id));
+    if (unnamed) throw userError("Name the area that asks for its own photos or confirmation, so the crew knows which one it is.");
+    const areas = rules.map((area) => ({ id: area.id, name: names.get(area.id)!, photos: area.photos || area.confirm, confirm: area.confirm }));
+    const key = opened ? opened.serviceKey : serviceKey(serviceType);
+    const latest = await newest(ctx, ctx.companyId, key);
+    if (!opened && args.expectedVersion === 0 && latest) {
+      throw userError(latest.retiredAt === undefined ? `“${latest.serviceType}” already has a checklist. Choose “Edit checklist” on it instead of adding another.` : `“${latest.serviceType}” has a checklist you stopped using. Choose “Use again, edited” on it instead of adding another.`, "conflict");
+    }
     if (args.expectedVersion !== undefined && (latest?.version ?? 0) !== args.expectedVersion) {
-      throw userError(`Someone saved version ${latest?.version ?? 0} of this checklist since you opened it. Reload it to see their changes before you save.`);
+      throw userError(latest ? `Someone saved version ${latest.version} of this checklist since you opened it. Reload it to see their changes before you save.` : "This checklist is no longer saved. Reload the page before you save.", "conflict");
     }
     const version = (latest?.version ?? 0) + 1;
-    const templateId = await ctx.db.insert("checklistTemplates", { companyId: ctx.companyId, serviceKey: key, serviceType, version, items, createdBy: ctx.member._id, createdAt: Date.now() });
+    const templateId = await ctx.db.insert("checklistTemplates", { companyId: ctx.companyId, serviceKey: key, serviceType, version, items, ...(areas.length ? { areas } : {}), edited: true, createdBy: ctx.member._id, createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.checklist_template_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { serviceType, version, items: items.length } });
     return { templateId, version };
   },
@@ -218,8 +337,11 @@ export const retireChecklistTemplate = managerMutation({
   fullPlan: true,
   args: { templateId: v.id("checklistTemplates") },
   handler: async (ctx, args) => {
-    const template = await owned(ctx, args.templateId);
+    const opened = await owned(ctx, args.templateId);
+    // The version in use now, whichever one the screen was showing: retiring an older one would stop nothing.
+    const template = (await newest(ctx, ctx.companyId, opened.serviceKey))!;
     if (template.retiredAt !== undefined) return null;
+    if (template._id !== opened._id) throw userError(`Someone saved version ${template.version} of this checklist since you opened it. Reload it to see their changes before you stop using it.`, "conflict");
     await ctx.db.patch(template._id, { retiredAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.checklist_template_retired", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { serviceType: template.serviceType, version: template.version } });
     return null;
@@ -251,6 +373,11 @@ export const messageSamples = companyQuery({
   },
 });
 
+/** An imported visit waits for the Owner to release it. Until then nobody texts, links or decides anything about its crew. */
+function refuseHeld(job: Doc<"jobs">) {
+  if (job.migration?.held) throw userError("This visit came from your old system and is still held. Release the schedule in Migration first.");
+}
+
 // ── No-show ──────────────────────────────────────────────────────────────────────────────────────
 
 /** A person confirms the no-show. The record says which of the configured steps had and had not run. */
@@ -261,8 +388,11 @@ export const confirmNoShow = managerMutation({
     const assignment = await owned(ctx, args.assignmentId);
     const job = await ctx.db.get(assignment.jobId);
     if (!job || assignment.status !== "accepted") throw userError("Only an accepted assignment can be a no-show.");
-    const nudge = assignment.contact ? await messageByKey(ctx, ctx.companyId, `check_in_nudge:${assignment._id}:${Math.max(job.startsAt + (job.arrivalWindowMinutes ?? 0) * 60_000, assignment.late?.etaAt ?? 0)}`) : null;
-    const conditions = noShowConditions(assignment, job, dispatchPolicy(ctx.company), Date.now(), nudge);
+    refuseHeld(job);
+    const cleaner = await ctx.db.get(assignment.cleanerId);
+    const rules = await forVisit(ctx, ctx.company, job);
+    const nudge = cleaner ? await latestText(ctx, ctx.companyId, (await missingCheckIn(ctx, { assignment, job, company: rules, cleaner })).key) : null;
+    const conditions = noShowConditions(assignment, job, dispatchPolicy(rules), Date.now(), nudge);
     if (Date.now() < job.startsAt) throw userError("The visit has not started, so nobody can be a no-show yet. Release the cleaner instead.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "assignment.no_show_confirmed", actor: byMember(ctx), subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, stepsComplete: conditions.met, notMet: conditions.missing.join("; ").slice(0, 300) } });
     await declareNoShow(ctx, assignment._id, byMember(ctx), optionalText(args.note, "The note", 500));
@@ -278,12 +408,8 @@ export const cleanerIsComing = managerMutation({
     const assignment = await owned(ctx, args.assignmentId);
     if (assignment.status !== "accepted" || assignment.checkIn) throw userError("This only applies to an accepted cleaner who has not checked in.");
     if (!Number.isInteger(args.etaMinutes) || args.etaMinutes < 1 || args.etaMinutes > 480) throw userError("Give the ETA in minutes, from 1 to 480.");
-    const now = Date.now();
     const note = text(args.note, "The note", 500);
-    await ctx.db.patch(assignment._id, { late: { reportedAt: now, etaAt: now + args.etaMinutes * 60_000, reason: note }, contact: undefined });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "assignment.delay_recorded", actor: byMember(ctx), subject: { table: "assignments", id: assignment._id }, data: { jobId: assignment.jobId, etaAt: now + args.etaMinutes * 60_000 } });
-    const task = await liveTaskByKey(ctx, ctx.companyId, noCheckInKey(assignment._id));
-    if (task) await setTaskState(ctx, task, "done", { outcome: `Reached by a person: ${note}`, closedAt: now, withPersonSince: null }, byMember(ctx));
+    await recordEta(ctx, await liveAssignment(ctx, assignment._id), { etaAt: Date.now() + args.etaMinutes * 60_000, reason: note }, byMember(ctx), "office");
     return null;
   },
 });
@@ -303,9 +429,23 @@ export const askCleaner = managerMutation({
     if (!job || !cleaner) notFound();
     if (assignment.status !== "accepted" || assignment.checkIn) throw userError("This only applies to an accepted cleaner who has not checked in.");
     if (job.status !== "scheduled" && job.status !== "in_progress") throw userError("This visit is closed.");
+    refuseHeld(job);
     if (!cleaner.phone) throw userError(`${cleaner.name} has no phone number on record. Add one on their record, or call them another way.`);
-    const dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
-    const repeated = (await messageByKey(ctx, ctx.companyId, dedupeKey)) !== null;
+    // At most one text in any fifteen minutes. One that never left (no link, no texting set up) isn't one: it can be tried again.
+    const latest = await ctx.db
+      .query("messages")
+      .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignment._id))
+      .order("desc")
+      .take(50);
+    const recent = latest.find((row) => row.dedupeKey.startsWith("manual_nudge:") && row.status !== "not_sent" && row.queuedAt > Date.now() - 15 * 60_000);
+    if (recent) return { status: recent.status, problem: recent.problem ?? null, repeated: true };
+    let dedupeKey = `manual_nudge:${assignment._id}:${Math.floor(Date.now() / (15 * 60_000))}`;
+    let before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    for (let i = 0; before?.status === "not_sent" && i < 10; i += 1) {
+      dedupeKey = `manual_nudge:${assignment._id}:after:${before._id}`;
+      before = await messageByKey(ctx, ctx.companyId, dedupeKey);
+    }
+    const repeated = before !== null;
     const message = await queueMessage(ctx, {
       companyId: ctx.companyId,
       purpose: "check_in_nudge",
@@ -314,7 +454,7 @@ export const askCleaner = managerMutation({
       assignmentId: assignment._id,
       link: await liveLink(ctx, assignment, "job"),
       linkPath: "/delay",
-      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: checkInNudgeSms({ company: await atSiteClock(ctx, ctx.company, job), job, cleaner: cleaner.name, own: dispatchPolicy(await forVisit(ctx, ctx.company, job)).texts.checkInNudge }),
       dedupeKey,
       actor: byMember(ctx),
     });
@@ -400,6 +540,7 @@ export const reissueLink = managerMutation({
     if (!job || !cleaner) notFound();
     if (assignment.status !== "offered" && assignment.status !== "accepted") throw userError("This assignment has ended, so it has no link to issue.");
     if (job.status === "cancelled" || job.status === "completed") throw userError("This job is closed.");
+    refuseHeld(job);
     const purpose = assignment.status === "offered" ? ("offer" as const) : ("job" as const);
     const now = Date.now();
     const expiresAt = purpose === "offer" ? assignment.respondBy : job.endsAt + dispatchPolicy(ctx.company).jobAccessGraceHours * HOUR;
@@ -415,12 +556,12 @@ export const reissueLink = managerMutation({
       jobId: job._id,
       assignmentId: assignment._id,
       link,
-      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup" }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
+      body: purpose === "offer" ? offerSms({ company: await atSiteClock(ctx, ctx.company, job), job, property: await ctx.db.get(job.propertyId), assignment, backup: assignment.offerKind === "backup", miles: await offerMiles(ctx, ctx.company, job, cleaner._id) }) : confirmedSms({ company: await atSiteClock(ctx, ctx.company, job), job }),
       dedupeKey: `reissue:${link._id}`,
       actor: byMember(ctx),
     });
     // A lost phone also holds the checklist and photos links: they close and come again on new links.
-    if (purpose === "job") await reissueFocusLinks(ctx, { company: ctx.company, job, assignment, cleaner }, previous, byMember(ctx));
+    if (purpose === "job") await reissueFocusLinks(ctx, { company: await forVisit(ctx, ctx.company, job), job, assignment, cleaner }, previous, byMember(ctx));
     return { linkId: link._id, messageStatus: message.status, problem: message.problem ?? null };
   },
 });

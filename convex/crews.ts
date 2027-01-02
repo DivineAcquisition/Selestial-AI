@@ -7,6 +7,7 @@
  * members it was assembled with, whatever later happens to a permanent crew. Offers go out through
  * Dispatch's one offer path, so nothing here can offer around the checks that protect a cleaner's time.
  */
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -22,10 +23,12 @@ import { staffing } from "./lib/dispatch/crew";
 import { jobAssignments, jobHistory } from "./lib/dispatch/facts";
 import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { payFor } from "./lib/dispatch/pay";
+import { forVisit } from "./lib/dispatch/residential";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { liveAssignmentsOf } from "./lib/overview/visits";
 import { optionalText, tags, text } from "./lib/text";
 
 type Ctx = (QueryCtx | MutationCtx) & { companyId: Id<"companies">; company: Doc<"companies"> };
@@ -203,6 +206,28 @@ export const archive = managerMutation({
   },
 });
 
+/**
+ * The scheduled jobs in a range with how each is staffed, earliest first, one page at a time. A busy company has more
+ * than any one read returns, so nothing may be said of the whole range until `isDone`.
+ */
+export const jobsToStaff = companyQuery({
+  args: { from: v.number(), to: v.number(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", "scheduled").gte("startsAt", args.from).lt("startsAt", args.to))
+      .paginate({ ...args.paginationOpts, numItems: Math.min(Math.max(args.paginationOpts.numItems, 1), 100) });
+    const assignments = await liveAssignmentsOf(ctx, page.page);
+    const rows = await Promise.all(
+      page.page.map(async (job) => {
+        const staff = staffing(job, assignments.get(job._id) ?? []);
+        return { jobId: job._id, customer: (await ctx.db.get(job.customerId))?.name ?? null, serviceType: job.serviceType, startsAt: job.startsAt, requiredCrew: staff.required, acceptedCrew: staff.accepted, offersOut: staff.offersOut, openPlaces: staff.open };
+      }),
+    );
+    return { ...page, page: rows };
+  },
+});
+
 // ── Assembling a crew for one job ────────────────────────────────────────────────────────────────
 
 /**
@@ -238,7 +263,7 @@ export const assembleForJob = managerMutation({
     }
     if (args.leadId && !chosen.includes(args.leadId)) throw userError("The lead must be one of the people chosen.");
     const company = ctx.company;
-    const respondBy = Math.min(job.startsAt - 60 * 60 * 1000, Date.now() + dispatchSettings(company).offerWindowMinutes * 60 * 1000);
+    const respondBy = Math.min(job.startsAt - 60 * 60 * 1000, Date.now() + dispatchSettings(await forVisit(ctx, company, job)).offerWindowMinutes * 60 * 1000);
     if (respondBy <= Date.now()) throw userError("This job starts too soon to wait for answers. Offer it from Dispatch.");
     // The lead is asked first, so Dispatch's crew roles put them in the lead's place.
     const order = args.leadId ? [args.leadId, ...chosen.filter((id) => id !== args.leadId)] : chosen;

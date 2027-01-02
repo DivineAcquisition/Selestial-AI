@@ -8,6 +8,7 @@
  * Off on a deployment when SUPPORT_ASSISTANT=off. When it is off, limited or down, Help & Support works as
  * before: guide search, Report a problem and every request. The assistant is never the only way to a person.
  */
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { estimateMicros, providerConfigured, REGISTRY, openRouterChatModel as openRouterEntry, type ModelEntry } from "../ai/registry";
@@ -154,7 +155,7 @@ export async function addSpend(ctx: MutationCtx, at: number, micros: number, new
 type Served = { model: ChatModel; label: string; entry: ModelEntry };
 export type AssistantModel = (Served & { fallback: Served | null }) | { model: null; why: string };
 
-/** Whether the Owner allows models from other providers (Settings › AI & usage). Unset counts as allowed. */
+/** Whether the Owner allows models from other providers (Settings › Plan & usage). Unset counts as allowed. */
 export function otherProvidersAllowed(company: Pick<Doc<"companies">, "aiFeatures">): boolean {
   return company.aiFeatures?.otherChatModels !== false;
 }
@@ -164,7 +165,7 @@ export function otherProvidersAllowed(company: Pick<Doc<"companies">, "aiFeature
  * Company Chat, unless the company's Owner turned off models from other providers. Never after a refusal.
  * CHAT_MODEL=mock gives the scripted model in tests (and its scripted backup under CHAT_MOCK_FALLBACK=1).
  */
-export function assistantModel(otherProviders: boolean): AssistantModel {
+export function assistantModel(otherProviders: boolean, spend: PaidAi = noSpend): AssistantModel {
   const primary = REGISTRY.chat.primary;
   if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "mock") {
     const mock = chatModel();
@@ -175,10 +176,10 @@ export function assistantModel(otherProviders: boolean): AssistantModel {
   if (!key || modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return { model: null, why: "The assistant isn't available right now." };
   const backup = openRouterEntry();
   return {
-    model: claudeChatModel(key, primary),
+    model: claudeChatModel(key, primary, { spend }),
     label: `${primary.provider}:${primary.model}`,
     entry: primary,
-    fallback: otherProviders && backup && providerConfigured("openrouter") ? { model: openRouterChatModel(backup), label: `openrouter:${backup.model}`, entry: backup } : null,
+    fallback: otherProviders && backup && providerConfigured("openrouter") ? { model: openRouterChatModel(spend, backup), label: `openrouter:${backup.model}`, entry: backup } : null,
   };
 }
 
@@ -208,6 +209,8 @@ export function assistantPrompt(input: { company: Pick<Doc<"companies">, "name" 
 How you answer
 - Product questions ("how do I…"): call search_guides first and answer from the guide's steps, naming buttons and pages exactly as the guide does. Show the guide with show_guide. If no guide covers it, say you don't have a guide for that and offer the team. Never invent a page, button, setting, limit or price.
 - Account questions ("why didn't…", "why is… waiting", "what used my credits"): check with your tools before answering. ${tools}
+- A question naming a reference like INC-4K2Q9D is about one open issue: call open_issues and explain the one with exactly that reference. If none has it, say you can't find it among the open issues now, that it may have been fixed, and don't guess what it was. A question about one part of the account: call account_status for that part.
+- Business texting registration: say it was turned down only when account_status says it wasn't approved. In review, needing a correction, not checked recently or a check that didn't answer is not a rejection. When no reason was recorded, say so; never suggest one as fact. Verification codes for signing in to Selestial are a different thing from carrier registration: for sign-in trouble, offer the team.
 - Keep these apart in your answer, in this order when they apply:
   1. What I checked, briefly.
   2. What I found: only what a tool returned, with when it was last confirmed. The cards under your answer show these facts.

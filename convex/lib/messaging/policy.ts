@@ -70,6 +70,8 @@ export type PolicyInput = {
    * registration and every other check still apply.
    */
   requestedCode?: boolean;
+  /** An agent's own words in a conversation: they wait while a person has it, though the category is operational. */
+  conversation?: boolean;
 };
 
 export type PolicyAnswer = { ok: true } | { ok: false; code: PolicyCode; words: string; retryAt?: number };
@@ -114,6 +116,26 @@ export function senderGaps(messaging: Awaited<ReturnType<typeof readProfile>>["m
     gaps.push({ key: "email_from", words: "Email needs the address messages are sent from." });
   }
   return gaps;
+}
+
+/**
+ * What email still needs for this company. The address of its own that Selestial made at sign-up is what its email goes
+ * from (lib/email/managed.ts), so a company that has one needs no other. On December 28, 2026 a customer's first online
+ * booking request got no email because the older setting, which nothing sends from, was empty.
+ */
+export async function emailGapsOf(ctx: Ctx, companyId: Id<"companies">, messaging: Awaited<ReturnType<typeof readProfile>>["messaging"]): Promise<{ key: string; words: string }[]> {
+  const gaps = senderGaps(messaging, "email");
+  if (gaps.length === 0) return gaps;
+  const managed = await ctx.db
+    .query("emailSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  if (!managed) return gaps;
+  const senders = await ctx.db
+    .query("emailSenders")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .take(50);
+  return senders.some((row) => row.status === "active") ? [] : gaps;
 }
 
 /** If `now` is inside the quiet window on the company's clock, the instant the window ends. Otherwise null. */
@@ -180,7 +202,7 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   const route = input.channel === "sms" ? await smsRouteFor(ctx, input.companyId, input.to) : null;
   // An email to someone whose latest email came through the company's HighLevel goes back through HighLevel.
   const hlMail = input.channel === "email" ? await highlevelEmailRoute(ctx, input.companyId, input.to, input.now) : null;
-  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
+  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : (input.channel === "email" ? await emailGapsOf(ctx, input.companyId, profile.messaging) : senderGaps(profile.messaging, "sms")).map((gap) => gap.words);
   if (gaps.length > 0) {
     // HighLevel briefly unreachable (or being checked): a planned message waits and goes once it answers, for a day.
     const hl = route?.kind === "highlevel" ? route : hlMail;
@@ -228,7 +250,7 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
       );
     }
 
-    const permission = input.requestedCode ? null : await permissionAnswer(ctx, input, address);
+    const permission = input.requestedCode || (await personsOwnReply(ctx, input, address, route?.kind ?? null)) ? null : await permissionAnswer(ctx, input, address);
     if (permission) return permission;
   }
 
@@ -298,15 +320,49 @@ export async function marketingAddress(ctx: Ctx, companyId: Id<"companies">): Pr
   return row?.profile.mailingAddress?.trim() || null;
 }
 
+/**
+ * A person on the team answering, themselves, in a conversation that is already in the company's own Quo or HighLevel
+ * account, with someone who is on no record here. Selestial holds no permission for them because it doesn't know them; the
+ * person could send the same words from Quo or HighLevel. An agent never writes to someone it doesn't know, a stranger with
+ * no conversation can't be texted this way, and a STOP was checked before this.
+ */
+async function personsOwnReply(ctx: Ctx, input: PolicyInput, address: string, via: "native" | "quo" | "highlevel" | null): Promise<boolean> {
+  if (input.origin !== "manual" || input.category !== "operational" || input.agent || input.recipient || (via !== "quo" && via !== "highlevel")) return false;
+  if (!(await conversationAt(ctx, input.companyId, address))) return false;
+  return (await recipientsAt(ctx, input.companyId, "sms", address)).length === 0;
+}
+
+/** How long after a client's last text an answer to it needs no permission on record. */
+export const ANSWER_CLIENT_MS = 14 * DAY;
+/** The agents that answer clients' texts. Retention's and the others' messages are their own idea, not an answer. */
+const ANSWERS_CLIENTS: readonly Agent[] = ["customer-care", "sales"];
+
+/**
+ * An answer to a client who texted the company in the last two weeks, by the agent or the person whose conversation it is
+ * (the Owner's choice, December 30, 2026). Writing first asks for an answer; it isn't agreement to anything else, so
+ * nothing is recorded, other work texts and all marketing still need permission, and a choice they made (a withdrawal, a
+ * STOP) always stands.
+ */
+async function answersTheirText(ctx: Ctx, input: PolicyInput, address: string, recipients: Recipient[]): Promise<boolean> {
+  if (input.channel !== "sms" || input.category !== "operational" || !recipients.every((row) => row.kind === "customer")) return false;
+  if (input.origin !== "manual" && !(input.origin === "agent" && input.agent && ANSWERS_CLIENTS.includes(input.agent))) return false;
+  const wrote = (await conversationAt(ctx, input.companyId, address))?.lastInboundAt;
+  return wrote !== undefined && input.now - wrote < ANSWER_CLIENT_MS;
+}
+
 async function permissionAnswer(ctx: Ctx, input: PolicyInput, address: string): Promise<PolicyAnswer | null> {
   const what = `${CATEGORY_WORDS[input.category]} ${CHANNEL_WORDS[input.channel]}`;
   let recipients: Recipient[];
   if (input.recipient) recipients = [input.recipient];
   else recipients = (await recipientsAt(ctx, input.companyId, input.channel, address)).map((row) => ({ kind: row.kind, id: row.id }));
   if (recipients.length === 0) return no("no_permission", `Nobody in the record has this ${input.channel === "sms" ? "number" : "address"}, so there is no permission to send ${what}.`);
+  const answering = await answersTheirText(ctx, input, address, recipients);
   // When several people share an address, every one of them must have agreed: one person's withdrawal stands.
   for (const recipient of recipients) {
     const row = await currentPermission(ctx, input.companyId, recipient, input.channel, input.category);
+    // Nobody has recorded a choice of theirs, and they wrote first.
+    if (answering && (!row || row.source === "import")) continue;
+    if (row?.status === "withdrawn" && row.numberChanged) return no("no_permission", "This person's phone number changed, and they haven't agreed to texts on the new one yet.");
     if (!row || row.status !== "granted") return no("no_permission", `There is no recorded permission to send ${what} to this person.`);
     if (row.source === "import") return no("no_permission", `There is no recorded permission to send ${what} to this person. An imported contact is not permission.`);
     if (input.channel === "sms" && input.category === "marketing" && !row.disclosureId && !row.disclosureText) {

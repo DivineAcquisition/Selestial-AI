@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { canManage, useCompany } from "@/components/app/company";
 import { Field, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
@@ -48,11 +49,11 @@ const DOMAIN_STATE: Record<string, { label: string; tone: "success" | "warning" 
 };
 const TEAM_WORDS: Record<Team, string> = { hiring: "Hiring email (Recruiter)", team: "Everything else (Sales, Care, Dispatch, Retention, Marketing)" };
 
-function clientKey(): string {
+export function clientKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function Said({ error, said }: { error: string | null; said: string | null }) {
+export function Said({ error, said }: { error: string | null; said: string | null }) {
   return (
     <div aria-live="polite">
       {error ? (
@@ -120,7 +121,7 @@ function Identity({ view }: { view: Overview }) {
       ) : (
         <p className="text-xs text-muted-foreground">
           Prefer to send from your own Gmail?{" "}
-          <Link href="/app/settings/integrations" className="font-medium text-strong underline-offset-2 hover:underline">
+          <Link href="/app/settings/connected-apps" className="font-medium text-strong underline-offset-2 hover:underline">
             Connect Gmail instead
           </Link>
           .
@@ -222,7 +223,12 @@ function Branding({ view, owner }: { view: Overview; owner: boolean }) {
   const [signature, setSignature] = useState(view.signature ?? "");
   return (
     <Section title="Branding and signature">
-      <p className="text-sm text-muted-foreground">Emails show your company name and logo from your public profile. The part after the dot says which team is writing.</p>
+      <p className="text-sm text-muted-foreground">
+        Emails show your company name and logo from your public profile. The part after the dot says which team is writing.{" "}
+        <Link href="/app/settings/email-branding" className="font-medium text-strong underline-offset-2 hover:underline">
+          Change the logo, colors and layout
+        </Link>
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Hiring team name" hint="For example: Hiring Team">
           <TextInput value={hiring} onChange={(event) => setHiring(event.target.value)} disabled={!owner} maxLength={30} />
@@ -281,7 +287,7 @@ function Replies({ view, owner }: { view: Overview; owner: boolean }) {
           <TextInput type="email" value={address} onChange={(event) => setAddress(event.target.value)} disabled={!owner} placeholder="office@yourcompany.com" />
         </Field>
       ) : null}
-      {!view.receivingReady && mode === "selestial" ? <p className="text-xs text-warning-foreground">Receiving isn&apos;t set up on this deployment yet, so replies can&apos;t come back into Selestial.</p> : null}
+      {!view.receivingReady && mode === "selestial" ? <p className="text-xs text-warning-foreground">Receiving isn&apos;t set up yet, so replies can&apos;t come back into Selestial.</p> : null}
       {owner && (mode !== view.replies || (mode === "business" && address !== (view.replyTo ?? ""))) ? (
         <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
             await update({ companyId, replies: mode, ...(mode === "business" ? { businessReplyTo: address } : {}) });
@@ -563,7 +569,7 @@ function Options({ view }: { view: Overview }) {
       body: "Connect your existing inbox so agents can work with conversations already in it.",
       state: gmail.length ? `Connected: ${gmail.map((row) => row.address).join(", ")}` : "Not connected",
       tone: gmail.length ? ("success" as const) : ("outline" as const),
-      href: "/app/settings/integrations",
+      href: "/app/settings/connected-apps",
     },
   ];
   return (
@@ -571,8 +577,11 @@ function Options({ view }: { view: Overview }) {
       <ul className="grid gap-2 sm:grid-cols-3">
         {options.map((option) => (
           <li key={option.key}>
-            <Link href={option.href} className="grid h-full gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
-              <span className="text-sm font-medium text-strong">{option.title}</span>
+            <Link href={option.href} className="grid h-full gap-1 rounded-xl white-box px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+              <span className="flex items-center gap-2 text-sm font-medium text-strong">
+                {option.key === "gmail" ? <IntegrationMark id="gmail" size="xs" /> : null}
+                {option.title}
+              </span>
               <span className="text-xs text-muted-foreground">{option.body}</span>
               <Badge size="sm" variant={option.tone} className="mt-1 w-fit max-w-full justify-start" title={option.state}>
                 <span className="truncate">{option.state}</span>
@@ -634,12 +643,16 @@ export function BusinessEmail() {
 
           {view.state === "off" ? (
             owner ? (
-              <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
-                  await enable({ companyId });
-                  setSaid("Business email is on. Nothing was sent.");
-                })}>
-                Set up business email
-              </Button>
+              <div className="grid gap-2">
+                <Button size="sm" className="w-fit" loading={busy} onClick={() => void run(async () => {
+                    await enable({ companyId });
+                    setSaid("Business email is on. Nothing was sent.");
+                  })}>
+                  Set up business email
+                </Button>
+                {/* Said here too: what stopped it was only ever shown on the part of the page that opens once it worked. */}
+                <Said error={error} said={null} />
+              </div>
             ) : (
               <p className="text-xs text-muted-foreground">Your company&apos;s Owner sets this up.</p>
             )
@@ -747,8 +760,8 @@ export function HiringEmailCard() {
           Customize
         </Button>
         {card.isOwner ? (
-          <Button size="sm" variant="ghost" render={<Link href="/app/settings/integrations" />}>
-            Connect Gmail instead
+          <Button size="sm" variant="ghost" render={<Link href="/app/settings/connected-apps" />}>
+            <IntegrationMark id="gmail" size="xs" /> Connect Gmail instead
           </Button>
         ) : null}
       </div>

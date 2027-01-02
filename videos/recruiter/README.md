@@ -32,4 +32,6 @@ ffmpeg -i ad.mp4 -vf crop=1080:1350:0:240 -c:v libx264 -crf 16 -preset slow -pix
 
 ## What the films may say
 
-They follow the Recruiter page (`src/lib/recruiter-offer/content.ts`): $49 a month, with messages and extra usage billed separately. Recruiter does not find applicants or post jobs, and people make every hiring decision. If the price or the page changes, the films need a new ending.
+They follow the Recruiter page (`src/lib/recruiter-offer/content.ts`): the monthly price, with messages and extra usage billed separately. Recruiter does not find applicants or post jobs, and people make every hiring decision. If the price or the page changes, the films need a new ending.
+
+**They need one now:** Recruiter is $69 a month from December 30, 2026, and both films (and their captions) still say $49.

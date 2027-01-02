@@ -7,6 +7,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { memberMayUse, outsideAreaWords } from "../areas";
+import { isReady, scanAll, searchState } from "../recruiter/match/search";
 import { STAGES, type Stage } from "../recruiter/schema";
 import type { ChatTool, Outcome } from "./tools";
 
@@ -75,13 +76,21 @@ export const APPLICANT_LIST_TOOLS: ChatTool[] = [
       const counts: Record<string, number> = {};
       const listed = [];
       let more = false;
+      // Where the company's search copy is whole, the counts are everyone's, the same as the Applicants page's.
+      const whole = isReady(await searchState(ctx, ctx.company._id));
+      if (whole) {
+        const all = await scanAll(ctx, ctx.company._id, { filter: { ...(wanted ? { stages: [wanted] } : args.includeClosed === true ? {} : { open: true }) }, sort: "newest", now: Date.now() });
+        for (const stage of stages) counts[STAGE_WORDS[stage]] = 0;
+        for (const row of all.rows) counts[STAGE_WORDS[row.stage]] = (counts[STAGE_WORDS[row.stage]] ?? 0) + 1;
+        if (!all.exact) more = true;
+      }
       for (const stage of stages) {
         const rows = await ctx.db
           .query("applications")
           .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.company._id).eq("stage", stage))
           .order("desc")
           .take(200);
-        counts[STAGE_WORDS[stage]] = rows.length;
+        if (!whole) counts[STAGE_WORDS[stage]] = rows.length;
         if (rows.length === 200) more = true;
         for (const application of rows) {
           const next = whoActs(application);
@@ -105,9 +114,9 @@ export const APPLICANT_LIST_TOOLS: ChatTool[] = [
       }
       return {
         status: "done",
-        summary: `${listed.length} applicant${listed.length === 1 ? "" : "s"}${wanted ? ` in ${STAGE_WORDS[wanted]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
+        summary: `${more ? `The first ${listed.length} of more than ${listed.length}` : listed.length} applicant${listed.length === 1 ? "" : "s"}${wanted ? ` in ${STAGE_WORDS[wanted]}` : ""}${args.waitingOnPerson === true ? " waiting on a person" : ""}`,
         link: { href: args.waitingOnPerson === true ? "/app/agents/recruiter/applicants?who=you" : "/app/agents/recruiter/applicants", label: "Open Applicants" },
-        data: { counts, applicants: listed, more, recruiterPaused: ctx.company.pausedAgents.includes("recruiter"), note: "Counts are of the most recent applications in each stage, as they stand now. A stage is how far an application has come; who acts next is separate." },
+        data: { counts, applicants: listed, more, recruiterPaused: ctx.company.pausedAgents.includes("recruiter"), note: `${whole ? "Counts are of everyone in each stage" : "Counts are of the most recent applications in each stage"}, as they stand now. A stage is how far an application has come; who acts next is separate. For days, hours, role match or what is missing, use find_applicants.` },
       };
     },
   },

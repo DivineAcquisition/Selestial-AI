@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Settings › Integrations › Google Sheets: a one-time, reviewed import from a spreadsheet the Owner chose.
+ * Settings › Connected apps › Google Sheets: a one-time, reviewed import from a spreadsheet the Owner chose.
  * Connect → choose a spreadsheet → choose a worksheet → preview → add it to the import, where it is reviewed like
  * an uploaded CSV. Every Google call is faked; only GET requests reach the Sheets API.
  */
@@ -80,7 +80,7 @@ async function connectSheets(t: T, as: As, companyId: Id<"companies">) {
   fakeGoogle();
   const response = await t.fetch(`/oauth/google/callback?state=${encodeURIComponent(new URL(url).searchParams.get("state")!)}&code=c`, { method: "GET" });
   const back = new URL(response.headers.get("location")!);
-  expect(back.pathname).toBe("/app/settings/integrations/google-sheets");
+  expect(back.pathname).toBe("/app/settings/connected-apps/google-sheets");
   await as.mutation(api.google.confirmConnect, { companyId, token: back.searchParams.get("pending")! });
 }
 
@@ -150,7 +150,7 @@ describe("Google Sheets", () => {
     expect(status.sources[0].preview!.rows[0]).toEqual(CLIENTS[3]);
     expect(calls.filter((c) => c.url.includes("sheets.googleapis.com")).every((c) => c.method === "GET")).toBe(true);
 
-    // The card on Settings › Integrations says the same.
+    // The card on Settings › Connected apps says the same.
     const live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
     expect(live["google-sheets"]).toMatchObject({ state: "connected", detail: "owner@alpha.test", health: "healthy", notice: null });
   });
@@ -177,7 +177,7 @@ describe("Google Sheets", () => {
     const by = (email: string) => rows.find((r) => r.values.email === email)!;
     expect(by("dana@example.com").state).toBe("ready");
     expect(by("sam@example.com").state).toBe("duplicate");
-    expect(by("nobody@example.com")).toMatchObject({ state: "error", problems: ["It has no customer or company name."] });
+    expect(by("nobody@example.com")).toMatchObject({ state: "error", problems: ["It has no client or company name."] });
 
     // Adding the unchanged worksheet again adds nothing twice.
     await as.mutation(api.googleSheets.stage, { companyId, sourceId, sheetId: 0 });

@@ -5,9 +5,12 @@
  */
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { AGENT_AREAS } from "./agents/runtime/person";
 import { owned } from "./lib/access";
+import { refuseChange } from "./lib/areas";
 import { requestApproval } from "./lib/approvalQueue";
 import { decisionNote, needsOneByOne, reasonsFor, type DecisionReason } from "./lib/approvalReasons";
 import { keepAvoidRule } from "./approvalRules";
@@ -20,7 +23,7 @@ import { isOwner } from "./lib/roles";
 import { afterMarketingDecision, afterMarketingExpiry, isMarketingProposal, marketingOwnerOnly } from "./lib/marketing/execution";
 import { afterSalesDecision, afterSalesExpiry } from "./bookings";
 import { afterAgentDecision, afterAgentExpiry, isAgentProposal } from "./lib/sales/agentApprovals";
-import { afterPlanDecision } from "./plans";
+import { afterPlanDecision, afterPlanExpiry } from "./plans";
 import { afterProposalDecision } from "./proposals";
 import { decided as workflowDecided } from "./lib/workflows/custom/runner";
 import { afterRecruiterDecision, afterRecruiterExpiry, isRecruiterProposal } from "./lib/recruiter/approvals";
@@ -33,6 +36,7 @@ import { afterJobberDecision, afterJobberExpiry, isJobberProposal } from "./jobb
 import { afterRuntimeDecision, afterRuntimeExpiry, isRuntimeProposal } from "./agents/runtime/approvals";
 import { userError } from "./lib/errors";
 import { mayDecide } from "./lib/controls/readiness";
+import { earnedTrust } from "./lib/controls/trust";
 import { byMember, recordEvent } from "./lib/events";
 import { approvalStatusValidator } from "./lib/statuses";
 import { optionalText } from "./lib/text";
@@ -66,6 +70,12 @@ export const list = managerQuery({
       .take(200),
 });
 
+/** Work an agent still asks about though the last several were all approved as proposed. The Owner may let it stop asking (permissions.set). */
+export const trusted = managerQuery({
+  args: { asOf: v.number() },
+  handler: async (ctx, args) => earnedTrust(ctx, ctx.company, args.asOf),
+});
+
 export const get = managerQuery({
   args: { approvalId: v.id("approvals") },
   handler: async (ctx, args) => owned(ctx, args.approvalId),
@@ -78,6 +88,7 @@ export const get = managerQuery({
  * one is a recommendation: deciding records the decision and a person carries it out.
  */
 export const decide = managerMutation({
+  anyArea: true,
   args: {
     approvalId: v.id("approvals"),
     decision: v.union(v.literal("approved"), v.literal("changed"), v.literal("skipped")),
@@ -113,6 +124,8 @@ type Checked = { reason: DecisionReason | null; note: string | undefined };
  */
 async function checkDecision(ctx: MutationCtx & MemberAccess, approval: Doc<"approvals">, args: DecisionInput): Promise<Checked> {
   if (approval.status !== "pending") throw userError(`This was already ${approval.status}.`);
+  // Deciding is doing: the agent's work has to be in the areas the Owner gave this person.
+  refuseChange(ctx.member, ctx.role, AGENT_AREAS[approval.agent]);
   // Who decides is the Owner's routing for this action (Agent Controls). It never lets anyone past an owner-only rule below.
   const routed = await mayDecide(ctx, ctx.company, approval.action, ctx.member);
   if (!routed.ok) throw userError(routed.words, "not_allowed");
@@ -194,6 +207,7 @@ export type BatchResult = { id: Id<"approvals">; ok: boolean; message?: string; 
  * refused (already decided, not this person's, needs reading one by one) is reported and the rest go on.
  */
 export const decideMany = managerMutation({
+  anyArea: true,
   args: {
     approvalIds: v.array(v.id("approvals")),
     decision: v.union(v.literal("approved"), v.literal("skipped")),
@@ -292,31 +306,51 @@ export const queueSummary = managerQuery({
   },
 });
 
-/** Run on a schedule: a proposal nobody decided in time expires. It is never treated as approved. */
+/**
+ * Run on a schedule: a proposal nobody decided in time expires. It is never treated as approved. Each is a step of its own:
+ * one whose follow-through fails is tried again by itself, where its failure is recorded for staff, and stops nobody else's.
+ */
 export const expireDue = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const due = await ctx.db
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
+    const page = await ctx.db
       .query("approvals")
-      .withIndex("by_status_decideBy", (q) => q.eq("status", "pending").lt("decideBy", Date.now()))
-      .take(100);
-    for (const approval of due) {
-      await ctx.db.patch(approval._id, { status: "expired" });
-      await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
-      if (isRuntimeProposal(approval)) await afterRuntimeExpiry(ctx, { ...approval, status: "expired" });
-      else if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
-      else if (isRecruiterProposal(approval)) await afterRecruiterExpiry(ctx, { ...approval, status: "expired" });
-      else if (approval.proposal?.kind === "sales_payment_link" || approval.proposal?.kind === "sales_price_override") await afterSalesExpiry(ctx, approval);
-      else if (isAgentProposal(approval)) await afterAgentExpiry(ctx, { ...approval, status: "expired" });
-      else if (isRetentionProposal(approval)) await afterRetentionExpiry(ctx, { ...approval, status: "expired" });
-      else if (isQualityProposal(approval)) await afterQualityExpiry(ctx, { ...approval, status: "expired" });
-      else if (isCareProposal(approval)) await afterCareExpiry(ctx, { ...approval, status: "expired" });
-      else if (isProspectorProposal(approval)) await afterProspectorExpiry(ctx, { ...approval, status: "expired" });
-      else if (isJobberProposal(approval)) await afterJobberExpiry(ctx, { ...approval, status: "expired" });
-      else if (isMarketingProposal(approval)) await afterMarketingExpiry(ctx, { ...approval, status: "expired" });
-      else if (approval.proposal?.kind === "workflow_step") await workflowDecided(ctx, { ...approval, status: "expired" }, "expired", null);
-      else await afterExpiry(ctx, { ...approval, status: "expired" });
+      .withIndex("by_status_decideBy", (q) => q.eq("status", "pending").lt("decideBy", now))
+      .paginate({ numItems: 100, cursor: args.cursor ?? null });
+    for (const { _id: approvalId } of page.page) {
+      try {
+        await ctx.runMutation(internal.approvals.expireOne, { approvalId });
+      } catch {
+        await ctx.scheduler.runAfter(0, internal.approvals.expireOne, { approvalId });
+      }
     }
-    return due.length;
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.approvals.expireDue, { cursor: page.continueCursor, now });
+    return page.page.length;
+  },
+});
+
+export const expireOne = internalMutation({
+  args: { approvalId: v.id("approvals") },
+  handler: async (ctx, args): Promise<void> => {
+    const approval = await ctx.db.get(args.approvalId);
+    if (!approval || approval.status !== "pending" || approval.decideBy >= Date.now()) return;
+    await ctx.db.patch(approval._id, { status: "expired" });
+    await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
+    if (isRuntimeProposal(approval)) await afterRuntimeExpiry(ctx, { ...approval, status: "expired" });
+    else if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
+    else if (isRecruiterProposal(approval)) await afterRecruiterExpiry(ctx, { ...approval, status: "expired" });
+    else if (approval.proposal?.kind === "sales_payment_link" || approval.proposal?.kind === "sales_price_override") await afterSalesExpiry(ctx, approval);
+    else if (approval.proposal?.kind === "plan_change") await afterPlanExpiry(ctx, approval);
+    else if (isAgentProposal(approval)) await afterAgentExpiry(ctx, { ...approval, status: "expired" });
+    else if (isRetentionProposal(approval)) await afterRetentionExpiry(ctx, { ...approval, status: "expired" });
+    else if (isQualityProposal(approval)) await afterQualityExpiry(ctx, { ...approval, status: "expired" });
+    else if (isCareProposal(approval)) await afterCareExpiry(ctx, { ...approval, status: "expired" });
+    else if (isProspectorProposal(approval)) await afterProspectorExpiry(ctx, { ...approval, status: "expired" });
+    else if (isJobberProposal(approval)) await afterJobberExpiry(ctx, { ...approval, status: "expired" });
+    else if (isMarketingProposal(approval)) await afterMarketingExpiry(ctx, { ...approval, status: "expired" });
+    else if (approval.proposal?.kind === "workflow_step") await workflowDecided(ctx, { ...approval, status: "expired" }, "expired", null);
+    else await afterExpiry(ctx, { ...approval, status: "expired" });
   },
 });

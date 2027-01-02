@@ -119,7 +119,7 @@ function Words({ entry }: { entry: Entry }) {
         <Editor key={working ? `${working.version}:${working.revision}` : "new"} entry={entry} onDone={() => setEditing(false)} />
       ) : null}
       {entry.live ? (
-        <section className="rounded-2xl border border-border bg-card">
+        <section className="rounded-2xl white-box">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
             <div>
               <h3 className="font-heading text-base tracking-tight text-strong">{working ? "In use now" : "Approved words"}</h3>
@@ -175,7 +175,7 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
   };
 
   return (
-    <section className="rounded-2xl border border-brand-500/30 bg-card">
+    <section className="rounded-2xl white-box border-brand-500/30">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <div>
           <h3 className="font-heading text-base tracking-tight text-strong">{working ? (working.state === "in_review" ? `Version ${working.version}, waiting for approval` : `Draft, version ${working.version}`) : "New version"}</h3>
@@ -186,7 +186,7 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         {entry.template ? <Notice tone="warning">An industry starting point, not your policy. Replace every [FILL IN] with your own details, and check guarantees, pay, legal and safety wording before approving.</Notice> : null}
         {working?.notes && (working.notes.missing.length || working.notes.conflicts.length) ? (
-          <div className="grid gap-1 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
+          <div className="grid gap-1 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">
             <p className="font-medium">Selestial noticed</p>
             <ul className="list-disc pl-5">
               {working.notes.missing.map((m) => (
@@ -268,7 +268,7 @@ function Restore({ entry }: { entry: Entry }) {
   const restore = useMutation(api.knowledgeBase.restore);
   const { busy, error, run } = useRun();
   return (
-    <div className="grid gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+    <div className="grid gap-2 rounded-2xl white-box px-4 py-3 text-sm">
       <p className="text-strong">Archived. Agents don&apos;t use it and search doesn&apos;t find its words.</p>
       {entry.can.approve ? (
         <Button size="sm" variant="secondary" className="justify-self-start" disabled={busy} onClick={() => run(() => restore({ companyId, entryId: entry.id }))}>

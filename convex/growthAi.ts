@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -118,7 +119,8 @@ export const finish = internalMutation({
     }
     if (args.decision === "no_action" && run.conversationId) {
       const conv = await ctx.db.get(run.conversationId);
-      if (conv && conv.needsReply) await ctx.db.patch(conv._id, { needsReply: false });
+      // A message that came while this one was being read still needs its own answer.
+      if (conv && conv.needsReply && (conv.lastInboundAt ?? 0) <= run.createdAt) await ctx.db.patch(conv._id, { needsReply: false });
     }
     await ctx.db.patch(run._id, {
       state: args.error && args.decision !== "escalate" ? "failed" : "done",
@@ -177,11 +179,11 @@ export const assess = internalAction({
     const model = REGISTRY.chat.primary;
     let result;
     try {
-      result = await callModel(model, promptOf({ knowledge: m.knowledge, turns: m.turns, tone: m.settings.tone, senderName: m.settings.senderName, channel: m.channel, mode: draftMode ? "draft" : "reply", context: m.context }));
+      result = await callModel(paidAi(ctx, { payer: { platform: "growth" }, agent: "platform", what: "platform.growth_reply" }), model, promptOf({ knowledge: m.knowledge, turns: m.turns, tone: m.settings.tone, senderName: m.settings.senderName, channel: m.channel, mode: draftMode ? "draft" : "reply", context: m.context }));
     } catch (error) {
       const notConfigured = error instanceof Error && /ANTHROPIC_API_KEY/.test(error.message);
-      rules.push({ rule: "model", ok: false, why: notConfigured ? "AI isn't configured on this deployment" : "The AI model didn't answer" });
-      await escalate(notConfigured ? "AI isn't configured on this deployment, so a person answers" : "The AI model didn't answer, so a person answers", { error: notConfigured ? undefined : "Model call failed" });
+      rules.push({ rule: "model", ok: false, why: notConfigured ? "AI isn't set up yet" : "The AI model didn't answer" });
+      await escalate(notConfigured ? "AI isn't set up yet, so a person answers" : "The AI model didn't answer, so a person answers", { error: notConfigured ? undefined : "Model call failed" });
       return "model_failed";
     }
     const cost = costUnits(model, result.inputTokens, result.outputTokens);

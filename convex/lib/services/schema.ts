@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import { actorValidator } from "../eventShapes";
 import { literals, workKindValidator } from "../statuses";
 import { costsValidator } from "./profit";
-import { categoryValidator, specValidator } from "./spec";
+import { categoryValidator, scheduleValidator, specValidator } from "./spec";
 
 export const SERVICE_STATUS = ["draft", "active", "archived"] as const;
 export type ServiceStatus = (typeof SERVICE_STATUS)[number];
@@ -60,6 +60,52 @@ export const proposedPropertyPriceValidator = v.object({
   extras: v.optional(v.array(propertyExtraValidator)),
   /** The property's price in force when this was proposed, if any. Approval is refused if it changed since. */
   replaces: v.union(v.id("propertyPrices"), v.null()),
+});
+
+/**
+ * A price list organized by Selestial into services and extras, waiting for a person (lib/services/arrange.ts). Every
+ * amount was read from the file by code and says where ("Row 2, column B"); the model only said what belongs together.
+ */
+export const arrangementValidator = v.object({
+  state: v.union(v.literal("working"), v.literal("ready"), v.literal("failed")),
+  /** Which attempt this is, so a late answer from an earlier one changes nothing. */
+  run: v.number(),
+  startedAt: v.number(),
+  problem: v.optional(v.string()),
+  services: v.array(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      category: categoryValidator,
+      summary: v.string(),
+      /** "hourly_unclear": per cleaner or per crew isn't stated, so a person says which before it is drafted. */
+      method: v.union(v.literal("fixed"), v.literal("size_bands"), v.literal("bed_bath"), v.literal("hourly_per_cleaner"), v.literal("hourly_per_crew"), v.literal("hourly_unclear"), v.literal("per_area"), v.literal("per_unit"), v.literal("recurring_package"), v.literal("custom_quote")),
+      /** Cents, or thousandths of a cent for `per_area`. Null for size bands and rooms, and when the file states none. */
+      price: v.union(v.object({ amount: v.number(), ref: v.string() }), v.null()),
+      /** The file states no usable price, though the service isn't priced by quote: the draft can't be published until one is set. */
+      needsPrice: v.boolean(),
+      unitWord: v.optional(v.string()),
+      minimumHours: v.optional(v.number()),
+      /** Listed prices by bedrooms and bathrooms, and the base-plus-each rule that gives back every one of them. */
+      rooms: v.optional(
+        v.object({ bedrooms: v.number(), bathrooms: v.number(), baseCents: v.number(), perBedroomCents: v.number(), perBathroomCents: v.number(), listed: v.array(v.object({ bedrooms: v.number(), bathrooms: v.union(v.number(), v.null()), amountCents: v.number(), ref: v.string() })) }),
+      ),
+      bands: v.array(v.object({ from: v.number(), to: v.union(v.number(), v.null()), amountCents: v.number(), ref: v.string() })),
+      schedule: v.union(scheduleValidator, v.null()),
+      discounts: v.array(v.object({ schedule: scheduleValidator, percent: v.number() })),
+      included: v.array(v.string()),
+      excluded: v.array(v.string()),
+      unclear: v.array(v.string()),
+      decision: v.union(v.literal("pending"), v.literal("drafted")),
+      serviceId: v.optional(v.id("services")),
+    }),
+  ),
+  extras: v.array(v.object({ id: v.string(), label: v.string(), priceCents: v.number(), per: v.union(v.literal("visit"), v.literal("item"), v.literal("hour")), itemWord: v.optional(v.string()), ref: v.string(), serviceIds: v.array(v.string()) })),
+  /** Parts of the file that are neither, with why. */
+  left: v.array(v.object({ text: v.string(), why: v.string() })),
+  questions: v.array(v.string()),
+  /** Amounts in the file that nothing above uses. */
+  missed: v.array(v.object({ text: v.string(), ref: v.string() })),
 });
 
 export const PROPERTY_PRICE_STATES = ["active", "ended", "replaced"] as const;
@@ -125,6 +171,7 @@ export const quoteInputValidator = v.object({
   bathrooms: v.optional(v.number()),
   halfBaths: v.optional(v.number()),
   units: v.optional(v.number()),
+  spaces: v.optional(v.array(v.object({ id: v.string(), quantity: v.number() }))),
   laborMinutes: v.optional(v.number()),
   elapsedMinutes: v.optional(v.number()),
   crewSize: v.optional(v.number()),
@@ -365,6 +412,7 @@ export const servicesTables = {
         serviceId: v.optional(v.id("services")),
       }),
     ),
+    arrangement: v.optional(arrangementValidator),
     createdBy: actorValidator,
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -411,6 +459,7 @@ export const servicesTables = {
     /** The Chat conversation that started it. That conversation is told when it is ready. */
     conversationId: v.optional(v.id("conversations")),
   })
+    .index("by_state", ["state", "createdAt"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_conversation", ["companyId", "conversationId"]),
 

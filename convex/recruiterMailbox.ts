@@ -63,7 +63,7 @@ export function afterConnect(outcome: "confirm" | "failed" | "expired", origin?:
   const why = outcome === "failed" && reason ? `&reason=${reason}` : "";
   // Started in Recruiter's guided setup: back to the same step, which shows the address to confirm or what went wrong.
   if (shared === "onboarding") return `${base}/app/recruiter-start?stage=inbox&mailbox=${outcome}${pending}${why}`;
-  return shared ? `${base}/app/settings/integrations?tool=gmail&result=${outcome}${pending}` : `${base}/app/agents/recruiter/hiring-setup?mailbox=${outcome}${pending}`;
+  return shared ? `${base}/app/settings/connected-apps?tool=gmail&result=${outcome}${pending}` : `${base}/app/agents/recruiter/playbook?mailbox=${outcome}${pending}`;
 }
 
 /** Starts connecting a Gmail mailbox. Answers with the Google address to send the Owner to. */

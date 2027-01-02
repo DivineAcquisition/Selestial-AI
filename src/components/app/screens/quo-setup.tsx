@@ -31,14 +31,14 @@ const STATE: Record<View["state"], { label: string; variant: "outline" | "info" 
 const AGENT_NAMES = { dispatch: "Dispatch", sales: "Sales", recruiter: "Recruiter", retention: "Retention", quality: "Quality" } as const;
 type AgentId = keyof typeof AGENT_NAMES;
 
-/** Settings › Integrations › Quo: connecting the company's own Quo (formerly OpenPhone) account, step by step. */
+/** Settings › Connected apps › Quo: connecting the company's own Quo (formerly OpenPhone) account, step by step. */
 export function QuoSetupScreen() {
   const { companyId } = useCompany();
   const view = useQuery(api.quo.connection, { companyId });
   return (
     <div className="grid gap-5">
-      <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
-        ← Integrations
+      <Link href="/app/settings/connected-apps" className="text-sm font-medium text-muted-foreground hover:text-strong">
+        ← Connected apps
       </Link>
       <PageHeader title="Quo" lead="Already text your customers and cleaners from Quo (formerly OpenPhone)? Connect it, and Selestial's agents can text through your own numbers. Replies and delivery updates come back to Selestial, and every conversation stays in Quo too." />
       {view === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Body view={view} />}
@@ -197,6 +197,7 @@ function Manage({ view }: { view: Connected }) {
 
       <Panel title="Test text and reply">
         <p className="text-sm text-muted-foreground">Selestial sends one text to your own mobile. Reply to it from your phone: once your reply arrives here, replies are proven to reach Selestial. Nothing else is sent through Quo until then.</p>
+        <blockquote className="my-3 rounded-xl bg-muted p-3 text-sm" aria-label="Test message preview">{view.testPreview}</blockquote>
         {view.test ? (
           <p className="mt-2 text-sm text-strong">
             {view.test.replyAt ? `Reply received from ${view.test.to}.` : view.test.problem ? `The test didn't go: ${view.test.problem}` : view.test.sent ? `Sent to ${view.test.to}. Reply to it from your phone.` : `Sending to ${view.test.to}…`}
@@ -289,8 +290,8 @@ function Manage({ view }: { view: Connected }) {
               </Button>
             </form>
             {confirmDisconnect ? (
-              <div className="grid gap-2 rounded-xl bg-warning/10 p-3 text-sm">
-                <p className="text-warning-foreground">Disconnecting stops every text through Quo now{view.agents.length ? ` for ${view.agents.map((agent) => AGENT_NAMES[agent as AgentId]).join(", ")}` : ""}. Conversations and history are kept. Texts that were waiting won’t be sent later.</p>
+              <div className="grid gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm">
+                <p className="text-strong">Disconnecting stops every text through Quo now{view.agents.length ? ` for ${view.agents.map((agent) => AGENT_NAMES[agent as AgentId]).join(", ")}` : ""}. Conversations and history are kept. Texts that were waiting won’t be sent later.</p>
                 <div className="flex gap-2">
                   <Button size="sm" variant="destructive" loading={busy} onClick={() => void run(() => disconnect({ companyId }))}>
                     Disconnect Quo

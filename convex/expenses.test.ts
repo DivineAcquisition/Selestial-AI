@@ -3,12 +3,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchJob, dispatchPlace, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ReceiptReading } from "./lib/ai/anthropic";
 import { NOT_ALLOWED } from "./lib/errors";
-import { vendorKey } from "./lib/finance/expenses";
+import { ruleFor, ruleNames, vendorKey } from "./lib/finance/expenses";
 import { setReceiptReaderForTests } from "./lib/finance/receiptReader";
 
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -76,6 +76,17 @@ describe("receipts", () => {
     const done = await s.as.mutation(api.expenses.recordMany, { companyId: s.companyId, items: o.readyToRecord });
     expect(done.recorded).toBe(1);
     expect(await get(s, added.expenseId!)).toMatchObject({ status: "recorded", category: { id: "supplies", by: "person" }, recordedWords: "Recorded by You" });
+  });
+
+  it.each([["soon", 25, "read", 1], ["a day later", 25 * 60, "failed", 0]] as const)("a receipt nobody read, found %s (%i minutes), ends as %s", async (_name, minutes, state, reads) => {
+    const s = await setup();
+    readings = [receipt("Costco", "2027-02-27", 20)];
+    const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob([JPEG(1) as BlobPart], { type: "image/jpeg" })));
+    await s.as.mutation(api.expenses.addReceipts, { companyId: s.companyId, files: [{ storageId, name: "receipt.jpg" }] });
+    await loseJob(s.t, "expenseReading:read");
+    await sweepAfter(s.t, minutes * 60_000);
+    expect((await s.t.run((ctx) => ctx.db.query("expenseReceipts").first()))!.reading.state).toBe(state);
+    expect(calls).toBe(reads);
   });
 
   it("marks what it couldn't read clearly, keeps what the Owner typed, and notices the same file twice", async () => {
@@ -178,6 +189,71 @@ describe("visits", () => {
     expect(linked).toHaveLength(1);
     const b = await s.as.mutation(api.expenses.addExpense, { companyId: s.companyId, ...blank, vendor: "State Farm", spentOn: "2027-03-02", amountCents: 21000, categoryId: "insurance", record: false, clientKey: key(8) });
     expect((await get(s, b.expenseId)).jobSuggestion).toBeNull();
+  });
+});
+
+describe("which vendor a rule is about", () => {
+  it.each([
+    ["gas", "Shell Gas 1204", true],
+    ["gas", "GAS", true],
+    ["bp", "BP#9441720", true],
+    ["shell", "SHELLOIL 57442", true],
+    ["home depot", "PAYPAL *HOME DEPOT", true],
+    ["at&t", "AT&T BILL PAYMENT", true],
+    ["gas", "Las Vegas Hotel", false],
+    ["gas", "Gaston Cafe", false],
+    ["arco", "Marco's Pizza", false],
+    ["bp", "Subpar Golf", false],
+    ["ace", "Peace Coffee", false],
+  ])("%s and %s: %s", (contains, vendor, names) => {
+    expect(ruleNames(contains, vendorKey(vendor))).toBe(names);
+  });
+
+  it("follows the rule that says the most, then the oldest", async () => {
+    const s = await setup();
+    const rule = (vendorContains: string, categoryId: string, active = true) => s.as.mutation(api.expenses.saveRule, { companyId: s.companyId, ruleId: null, vendorContains, categoryId, paidWith: null, autoFile: true, active });
+    await rule("Amazon", "supplies");
+    await rule("Amazon Web Services", "software");
+    await rule("Amazon Web Services EMEA", "other", false);
+    const rules = await s.t.run((ctx) => ctx.db.query("expenseRules").collect());
+    const names = (vendor: string) => ruleFor(rules, vendorKey(vendor))?.categoryId;
+    expect([names("AMAZON WEB SERVICES EMEA"), names("Amazon.com"), names("Target")]).toEqual(["software", "supplies", undefined]);
+  });
+
+  it("never files another vendor's expense because its name holds the same letters", async () => {
+    const s = await setup();
+    await s.as.mutation(api.expenses.saveRule, { companyId: s.companyId, ruleId: null, vendorContains: "gas", categoryId: "vehicle", paidWith: null, autoFile: true, active: true });
+    const { expenseId, recorded } = await s.as.mutation(api.expenses.addExpense, { companyId: s.companyId, ...blank, vendor: "Las Vegas Hotel", spentOn: "2027-02-20", amountCents: 31900, record: false, clientKey: key(30) });
+    expect(recorded).toBe(false);
+    expect(await get(s, expenseId)).toMatchObject({ status: "to_review", category: null });
+    expect((await s.as.query(api.expenses.rules, { companyId: s.companyId }))[0]).toMatchObject({ waitingMatches: 0, matches: 0 });
+  });
+});
+
+describe("possible repeats", () => {
+  const add = (s: S, n: number | string, spentOn: string, vendor = "Lot 14 Parking") => s.as.mutation(api.expenses.addExpense, { companyId: s.companyId, ...blank, vendor, spentOn, amountCents: 500, categoryId: "parking", record: true, clientKey: key(n) });
+
+  it("notices one of a price paid hundreds of times before", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const by = (await ctx.db.query("members").first())!._id;
+      for (let i = 0; i < 250; i += 1) await ctx.db.insert("expenses", { companyId: s.companyId, status: "recorded", source: "manual", vendor: "Lot 14 Parking", vendorKey: "lot 14 parking", spentOn: "2026-01-05", amountCents: 500, categoryId: "parking", categoryBy: "person", revision: 0, createdBy: by, createdAt: NOW - 1000 + i, updatedAt: NOW });
+    });
+    const first = await add(s, 40, "2027-02-20");
+    expect(first.recorded).toBe(true);
+    expect(await add(s, 41, "2027-02-20")).toMatchObject({ recorded: false, repeatOf: first.expenseId });
+  });
+
+  it("stops calling an expense a repeat once the other one is voided", async () => {
+    const s = await setup();
+    const first = await add(s, 50, "2027-02-20");
+    const second = await add(s, 51, "2027-02-20");
+    expect((await get(s, second.expenseId)).repeat).toMatchObject({ id: first.expenseId });
+    await s.as.mutation(api.expenses.voidExpense, { companyId: s.companyId, expenseId: first.expenseId, reason: "Entered on the wrong card" });
+    const row = await get(s, second.expenseId);
+    expect(row.repeat).toBeNull();
+    expect(row.flags).toEqual([]);
+    expect((await overview(s, "review")).readyToRecord.map((item) => item.expenseId)).toEqual([second.expenseId]);
   });
 });
 

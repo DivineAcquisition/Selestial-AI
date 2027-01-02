@@ -12,7 +12,7 @@ import { organizeIssues, STEPS } from "./steps";
 
 const GUIDE: Record<string, string[]> = {
   source: ["Pick the system you're moving from. If you use more than one, pick the main one; you can upload files from others too.", "Choose what you want to bring. Anything Selestial can't import yet is kept and listed, never silently dropped."],
-  files: ["Upload one file per kind of record if you can: customers, then upcoming bookings and recurring services.", "Selestial reads each file on its servers and shows what it found. Your originals are kept with the migration."],
+  files: ["Upload one file per kind of record if you can: clients, then upcoming bookings and recurring services.", "Selestial reads each file on its servers and shows what it found. Your originals are kept with the migration."],
   organize: ["Check each column against the values shown beside it.", "Ambiguous dates like 03/04/2027 are never guessed. Confirm how your files write them."],
   review: ["Start with “Needs attention”. Each record shows its original row beside what Selestial will make of it.", "A shared email, phone or address isn't enough to merge: households and multi-site companies share them. Choose for each."],
   import: ["The import runs in the background. You can close this page.", "Repeating it never makes a second copy."],
@@ -59,8 +59,8 @@ export function Assistant() {
           <h3 className="text-xs font-semibold text-muted-foreground">What I found</h3>
           <ul className="grid gap-2">
             {findings.map((note) => (
-              <li key={note.key} className={cn("flex gap-2 rounded-lg px-3 py-2 text-xs", note.tone === "attention" ? "bg-warning/10 text-strong" : note.tone === "done" ? "bg-success/10 text-strong" : "bg-muted/50 text-strong")}>
-                {note.tone === "attention" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden /> : note.tone === "done" ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+              <li key={note.key} className={cn("flex gap-2 rounded-lg px-3 py-2 text-xs", note.tone === "attention" ? "bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : note.tone === "done" ? "bg-success/10 text-strong" : "bg-muted/50 text-strong")}>
+                {note.tone === "attention" ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden /> : note.tone === "done" ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 <span>{note.words}</span>
               </li>
             ))}

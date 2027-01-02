@@ -83,25 +83,40 @@ describe("pipeline", () => {
     data = {
       "pipeline:list": {
         opportunities: [
-          { _id: "o1", title: "Northwind Offices, 3 floors", segment: "office", stage: "quoting", milestone: "proposal_sent", milestoneWords: "Proposal sent", customer: "Northwind Offices", owner: "Pat", nextAction: "Call if no answer by Friday", nextActionAt: Date.UTC(2027, 2, 5, 15), estimateCents: 420000, followUps: "on", source: "Website", draftId: "d2", updatedAt: Date.UTC(2027, 2, 1) },
-          { _id: "o2", title: "Whitfield home", segment: "residential", stage: "new", milestone: null, milestoneWords: null, customer: null, owner: "Jordan", nextAction: "Call to qualify", nextActionAt: Date.UTC(2027, 1, 27, 15), estimateCents: null, followUps: "paused", source: "Phone", draftId: null, updatedAt: Date.UTC(2027, 2, 1) },
+          { _id: "o1", title: "Northwind Offices, 3 floors", segment: "office", stage: "quoting", place: "sent", held: "The client has the proposal.", byHand: false, walkthroughAt: null, stillNeeded: [], milestone: "proposal_sent", milestoneWords: "Proposal sent", customer: "Northwind Offices", owner: "Pat", nextAction: "Call if no answer by Friday", nextActionAt: Date.UTC(2027, 2, 5, 15), estimateCents: 420000, followUps: "on", source: "Website", draftId: "d2", updatedAt: Date.UTC(2027, 2, 1) },
+          { _id: "o2", title: "Whitfield home", segment: "residential", stage: "new", place: "new", held: null, byHand: false, walkthroughAt: null, stillNeeded: [], milestone: null, milestoneWords: null, customer: null, owner: "Jordan", nextAction: "Call to qualify", nextActionAt: Date.UTC(2027, 1, 27, 15), estimateCents: null, followUps: "paused", source: "Phone", draftId: null, updatedAt: Date.UTC(2027, 2, 1) },
         ],
         last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
       },
     };
-    const html = render("manager", <PipelineScreen />);
-    snapshot("pipeline", html);
-    expect(html).toContain("Proposal sent");
-    expect(html).toContain("Taken over");
-    expect(html).toContain("Overdue since");
-    expect(html).toContain("waiting on a yes.");
-    expect(html).toContain("nothing is sent to customers on its own");
+    const board = (query: string) => {
+      search = query;
+      try {
+        return render("manager", <PipelineScreen />);
+      } finally {
+        search = "";
+      }
+    };
+    const homes = board("");
+    snapshot("pipeline", homes);
+    for (const text of ["Quote ready", "Quote sent", "Booking", "Taken over", "Overdue since", "1 on the go.", "nothing is sent to customers on its own"]) expect(homes, text).toContain(text);
+    expect(homes).not.toContain("Northwind");
+    const commercial = board("pipeline=commercial");
+    snapshot("pipeline-commercial", commercial);
+    for (const text of ["Walkthrough", "Bid", "Proposal sent", "Changes", "Agreement", "Start-up", "$4,200 waiting on a yes.", "Northwind Offices"]) expect(commercial, text).toContain(text);
+    expect(commercial).not.toContain("Whitfield");
     vi.useRealTimers();
+  });
+
+  it("counts no money as waiting on an offer that ran out or was turned down", () => {
+    const row = (id: string, milestone: string) => ({ _id: id, title: id, segment: "office", stage: "quoting", place: "sent", held: null, byHand: false, walkthroughAt: null, stillNeeded: [], milestone, milestoneWords: milestone, customer: id, owner: "Pat", nextAction: null, nextActionAt: null, estimateCents: 100000, followUps: "on", source: null, draftId: null, agent: false, updatedAt: 0 });
+    data = { "pipeline:list": { opportunities: [row("o1", "proposal_sent"), row("o2", "expired"), row("o3", "declined")], last30: { quotes: 0, proposalsSent: 3, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 } } };
+    expect(render("manager", <PipelineScreen />)).toContain("$1,000 waiting on a yes.");
   });
 });
 
 describe("pipeline record links", () => {
-  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
+  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", place: "new", held: null, byHand: false, walkthroughAt: null, stillNeeded: [], milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
   const open = (query: string) => {
     search = query;
     try {
@@ -137,7 +152,7 @@ describe("pipeline record links", () => {
 });
 
 describe("pipeline toolbar", () => {
-  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
+  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", place: "new", held: null, byHand: false, walkthroughAt: null, stillNeeded: [], milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
   const last30 = { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 };
   const at = (query: string, role: Role = "manager") => {
     search = query;
@@ -152,7 +167,9 @@ describe("pipeline toolbar", () => {
     data = { "pipeline:list": { opportunities: [deal("opp00000001", {}), deal("opp00000002", { segment: "commercial", title: "Northwind Offices" })], last30 } };
     expect(at("")).toContain("Find a deal");
     expect(at("")).not.toContain('data-testid="list-toolbar"');
-    const html = at("q=dana");
+    // A home is a home; commercial work is told apart by kind.
+    expect(at("q=dana")).not.toContain('aria-label="Deal kinds"');
+    const html = at("q=northwind");
     expect(html).toContain('data-testid="list-toolbar"');
     expect(html.indexOf('aria-label="Deal kinds"')).toBeLessThan(html.indexOf('type="search"'));
     expect(html).toContain('aria-label="Add"');

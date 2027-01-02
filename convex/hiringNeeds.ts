@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { areaBuilders } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { assertJobRelated } from "./lib/recruiter/fairness";
@@ -18,6 +18,7 @@ import { formForNeed } from "./lib/recruiter/forms";
 import { roleBlockers } from "./lib/recruiter/setup";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { noticeIfReady } from "./lib/recruiter/roleSets";
+import { recheckRole } from "./lib/recruiter/match/route";
 import { compensationValidator, criterionValidator, needStatusValidator, questionValidator, type Criterion, type Question } from "./lib/recruiter/schema";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
 
@@ -156,6 +157,7 @@ export const setForm = ownerMutation({
       if (form.publishedVersion === undefined) throw userError("Publish that form before a role uses it.");
     }
     await ctx.db.patch(need._id, { formId: args.formId ?? undefined });
+    await recheckRole(ctx, need);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.form_changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { formId: args.formId } });
     return null;
   },
@@ -180,16 +182,18 @@ async function uniqueRoleSlug(ctx: MutationCtx, companyId: Id<"companies">, base
  */
 export const setPublicApply = ownerMutation({
   args: { needId: v.id("hiringNeeds"), publicApply: v.boolean(), slug: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const need = await owned(ctx, args.needId);
-    const wanted = args.slug?.trim() ? normalizeSlug(args.slug) : (need.slug ?? need.title);
-    const slug = await uniqueRoleSlug(ctx, ctx.companyId, wanted, need._id);
-    if (args.slug?.trim() && slug !== normalizeSlug(args.slug)) throw userError("Another role already uses that address.");
-    await ctx.db.patch(need._id, { publicApply: args.publicApply, slug });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: args.publicApply ? "hiring_need.public_apply_on" : "hiring_need.public_apply_off", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { slug } });
-    return { slug };
-  },
+  handler: async (ctx, args) => changePublicApply(ctx, await owned(ctx, args.needId), args),
 });
+
+/** Shared with a launch (lib/launch/publish/hiring.ts), which opens the roles the Owner approved. */
+export async function changePublicApply(ctx: MutationCtx & MemberAccess, need: Doc<"hiringNeeds">, args: { publicApply: boolean; slug?: string }): Promise<{ slug: string }> {
+  const wanted = args.slug?.trim() ? normalizeSlug(args.slug) : (need.slug ?? need.title);
+  const slug = await uniqueRoleSlug(ctx, ctx.companyId, wanted, need._id);
+  if (args.slug?.trim() && slug !== normalizeSlug(args.slug)) throw userError("Another role already uses that address.");
+  await ctx.db.patch(need._id, { publicApply: args.publicApply, slug });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: args.publicApply ? "hiring_need.public_apply_on" : "hiring_need.public_apply_off", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { slug } });
+  return { slug };
+}
 
 /**
  * Opens a role for the Owner. Company Chat calls this too, after the Owner approves the exact role in the
@@ -230,6 +234,7 @@ export const update = ownerMutation({
     const payFits = !pay || (pay.kind === "share") === (checked.engagement === "contractor");
     await ctx.db.patch(need._id, { ...checked, ...(payFits ? {} : { compensation: undefined }), rev: (need.rev ?? 0) + 1 });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: payFits ? {} : { payCleared: "true" } });
+    await recheckRole(ctx, need);
     return { payCleared: !payFits };
   },
 });
@@ -244,6 +249,7 @@ export const setCompensation = ownerMutation({
     if ((args.pay.kind === "share") !== (need.engagement === "contractor")) throw userError(need.engagement === "contractor" ? "A contractor role is paid a share of the job." : "An employee role is paid by the hour.");
     await ctx.db.patch(need._id, { compensation: { pay: args.pay, note: optionalText(args.note, "The note", 500), approvedBy: ctx.member._id, approvedAt: Date.now() } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.pay_approved", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id } });
+    await recheckRole(ctx, need);
     return null;
   },
 });
@@ -251,19 +257,23 @@ export const setCompensation = ownerMutation({
 /** Opens, pauses or closes the role. Reopening lets Recruiter pick the waiting applications back up. */
 export const setStatus = ownerMutation({
   args: { needId: v.id("hiringNeeds"), status: needStatusValidator },
-  handler: async (ctx, args) => {
-    const need = await owned(ctx, args.needId);
-    if (need.status === args.status) return null;
+  handler: async (ctx, args) => changeStatus(ctx, await owned(ctx, args.needId), args.status),
+});
+
+/** Shared with a launch: the same checks, whoever opens the role. */
+export async function changeStatus(ctx: MutationCtx & MemberAccess, need: Doc<"hiringNeeds">, status: Doc<"hiringNeeds">["status"]): Promise<null> {
+    if (need.status === status) return null;
     // A draft is only ever made by preparation; a published role is never turned back into one.
-    if (args.status === "draft") throw userError("A role that has been opened can be paused or closed, not turned back into a draft.");
+    if (status === "draft") throw userError("A role that has been opened can be paused or closed, not turned back into a draft.");
     // A role the setup workspace started may still be missing what an applicant needs to see.
-    if (args.status === "open" && need.status === "draft") {
+    if (status === "open" && need.status === "draft") {
       const missing = roleBlockers(need);
       if (missing.length) throw userError(`This role isn't ready to open: ${missing.join(" ")}`);
     }
-    await ctx.db.patch(need._id, { status: args.status });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: `hiring_need.${args.status === "open" ? "opened" : args.status}`, actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { from: need.status } });
-    if (args.status === "open") {
+    await ctx.db.patch(need._id, { status: status });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: `hiring_need.${status === "open" ? "opened" : status}`, actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { from: need.status } });
+    await recheckRole(ctx, need);
+    if (status === "open") {
       const waiting = await ctx.db
         .query("applications")
         .withIndex("by_company_need", (q) => q.eq("companyId", ctx.companyId).eq("needId", need._id))
@@ -272,5 +282,4 @@ export const setStatus = ownerMutation({
       if (need.roleKey) await noticeIfReady(ctx, ctx.companyId);
     }
     return null;
-  },
-});
+}

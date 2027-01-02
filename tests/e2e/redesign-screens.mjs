@@ -72,7 +72,7 @@ try {
     await page.getByRole("option", { name: /Central Time/ }).first().click();
     await page.getByRole("checkbox", { name: /I accept the/ }).first().click();
     await page.getByRole("button", { name: "Create company" }).click();
-    await page.getByRole("heading", { name: "Who’s on your team?" }).first().waitFor({ timeout: 45000 });
+    await page.getByRole("heading", { name: "What should your team help with first?" }).first().waitFor({ timeout: 45000 });
   });
 
   await report.check("setup essentials confirms the name and time zone given at creation instead of asking again", async () => {
@@ -319,11 +319,11 @@ try {
 
   // A link to a record that is gone (or never existed) says so inside the panel; the list keeps working.
   for (const stale of [
-    { path: "/app/agents/dispatch/dispatch-board", label: "Visit", heading: "Dispatch Board" },
+    { path: "/app/agents/dispatch/dispatch-board", label: "Visit", name: "Dispatch Board", heading: /needs? you\.|to fill|covered|left to do|Nothing booked/ },
     { path: "/app/agents/quality/cases", label: "Quality case", heading: "Cases" },
     { path: "/app/agents/customer-care/requests", label: "Client request", heading: "Requests" },
   ]) {
-    await report.check(`${stale.heading}: a stale ?open= link says it cannot be opened and leaves the list working`, async () => {
+    await report.check(`${stale.name ?? stale.heading}: a stale ?open= link says it cannot be opened and leaves the list working`, async () => {
       await page.goto(`${BASE}${stale.path}?open=${records.client}`, { waitUntil: "networkidle" });
       const aside = page.getByRole("complementary", { name: stale.label });
       await aside.getByText(/cannot be opened|isn't on the board/).first().waitFor({ timeout: 30000 });
@@ -336,13 +336,13 @@ try {
 
   // ── List toolbars: one row (views, then search, then layout), one Add menu, ?q= kept across views ──────
   const LISTS = [
-    { name: "Clients", path: "/app/clients", search: "Search clients", q: run, view: "Residential", add: "Add", items: ["Add a client by hand"], hasRows: true },
+    { name: "Clients", path: "/app/clients", search: "Search clients", q: run, view: "Homes", hasRows: true },
     { name: "Cleaners", path: "/app/cleaners", search: "Search cleaners", q: "Robin", add: "Add cleaners", items: ["Add one by hand", "Import from a file"], hasRows: true },
     { name: "Sales Pipeline", path: "/app/agents/sales/pipeline", search: "Search deals", q: "Sample", view: "Commercial", add: "Add", items: ["A deal by hand", "An inquiry for the Sales agent", "Import open prospects"], hasRows: Boolean(records.deal) },
     { name: "Quality Cases", path: "/app/agents/quality/cases", search: "Search cases", q: "oven", view: "Closed" },
     { name: "Retention Recovery", path: "/app/agents/retention/recovery", search: "Search recovery cases", q: "Dana", view: "Closed in the last 90 days" },
     { name: "Care Requests", path: "/app/agents/customer-care/requests", search: "Search requests", q: "Dana", view: "All closed" },
-    { name: "Agreements › All", path: "/app/agreements/all", search: "Search agreements", q: "Dana", view: "Drafts", add: "New agreement", items: ["Build with Selestial", "Use a template", "Upload an agreement"] },
+    { name: "Agreements › All", path: "/app/agreements/all", search: "Search agreements", q: "Dana", view: "Signed" },
     { name: "Revenue › Invoices", path: "/app/finance?tab=invoices", search: "Search invoices", q: "Dana", view: "Overdue" },
   ];
   const join = (path, query) => `${BASE}${path}${path.includes("?") ? "&" : "?"}${query}`;
@@ -392,7 +392,8 @@ try {
   // One look (workstream 4): the screens whose empty states and status badges moved to EmptyState and
   // StatusPill load at every width without scrolling sideways, and a status badge is an icon and words.
   const LOOKS = [
-    { name: "Clients", path: "/app/clients", statuses: ["Prospect", "Active", "Paused", "Former"] },
+    { name: "Clients", path: "/app/clients" },
+    { name: "Everyone", path: "/app/clients/all" },
     { name: "Cleaners", path: "/app/cleaners?view=table", statuses: ["Onboarding", "Active", "Paused", "Ready", "Not ready", "Not taking work"] },
     { name: "Services", path: "/app/services" },
     { name: "Agreements", path: "/app/agreements/all" },

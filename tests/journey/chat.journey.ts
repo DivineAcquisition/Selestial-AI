@@ -308,7 +308,7 @@ describe("one Chat for the whole team", () => {
     await j.t.run((ctx) => ctx.db.patch(owner.companyId, { pausedAgents: ["dispatch"] }));
     const { page } = await j.open("owner-a");
     await page.goto(`/app/chat/agent/${kept}`);
-    await page.getByText("This agent is paused.").first().waitFor({ timeout: 20_000 });
+    await page.getByText("Dispatch is paused.").first().waitFor({ timeout: 20_000 });
     await box(page).fill("Hello?");
     expect(await sendButton(page).isDisabled()).toBe(true);
     await to(page).click();
@@ -394,6 +394,8 @@ describe("one Chat for the whole team", () => {
       ["/app/agents/chat?agent=recruiter", "/app/chat", { to: "recruiter" }],
       ["/app/agents/chat?agent=nobody", "/app/chat", {}],
       ["/app/chats", "/app/chat", { view: "history" }],
+      ["/app/chats?return=%2Fapp%2Fclients", "/app/chat", { view: "history", from: "/app/clients" }],
+      [`/app/agents/quality?thread=${feed}`, "/app/chat/updates/quality", { from: "/app/agents/quality" }],
       [`/app/agents/sales?thread=${chat}`, `/app/chat/agent/${chat}`, { from: "/app/agents/sales" }],
     ] as const) {
       await page.goto(from);
@@ -565,6 +567,44 @@ describe("one Chat for the whole team", () => {
     expect(j.problems).toEqual([]);
   });
 
+  it("shows nothing of how it works inside, and carries on by itself once a step is approved", async () => {
+    const inner = "k57abcdefghijklmnopqrstuvwx1234";
+    mockChat.script = [
+      { toolCalls: [{ name: "list_services", input: {} }, { name: "set_messaging_rules", input: { marketingPerWeek: 1 } }] },
+      { toolCalls: [{ name: "create_task", input: { agent: "retention", title: "Call the Parks", nextAction: "Call", due: "2027-03-04", completionCondition: "Called" } }] },
+      { text: `[Step here: Saved the messaging rules: done.]\nBoth are done. I ran \`set_messaging_rules\` (id: ${inner}) and set marketingPerWeek.\n\n\`\`\`json\n{"customerId":"${inner}","weekly_limit":1,"nextTask":"Call the Parks"}\n\`\`\`\n\nAnything else?` },
+      { text: "Yes: Maria is free on Friday." },
+    ];
+    const { page } = await j.open("owner-a");
+    await page.goto("/app/chat");
+    await box(page).fill("Limit marketing texts to one a week, then remind me to call the Parks.");
+    await sendButton(page).click();
+    await page.getByRole("button", { name: "Approve" }).click({ timeout: 20_000 });
+    // Nothing more is asked of them: the rest is done, and the answer comes.
+    await page.getByText("Anything else?").waitFor({ timeout: 20_000 });
+    const seen = await page.locator("main").innerText();
+    expect(seen).toContain("Weekly limit: 1");
+    expect(seen).toContain("Next task: Call the Parks");
+    expect(seen).not.toMatch(/[a-z]_[a-z]|[{}]|```|marketingPerWeek|k57abc|Step here|technical details/);
+    expect(await page.locator("main pre, main code").count()).toBe(0);
+    await shot(page, "chat-nothing-inside");
+    // The next thing can be asked while it is still answering, and is answered in its turn.
+    let free = () => {};
+    mockChat.onRespond = () => new Promise<void>((resolve) => (free = resolve));
+    mockChat.script = [{ text: "Four visits on Friday." }, { text: "Maria is free on Friday." }];
+    await box(page).fill("What is on for Friday?");
+    await sendButton(page).click();
+    await page.getByRole("button", { name: /^Stop/ }).waitFor();
+    await box(page).fill("And who is free?");
+    await sendButton(page).click();
+    await page.getByText("And who is free?").last().waitFor();
+    mockChat.onRespond = null;
+    free();
+    await page.getByText("Maria is free on Friday.").waitFor({ timeout: 20_000 });
+    expect(await page.getByText("Four visits on Friday.").count()).toBe(1);
+    expect(j.problems).toEqual([]);
+  });
+
   it.each(["light", "dark"] as const)("is drawn as designed at every width, %s", async (theme) => {
     const threadId = await marketing();
     await owner.as.mutation(api.agentChat.setPinned, { companyId: owner.companyId, threadId, pinned: true });
@@ -598,6 +638,15 @@ describe("one Chat for the whole team", () => {
         await dress();
         await sound(page, `new chat at ${width}`);
         await at("new");
+        // Everywhere but Chat the top bar also has the way to ask: with every button it has, each is still on the screen.
+        await page.goto("/app/clients");
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await page.getByRole("link", { name: "Ask Selestial AI" }).waitFor();
+        await sound(page, `another page at ${width}`);
+        await at("elsewhere");
+        await page.goto("/app/chat");
+        await page.getByRole("list", { name: "Message an agent" }).getByRole("button", { name: "Dispatch" }).waitFor();
+        await dress();
         await to(page).click();
         await page.locator("[data-recipient-picker]").waitFor();
         await sound(page, `picker at ${width}`);

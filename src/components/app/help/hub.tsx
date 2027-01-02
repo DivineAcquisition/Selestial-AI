@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
-import { BookOpen, ChevronRight, CircleHelp, Flag, Mail, MessagesSquare } from "@/components/icons";
+import { BookOpen, ChevronRight, CircleHelp, Flag, Mail, MessagesSquare, Newspaper } from "@/components/icons";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -17,6 +17,7 @@ import { HelpBoundary } from "./boundary";
 import type { HelpView } from "./context";
 import { ReportForm, SentNotice, type Sent } from "./report-form";
 import { RequestList, RequestThread } from "./requests";
+import { WhatsNew } from "./whats-new";
 
 export type HelpOverview = FunctionReturnType<typeof api.supportRequests.overview>;
 
@@ -26,15 +27,16 @@ export function useHelpOverview(companyId: Id<"companies">) {
   return useQuery(api.supportRequests.overview, { companyId });
 }
 
-type Entry = { id: "answers" | "report" | "guides" | "requests"; label: string; detail: string; icon: typeof CircleHelp };
+type Entry = { id: "answers" | "report" | "guides" | "requests" | "updates"; label: string; detail: string; icon: typeof CircleHelp };
 export const ENTRIES: readonly Entry[] = [
   { id: "answers", label: "Get answers", detail: "Ask a question, search the guides, or talk to our team.", icon: CircleHelp },
   { id: "report", label: "Report a problem", detail: "Something isn't working. Tell us; a person will look.", icon: Flag },
   { id: "guides", label: "Setup guides", detail: "Step-by-step help for setup and moving your records.", icon: BookOpen },
   { id: "requests", label: "My requests", detail: "Everything you've sent us and our replies.", icon: MessagesSquare },
+  { id: "updates", label: "What's new", detail: "The latest changes to Selestial.", icon: Newspaper },
 ];
 
-/** The four ways in. Guides are open to everyone; requests need a Selestial plan (a locked or cancelled one counts). */
+/** The ways in. Guides are open to everyone; requests need a Selestial plan (a locked or cancelled one counts). */
 export function HelpHome({ overview, onPick, guides = true, health }: { overview: HelpOverview | undefined; onPick: (entry: Entry["id"]) => void; guides?: boolean; health?: { companyId: Id<"companies">; onOpen: () => void } }) {
   return (
     <div className="grid gap-3">
@@ -65,7 +67,7 @@ export function HelpHome({ overview, onPick, guides = true, health }: { overview
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </>
           );
-          const classes = "flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500";
+          const classes = "flex w-full items-center gap-3 rounded-2xl white-box p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500";
           return (
             <li key={entry.id}>
               <button type="button" onClick={() => onPick(entry.id)} className={classes}>
@@ -135,7 +137,7 @@ export function HelpBody({
     if (!health) return <HelpHome overview={overview} guides={Boolean(onGuides)} onPick={(entry) => (entry === "guides" ? onGuides?.() : go({ name: entry }))} />;
     return (
       <HelpBoundary compact={compact}>
-        <AccountHealth companyId={companyId} role={health} compact={compact} onReport={(area) => go({ name: "report", area })} />
+        <AccountHealth companyId={companyId} role={health} compact={compact} part={view.part} onReport={(area) => go({ name: "report", area })} />
       </HelpBoundary>
     );
   }
@@ -165,7 +167,14 @@ export function HelpBody({
       </HelpBoundary>
     );
   }
-  if (overview === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (view.name === "updates") {
+    return (
+      <HelpBoundary compact={compact}>
+        <WhatsNew companyId={companyId} />
+      </HelpBoundary>
+    );
+  }
+  if (overview === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
   if (!overview.open) return <NotOpen words={overview.notOpenWords ?? ""} />;
   if (view.name === "report") {
     if (overview.inSupportSession) return <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm text-muted-foreground">You&rsquo;re in a support session. Requests are written by the company&rsquo;s own people.</p>;
@@ -221,5 +230,6 @@ export function viewTitle(view: HelpView): string {
   if (view.name === "requests") return "My requests";
   if (view.name === "request") return "Request";
   if (view.name === "health") return "Account health";
+  if (view.name === "updates") return "What's new";
   return "Help & Support";
 }

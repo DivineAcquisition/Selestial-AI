@@ -28,7 +28,7 @@ import { advance } from "./lib/clientCare/workflows";
 import { senderGaps } from "./lib/messaging/policy";
 import { readProfile } from "./lib/compliance/profile";
 import { emailProvider } from "./lib/messaging/email";
-import { textingProvider } from "./lib/quo/route";
+import { newConversationGaps, textingProvider } from "./lib/quo/route";
 import { purposesOf } from "./lib/inbox/mailboxes";
 import { actionDef, ACTIONS } from "./lib/permissionCatalog";
 import { capabilityOf } from "./lib/controls/capabilities";
@@ -331,7 +331,7 @@ export const setup = companyQuery({
   handler: async (ctx) => {
     const settings = careSettings(ctx.company);
     const profile = await readProfile(ctx, ctx.companyId);
-    const smsGaps = senderGaps(profile.messaging, "sms").map((g) => g.words);
+    const smsGaps = (await newConversationGaps(ctx, ctx.companyId, senderGaps(profile.messaging, "sms"))).map((g) => g.words);
     const texting = await textingProvider(ctx, ctx.companyId, null);
     const inboxes = (
       await ctx.db

@@ -1,0 +1,28 @@
+Selestial
+
+NEW
+
+Choose who Dispatch asks first
+
+Set a backup cleaner on any recurring visit. When the usual cleaner can’t make it, Dispatch proposes your backup and waits for your approval before anyone is texted.
+
+How to use it:
+1. Open Dispatch, then Settings.
+2. Choose a backup cleaner on the visit, then save.
+
+Who it’s for: Owners and Managers
+
+Open Dispatch settings:
+https://app.example.test/app/settings/dispatch
+
+See every update: https://www.example.test/updates
+
+—
+
+You’re getting this because you turned on Product news in Selestial’s notification settings.
+Questions? Contact support@selestial.io.
+Notification settings: https://app.example.test/app/settings/notifications
+Unsubscribe: https://www.example.test/n/unsubscribe#example
+Privacy Notice: https://selestial.io/privacy
+Terms of Service: https://selestial.io/terms
+Selestial, operated by Divine Agency LLC · Software for cleaning companies · 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706

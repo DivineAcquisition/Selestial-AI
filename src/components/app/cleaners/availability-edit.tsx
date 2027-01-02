@@ -69,9 +69,9 @@ export function ImpactPreview({ cleanerId, change, firstName }: { cleanerId: str
 
 function ClashRow({ row }: { row: Clash }) {
   return (
-    <li className={cn("rounded-lg border px-2.5 py-1.5", row.alreadyClashing ? "border-border bg-card" : "border-warning/40 bg-warning/5")}>
+    <li className={cn("rounded-lg border px-2.5 py-1.5", row.alreadyClashing ? "border-border bg-card" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
       <span className="flex flex-wrap items-center gap-1.5">
-        <TriangleAlert className="size-3.5 shrink-0 text-warning-foreground" aria-hidden />
+        <TriangleAlert className="size-3.5 shrink-0 text-brand-300" aria-hidden />
         <span className="font-medium text-strong">{row.label}</span>
         <Badge variant={row.status === "accepted" ? "success" : "info"} size="sm">
           {row.status === "accepted" ? "Accepted" : "Offered"}
@@ -213,20 +213,18 @@ export function TimeAwayDialog({ cleanerId, firstName, onClose }: { cleanerId: s
             });
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="From">
-              <span className="flex gap-1.5">
-                <TextInput type="date" value={form.fromDate} onChange={set("fromDate")} aria-label="From date" required />
-                <TextInput type="time" value={form.fromTime} onChange={set("fromTime")} aria-label="From time" className="w-28" />
-              </span>
-            </Field>
-            <Field label="Until">
-              <span className="flex gap-1.5">
-                <TextInput type="date" value={form.toDate} min={form.fromDate || undefined} onChange={set("toDate")} aria-label="Until date" required />
-                <TextInput type="time" value={form.toTime} onChange={set("toTime")} aria-label="Until time" className="w-28" />
-              </span>
-            </Field>
-          </div>
+          <Field label="From">
+            <span className="flex gap-1.5">
+              <TextInput type="date" value={form.fromDate} onChange={set("fromDate")} aria-label="From date" className="min-w-0 flex-1" required />
+              <TextInput type="time" value={form.fromTime} onChange={set("fromTime")} aria-label="From time" className="w-32 shrink-0" />
+            </span>
+          </Field>
+          <Field label="Until">
+            <span className="flex gap-1.5">
+              <TextInput type="date" value={form.toDate} min={form.fromDate || undefined} onChange={set("toDate")} aria-label="Until date" className="min-w-0 flex-1" required />
+              <TextInput type="time" value={form.toTime} onChange={set("toTime")} aria-label="Until time" className="w-32 shrink-0" />
+            </span>
+          </Field>
           <Field label="Note (optional)" hint="Only the office sees this.">
             <TextInput value={form.note} onChange={set("note")} maxLength={300} />
           </Field>

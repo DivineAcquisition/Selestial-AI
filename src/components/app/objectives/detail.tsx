@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { AgentAvatar, AGENT_NAME, type AgentId } from "@/components/app/agent";
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -18,7 +19,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { amountWords, freshness, HealthBadge, Progress } from "./parts";
 import { ObjectivePlanCard } from "./plan-card";
 
-const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
+const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", waiting_reply: "Waiting for another agent", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
 
 function when(at: number, timezone: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(at));
@@ -77,7 +78,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
       <p role="status" aria-live="polite" className="sr-only">
         {status ?? ""}
       </p>
-      {status ? <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">{status}</p> : null}
+      {status ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">{status}</p> : null}
       <FormError message={error} />
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -137,7 +138,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.excluded}</p>
                   <p className="text-xs text-muted-foreground">{standingWords(data.kind).excluded}</p>
                 </li>
-                <li className={data.standing.exceptions ? "rounded-xl bg-warning/10 p-3" : "rounded-xl bg-muted/50 p-3"}>
+                <li className={data.standing.exceptions ? "rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 p-3" : "rounded-xl bg-muted/50 p-3"}>
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.exceptions}</p>
                   <p className="text-xs text-muted-foreground">{standingWords(data.kind).exceptions}</p>
                 </li>
@@ -206,6 +207,8 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
         </ol>
         {data.plan ? <p className="mt-3 text-xs text-muted-foreground">Stays with you: {data.plan.withYou.join(" ")}</p> : null}
       </Panel>
+
+      <ConversationsOnRecord table="objectives" id={objectiveId} />
 
       <Panel title="What happened">
         <ol className="grid gap-2">
@@ -595,7 +598,7 @@ type OrderState = "ready" | "waiting" | "completed" | "blocked" | "skipped";
 /** Static labels: only a running run animates anywhere, and these are states, not activity. */
 const ORDER_WORDS: Record<OrderState, string> = { ready: "Working", waiting: "Waiting", completed: "Done", blocked: "Blocked", skipped: "Skipped" };
 const ORDER_TONE: Record<OrderState, string> = {
-  ready: "bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200",
+  ready: "bg-brand-950 text-brand-300",
   waiting: "bg-muted text-foreground",
   completed: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
   blocked: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",

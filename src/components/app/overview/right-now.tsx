@@ -39,7 +39,7 @@ export function RightNow() {
     .map(({ item }) => item);
   if (!top.length) return null;
   return (
-    <section aria-labelledby="right-now-title" className="rounded-2xl border border-border bg-card p-4">
+    <section aria-labelledby="right-now-title" className="rounded-2xl white-box p-4">
       <h2 id="right-now-title" className="text-sm font-semibold text-strong">
         Right now
       </h2>
@@ -50,7 +50,7 @@ export function RightNow() {
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium text-strong">{item.agent ? AGENT_NAME[item.agent as AgentId] : "Objective"}</span>
-                <span className={cn("rounded-full px-2 py-0.5 text-xs", item.controls.includes("review") ? "bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200" : "bg-muted text-foreground")}>{STATE_WORDS[item.state] ?? item.state}</span>
+                <span className={cn("rounded-full px-2 py-0.5 text-xs", item.controls.includes("review") ? "bg-brand-950 text-brand-300" : "bg-muted text-foreground")}>{STATE_WORDS[item.state] ?? item.state}</span>
               </p>
               <p className="text-sm">{item.title}</p>
               {item.summary ? <p className="text-xs text-muted-foreground">{item.summary}</p> : null}

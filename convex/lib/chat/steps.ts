@@ -6,13 +6,15 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Role } from "../roles";
 import { InputError, stableHash } from "./fields";
+import { AROUND, fitJson, roomFor } from "./fit";
+import { verifiedPlan, platformVerdict } from "../billing/access";
+import { goOnOnceDecided } from "./start";
 import { addPart, setState } from "./state";
 import type { StepStatus } from "./schema";
 import { areaBlock, checkInput, roleAllows, specialistBlock, TOOL_BY_NAME, type ChatTool, type Outcome, type ToolCtx } from "./tools";
 import type { Work } from "./work";
 
 /** The most a tool result may put back in front of the model. */
-const RESULT_CHARS = 12_000;
 
 export type StepAnswer = { content: string; isError: boolean; waiting: boolean; deferred?: { stepId: Id<"chatActionSteps">; work: Work } };
 
@@ -20,7 +22,7 @@ function toolCtx(ctx: MutationCtx, input: { company: Doc<"companies">; member: D
   return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, company: input.company, member: input.member, role: input.role, conversationId: input.run.conversationId, runId: input.run._id, idempotencyKey: input.idempotencyKey }) as ToolCtx;
 }
 
-function forModel(step: Pick<Doc<"chatActionSteps">, "status" | "summary" | "result" | "preview">): string {
+function forModel(step: Pick<Doc<"chatActionSteps">, "tool" | "status" | "summary" | "result" | "preview">): string {
   const body: Record<string, unknown> = { status: step.status };
   if (step.summary) body.summary = step.summary;
   if (step.preview && step.status === "awaiting_approval") body.preview = step.preview.summary;
@@ -32,10 +34,24 @@ function forModel(step: Pick<Doc<"chatActionSteps">, "status" | "summary" | "res
       body.result = step.result;
     }
   }
-  return JSON.stringify(body).slice(0, RESULT_CHARS);
+  return fitJson(body, roomFor(step.tool));
 }
 
-const FINISHED: StepStatus[] = ["done", "proposed", "refused", "unavailable", "awaiting_approval", "rejected"];
+/** Asked for again, one of these answers with what it already came to. A refusal is not one: nothing was done, and what was missing may be there now. */
+const FINISHED: StepStatus[] = ["done", "proposed", "awaiting_approval", "rejected"];
+const BROKE = "Something went wrong on our side during this step, so it may not have finished. Check the record before trying it again.";
+/** The same thing, refused this many times in a row for one message, is not tried again: nothing has changed. */
+const REFUSED_LIMIT = 4;
+
+/**
+ * Which tools a specialist's own conversation has: null for all of them. Marketing's chat does whatever Chat does where the
+ * plan has Company Chat. Recruiter's setup is free and stays with hiring, whatever the plan (lib/billing/allowance.ts).
+ */
+export function scopeOf(company: Doc<"companies">, conversation: Pick<Doc<"conversations">, "origin"> | null): "recruiter" | "marketing" | undefined {
+  if (conversation?.origin?.kind === "recruiter_setup") return "recruiter";
+  if (conversation?.origin?.kind !== "marketing") return undefined;
+  return verifiedPlan(company) !== null && platformVerdict(company, "chat").ok ? undefined : "marketing";
+}
 
 /** Writes what a tool did onto its step, and shows any draft it made in the reply. */
 async function settle(ctx: MutationCtx, step: Doc<"chatActionSteps">, outcome: Outcome, messageId: Id<"chatMessages"> | null): Promise<Doc<"chatActionSteps">> {
@@ -43,12 +59,12 @@ async function settle(ctx: MutationCtx, step: Doc<"chatActionSteps">, outcome: O
   if (outcome.status === "needs_approval") {
     await ctx.db.patch(step._id, { status: "awaiting_approval", preview: outcome.preview, summary: outcome.preview.summary });
   } else if (outcome.status === "refused" || outcome.status === "unavailable") {
-    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.why, result: JSON.stringify({ why: outcome.why, ...(outcome.data ?? {}) }).slice(0, 20_000), completedAt: now });
+    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.why, result: fitJson({ why: outcome.why, ...(outcome.data ?? {}) }, roomFor(step.tool) - AROUND), completedAt: now });
   } else if (outcome.status === "deferred") {
     // Performed by the run engine (work.ts); the step stays "running" until then.
     if (outcome.record) await ctx.db.patch(step._id, { record: outcome.record });
   } else if (outcome.status === "done" || outcome.status === "proposed") {
-    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.summary, result: JSON.stringify(outcome.data).slice(0, 20_000), link: outcome.link, record: outcome.record, completedAt: now });
+    await ctx.db.patch(step._id, { status: outcome.status, summary: outcome.summary, result: fitJson(outcome.data, roomFor(step.tool) - AROUND), link: outcome.link, record: outcome.record, completedAt: now });
     if (outcome.artifact && messageId) await addPart(ctx, messageId, { kind: "artifact", artifactId: outcome.artifact.artifactId, version: outcome.artifact.version });
     if (outcome.agreement && messageId) await addPart(ctx, messageId, { kind: "agreement", agreementId: outcome.agreement.agreementId, version: outcome.agreement.version });
     if (outcome.plan && messageId) await addPart(ctx, messageId, { kind: "plan", planId: outcome.plan.planId });
@@ -64,7 +80,7 @@ async function attempt(ctx: MutationCtx, tool: ChatTool, tc: ToolCtx, args: Reco
   } catch (error) {
     const message = (error as { data?: { message?: unknown } }).data?.message;
     if (typeof message === "string") return { status: "refused", why: message };
-    return { status: "refused", why: "This step failed inside Selestial; nothing more was done for it." };
+    return { status: "refused", why: BROKE };
   }
 }
 
@@ -78,8 +94,9 @@ export async function stepFromModel(
   const closed = specialistBlock(input.company, tool);
   // Recruiter's setup chat works on Recruiter's own tools only, so it can't be used to reach anything the plan doesn't include.
   const conversation = await ctx.db.get(input.run.conversationId);
-  if (conversation?.origin?.kind === "recruiter_setup" && tool.specialist !== "recruiter" && !tool.alsoIn?.includes("recruiter")) return { content: JSON.stringify({ status: "refused", why: "This conversation is for setting up Recruiter. That is outside it; the Owner can ask in Company Chat if the plan includes it." }), isError: true, waiting: false };
-  if (conversation?.origin?.kind === "marketing" && tool.specialist !== "marketing" && tool.kind !== "unavailable") return { content: JSON.stringify({ status: "refused", why: "This conversation is Marketing's. That is outside it; ask in Company Chat if the plan includes it." }), isError: true, waiting: false };
+  const scope = scopeOf(input.company, conversation);
+  if (scope === "recruiter" && tool.specialist !== "recruiter" && !tool.alsoIn?.includes("recruiter")) return { content: JSON.stringify({ status: "refused", why: "This conversation is for setting up hiring. Selestial AI does that in Chat: give them the link [Chat](/app/chat)." }), isError: true, waiting: false };
+  if (scope === "marketing" && tool.specialist !== "marketing" && tool.kind !== "unavailable") return { content: JSON.stringify({ status: "refused", why: "This conversation is Marketing's. That is outside it; ask in Company Chat if the plan includes it." }), isError: true, waiting: false };
   if (closed) return { content: JSON.stringify({ status: "refused", why: closed }), isError: true, waiting: false };
   let args: Record<string, unknown>;
   try {
@@ -92,12 +109,14 @@ export async function stepFromModel(
   // a retried run, or the model asking twice, finds the first one instead of doing it again.
   const idempotencyKey = tool.kind === "read" ? `${input.run._id}:${input.toolUseId}` : `${input.run.conversationId}:${input.run.userMessageId}:${tool.name}:${stableHash(args)}`;
   if (tool.kind !== "read") {
-    const earlier = await ctx.db
+    const tries = await ctx.db
       .query("chatActionSteps")
       .withIndex("by_company_key", (q) => q.eq("companyId", input.company._id).eq("idempotencyKey", idempotencyKey))
       .order("desc")
-      .first();
-    if (earlier && FINISHED.includes(earlier.status)) {
+      .take(REFUSED_LIMIT);
+    const earlier = tries[0];
+    // One that broke part-way is not run again by itself: some of it may have happened.
+    if (earlier && (FINISHED.includes(earlier.status) || earlier.summary === BROKE || (tries.length === REFUSED_LIMIT && tries.every((row) => row.status === "refused" || row.status === "unavailable")))) {
       await addPart(ctx, input.run.assistantMessageId, { kind: "step", stepId: earlier._id });
       return { content: forModel(earlier), isError: false, waiting: earlier.status === "awaiting_approval" };
     }
@@ -162,7 +181,7 @@ export async function decideStep(ctx: MutationCtx, input: { step: Doc<"chatActio
     if (again.status !== "needs_approval") {
       result = await settle(ctx, step, again, null);
     } else if (again.preview.bindsTo !== step.preview?.bindsTo) {
-      await ctx.db.patch(step._id, { status: "expired", summary: "What this would change has changed since you saw it, so the approval does not apply. Ask again to see the new preview.", completedAt: Date.now() });
+      await ctx.db.patch(step._id, { status: "expired", summary: "What this would change has changed since you saw it, so nothing was done.", completedAt: Date.now() });
       result = (await ctx.db.get(step._id))!;
     } else {
       result = await settle(ctx, step, await attempt(ctx, tool, tc, args, "run"), run.assistantMessageId);
@@ -175,7 +194,10 @@ export async function decideStep(ctx: MutationCtx, input: { step: Doc<"chatActio
     .take(200);
   const conversation = await ctx.db.get(step.conversationId);
   if (conversation && conversation.state === "awaiting_approval" && !stillWaiting.some((row) => row.status === "awaiting_approval")) await setState(ctx, conversation._id, "completed");
-  return result;
+  const goesOn = await goOnOnceDecided(ctx, step.runId);
+  if (result.status !== "expired") return result;
+  await ctx.db.patch(result._id, { summary: `${result.summary} ${goesOn ? "The new preview is on its way." : "Ask again to see the new preview."}` });
+  return (await ctx.db.get(result._id))!;
 }
 
 /** Records the result of deferred work on its step, and what it used. */

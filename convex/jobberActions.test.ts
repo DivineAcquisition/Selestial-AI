@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NOW, readyMessaging, refusal, start, type T } from "../tests/harness";
+import { loseJob, NOW, readyMessaging, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { at, DAY, deliver, ENV, fakeJobber, json, records, settle, synced, visit, type Fake } from "../tests/jobberFake";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -34,7 +34,7 @@ async function offersAssign(t: T, owner: Owner) {
   await t.mutation(internal.jobberSchema.storeWrites, { connectionId: connection._id, version: "test", mutations: [ASSIGN] });
 }
 
-/** Selestial can email: a sender name and the address messages go from (Settings › Messaging). */
+/** Selestial can email: a sender name and the address messages go from (Settings › Email & texting). */
 async function canEmail(t: T, companyId: Id<"companies">) {
   await readyMessaging(t, companyId);
   await t.run(async (ctx) => {
@@ -138,6 +138,22 @@ describe("actions from Jobber's records", () => {
     expect(fake.mutations).toEqual([]);
   });
 
+  it.each([["soon", 25, 1], ["a day later", 25 * 60, 0]] as const)("a follow-up whose job was lost, found %s (%i minutes), is emailed at most once or says it never went", async (_name, minutes, sent) => {
+    const fake = fakeJobber();
+    const owner = await synced(t);
+    await canEmail(t, owner.companyId);
+    await level(owner, "sales.jobber_quote_follow_up", "execute");
+    await newQuote(t, fake, "Q2", 13, 1, 5);
+    await emailsAllowed(t, owner);
+    await t.mutation(internal.jobberFindings.refresh, { companyId: owner.companyId });
+    await loseJob(t, "jobberActions:sendFollowUp");
+    expect(await actions(t)).toEqual([expect.objectContaining({ status: "sending" })]);
+    await sweepAfter(t, minutes * 60_000);
+    await sweepAfter(t, 25 * 60_000);
+    expect(await outbound(t)).toHaveLength(sent);
+    if (!sent) expect(await actions(t)).toEqual([expect.objectContaining({ status: "failed", result: expect.stringContaining("before anything was sent") })]);
+  });
+
   it("stops a follow-up when the quote is accepted first, or the client writes first", async () => {
     const fake = fakeJobber();
     const owner = await synced(t);
@@ -209,6 +225,41 @@ describe("actions from Jobber's records", () => {
       expect(await actions(t)).toHaveLength(1);
       const card = (await owner.as.query(api.jobberActions.list, { companyId: owner.companyId })).actions[0];
       expect(card).toMatchObject({ platform: "Jobber", contactsCustomer: false, status: { state: "done" } });
+    });
+
+    it.each([["soon", 25, "done", 1], ["a day later", 25 * 60, "failed", 0]] as const)("a change whose job was lost, found %s (%i minutes), ends %s to the person", async (_name, minutes, status, asked) => {
+      const fake = fakeJobber();
+      const owner = await synced(t);
+      await offersAssign(t, owner);
+      await level(owner, WRITES.assign_visit.permission, "execute_and_report");
+      fake.onMutation = () => {
+        fake.one.V2 = { ...visit("V2", 16 * DAY, at(1000)), assignedUsers: { nodes: [{ id: "U1" }] } };
+        return "no_answer";
+      };
+      const v2 = await visitRecord(t, "V2");
+      const actionId = await owner.as.mutation(api.jobberActions.prepare, { companyId: owner.companyId, recordId: v2._id, kind: "assign_visit", userIds: ["U1"] });
+      await loseJob(t, "jobberActions:write");
+      await sweepAfter(t, minutes * 60_000);
+      expect(fake.mutations).toHaveLength(asked);
+      const action = (await t.run((ctx) => ctx.db.get(actionId)))!;
+      expect(action.status).toBe(status);
+      if (!asked) expect(action.result).toContain("before anything was sent");
+    });
+
+    it("a change stopped after Jobber was asked is read back, never asked for again", async () => {
+      const fake = fakeJobber();
+      const owner = await synced(t);
+      await offersAssign(t, owner);
+      await level(owner, WRITES.assign_visit.permission, "execute_and_report");
+      const v2 = await visitRecord(t, "V2");
+      const actionId = await owner.as.mutation(api.jobberActions.prepare, { companyId: owner.companyId, recordId: v2._id, kind: "assign_visit", userIds: ["U1"] });
+      await loseJob(t, "jobberActions:write");
+      expect(await t.mutation(internal.jobberActions.claimWrite, { actionId })).toMatchObject({ mode: "write" });
+      // Jobber has the change; whoever asked for it stopped before writing that down.
+      fake.one.V2 = { ...visit("V2", 16 * DAY, at(1000)), assignedUsers: { nodes: [{ id: "U1" }] } };
+      await sweepAfter(t, 25 * 60_000);
+      expect(fake.mutations).toHaveLength(0);
+      expect(await t.run((ctx) => ctx.db.get(actionId))).toMatchObject({ status: "done", result: expect.stringContaining("reading the visit back") });
     });
 
     it("shows success only after Jobber confirms, and reports a refusal honestly", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * /app/recruiter-start: the introductory Recruiter offer ($39 first month, then $49) inside the workspace
+ * /app/recruiter-start: the introductory Recruiter offer ($39 first month, then $69) inside the workspace
  * (convex/recruiterOffer.ts).
  *
  * Arrives from the /recruiter landing page, or from the demo confirmation page with ?handoff=<key>, through account
@@ -124,7 +124,7 @@ export function RecruiterStart() {
   const notice = (
     <>
       {linkProblem ? (
-        <p role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+        <p role="alert" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           {linkProblem}
         </p>
       ) : null}
@@ -248,7 +248,7 @@ function Ready({ state }: { state: State }) {
     );
   return (
     <div>
-      <Link href="/app/agents/recruiter/hiring-setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
+      <Link href="/app/agents/recruiter/playbook" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
         {progress?.kind === "started" ? "Continue setup" : "Set up my Recruiter"}
       </Link>
     </div>

@@ -4,7 +4,10 @@ import { Aura } from "@/components/app/billing/paywall-art";
 import { MissingArt, OfflineArt } from "@/components/brand/illustrations";
 import { useTransition } from "react";
 
+import { useAskAgain } from "@/lib/app/ask-again";
 import { failureReference } from "@/lib/app/failure-reference";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 type Props = { error?: unknown; retry: () => void; workspace?: boolean };
 
@@ -56,6 +59,7 @@ function Frame({ art, eyebrow, children }: { art: React.ReactNode; eyebrow: stri
 export function Recovery({ error, retry, workspace = false }: Props) {
   const reference = failureReference(error);
   const [pending, start] = useTransition();
+  const again = useAskAgain(error, retry);
   const help = workspace ? (
     <a href="/app/help" className={quiet}>
       Help &amp; Support
@@ -65,11 +69,18 @@ export function Recovery({ error, retry, workspace = false }: Props) {
       Email support
     </a>
   );
+  if (again) {
+    return (
+      <p role="status" className="grid min-h-60 place-items-center p-10 text-sm text-muted-foreground">
+        This is taking longer than usual. Trying again…
+      </p>
+    );
+  }
   if (isUnavailable(error)) {
     return (
       <Frame art={<MissingArt />} eyebrow="Link out of date">
         <div role="alert">
-          <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-strong">This isn’t available</h1>
+          <h1 className={cn(BIG, "sm:text-[2rem]")}>This isn’t available</h1>
           <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">It may have been removed, or the link is out of date or belongs to another workspace.</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -84,7 +95,7 @@ export function Recovery({ error, retry, workspace = false }: Props) {
   return (
     <Frame art={<OfflineArt />} eyebrow="Something went wrong">
       <div role="alert">
-        <h1 className="font-heading text-3xl leading-tight font-bold tracking-tight text-strong">This page couldn’t load</h1>
+        <h1 className={cn(BIG, "sm:text-[2rem]")}>This page couldn’t load</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
           Check your connection and try loading the page again. If you just submitted something, check its status before submitting again.
         </p>

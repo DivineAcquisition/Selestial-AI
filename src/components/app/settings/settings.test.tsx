@@ -21,6 +21,14 @@ vi.mock("convex/react", () => ({
     calls.push({ name, args });
     return args === "skip" ? undefined : data[name];
   },
+  useQueries: (reads: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) =>
+    Object.fromEntries(
+      Object.entries(reads).map(([key, { query, args }]) => {
+        const name = getFunctionName(query);
+        calls.push({ name, args });
+        return [key, data[name]];
+      }),
+    ),
   usePaginatedQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
     calls.push({ name: getFunctionName(ref), args });
     return { results: [], status: args === "skip" ? "LoadingFirstPage" : "Exhausted", loadMore: () => undefined };
@@ -273,7 +281,7 @@ describe("the Usage tab", () => {
   it("says 'Updating usage' instead of showing an unverified zero", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: true, syncedAt: null, available: null, usedThisCycle: null, reserved: 0, nextResetAt: null, monthly: null, purchased: null, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("Updating usage");
     expect(html).not.toContain("No credits left");
@@ -283,7 +291,7 @@ describe("the Usage tab", () => {
   it("shows the balance, where credits went, the work delivered, activity, the price list and texts apart from credits", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 4994, usedThisCycle: 6, reserved: 2, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 4994 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: false, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     for (const text of ["Available", "4,994", "credits left", "Used this cycle", "Reserved", "Resets", "Monthly credits", "Purchased credits", "Buy credits", "Manage spending", "Usage over time", "Agents at work", "Company Chat", "Recruiter", "Work delivered", "Activity and credit history", "Recruiting workflow", "Spending controls", "Hard limits", "What costs credits?", "From 200 credits", "Texts, email and calls"]) expect(html, text).toContain(text);
     // Credits and money are never added together.
@@ -294,7 +302,7 @@ describe("the Usage tab", () => {
   it("at zero credits says what pauses and what keeps working", () => {
     search = "tab=usage";
     data["billing:planAndUsage"] = connected;
-    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true } };
+    data["billingUsage:usage"] = { ...base, overview: { updating: false, syncedAt: 1, available: 0, usedThisCycle: 5000, reserved: 0, nextResetAt: Date.UTC(2026, 11, 1), monthly: { granted: 5000, remaining: 0 }, purchased: { granted: 0, remaining: 0, expiresAt: null }, plan: "operate", zero: true, aiWork: { state: "open", words: null, resumesOn: "December 1" } } };
     const html = render();
     expect(html).toContain("No credits left. New AI work is paused.");
     expect(html).toContain("cleaner text-message links");
@@ -423,7 +431,7 @@ describe("the Messaging tab", () => {
       catalog: {
         plans: [
           { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Creative Studio"] } },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 6900, positioning: "", summary: "Recruiter-only access.", onSale: false, details: { credits: 500, limits: null, objectives: null, objectivesBuilt: false, features: [] } },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],
@@ -560,8 +568,8 @@ describe("the overview and navigation", () => {
   it("reaches every page the Owner may open, from the menu or from the page above it, and each one is a real page", () => {
     // Settings › Jobber became an old address on December 11, 2026: it opens only for an earlier connection.
     // Import & Migration joined on December 21, 2026, when Move to Selestial left the sidebar.
-    // Assistants joined on December 26, 2026.
-    expect(listed).toHaveLength(16);
+    // Assistants joined on December 26, 2026, and Email branding, under Email & texting, on December 30.
+    expect(listed).toHaveLength(17);
     expect(listed.some((row) => row.id === "jobber")).toBe(false);
     const menu = renderToStaticMarkup(<SettingsNavList sections={menuSections(sectionsFor("owner"))} activeId={undefined} />);
     for (const section of listed) {
@@ -593,9 +601,9 @@ describe("the overview and navigation", () => {
   it("groups the menu around owners' tasks, with each agent's own rules in its workspace", () => {
     const html = renderToStaticMarkup(<SettingsNavList sections={navResults("", "owner").sections} activeId={undefined} />);
     for (const group of ["Business", "Automation &amp; communication", "Subscription", "Account &amp; security"]) expect(html).toContain(group);
-    for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "My notifications", "Privacy &amp; data"]) expect(html).toContain(label);
+    for (const label of ["Company profile", "Office team &amp; access", "Agent permissions", "Email &amp; texting", "Connected apps", "Plan &amp; usage", "My account &amp; security", "Notifications", "Privacy &amp; data"]) expect(html).toContain(label);
     // Reached from the page above them, not listed in the menu.
-    for (const id of ["support-access", "activity", "agreements", "company-messages", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
+    for (const id of ["support-access", "activity", "agreements", "company-messages", "email-branding", "ai", "dispatch", "recruiting"]) expect(html).not.toContain(`href="/app/settings/${id}"`);
   });
 
   it("finds pages beneath others, and settings kept in other workspaces, by what people call them", () => {
@@ -603,7 +611,7 @@ describe("the overview and navigation", () => {
     expect(navResults("quiet hours", "owner").sections.map((row) => row.id)).toEqual(["messaging"]);
     expect(navResults("ein", "owner").sections.map((row) => row.id)).toContain("business");
     expect(navResults("no-show", "office").shortcuts.map((row) => row.href)).toEqual(["/app/agents/dispatch/playbook"]);
-    expect(navResults("hiring inbox", "owner").shortcuts.map((row) => row.href)).toContain("/app/agents/recruiter/hiring-setup");
+    expect(navResults("hiring inbox", "owner").shortcuts.map((row) => row.href)).toContain("/app/agents/recruiter/playbook");
     // Customer invoicing is the Owner's; Selestial's own invoices are Plan & usage.
     expect(navResults("invoices", "office").shortcuts).toEqual([]);
     expect(navResults("invoices", "owner").sections.map((row) => row.id)).toContain("billing");
@@ -651,7 +659,7 @@ describe("the setup status", () => {
       { section: "business", state: "attention", words: "The company's legal name is missing." },
       { section: "messaging", state: "incomplete", words: "The company's legal name is missing." },
       { section: "agents", state: "attention", words: "Dispatch is paused and sends nothing." },
-      { section: "integrations", state: "attention", words: "2 connections need attention." },
+      { section: "connected-apps", state: "attention", words: "2 connections need attention." },
       { section: "agreements", state: "attention", words: "The Owner has not accepted the terms." },
     ]);
     const cards = settingsCards("owner", rows);
@@ -671,7 +679,7 @@ describe("the setup status", () => {
       ["business", "ready"],
       ["messaging", "ready"],
       ["agents", "ready"],
-      ["integrations", "none"],
+      ["connected-apps", "none"],
     ]);
     expect(setupStatus({ role: "owner", configured: false, operations: [], appIssues: 0 })[0].state).toBe("incomplete");
     // A check that has not run is never shown as ready.

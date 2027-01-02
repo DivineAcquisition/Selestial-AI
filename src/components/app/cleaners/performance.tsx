@@ -3,13 +3,13 @@
 /**
  * Performance and coaching on a cleaner's profile, for Owners and Managers. Every number shows what it counts,
  * over which period, from how many records, and the records themselves. The score is versioned and explained
- * part by part, or withheld as "Not enough history". It is never used to rank people or decide who is offered
- * work. Suggestions rest on records; drafts do nothing until a person publishes them.
+ * part by part, or withheld as "Not enough history". The score is never used to rank people or decide who is offered
+ * work; the method line says when an Owner's playbook weighs two of the records behind it. Suggestions rest on records; drafts do nothing until a person publishes them.
  */
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
-import { canManage, useCompany } from "@/components/app/company";
+import { canManage, mayUse, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { outsideAreaWords } from "../../../../convex/lib/areas";
 
 type View = FunctionReturnType<typeof api.cleanerPerformance.forCleaner>;
 type Measure = View["measures"][number];
@@ -38,16 +39,17 @@ const KIND_WORDS = { note: "Internal note", coaching: "Coaching", training: "Tra
 const pct = (rate: number | null) => (rate === null ? "—" : `${Math.round(rate * 100)}%`);
 
 export function PerformanceSection({ cleanerId, name }: { cleanerId: string; name: string }) {
-  const { companyId, role } = useCompany();
+  const company = useCompany();
+  const { companyId, role } = company;
   const now = useNow();
-  const manager = canManage(role);
+  const manager = canManage(role) && mayUse(company, "reporting");
   const data = useStableQuery(api.cleanerPerformance.forCleaner, manager && now ? { companyId, cleanerId: cleanerId as Id<"cleaners">, asOf: now } : "skip");
   const [disputing, setDisputing] = useState<{ row: RecordRow; measure: Measure } | null>(null);
   if (!manager) {
     return (
-      <div className="rounded-2xl border border-border bg-card px-5 py-8 text-center">
-        <p className="font-medium text-strong">Performance and coaching are for Owners and Managers</p>
-        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask one of them if something about this person&apos;s work needs a look.</p>
+      <div className="rounded-2xl white-box px-5 py-8 text-center">
+        <p className="font-medium text-strong">{canManage(role) ? outsideAreaWords("reporting") : "Performance and coaching are for Owners and Managers"}</p>
+        {canManage(role) ? null : <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ask one of them if something about this person&apos;s work needs a look.</p>}
       </div>
     );
   }
@@ -71,7 +73,7 @@ export function PerformanceSection({ cleanerId, name }: { cleanerId: string; nam
 
 function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-card", className)}>
+    <section className={cn("rounded-2xl white-box", className)}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2>
         {action}
@@ -205,7 +207,7 @@ function MeasureCard({ measure, onDispute }: { measure: Measure; onDispute: (row
   const openJob = useDetail();
   const [open, setOpen] = useState(false);
   return (
-    <article className="flex flex-col rounded-2xl border border-border bg-card p-4">
+    <article className="flex flex-col rounded-2xl white-box p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-medium text-strong">{measure.label}</h3>

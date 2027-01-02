@@ -27,21 +27,27 @@ export const AUTUMN = {
   /**
    * The booked-demo introductory price of Recruiter: its own Autumn plan, $39 for the first month, same group
    * and items as "recruiter". The app reads it as Recruiter for every entitlement; only the price differs. A
-   * company is moved to "recruiter" ($49) at the end of its first paid period (convex/recruiterOffer.ts),
+   * company is moved to "recruiter" ($69) at the end of its first paid period (convex/recruiterOffer.ts),
    * exactly as operate_early moves to operate.
    */
   recruiterIntroPlan: "recruiter_intro",
   /**
-   * The early-user Operate price (the Owner's approval of November 22, 2026): its own Autumn plan, $199 a
+   * The early-user Operate price (the Owner's approval of November 22, 2026): its own Autumn plan, $249 a
    * month, same group and items as Operate. The app reads it as Operate for every entitlement; only the
    * price differs. A company is moved to `operate` at the end of its 12th month (convex/earlyOffer.ts).
    */
-  earlyPlan: "operate_early",
+  earlyPlan: "operate_early_249",
+  /**
+   * The early-user price as it was sold before December 30, 2026: $199 a month, same terms. Never sold again, and never
+   * repriced: a company that started on it keeps $199 for its 12 months. Read as the early-user price everywhere
+   * (isEarlyAutumnPlan), at its own amount (earlyCentsOf).
+   */
+  earlyPlan199: "operate_early",
   /**
    * Recruiter Free: $0, the Recruiter agent and a small monthly credit allowance (RECRUITER_FREE), same group and
    * items as "recruiter". The self-serve start for a company that signs up on its own. The app reads it as
    * Recruiter for every entitlement; only the price and the allowance differ. Credit packs are not sold on it:
-   * at the cap the Owner upgrades to Recruiter ($49) or starts a trial of Launch or Operate.
+   * at the cap the Owner upgrades to Recruiter ($69) or starts a trial of Launch or Operate.
    */
   recruiterFreePlan: "recruiter_free",
   /**
@@ -54,12 +60,12 @@ export const AUTUMN = {
   foundingPartnerPlan: "operate_founding_partner",
 } as const;
 
-/** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
+/** The early-user offer: the first 25 companies whose first plan payment succeeds pay $249 a month for 12 months ($199 until December 30, 2026; raised from 15 places by the Owner on November 22, 2026). */
 /**
- * The booked-demo introductory Recruiter offer: $39 for the first month, then $49 a month (December 18, 2026; $29 then $39 before), for companies with a
+ * The booked-demo introductory Recruiter offer: $39 for the first month, then $69 a month (December 30, 2026; $39 then $49 from December 18, $29 then $39 before), for companies with a
  * verified Selestial demo booking that never had Recruiter before. One introductory redemption per company.
  */
-export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-12-18.1" } as const;
+export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-12-30.1" } as const;
 
 /**
  * Recruiter Free (the Owner's decision of December 10, 2026: Recruiter free with a monthly credit cap, about 100 to 150
@@ -76,6 +82,24 @@ export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, /** C
 export function freeCapWords(essentialsOnSale: boolean): string {
   const essentials = essentialsOnSale ? `, choose Launch ($${PLANS.essentials.monthlyCents / 100} a month, ${APPROVED_INCLUDED_CREDITS.essentials.toLocaleString("en-US")} credits, with Sales and Dispatch too)` : "";
   return `Recruiter Free includes ${RECRUITER_FREE.credits} credits a month, and they’re used up. Upgrade to Recruiter ($${PLANS.recruiter.monthlyCents / 100} a month, ${APPROVED_INCLUDED_CREDITS.recruiter} credits)${essentials} or try Operate, and Recruiter carries on at once. Your free credits come back at the start of next month.`;
+}
+
+/** What each early-user plan charges a month. The one on sale is EARLY_OFFER's price; an earlier one keeps its own. */
+const EARLY_PLAN_CENTS: Readonly<Record<string, number>> = { [AUTUMN.earlyPlan]: EARLY_OFFER.monthlyCents, [AUTUMN.earlyPlan199]: 199_00 };
+
+/** Whether Autumn's plan id is Operate at an early-user price, the one on sale or an earlier one. */
+export function isEarlyAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return typeof autumnPlanId === "string" && Object.hasOwn(EARLY_PLAN_CENTS, autumnPlanId);
+}
+
+/** The monthly price of an early-user plan, so a company is only ever told the price it bought at. */
+export function earlyCentsOf(autumnPlanId: string | null | undefined): number {
+  return (autumnPlanId ? EARLY_PLAN_CENTS[autumnPlanId] : undefined) ?? EARLY_OFFER.monthlyCents;
+}
+
+/** The Autumn plan an early-user purchase was priced from. One made before purchases recorded it was priced at $199. */
+export function earlyPlanOf(intent: { offerPlanId?: string | null } | null | undefined): string {
+  return intent?.offerPlanId ?? AUTUMN.earlyPlan199;
 }
 
 /** Whether Autumn's plan id is the free Recruiter plan. */
@@ -127,10 +151,17 @@ export const PLAN_FEATURES = {
   customer_portal: { name: "Customer portal", plans: ["expand"], built: false },
   /** The company's own domain (for example book.theircompany.com) for booking pages, instead of link.selestial.io. */
   custom_domain: { name: "Your own domain for booking pages", plans: ["expand"], built: false },
-  advanced_workflows: { name: "Advanced workflow customization", plans: ["expand"], built: true },
+  /** Workflows a company makes or publishes itself: on Operate too since December 28, 2026, the Owner's decision. */
+  advanced_workflows: { name: "Advanced workflow customization", plans: ["operate", "expand"], built: true },
   advanced_approvals: { name: "Advanced approval routing", plans: ["expand"], built: true },
   template_governance: { name: "Agreement template governance", plans: ["expand"], built: true },
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },
+  /**
+   * A team signing in through its company's own identity provider (docs/foundation/11-single-sign-on.md): Expand and
+   * Enterprise, the Owner's decision of December 31, 2026. Built, and not released until it has been gone through once
+   * against the real sign-in service; until then staff can offer it to one company by hand.
+   */
+  single_sign_on: { name: "Single sign-on", plans: ["expand"], built: false },
   /** Image and video generation: Marketing's work, so on Operate and Expand with Marketing (the Owner's decision of December 5, 2026). */
   creative_studio: { name: "Creative Studio", plans: ["operate", "expand"], built: true },
   /**
@@ -176,8 +207,8 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
 
 /**
  * Monthly Selestial Credits included in each plan, as approved by the Owner: Launch 1,500 at $149 and Operate 5,000 at
- * $349 (kept December 17, 2026); Recruiter 500 at $49 and Expand 7,500 at $699 (December 18, 2026, from the Owner's
- * Scenario B; before that Recruiter 650 at $39 and Expand 10,000 at $499). Expand's allowance is kept provisionally until
+ * $349 (kept December 17, 2026); Recruiter 500 at $69 (December 30, 2026; $49 from December 18, and 650 at
+ * $39 before) and Expand 7,500 at $699 (December 18, 2026, from the Owner's Scenario B; before that 10,000 at $499). Expand's allowance is kept provisionally until
  * its consumption costs are validated (docs/billing/07-plan-simulation.md). Shown before payment; Autumn's balance
  * remains the authority on what a company actually holds.
  */
@@ -232,7 +263,7 @@ export function planIncludesFeature(plan: PlanId | null, feature: PlanFeature): 
 
 /** The app's plan for an Autumn plan id. The early-user price is Operate in every respect but its price. */
 export function planIdFromAutumn(planId: string | null | undefined): PlanId | null {
-  if (planId === AUTUMN.earlyPlan) return EARLY_OFFER.plan;
+  if (isEarlyAutumnPlan(planId)) return EARLY_OFFER.plan;
   // One company's Enterprise plan (lib/billing/enterprise.ts): every agent and feature Expand has, its limits per contract.
   if (typeof planId === "string" && planId.startsWith(ENTERPRISE_PREFIX) && planId.length > ENTERPRISE_PREFIX.length) return "expand";
   if (planId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.plan;
@@ -244,11 +275,11 @@ export function planIdFromAutumn(planId: string | null | undefined): PlanId | nu
 /** The prefix of every company's own Enterprise plan in Autumn (lib/billing/enterprise.ts). */
 export const ENTERPRISE_PREFIX = "enterprise_";
 
-/** What Autumn's plan id charges a month, in cents: $199 for the early-user price, otherwise the plan's price. */
+/** What Autumn's plan id charges a month, in cents: the early-user price the company bought at, otherwise the plan's price. */
 export function monthlyCentsOf(autumnPlanId: string | null | undefined): number | null {
   // Negotiated per contract: read from the contract (convex/enterprise.ts), never from a list price.
   if (typeof autumnPlanId === "string" && autumnPlanId.startsWith(ENTERPRISE_PREFIX)) return null;
-  if (autumnPlanId === AUTUMN.earlyPlan) return EARLY_OFFER.monthlyCents;
+  if (isEarlyAutumnPlan(autumnPlanId)) return earlyCentsOf(autumnPlanId);
   if (autumnPlanId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.firstMonthCents;
   if (autumnPlanId === AUTUMN.recruiterFreePlan) return 0;
   if (autumnPlanId === AUTUMN.foundingPartnerPlan) return 0;

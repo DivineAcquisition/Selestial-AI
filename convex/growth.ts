@@ -18,7 +18,7 @@ import { matchReasons } from "./lib/growth/importer";
 import { duplicatesOf } from "./lib/growth/identity";
 import { normalEmail, normalPhone } from "./lib/growth/policy";
 import { recommend } from "./lib/growth/recommend";
-import { audit, conversationOf, exitEnrollments, growthEvent, growthSettings, openTask, pauseEnrollments, setConsent } from "./lib/growth/records";
+import { addressOf, audit, consentFollowsAddress, conversationOf, exitEnrollments, growthEvent, growthSettings, openTask, pauseEnrollments, setConsent } from "./lib/growth/records";
 import { checkSend, queueMessage } from "./lib/growth/outbound";
 import { triage, PROFILE_FIELDS, type Profile } from "./lib/growth/triage";
 import { LOST_REASON_WORDS, STAGES, stageOf, salesSequencesAllowed } from "./lib/prospects/pipeline";
@@ -554,6 +554,7 @@ export const create = staffMutation({
     // The same person captured twice is the same opportunity.
     const dupes = await duplicatesOf(ctx, email, phone);
     if (dupes.length) {
+      if (args.note?.trim()) await ctx.db.insert("prospectNotes", { prospectId: dupes[0]._id, staffId: ctx.staff._id, body: args.note.trim().slice(0, 4000), at: Date.now() });
       await activity(ctx, dupes[0]._id, "recaptured", `Captured again by hand (${SOURCE_WORDS[args.source]}): no second record was made`, { kind: "staff", staffId: ctx.staff._id });
       await ctx.db.patch(dupes[0]._id, { lastSource: { channel: args.source, at: Date.now(), ...(args.sourceDetail ? { detail: clip(args.sourceDetail) } : {}), ...(args.campaignId ? { campaignId: args.campaignId } : {}) }, updatedAt: Date.now() });
       return { prospectId: dupes[0]._id, duplicate: true };
@@ -600,6 +601,7 @@ export const updateContact = staffMutation({
       patch.phoneKey = phone ?? undefined;
     }
     await ctx.db.patch(p._id, { ...patch, updatedAt: Date.now() });
+    await consentFollowsAddress(ctx, p, ctx.staff._id);
     await activity(ctx, p._id, "contact", "Contact details updated", { kind: "staff", staffId: ctx.staff._id });
     return null;
   },
@@ -823,10 +825,25 @@ export const merge = staffMutation({
     for (const key of ["name", "email", "phone", "phoneKey", "company", "website", "timeZone", "iclosedContactId", "ghlContactId", "ghlOpportunityId", "first", "firstSource", "profile", "landingPage", "accountCompanyId", "associationMethod", "associatedAt"] as const) {
       if (survivor[key] === undefined && merged[key] !== undefined) (fill as Record<string, unknown>)[key] = merged[key];
     }
-    const restrictive = (a: "unknown" | "granted" | "revoked", b: "unknown" | "granted" | "revoked") => (a === "revoked" || b === "revoked" ? "revoked" : a === "granted" || b === "granted" ? "granted" : "unknown");
-    // A different email on the merged record becomes a stakeholder, so nobody's address is lost.
-    if (merged.email && survivor.email && merged.email !== survivor.email) await ctx.db.insert("growthContacts", { prospectId: survivor._id, ...(merged.name ? { name: merged.name } : {}), email: merged.email, ...(merged.phoneKey ? { phone: merged.phoneKey } : {}), role: "Merged contact", consent: merged.consent, createdBy: ctx.staff._id, createdAt: now, updatedAt: now });
-    await ctx.db.patch(survivor._id, { ...fill, tags: [...new Set([...(survivor.tags ?? []), ...(merged.tags ?? [])])], consent: { email: restrictive(survivor.consent.email, merged.consent.email), sms: restrictive(survivor.consent.sms, merged.consent.sms) }, updatedAt: now });
+    // An opt-out on either record holds for both. A yes counts only for the address it was given for: one given for the
+    // other record's number says nothing about this one's.
+    const consentFor = (channel: "email" | "sms") => {
+      const [ours, theirs] = [survivor.consent[channel], merged.consent[channel]];
+      if (ours === "revoked" || theirs === "revoked") return "revoked" as const;
+      const [mine, other] = [addressOf(survivor, channel), addressOf(merged, channel)];
+      return (ours === "granted" && mine !== null) || (theirs === "granted" && other !== null && (mine === null || mine === other)) ? ("granted" as const) : ("unknown" as const);
+    };
+    // A different email or number on the merged record becomes a stakeholder, so nobody's address is lost.
+    const [otherEmail, otherPhone] = [merged.email && survivor.email && merged.email !== survivor.email ? merged.email : null, merged.phoneKey && survivor.phoneKey && merged.phoneKey !== survivor.phoneKey ? merged.phoneKey : null];
+    if (otherEmail || otherPhone) await ctx.db.insert("growthContacts", { prospectId: survivor._id, ...(merged.name ? { name: merged.name } : {}), ...(otherEmail ? { email: otherEmail } : {}), ...(otherPhone ? { phone: otherPhone } : {}), role: "Merged contact", consent: merged.consent, createdBy: ctx.staff._id, createdAt: now, updatedAt: now });
+    await ctx.db.patch(survivor._id, {
+      ...fill,
+      // Someone asked for automation to stop on one of them: it stays stopped.
+      ...(survivor.automationPausedAt === undefined && merged.automationPausedAt !== undefined ? { automationPausedAt: merged.automationPausedAt, automationPausedReason: merged.automationPausedReason } : {}),
+      tags: [...new Set([...(survivor.tags ?? []), ...(merged.tags ?? [])])],
+      consent: { email: consentFor("email"), sms: consentFor("sms") },
+      updatedAt: now,
+    });
     // Free the unique provider ids on the merged row.
     await ctx.db.patch(merged._id, { mergedInto: survivor._id, iclosedContactId: undefined, ghlContactId: undefined, accountCompanyId: undefined, email: undefined, phoneKey: undefined, updatedAt: now });
     // History moves to the survivor, table by table (each has a by_prospect index).
@@ -848,11 +865,14 @@ export const merge = staffMutation({
       if (into) {
         const msgs = await ctx.db.query("growthMessages").withIndex("by_conversation", (q) => q.eq("conversationId", fromConv._id)).take(500);
         for (const m of msgs) await ctx.db.patch(m._id, { conversationId: into._id });
-        await ctx.db.patch(into._id, { unread: into.unread + fromConv.unread, needsReply: into.needsReply || fromConv.needsReply, lastMessageAt: Math.max(into.lastMessageAt, fromConv.lastMessageAt) });
-        await ctx.db.delete(fromConv._id);
+        await ctx.db.patch(into._id, { unread: into.unread + fromConv.unread, needsReply: into.needsReply || fromConv.needsReply, lastMessageAt: Math.max(into.lastMessageAt, fromConv.lastMessageAt), ...(into.takeover || !fromConv.takeover ? {} : { takeover: fromConv.takeover }) });
+        // Kept, empty and closed: emails already sent carry its reply address, and an answer to one (an unsubscribe too)
+        // is filed on the surviving record (lib/growth/inbound.ts).
+        await ctx.db.patch(fromConv._id, { unread: 0, needsReply: false, status: "closed", preview: undefined, takeover: undefined, ownerStaffId: undefined });
       } else await ctx.db.patch(fromConv._id, { prospectId: survivor._id });
     }
     await exitEnrollments(ctx, merged._id, "Merged into another record");
+    if (survivor.automationPausedAt === undefined && merged.automationPausedAt !== undefined) await pauseEnrollments(ctx, survivor._id, "Automation was paused on the record merged into this one");
     await activity(ctx, survivor._id, "merged", `Merged ${displayName(merged)} into this record: ${args.reason.trim().slice(0, 200)}`, { kind: "staff", staffId: ctx.staff._id });
     await audit(ctx, ctx.staff._id, "merge", `Merged ${merged._id} (${displayName(merged)}, ${merged.email ?? merged.phone ?? "no address"}, stage ${merged.stage}) into ${survivor._id}: ${args.reason.trim().slice(0, 200)}`, survivor._id);
     return null;

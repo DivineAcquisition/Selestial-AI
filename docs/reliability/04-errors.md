@@ -58,6 +58,37 @@ What a report holds:
 It never holds the error's words, a record id, a token or message text. Reports are kept for 7 days in
 `opsSignals`.
 
+## Links sent to customers and cleaners
+
+Added January 1, 2027. On `/c/quote`, `/c/pay`, `/c/sign` and `/c/portal`, a watched failure is reported to error tracking
+with `reportLinkFailure` (docs/operations/14-error-tracking.md), and the person is told:
+
+- **The page breaks:** "This page didn’t load", with Retry (`src/app/c/error.tsx`).
+- **It never answers:** after 8 seconds, "We couldn’t load your quote" (or what it is), with Retry.
+- **A press fails:** the words are beside it and the same button works again. They say to look at the page first, because the
+  request may have gone through.
+- **Stripe's card form doesn't load:** "Nothing was charged", with Retry.
+
+`tests/backend/customer-links.mjs` breaks each one on a throwaway Convex deployment.
+
+## What a press must do
+
+Added January 1, 2027. A press works, or says it didn't where it was pressed.
+
+- **`useRun()`** runs it, and **`<FormError message={error} onRetry={again} />`** says what went wrong. A form has its own
+  button to press again, so it needs no `onRetry`. `useRun({ repeatable: true })` is for work that is the same done twice; anything
+  that moves money or sends a message leaves it out, so an unclear result still says to look first.
+- **Something a page does when it opens, and then waits for** (services copied from Settings, the first application form, the
+  client list), shows `<LoadProblem>` with Retry when it fails, never a skeleton or "now" for good.
+- **A section beside others** whose read fails says so in its own place, with Retry (`Section` in `buildings/site.tsx`). Only a
+  read the person's access refuses leaves its space empty.
+- **`quietly()`** is only for work nobody asked for.
+
+The lint rule `selestial/no-silent-failure` (`tools/eslint/no-silent-failure.mjs`) refuses the rest in `src/`: `quietly()` from a
+press, a mutation whose promise nobody reads, an empty catch, and `useRun()` without its `error`. Where silence is right, the
+reason is written at that line. `tests/journey/failed-press.journey.ts` makes presses fail on a computer and a phone, and
+presses Retry.
+
 ### What was left as it was, and why
 
 | Where | Why it stays silent |
@@ -76,6 +107,7 @@ It never holds the error's words, a record id, a token or message text. Reports 
 
 - A report from most pages outside a workspace. Creating a company (signed in) and the public booking, agreement,
   application and text sign-up forms (through Selestial's own web server, which holds `PUBLIC_FORM_SECRET`) do
-  report since December 27, 2026. Sign-in itself, quote, pay, sign and portal links still don't: no open endpoint was
-  added for them.
+  report since December 27, 2026. Quote, pay, sign and portal links report to error
+  tracking only, once it is switched on. They are not in Selestial's own count above, so they don't open an incident: no
+  open endpoint was added for them. Sign-in itself still doesn't report.
 - Server-side severity on `userError`. Severity is set per kind in `FAILURE_RULES`, not per call.

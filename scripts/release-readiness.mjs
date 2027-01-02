@@ -11,8 +11,8 @@
  *   - a required job that succeeded without running its checks, unless this is a pull request and the change-scope
  *     job planned that skip, with a reason (scripts/change-scope.mjs). On a push to `main` or a manual run every
  *     job must run its checks;
- *   - backend journeys that ran and failed;
- *   - backend journeys that did not run for want of their key, once the repository variable
+ *   - backend journeys, or a new owner's first day, that ran and failed;
+ *   - either of them that did not run for want of the key they share, once the repository variable
  *     REQUIRE_BACKEND_JOURNEYS is "true" (enforcement is switched on there, after the key exists, so a missing
  *     setting is reported for as long as needed before it blocks a production deploy).
  *
@@ -31,6 +31,7 @@ export const REQUIRED_JOBS = {
   "test-evidence": "Every test file ran",
   build: "Build (deploys nothing) and smoke",
   interactions: "Interactions in a browser",
+  "browser-journeys": "Browser journeys (owner and booking, all shards)",
 };
 
 /** Job id → the change-scope plan key that may skip it on a pull request (scripts/change-scope.mjs JOBS). */
@@ -42,12 +43,19 @@ export const PLAN_KEYS = {
   "test-evidence": "tests",
   build: "build",
   interactions: "interactions",
+  "browser-journeys": "browser_journeys",
 };
 
 export const JOURNEYS = { id: "journeys", name: "Backend journeys (real sign-in, throwaway backend)" };
+/** The built app, real sign-up and a real backend, from the marketing site to an invoice sent (tests/trial-owner/stack.mjs). */
+export const FIRST_DAY = { id: "first-day", name: "A new owner's first day (real app, sign-up and backend)" };
+/** Both need the development sign-in key, so one configuration job decides for both. */
+export const KEYED_JOBS = [JOURNEYS, FIRST_DAY];
 
 /** What no CI job can check. Listed on every run so nobody reads a green run as covering them. */
 export const MANUAL_CHECKS = [
+  ["Crowds on the booking pages and ten thousand applicants at one company: this run does not include them", "Run the Browser journeys workflow by hand (docs/launch/release-checks.md › Browser journeys)"],
+  ["Real card, text and email providers: the browser journeys use stand-ins for them", "docs/launch/release-checks.md › Before the first pilot company"],
   ["Branch protection on main (required checks, no force push)", "docs/launch/release-checks.md › Branch protection"],
   ["RELEASE_GATE_GITHUB_TOKEN set on Vercel production", "docs/launch/release-checks.md › The release gate"],
   ["Pilot acceptance runs (Stripe test card, messaging funds, texting, Dispatch on a phone)", "docs/launch/release-checks.md › Before the first pilot company"],
@@ -105,23 +113,25 @@ export function readiness(needs, { requireJourneys = false, event } = {}) {
   }
 
   const state = needs?.["journeys-config"]?.outputs?.state;
-  const journeys = needs?.[JOURNEYS.id]?.result ?? "skipped";
   const configResult = needs?.["journeys-config"]?.result ?? "skipped";
-  if (configResult !== "success" || !state) {
-    rows.push({ name: JOURNEYS.name, status: "failure", note: "Whether the journeys could run was not decided." });
-    failures.push(`${JOURNEYS.name}: its configuration check did not finish`);
-  } else if (state === "ready") {
-    rows.push({ name: JOURNEYS.name, status: journeys, note: journeys === "success" ? "Ran on this commit; every check passed (scripts/journey-evidence.mjs verify)." : "" });
-    if (journeys !== "success") failures.push(`${JOURNEYS.name}: ${LABEL[journeys] ?? journeys}`);
-  } else if (state === "missing_configuration") {
-    rows.push({
-      name: JOURNEYS.name,
-      status: "missing_configuration",
-      note: `The CLERK_SECRET_KEY Actions secret (development instance) is not set. ${requireJourneys ? "Required (REQUIRE_BACKEND_JOURNEYS=true): this stops the release." : "Not required yet: set the secret, see this run go green, then set REQUIRE_BACKEND_JOURNEYS=true."}`,
-    });
-    if (requireJourneys) failures.push(`${JOURNEYS.name}: missing configuration (CLERK_SECRET_KEY)`);
-  } else {
-    rows.push({ name: JOURNEYS.name, status: "untrusted", note: "Development credentials are never offered to a fork's pull request. They run on the merge." });
+  for (const { id, name } of KEYED_JOBS) {
+    const outcome = needs?.[id]?.result ?? "skipped";
+    if (configResult !== "success" || !state) {
+      rows.push({ name, status: "failure", note: "Whether it could run was not decided." });
+      failures.push(`${name}: its configuration check did not finish`);
+    } else if (state === "ready") {
+      rows.push({ name, status: outcome, note: outcome === "success" ? "Ran on this commit; every check passed (scripts/journey-evidence.mjs verify)." : "" });
+      if (outcome !== "success") failures.push(`${name}: ${LABEL[outcome] ?? outcome}`);
+    } else if (state === "missing_configuration") {
+      rows.push({
+        name,
+        status: "missing_configuration",
+        note: `The CLERK_SECRET_KEY Actions secret (development instance) is not set. ${requireJourneys ? "Required (REQUIRE_BACKEND_JOURNEYS=true): this stops the release." : "Not required yet: set the secret, see this run go green, then set REQUIRE_BACKEND_JOURNEYS=true."}`,
+      });
+      if (requireJourneys) failures.push(`${name}: missing configuration (CLERK_SECRET_KEY)`);
+    } else {
+      rows.push({ name, status: "untrusted", note: "Development credentials are never offered to a fork's pull request. They run on the merge." });
+    }
   }
 
   for (const [name, where] of MANUAL_CHECKS) rows.push({ name, status: "manual", note: where });

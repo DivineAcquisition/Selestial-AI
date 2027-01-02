@@ -12,16 +12,18 @@
  * Cleaners are written to by Quality, under its own permission. A customer question is handed to Retention,
  * which owns the conversation and sends it under its own permission, carrying Quality's link.
  */
+import { straightQuotes } from "../text";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { newLinkId } from "../sales/links";
 import { prepareAction, submitAction, careChannel } from "../retention/actions";
 import { RETENTION } from "../retention/cases";
 import { dayName } from "../time";
-import { addEntry } from "./cases";
+import { addEntry, closeDecision, endUnsent } from "./cases";
 import { blameIn } from "./findings";
 import { cleanerReminderMessage, cleanerRequestMessage } from "./messages";
 import { permitQuality } from "./authority";
@@ -29,6 +31,7 @@ import { queueQualityMessage } from "./outbox";
 import type { RequestPurpose, RequirementResult } from "./schema";
 import { qualitySettings } from "./settings";
 import { DAY, HOUR, PURPOSE_WORDS, QUALITY, SYSTEM } from "./words";
+import { greetingName } from "../greeting";
 
 type Ctx = QueryCtx | MutationCtx;
 type Request = Doc<"qualityRequests">;
@@ -41,7 +44,7 @@ const ALLEGATION = /\b(complain\w*|accus\w*|alleg\w*|report(?:ed)? (?:that )?you
 export function wordingProblem(text: string): string | null {
   const blamed = blameIn(text);
   if (blamed) return `A request may not say "${blamed}". Ask for what is needed, not who is at fault.`;
-  const alleged = ALLEGATION.exec(text);
+  const alleged = ALLEGATION.exec(straightQuotes(text));
   if (alleged) return `A request may not say "${alleged[0]}". Say which visit and what is needed, without what anyone said.`;
   return null;
 }
@@ -66,14 +69,8 @@ const sameRecipient = (a: Request["recipient"], b: Request["recipient"]) => (a.k
 
 /** What a request depends on. If it differs when it is about to go, it is not sent as prepared. */
 export async function requestStamp(ctx: Ctx, job: Doc<"jobs">, caseId?: Id<"qualityCases">): Promise<string> {
-  const photos = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(500);
-  const items = await ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
-    .take(300);
+  const photos = await jobEvidence(ctx, job);
+  const items = await jobChecklist(ctx, job);
   const row = caseId ? await ctx.db.get(caseId) : null;
   return [job.status, job.completionReturns ?? 0, photos.length, items.filter((i) => i.state !== "pending").length, row ? `${row.stage}:${row.heldBy ? "held" : ""}:${row.serious ? "serious" : ""}` : "-"].join("|");
 }
@@ -162,7 +159,6 @@ export async function recipientName(ctx: Ctx, request: Pick<Request, "recipient"
   return (await ctx.db.get(request.recipient.customerId))?.name ?? "the customer";
 }
 
-const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 function cleanerBody(company: Doc<"companies">, cleaner: Doc<"cleaners">, job: Doc<"jobs">, property: Doc<"properties"> | null, request: Request): string {
   const when = dayName(job.startsAt, company.timezone);
@@ -210,6 +206,30 @@ export async function routeRequest(ctx: MutationCtx, company: Doc<"companies">, 
     return { status: "awaiting_approval", detail: permit.why };
   }
   return carryOutRequest(ctx, company, request, actor, permit.label);
+}
+
+/** Why a request the agent had prepared stopped when a person took its case. */
+export const TAKEN_OVER = "A person took over the case.";
+
+/**
+ * A case handed back to Quality: what the agent was about to ask when a person took it is prepared again, and goes by the
+ * Owner's authority as before. A person who has asked the same cleaner about the case since has asked already.
+ */
+export async function resumeRequests(ctx: MutationCtx, company: Doc<"companies">, caseId: Id<"qualityCases">): Promise<void> {
+  const rows = await ctx.db
+    .query("qualityRequests")
+    .withIndex("by_company_case", (q) => q.eq("companyId", company._id).eq("caseId", caseId))
+    .take(40);
+  for (const row of rows) {
+    if (row.status !== "cancelled" || row.result !== TAKEN_OVER || row.createdBy.kind !== "agent") continue;
+    if (rows.some((other) => other._id !== row._id && other.createdAt > row.updatedAt && other.status !== "cancelled" && sameRecipient(other.recipient, row.recipient))) continue;
+    const job = await ctx.db.get(row.jobId);
+    if (!job) continue;
+    const now = Date.now();
+    const hours = row.recipient.kind === "cleaner" ? qualitySettings(company).cleanerAnswerHours : 72;
+    await ctx.db.patch(row._id, { status: "prepared", result: undefined, approvalId: undefined, dueAt: now + hours * HOUR, stamp: await requestStamp(ctx, job, caseId), updatedAt: now });
+    await routeRequest(ctx, company, (await ctx.db.get(row._id))!, QUALITY);
+  }
 }
 
 /** Sends one request, after every check runs again against the record as it is now. */
@@ -271,13 +291,22 @@ async function handToRetention(ctx: MutationCtx, company: Doc<"companies">, requ
     summary: `Ask ${customer.name} a question for Quality's review`,
     reason: `Quality needs the customer's view to review the visit: ${questions}`.slice(0, 900),
     permission: "retention.send_case_message",
-    message: { channel, subject: channel === "email" ? "A quick question about your recent service" : undefined, body: `Hi ${first(customer.name)}, thank you for your patience. To look into your recent service properly, could you help with a quick question? ${questions} You can answer, and add photos if you have them, here: {qualityLink} - ${company.name}` },
+    message: { channel, subject: channel === "email" ? "A quick question about your recent service" : undefined, body: `Hi ${greetingName(customer.name)}, thank you for your patience. To look into your recent service properly, could you help with a quick question? ${questions} You can answer, and add photos if you have them, here: {qualityLink} - ${company.name}` },
     actor: RETENTION,
   });
   await ctx.db.patch(request._id, { status: "handed_to_retention", retentionActionId: action._id, result: "With Retention, which owns the conversation with this customer.", updatedAt: now });
   const routed = await submitAction(ctx, company, action._id, actor.kind === "member" ? actor : RETENTION);
   if (row) await addEntry(ctx, row, { kind: "handoff", text: `Handed to Retention: a question for ${customer.name}. Retention sends it under its own permission (${routed.status.replace(/_/g, " ")}).`, source: { table: "retentionActions", id: action._id, label: "Retention action" }, actor });
   return { status: "handed_to_retention", detail: routed.detail };
+}
+
+/**
+ * A visit that was closed or cancelled: what Quality was still waiting to ask about it is dropped, and so is the question.
+ * A request belonging to a case is the case's to end.
+ */
+export async function onVisitEnded(ctx: MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">, how: "closed" | "cancelled"): Promise<void> {
+  const waiting = (await openRequestsFor(ctx, job.companyId, job._id)).filter((r) => r.caseId === undefined);
+  await endUnsent(ctx, waiting, how === "closed" ? "The visit was reviewed and closed first." : "The visit was cancelled.");
 }
 
 /** Closes open requests whose items are now on record. Returns how many closed. */
@@ -293,6 +322,7 @@ export async function closeSatisfied(ctx: MutationCtx, companyId: Id<"companies"
     if (!done) continue;
     const now = Date.now();
     await ctx.db.patch(r._id, { status: "satisfied", result: "What was asked for is now on record, so nothing more is asked.", revokedAt: r.publicId ? now : undefined, revokeReason: r.publicId ? "What was asked for arrived." : undefined, updatedAt: now });
+    await closeDecision(ctx, r, "What was asked for arrived first.");
     await recordEvent(ctx, { companyId, type: "quality_request.satisfied", actor: SYSTEM, subject: { table: "qualityRequests", id: r._id }, data: {} });
     closed += 1;
   }

@@ -13,11 +13,13 @@
  * question, a reply on an open request of the same kind, a resolved request the client says isn't done, or a
  * new request. Thanks and acknowledgments are kept on the request and open nothing.
  */
+import { straightQuotes } from "../text";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recipientsAt } from "../compliance/recipients";
 import { seal } from "../recruiter/secrets";
+import { replyPause } from "../messaging/replyPace";
 import { allow } from "../rateLimit";
 import { noteStatedWish } from "../retention/continuity";
 import { seriousReason } from "../retention/cases";
@@ -28,7 +30,7 @@ import { withholdAccess, type Intent, type Reading } from "./read";
 import { addEntry, CARE, cancelOpenSteps, isOpen, moveRequest, openRequest, openRequestsFor, recentRequestsFor, reopenRequest, type Request } from "./requests";
 import type { Authority, CareCategory } from "./schema";
 import { careSettings } from "./settings";
-import { advance } from "./workflows";
+import { advance, couldAnswer, keepAsIs } from "./workflows";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -92,7 +94,7 @@ export async function receive(ctx: MutationCtx, input: Incoming): Promise<Receiv
   }
   if (!stale) {
     const runId = await ctx.db.insert("careRuns", { companyId: input.companyId, kind: "read", key: `read:${messageId}`, messageId, status: "queued", attempts: 0, queuedAt: Date.now() });
-    await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId });
+    await ctx.scheduler.runAfter(replyPause(input.channel, messageId), internal.clientCareWork.read, { runId });
     if (company.pausedAgents.includes("customer-care")) await tellTeamWhilePaused(ctx, company._id, customer, input.text);
   }
   return { taken: true, messageId, customerId: customer._id, repeated: false };
@@ -131,7 +133,7 @@ const SUMMARY: Record<CareCategory, string> = {
   billing: "Asked about an invoice or payment",
   extra: "Asked for an extra service",
   new_service: "Asked about new service",
-  general: "Sent a message",
+  general: "The client wrote",
 };
 
 const OUTCOME: Record<CareCategory, string> = {
@@ -152,8 +154,31 @@ function summaryOf(intent: Intent, authority: Authority): string {
   return `${SUMMARY[intent.category]}: "${words.replace(/\s+/g, " ").slice(0, 140)}"${authority.as === "contact" ? ` (${authority.name})` : ""}`;
 }
 
+const SAME_BREATH_MS = 60_000;
+
+/**
+ * They wrote again while this text waited to be read: it joins their next one, which is read as a whole. A text with
+ * access details is always read by itself, because what was withheld is sealed to its own row. True when it joined.
+ */
+export async function joinNext(ctx: MutationCtx, message: Doc<"careMessages">): Promise<boolean> {
+  if (message.channel !== "sms" || message.withheld) return false;
+  const next = (
+    await ctx.db
+      .query("careMessages")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", message.companyId).eq("customerId", message.customerId).gte("receivedAt", message.receivedAt))
+      .take(10)
+  ).find((row) => row._creationTime > message._creationTime && row.channel === "sms" && row.from === message.from && row.status === "queued");
+  if (!next || next.withheld || next.receivedAt - message.receivedAt > SAME_BREATH_MS) return false;
+  const text = `${message.readText ?? message.text}\n${next.readText ?? next.text}`;
+  if (text.length > KEEP) return false;
+  await ctx.db.patch(next._id, { readText: text });
+  await ctx.db.patch(message._id, { status: "skipped", note: "They were still writing. Read together with their next text." });
+  return true;
+}
+
 /** Puts one reading on the requests it belongs to and works each forward. Called once per message. */
-export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"careMessages">, reading: Reading, options: { recordOnly: string | null }): Promise<string> {
+export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, row: Doc<"careMessages">, reading: Reading, options: { recordOnly: string | null }): Promise<string> {
+  const message = { ...row, text: row.readText ?? row.text };
   if (message.status !== "queued") return "Already read.";
   const customer = await ctx.db.get(message.customerId);
   if (!customer) return "The client no longer exists.";
@@ -172,20 +197,38 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     return moveRequest(ctx, request, { lastCustomerAt: message.receivedAt, summary: request.summary, ...(words ? {} : {}) });
   };
 
-  // An answer to the question Care asked on this thread.
-  const asking = open.find((row) => row.pending);
-  if (asking && reading.answer && !touched.has(asking._id)) {
+  // They changed their mind about a change that hasn't happened yet: it is withdrawn, whoever was about to approve it.
+  const changing = reading.keeps && !options.recordOnly ? open.filter((row) => row.category === "cancellation" || row.category === "reschedule") : [];
+  for (const row of changing) await keepAsIs(ctx, company, (await received(row, message.text))._id);
+  const withdrawn = new Set(changing.map((row) => row._id));
+  if (changing.length && reading.intents.length === 0) {
+    await ctx.db.patch(message._id, { status: "read", requestIds: [...withdrawn], reader: reading.reader });
+    return "They asked to keep things as they are.";
+  }
+  // "Please don't cancel my cleaning", with no such change under way: what is booked, from the record.
+  const intents = reading.keeps?.declined && !changing.length && reading.intents.length === 0 ? [{ category: "appointment" as const, ask: { question: "when" as const, ...(reading.keeps.target ? { target: reading.keeps.target } : {}) }, words: message.text.slice(0, 300) }] : reading.intents;
+
+  // An answer to a question Care asked on this thread: the one asked last that these words could answer. A message that
+  // raises something else answers only with what it says beside that ("Can you add the oven on Thursday?" takes no time
+  // offered for Thursday).
+  const answerTo = (row: Request) => (intents.length && !intents.some((intent) => intent.category === row.category) ? reading.beside : reading.answer);
+  const questions = open.filter((row) => row.pending && !withdrawn.has(row._id)).sort((a, b) => b.pending!.askedAt - a.pending!.askedAt);
+  const asking = questions.find((row) => { const said = answerTo(row); return said !== null && couldAnswer(row.pending!, said); }) ?? questions.find((row) => answerTo(row) !== null);
+  const said = asking ? answerTo(asking) : null;
+  // "Sounds good" answers "does that work?" only: a price is confirmed with a yes.
+  const answers = said && (!reading.ack || asking?.pending?.kind === "choose_time");
+  if (asking && answers && !touched.has(asking._id)) {
     const request = await received(asking, message.text);
     touched.set(request._id, { request, text: message.text, answer: true });
   }
-  if (reading.ack && reading.intents.length === 0) {
+  if (reading.ack && reading.intents.length === 0 && !touched.size) {
     const latest = open[0];
     if (latest) await received(latest, message.text);
     await ctx.db.patch(message._id, { status: "read", requestIds: latest ? [latest._id] : [], note: "Thanks or an acknowledgment. Nothing new was opened.", reader: reading.reader });
     return "An acknowledgment; nothing new opened.";
   }
   const recent = await recentRequestsFor(ctx, company._id, customer._id, Date.now() - 14 * DAY);
-  for (const intent of reading.intents) {
+  for (const intent of intents) {
     if (asking && touched.has(asking._id) && asking.category === intent.category) continue;
     const same = open.find((row) => row.category === intent.category && !touched.has(row._id));
     if (same) {
@@ -197,7 +240,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       continue;
     }
     const resolved = recent.find((row) => !isOpen(row) && row.category === intent.category && row.conversation.address === message.from);
-    if (resolved && (intent.category === "complaint" || UNDONE.test(message.text))) {
+    if (resolved && (intent.category === "complaint" || UNDONE.test(straightQuotes(message.text)))) {
       const reopened = await reopenRequest(ctx, await received(resolved, intent.words), `${authority.name} wrote again: "${intent.words.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: intent.words, answer: false });
       continue;
@@ -227,7 +270,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
   if (touched.size === 0) {
     const waiting = open.find((row) => row.status === "waiting_customer") ?? open[0];
     // "Still not fixed" names no request type: it is about the request most recently resolved on this thread.
-    const undone = !waiting && UNDONE.test(message.text) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
+    const undone = !waiting && UNDONE.test(straightQuotes(message.text)) ? recent.find((row) => !isOpen(row) && row.status === "resolved" && row.conversation.address === message.from) : undefined;
     if (undone) {
       const reopened = await reopenRequest(ctx, await received(undone, message.text), `${authority.name} wrote again: "${message.text.slice(0, 160)}"`);
       touched.set(reopened._id, { request: reopened, text: message.text, answer: false });
@@ -235,7 +278,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       const request = await moveRequest(ctx, await received(waiting, message.text), { status: "in_progress", material: true });
       touched.set(request._id, { request, text: message.text, answer: false });
     } else {
-      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: `Sent a message: "${message.text.replace(/\s+/g, " ").slice(0, 140)}"`, requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
+      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: `The client wrote: "${message.text.replace(/\s+/g, " ").slice(0, 140)}"`, requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
       await addEntry(ctx, request, { kind: "received", text: `${authority.name} wrote: "${message.text.slice(0, 400)}"`, source: { table: "careMessages", id: message._id, label: message.channel === "sms" ? "Text" : "Email" }, at: message.receivedAt });
       touched.set(request._id, { request, text: message.text, answer: false });
     }
@@ -252,6 +295,6 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     }
     return `Recorded ${touched.size} ${touched.size === 1 ? "request" : "requests"} for a person: ${options.recordOnly}`;
   }
-  for (const { request, text, answer } of touched.values()) await advance(ctx, company, request._id, { text, answer: answer ? reading.answer : null });
+  for (const { request, text, answer } of touched.values()) await advance(ctx, company, request._id, { text, answer: answer ? said : null });
   return `${touched.size} ${touched.size === 1 ? "request" : "requests"} worked.`;
 }

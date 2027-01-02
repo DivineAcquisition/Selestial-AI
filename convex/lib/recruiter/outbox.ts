@@ -20,11 +20,13 @@ import { recordEvent, type Actor } from "../events";
 import { emailProvider } from "../messaging/email";
 import { checkSend, type PolicyCode } from "../messaging/policy";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
-import { isEmail } from "../text";
+import { isEmail, oneStop } from "../text";
 import { AWAITING_FORM, USABLE_CONTACT } from "./schema";
 import { remindersFor } from "./reminderRule";
 import { recruiterSettings, type RecruiterSettings } from "./settings";
 import { startingState } from "../messaging/planning";
+import { liveOffer } from "./offers";
+import { policyProblem } from "./match/policy";
 
 export type ApplicantPurpose = Extract<
   Doc<"messages">["purpose"],
@@ -63,6 +65,7 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
   if (applicant.redactedAt || application.redactedAt) return "This applicant's details were removed.";
   if (application.stage === "withdrawn") return "The applicant withdrew.";
   if (application.stage === "closed" && purpose !== "application_decline") return "The application is closed.";
+  if (purpose === "hiring_offer") return offerProblem(ctx, application);
   if (purpose === "application_invitation" || purpose === "application_follow_up") {
     if (application.submittedAt) return "The application was already submitted.";
     const need = application.needId ? await ctx.db.get(application.needId) : null;
@@ -83,12 +86,28 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
   return null;
 }
 
+/**
+ * An offer sent under the role's standing permission goes only while that permission still holds, exactly as given
+ * (lib/recruiter/match/policy.ts): asked when it is planned and again as it leaves. A person's own offer was approved by
+ * that person, and is checked where they approved it (offers.ts).
+ */
+async function offerProblem(ctx: QueryCtx | MutationCtx, application: Doc<"applications">): Promise<string | null> {
+  const offer = await liveOffer(ctx, application);
+  if (!offer?.policy) return null;
+  const policy = await ctx.db.get(offer.policy.policyId);
+  const company = await ctx.db.get(application.companyId);
+  const need = await ctx.db.get(offer.needId);
+  if (offer.status !== "sent" || !policy || !company || !need) return "The offer is no longer open.";
+  if (offer.expiresAt !== undefined && Date.now() >= offer.expiresAt) return "The offer's last day passed before it went.";
+  return (await policyProblem(ctx, company, need, policy, "deliver", Date.now()))?.words ?? null;
+}
+
 function emailProblem(application: Doc<"applications">, settings: RecruiterSettings, managedReplies: boolean): string | null {
   const contact = application.contact;
   if (!USABLE_CONTACT.includes(contact.status) || !contact.address || !isEmail(contact.address)) return "There is no address this applicant can be written to.";
   if (contact.bouncedAt) return "The last email to this address bounced.";
   // With Selestial business email, a reply comes back to the conversation's own address in Selestial (lib/email/managed.ts).
-  if (!settings.replyTo && !managedReplies) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox in the Playbook.";
+  if (!settings.replyTo && !managedReplies) return "No reply address is set, so an applicant's reply would reach nobody. Turn on business email in Settings › Email & texting, or connect a hiring inbox in the Playbook.";
   return null;
 }
 
@@ -118,10 +137,28 @@ export type PlannedApplicantMessage = {
   immediate?: boolean;
 };
 
-/** Plans one message and hands it to the sender. Asked twice for the same message, it answers with the first. */
+/** Whether this message was planned under this key, the first time or when a person asked again. */
+export function plannedUnder(message: Pick<Doc<"messages">, "dedupeKey">, key: string): boolean {
+  return message.dedupeKey === key || message.dedupeKey.startsWith(`${key}:again:`);
+}
+
+/**
+ * Plans one message and hands it to the sender. Asked twice for the same message, it answers with the first.
+ *
+ * One that was refused before it ever went (email not set up yet, no reply address, an address since cleared) is planned
+ * again when a person asks for it again, with every check asked afresh. The refusal stays on the record. Without this an
+ * offer refused once could never be sent, however often it was approved after the cause was fixed. Recruiter itself does
+ * not try a refused message again: a person does.
+ */
 export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedApplicantMessage): Promise<Doc<"messages">> {
-  const existing = await messageByKey(ctx, planned.company._id, planned.dedupeKey);
-  if (existing) return existing;
+  let dedupeKey = planned.dedupeKey;
+  for (let existing = await messageByKey(ctx, planned.company._id, dedupeKey); existing; ) {
+    const againKey = `${planned.dedupeKey}:again:${existing._id}`;
+    const again = await messageByKey(ctx, planned.company._id, againKey);
+    if (!again && (existing.status !== "not_sent" || planned.actor.kind !== "member")) return existing;
+    dedupeKey = againKey;
+    existing = again;
+  }
   const { application, applicant, company } = planned;
   const settings = recruiterSettings(company);
   const email = planned.channel === "email";
@@ -159,6 +196,8 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
   }
   const start = startingState({ problem, code: code, retryAt, now });
   const status = start.status;
+  // Recruiter's own sending hours: a message planned at night or on a weekend stays queued until they open, and says when.
+  const goesAt = status === "queued" && !planned.immediate ? nextSendTime(now, company.timezone, settings) : now;
   const messageId: Id<"messages"> = await ctx.db.insert("messages", {
     companyId: company._id,
     purpose: planned.purpose,
@@ -172,13 +211,14 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     applicantLinkId: planned.link?._id,
     ...(planned.workflowRunId ? { workflowRunId: planned.workflowRunId } : {}),
     to: status === "not_sent" ? undefined : to,
-    body: planned.body,
-    dedupeKey: planned.dedupeKey,
+    body: oneStop(planned.body),
+    dedupeKey,
     status,
     attempts: 0,
     provider: provider?.name,
     problem: problem ?? undefined,
     ...start.fields,
+    ...(goesAt > now ? { scheduledFor: goesAt } : {}),
     queuedAt: now,
   });
   // What the message is for, so the policy is asked the same question at sending time and the weekly limit is counted.
@@ -190,10 +230,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     subject: { table: "messages", id: messageId },
     data: { purpose: planned.purpose, channel: planned.channel, applicationId: application._id, ...(code ? { policy: code } : {}), ...(retryAt !== undefined ? { retryAt } : {}) },
   });
-  if (status === "queued") {
-    const at = planned.immediate ? now : nextSendTime(now, company.timezone, settings);
-    await ctx.scheduler.runAt(at, internal.messaging.deliver, { messageId });
-  }
+  if (status === "queued") await ctx.scheduler.runAt(goesAt, internal.messaging.deliver, { messageId });
   if (status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });
   return (await ctx.db.get(messageId))!;
 }

@@ -17,8 +17,15 @@ const OPEN_TASK = new Set(["open", "waiting", "needs_decision"]);
 
 export type ClientIds = { customerId: Id<"customers">; propertyIds: Id<"properties">[] };
 
+/** The names of who said yes, for a face each. Nothing else about a cleaner is on a client's page. */
+async function namesOf(ctx: QueryCtx, assignments: Doc<"assignments">[]) {
+  const names: string[] = [];
+  for (const row of assignments) if (row.status === "accepted") names.push((await ctx.db.get(row.cleanerId))?.name ?? "A cleaner");
+  return names;
+}
+
 /** A visit as the client's pages show it: when, where, what, and the crew, without the crew's private details. */
-export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job: Doc<"jobs">, propertyName: (id: Id<"properties">) => string) {
+export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job: Doc<"jobs">, propertyName: (id: Id<"properties">) => string, withNames = true) {
   const assignments = await ctx.db
     .query("assignments")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
@@ -66,7 +73,8 @@ export async function visitSummary(ctx: QueryCtx, company: Doc<"companies">, job
     skipped: job.skipped === true,
     cancelReason: job.cancelReason ?? null,
     planId: job.planId ?? null,
-    staffing: job.status === "scheduled" || job.status === "in_progress" ? { state: crew.state, words: staffingWords, handling } : null,
+    staffing: job.status === "scheduled" || job.status === "in_progress" ? { state: crew.state, words: staffingWords, handling, required: crew.required, accepted: crew.accepted, open: crew.open, offersOut: crew.offersOut } : null,
+    crew: withNames && job.status !== "cancelled" ? await namesOf(ctx, assignments) : [],
     priceCents: job.priceCents ?? null,
   };
 }
@@ -198,8 +206,7 @@ export async function companyAttention(ctx: QueryCtx, companyId: Id<"companies">
   }
   const setup = await ctx.db
     .query("clientViews")
-    .withIndex("by_company_view_name", (q) => q.eq("companyId", companyId).eq("view", "all"))
-    .filter((q) => q.eq(q.field("needsSetup"), true))
+    .withIndex("by_company_view_setup", (q) => q.eq("companyId", companyId).eq("view", "all").eq("needsSetup", true))
     .take(1000);
   for (const row of setup) out.setup.add(row.customerId);
   const now = Date.now();
@@ -207,13 +214,15 @@ export async function companyAttention(ctx: QueryCtx, companyId: Id<"companies">
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + 14 * DAY))
     .take(500);
-  for (const job of upcoming) {
-    if (out.schedule.has(job.customerId)) continue;
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
-      .take(30);
-    if (staffing(job, assignments).open > 0) out.schedule.add(job.customerId);
-  }
+  // Asked for together: one visit after another took seconds for a big company.
+  await Promise.all(
+    upcoming.map(async (job) => {
+      const assignments = await ctx.db
+        .query("assignments")
+        .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
+        .take(30);
+      if (staffing(job, assignments).open > 0) out.schedule.add(job.customerId);
+    }),
+  );
   return out;
 }

@@ -92,6 +92,12 @@ export const thread = staffQuery({
       .withIndex("by_prospect", (q) => q.eq("prospectId", p._id))
       .order("desc")
       .take(10);
+    // Somebody else at their company, writing on the same thread: named, since a reply from here goes to the main contact.
+    const otherName = async (m: Doc<"growthMessages">) => {
+      if (m.direction !== "inbound" || !m.contactId) return null;
+      const contact = await ctx.db.get(m.contactId);
+      return contact?.name ?? m.from ?? "Another contact";
+    };
     const authorName = async (m: Doc<"growthMessages">) => (m.author.kind === "staff" ? ((await staffName(ctx, m.author.staffId)) ?? "Staff") : m.author.kind === "ai" ? "AI" : m.author.kind === "journey" ? "Journey" : m.author.kind === "contact" ? (p.name ?? "Them") : "System");
     return {
       conversationId: conv?._id ?? null,
@@ -113,6 +119,7 @@ export const thread = staffQuery({
           problem: m.problem ?? null,
           author: m.author.kind,
           authorName: await authorName(m),
+          other: await otherName(m),
           checks: m.checks ?? [],
           attachments: (m.attachments ?? []).map((a) => ({ name: a.name, state: a.state, reason: a.reason ?? null })),
           unverified: m.unverifiedSender ?? false,
@@ -266,7 +273,7 @@ export const claim = internalMutation({
     }
     // Growth email is Selestial's own sales email: without a working way to stop it, it doesn't go.
     if (m.channel === "email" && !(await growthUnsubscribeFor(m._id))) {
-      await settle("blocked", "Unsubscribe links aren't set up on this deployment (ACTION_LINK_SECRET), so Growth email isn't sent.");
+      await settle("blocked", "Unsubscribe links aren't set up yet (ACTION_LINK_SECRET), so Growth email isn't sent.");
       return null;
     }
     const automated = isAutomated(m.author);
@@ -400,7 +407,7 @@ export const deliver = internalAction({
       if (claimed.channel === "sms") {
         const provider = messagingProvider();
         if (!provider) {
-          await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Texting isn't connected on this deployment." });
+          await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Texting isn't connected right now." });
           return "failed";
         }
         const result = await provider.send({ to: claimed.to, from: claimed.from, messagingProfileId: claimed.profileId ?? undefined, body: claimed.body, idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt });
@@ -413,7 +420,7 @@ export const deliver = internalAction({
       }
       const provider = emailProvider();
       if (!provider) {
-        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Email isn't connected on this deployment." });
+        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Email isn't connected right now." });
         return "failed";
       }
       const subject = claimed.subject ?? "Selestial";
@@ -421,7 +428,7 @@ export const deliver = internalAction({
       // carries the one-click Unsubscribe header. The stored message keeps only what the person wrote.
       const optOut = await growthUnsubscribeFor(args.messageId);
       if (!optOut) {
-        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Unsubscribe links aren't set up on this deployment, so nothing was sent." });
+        await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: "failed", problem: "Unsubscribe links aren't set up yet, so nothing was sent." });
         return "failed";
       }
       const mail = growthEmail(claimed.body, { reason: claimed.reason, pageUrl: optOut.pageUrl });

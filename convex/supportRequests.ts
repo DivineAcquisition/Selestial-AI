@@ -31,6 +31,7 @@ import { freshUpload } from "./lib/uploads";
 import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName } from "./lib/support/attachments";
 import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, canSee, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
+import { automationFor, customerSpoke } from "./lib/support/emailCase";
 import { incidentArea, requestSnapshot } from "./lib/support/health";
 import { requireAdmitted } from "./lib/files/intake";
 import {
@@ -46,9 +47,11 @@ import {
   customerView,
   eligibility,
   emailRequester,
+  noteRequestOnIncident,
   newReference,
   queueAlert,
   randomKey,
+  repliedAt,
   supportDomain,
   supportEmailsOn,
   viewerFor,
@@ -119,7 +122,7 @@ export const overview = companyQuery({
       footing,
       notOpenWords: footing ? null : NOT_ELIGIBLE_WORDS,
       /** My requests that need me: waiting on me, or a reply from Selestial I haven't opened. */
-      attention: team.filter((row) => row.state === "waiting_customer" || (row.lastStaffAt !== undefined && row.lastStaffAt > (row.customerSeenAt ?? 0))).length,
+      attention: team.filter((row) => row.state === "waiting_customer" || repliedAt(row) > (row.customerSeenAt ?? 0)).length,
       openCount: team.filter((row) => row.state !== "resolved").length,
       seesCompany: seesCompanyRequests(ctx.role),
       emailUpdates: supportEmailsOn(),
@@ -170,7 +173,7 @@ export const get = companyQuery({
     const request = await visibleRequest(ctx, viewer, args.requestId);
     if (!request) notFound();
     const now = Date.now();
-    return { request: await customerView(ctx, request, viewer, now), messages: await conversation(ctx, request, now, { kind: "member", memberId: ctx.member._id }) };
+    return { request: { ...(await customerView(ctx, request, viewer, now)), automation: await automationFor(ctx, request, ctx.member._id) }, messages: await conversation(ctx, request, now, { kind: "member", memberId: ctx.member._id }) };
   },
 });
 
@@ -195,6 +198,7 @@ const createArgs = {
 };
 
 export const create = companyMutation({
+  anyArea: true,
   args: createArgs,
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -267,6 +271,7 @@ export const create = companyMutation({
 });
 
 export const reply = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests"), body: v.string(), attachmentIds: v.array(v.id("supportAttachments")) },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -301,13 +306,16 @@ export const reply = companyMutation({
     await attachTo(ctx, files, request._id, messageId);
     await ctx.db.patch(request._id, { lastCustomerAt: now, updatedAt: now, awaitingStaff: true, ...(request.requesterId === ctx.member._id ? { customerSeenAt: now } : {}) });
     await audit(ctx, current, actor, "replied");
-    await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
+    // A request the email agent is answering stays with it; anything it hands over tells staff itself.
+    if (await customerSpoke(ctx, { request: (await ctx.db.get(request._id))!, messageId, member: ctx.member, body, proven: true, via: "app" })) await ctx.db.patch(request._id, { awaitingStaff: false });
+    else await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
     return { messageId, reopened: reason === "reopened" };
   },
 });
 
 /** "This solved it": the person who asked, or the Owner, says it's fixed. Never inferred from silence. */
 export const confirmResolved = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -324,12 +332,13 @@ export const confirmResolved = companyMutation({
 });
 
 export const markSeen = companyMutation({
+  anyArea: true,
   args: { requestId: v.id("supportRequests") },
   whileLocked: true,
   handler: async (ctx, args) => {
     const request = await ctx.db.get(args.requestId);
     if (!request || request.companyId !== ctx.companyId || request.requesterId !== ctx.member._id) return null;
-    if ((request.customerSeenAt ?? 0) >= (request.lastStaffAt ?? 0)) return null;
+    if ((request.customerSeenAt ?? 0) >= repliedAt(request)) return null;
     await ctx.db.patch(request._id, { customerSeenAt: Date.now() });
     return null;
   },
@@ -350,6 +359,7 @@ export const draft = companyQuery({
 });
 
 export const saveDraft = companyMutation({
+  anyArea: true,
   args: { subject: v.string(), description: v.string(), area: v.optional(areaValidator), blocking: v.boolean() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -372,6 +382,7 @@ export const saveDraft = companyMutation({
 });
 
 export const discardDraft = companyMutation({
+  anyArea: true,
   args: {},
   whileLocked: true,
   handler: async (ctx) => {
@@ -387,6 +398,7 @@ export const discardDraft = companyMutation({
 // ── Attachments ──────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = companyMutation({
+  anyArea: true,
   args: {},
   whileLocked: true,
   handler: async (ctx) => {
@@ -397,6 +409,7 @@ export const uploadUrl = companyMutation({
 });
 
 export const addAttachment = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage"), name: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -444,6 +457,7 @@ export const attachmentStates = companyQuery({
 });
 
 export const removeAttachment = companyMutation({
+  anyArea: true,
   args: { attachmentId: v.id("supportAttachments") },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -505,6 +519,7 @@ export const inspected = internalMutation({
  * requests yet gets the handoff text for an email instead.
  */
 export const fromIssue = managerMutation({
+  anyArea: true,
   args: { incidentId: v.id("incidents"), clientKey: v.string() },
   whileLocked: true,
   handler: async (ctx, args) => {
@@ -560,8 +575,7 @@ export const fromIssue = managerMutation({
     const request = (await ctx.db.get(requestId))!;
     await ctx.db.insert("supportMessages", { requestId, companyId: ctx.companyId, author: "customer", memberId: ctx.member._id, body: description, via: "app", attachmentIds: [], at: now });
     await audit(ctx, request, { kind: "member", memberId: ctx.member._id }, "created", { to: "new" });
-    await ctx.db.insert("incidentUpdates", { incidentId: incident._id, kind: "note", words: `${ctx.member.name} at the company opened support request ${request.reference}.`, by: "system", at: now });
-    await ctx.db.patch(incident._id, { notified: { ...(incident.notified ?? {}), support: now } });
+    await noteRequestOnIncident(ctx, incident, ctx.member.name, request.reference, now);
     await queueAlert(ctx, { requestId, reason: "new", urgent: request.blocking });
     await emailRequester(ctx, request, "support_received", "created");
     return { kind: "request" as const, requestId, reference: request.reference, existing: false };

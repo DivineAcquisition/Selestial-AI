@@ -280,6 +280,75 @@ describe("Help & Support requests", () => {
     expect(answers[0].text).not.toMatch(/S-[A-Z0-9]{6}|Alpha/);
   });
 
+  test("a reply to an address Selestial only sends from reaches staff, who are alerted, and nobody is answered", async () => {
+    const t = start();
+    process.env.SUPPORT_REPLY_DOMAIN = DOMAIN;
+    process.env.SUPPORT_EMAILS = "on";
+    process.env.EMAIL_FROM = "Selestial <hello@mail.selestial.test>";
+    try {
+      await t.mutation(internal.staff.grant, { email: "desk@selestial.example", name: "Desk", role: "support" });
+      const mail = (providerId: string, change: Record<string, unknown> = {}) =>
+        t.mutation(internal.salesInbound.receive, { providerId, from: "Pat <pat@outside.example>", recipients: ["Selestial <Hello@mail.selestial.test>"], subject: "Re: Your week", text: "Can someone call me?", automatic: false, failedAuthentication: false, receivedAt: Date.now(), ...change } as never);
+      expect(await mail("resend-in:o1")).toEqual({ taken: true, why: "own_address" });
+      expect(await mail("resend-in:o1")).toEqual({ taken: true, why: "duplicate" });
+      // An out-of-office note, Selestial's own mail and an address that isn't ours alert nobody.
+      expect(await mail("resend-in:o2", { automatic: true })).toEqual({ taken: false, why: "automatic" });
+      expect(await mail("resend-in:o3", { from: "Selestial <hello@mail.selestial.test>" })).toEqual({ taken: false, why: "own_mail" });
+      expect(await mail("resend-in:o4", { recipients: ["nobody@mail.selestial.test"] })).toEqual({ taken: false, why: "no_conversation" });
+      // help@ keeps its own rules when both are written to.
+      expect(await mail("resend-in:o5", { from: "sam@outside.example", recipients: ["hello@mail.selestial.test", `help@${DOMAIN}`] })).toEqual({ taken: true, why: "help_inbox" });
+      const rows = await t.run((ctx) => ctx.db.query("supportInbox").collect());
+      expect(rows.map((row) => [row.kind, row.to ?? null, row.from, row.autoReplied])).toEqual([["own_address", "hello@mail.selestial.test", "pat@outside.example", false], ["help_address", null, "sam@outside.example", true]]);
+      await t.action(internal.supportMail.sendStaffAlerts, {});
+      await drainScheduled(t);
+      const alerts = mockEmailOutbox.filter((row) => row.to === "desk@selestial.example");
+      expect(alerts.length).toBeGreaterThan(0);
+      expect(alerts.map((row) => row.text).join("\n")).toContain("Email needs a look");
+      expect(alerts.map((row) => row.text).join("\n")).not.toContain("call me");
+      expect(mockEmailOutbox.filter((row) => row.to === "pat@outside.example")).toEqual([]);
+    } finally {
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
+  test("staff hear again about a request nobody answered: after an hour, after four, then daily, until someone replies", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-28T14:03:00Z"));
+    process.env.EMAIL_FROM = "Selestial <hello@mail.selestial.test>";
+    const HOUR = 60 * 60 * 1000;
+    try {
+      const t = start();
+      const { as, companyId } = await company(t, "owner-w", "Waiting Co");
+      await paid(t, companyId);
+      const me = await staff(t, desk, "admin");
+      const { requestId } = await ask(as, companyId, { subject: "Forms accept a ZIP we don't serve" });
+      const run = async (at: number) => {
+        vi.setSystemTime(at);
+        mockEmailOutbox.length = 0;
+        await t.action(internal.supportMail.sendStaffAlerts, {});
+        return mockEmailOutbox.filter((row) => row.to === desk.email && row.text.includes("Still waiting")).map((row) => row.text);
+      };
+      const from = Date.now();
+      expect(await run(from + 5 * 60_000)).toEqual([]);
+      const first = await run(from + HOUR + 60_000);
+      expect(first).toHaveLength(1);
+      expect(first[0]).toContain("Still waiting for a reply after 1 hour");
+      expect(first[0]).not.toContain("ZIP");
+      // Once per step, and writing again doesn't start the clock over.
+      expect(await run(from + 2 * HOUR)).toEqual([]);
+      await as.mutation(api.supportRequests.reply, { companyId, requestId, body: "Any news?", attachmentIds: [] });
+      expect((await run(from + 4 * HOUR + 60_000))[0]).toContain("after 4 hours");
+      expect(await run(from + 20 * HOUR)).toEqual([]);
+      expect(await run(from + 25 * HOUR)).toHaveLength(1);
+      expect(await run(from + 49 * HOUR)).toHaveLength(1);
+
+      await me.mutation(api.supportDesk.reply, { requestId, body: "Fixed: listed ZIP codes are the only ones accepted.", asksForInfo: false });
+      expect(await run(from + 80 * HOUR)).toEqual([]);
+    } finally {
+      delete process.env.EMAIL_FROM;
+    }
+  });
+
   test("the email service's notice delivered again fetches the email once", async () => {
     const t = start();
     expect(await t.mutation(internal.salesInbound.firstNotice, { eventId: "msg_2abcDEF" })).toBe(true);

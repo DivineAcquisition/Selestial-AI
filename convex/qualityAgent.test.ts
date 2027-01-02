@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchTestEnv } from "../tests/dispatchHarness";
 import { PHONES } from "../tests/dispatchHarness";
 import { qualityLink, qualitySetup, STANDARD, textsToPhone, DAY, HOUR, JOB_START, flush } from "../tests/qualityHarness";
+import { refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
@@ -83,8 +84,34 @@ describe("completion reviews", () => {
     // 18. The evidence changes before anyone decides: approving it later sends nothing.
     await s.addPhoto(jobId);
     await s.later(30 * 60_000);
-    const decided = await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
-    expect(decided.carriedOut).toMatchObject({ ok: false });
+    expect(await refusal(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" }))).toContain("already expired");
+    expect(await s.qualityApprovals()).toEqual([]);
+    expect(textsToPhone(PHONES.Lena).filter((body) => body.includes("/c/quality/"))).toEqual([]);
+  });
+
+  it.each(["the visit is closed", "the visit is sent back", "the visit is cancelled", "the photo arrives", "a person withdraws it"])("takes a question off Approvals when what it asks can no longer happen: %s", async (how) => {
+    const s = await qualitySetup();
+    await s.publishCompany();
+    const jobId = await s.submitted({ checklist: CHECKLIST, after: 1 });
+    const [request] = await s.requests();
+    expect(request).toMatchObject({ status: "awaiting_approval" });
+    const approval = () => s.t.run(async (ctx) => (await ctx.db.get(request!.approvalId!))!);
+    expect(await approval()).toMatchObject({ status: "pending" });
+    const visit = { companyId: s.companyId, jobId };
+    if (how === "the visit is closed") await s.as.mutation(api.jobs.reviewCompletion, { ...visit, decision: "close" });
+    else if (how === "the visit is sent back") await s.as.mutation(api.jobs.reviewCompletion, { ...visit, decision: "return", note: "Two more photos, please" });
+    else if (how === "the visit is cancelled") await s.as.mutation(api.jobs.cancel, { ...visit, reason: "Booked twice" } as never);
+    else if (how === "a person withdraws it") await s.as.mutation(api.quality.withdrawRequest, { companyId: s.companyId, requestId: request!._id });
+    else {
+      await s.addPhoto(jobId);
+      await s.later(30 * 60_000);
+    }
+    expect(await approval(), "nobody is asked any more").toMatchObject({ status: "expired" });
+    // The history says why it went, not that nobody decided, and an old screen's Approve still sends nothing.
+    const told = (await s.as.query(api.details.get, { companyId: s.companyId, ref: { kind: "approval", id: request!.approvalId! }, asOf: Date.now() })).history.map((row) => row.text).join("\n");
+    expect(told).toContain("it no longer applied");
+    expect(told).not.toContain("nobody decided in time");
+    expect(await refusal(s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: request!.approvalId!, decision: "approved" }))).toContain("already expired");
     expect(textsToPhone(PHONES.Lena).filter((body) => body.includes("/c/quality/"))).toEqual([]);
   });
 
@@ -405,6 +432,12 @@ describe("cases, findings and corrections", () => {
     expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["awaiting_approval"]);
     await s.as.mutation(api.quality.takeOver, { companyId: s.companyId, caseId: qcase._id });
     expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["cancelled"]);
+    // Handed back: the same question waits for approval again, and approving it asks the cleaner once.
+    await s.as.mutation(api.quality.handBack, { companyId: s.companyId, caseId: qcase._id });
+    const [again] = (await s.requests()).filter((r) => r.caseId === qcase._id);
+    expect(again.status).toBe("awaiting_approval");
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: again.approvalId!, decision: "approved" });
+    expect((await s.requests()).filter((r) => r.caseId === qcase._id).map((r) => r.status)).toEqual(["sent"]);
   });
 
   it("17. an imported visit is reviewed for the record and never triggers outreach", async () => {

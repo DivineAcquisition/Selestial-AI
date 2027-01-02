@@ -49,7 +49,7 @@ import { templateById } from "./lib/services/templates";
 import { formatCents } from "./lib/services/words";
 import { createDraft, writeDraft } from "./lib/services/workflow";
 import { sha256 } from "./lib/agreements/hash";
-import { businessSettingsOf, hoursWindowValidator, normalizeBusiness, revisionOf } from "./lib/settings/business";
+import { businessSettingsOf, hoursWindowValidator, normalizeAreas, normalizeBusiness, revisionOf } from "./lib/settings/business";
 import { factsOf, stateFact } from "./lib/setup/facts";
 import { noteMilestone } from "./lib/setup/milestones";
 import { noticeInApp } from "./lib/activation/notices";
@@ -207,6 +207,7 @@ export const inputs = companyQuery({
       costs: { pay: costs.pay, targetMarginPercent: costs.targetMarginPercent, minimumJobCents: costs.minimumJobCents, suppliesPerVisitCents: costs.suppliesPerVisitCents },
       pricingState: inputs.pricingState,
       serviceAreas: inputs.serviceAreas,
+      coverageSet: inputs.coverageSet,
       hours: inputs.hours,
       timezone: ctx.company.timezone,
       canEdit: isOwner(ctx.role),
@@ -268,15 +269,27 @@ export const saveCosts = ownerMutation({
   },
 });
 
-/** ZIP codes and booking hours, written to business settings (their one home; Booking reads them there). */
+/**
+ * ZIP codes and booking hours, written to business settings (their one home; Booking reads them there). Leaving the
+ * ZIP codes out keeps the saved list. `areasWere` is the list the screen started from: when somebody saved another one
+ * since, this is refused instead of overwriting it. An empty list opens booking to every ZIP code, so it replaces a
+ * saved list only when the Owner said so (`clearAreas`).
+ */
 export const saveAvailability = ownerMutation({
-  args: { serviceAreas: v.array(v.string()), hours: v.array(hoursWindowValidator) },
+  args: { serviceAreas: v.optional(v.array(v.string())), hours: v.array(hoursWindowValidator), areasWere: v.optional(v.array(v.string())), clearAreas: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const current = businessSettingsOf(ctx.company);
-    const next = normalizeBusiness({ serviceAreas: args.serviceAreas, hours: args.hours, services: current.services }, current);
+    if (args.serviceAreas !== undefined) {
+      const wanted = normalizeAreas(args.serviceAreas);
+      if (args.areasWere !== undefined && canonical([...args.areasWere].sort()) !== canonical([...current.serviceAreas].sort())) throw userError("Your ZIP codes were changed somewhere else since you opened this page. Reload to see the latest list, then make your change.");
+      if (wanted.length === 0 && current.serviceAreas.length > 0 && !args.clearAreas) throw userError(`Your ${current.serviceAreas.length} saved ZIP code${current.serviceAreas.length === 1 ? " was" : "s were"} kept. To accept bookings from every ZIP code, choose "Accept every ZIP code".`);
+      const both = wanted.filter((code) => current.excludedAreas.includes(code));
+      if (both.length) throw userError(`${both.slice(0, 5).join(", ")} ${both.length === 1 ? "is" : "are"} on your list of ZIP codes you never serve. Remove ${both.length === 1 ? "it" : "them"} there first, in Company profile.`);
+    }
+    const next = normalizeBusiness({ serviceAreas: args.serviceAreas, hours: args.hours }, current);
     if (canonical(next) === canonical(current)) return { changed: false, serviceAreas: next.serviceAreas };
     const revision = revisionOf(ctx.company);
-    await ctx.db.patch(ctx.companyId, { businessSettings: next, settingsRevision: revision + 1 });
+    await ctx.db.patch(ctx.companyId, { businessSettings: { ...ctx.company.businessSettings, ...next }, settingsRevision: revision + 1 });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.business_settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { sections: "areas, hours", revision: revision + 1, via: "business_setup" } });
     await requeueChanged(ctx);
     return { changed: true, serviceAreas: next.serviceAreas };
@@ -550,6 +563,7 @@ async function buildBooking(ctx: Access, row: Doc<"configOutputs">, inputs: Inpu
       def.services.comparison.rows = [...labels.entries()].slice(0, 30).map(([label, entry]) => ({ label: label.slice(0, 120), group: entry.group.slice(0, 80), included: [...entry.included] }));
     }
     def.behavior.mode = mode;
+    // Null is the company's own deposit when the page books instantly (lib/booking/settings.ts paymentFor).
     def.behavior.paymentPolicyId = null;
     // The schedule the owner asked for, in the words a customer reads. Never a price, a discount or a claim.
     if (inputs.cadence && kind === "residential") {

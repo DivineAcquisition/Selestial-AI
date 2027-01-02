@@ -50,7 +50,7 @@ function ResultsBody({ data, liveRevision }: { data: Data; liveRevision: number 
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">What happened to the work each published revision started in the last {data.windowDays} days, counted from the agent’s own records. Work stays with the revision it started under.</p>
-      {data.partial ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-strong">There were more records than one look reads, so these counts are the earliest 500 of a kind and the real numbers are higher.</p> : null}
+      {data.partial ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">There were more records than one look reads, so these counts are the earliest 500 of a kind and the real numbers are higher.</p> : null}
       {data.comparison ? (
         <div className="rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm" role="status">
           <p className="flex flex-wrap items-center gap-2 font-medium text-strong">

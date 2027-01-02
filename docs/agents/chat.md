@@ -45,13 +45,19 @@ When a run started by an event or a daily sweep did something, or asked for an a
 **Updates** thread. A run that only looked and found nothing stays quiet. There is one post per run, updated as the
 run moves on. Every manager who may use the agent reads its Updates thread. Writing there starts a new chat.
 
+Work that came of a person's own chat (another agent asked for part of it, a follow-up later) is answered in that chat,
+to that person alone, whether it was done, needs their approval or couldn't be finished. The agent that asked isn't started
+again by the answer: it reads it in the conversation when the person writes next.
+
 ## Records
 
 - **Tables.** `agentThreads` (chat or feed), `agentThreadMessages`, `agentChatFiles` (who uploaded each picture)
   and `agentThreadReads` (for unread dots). They are defined in `convex/agents/chat/schema.ts`. The API is
   `convex/agentChat.ts`.
 - **Privacy.** Chats are private to the person who wrote them and are not exported, the same as Company Chat. What
-  an agent did is exported as its runs and steps.
+  an agent did is exported as its runs and steps. Work that comes of a chat is as private as the chat: what another agent
+  was asked, the run that goes on with its answer, a follow-up, and what a watch brought (`chat/feed.ts` `chatBehind`). A new
+  way for one run to come of another is added to `COMES_OF` there, or other managers read its words in Activity.
 - **Deletion.** Deleting a company deletes all of these tables, with the pictures. Deleting a chat removes the
   conversation and keeps the runs in the run log.
 
@@ -62,5 +68,8 @@ Company Chat is now **Selestial AI**. It answers questions and does work with it
 - `team_status` lists each agent the person may use: whether it can take work now (and why not), whether it is working or waiting on an approval, and its last answer.
 - `hand_to_agent` gives one agent a task. It opens a chat between the person and that agent, or continues one named by `threadId`, through the same `startAgentChat` the agent chat uses (`convex/agents/chat/start.ts`). The message reads "Selestial AI: …", the run's trigger is `selestial_ai`, and the agent works under its own gate, levels and approvals. Selestial AI never widens what an agent may do. It is a write for Owners and Managers.
 - `read_agent_chat` reports where a handed task stands: working, waiting on an approval (and for what), or done with the answer and the actions taken.
+- While agents may work together for the company ([collaboration.md](collaboration.md)): `ask_team` asks two or more agents one question that needs each of their records, `read_team_answer` reads where it stands, and `read_shared_context` reads what the agents know and did about one record.
 
 In the thread, a handoff shows as a live card with the agent's portrait, status and answer, and a link to that same conversation, which links back. Selestial AI's face is the logo filling the whole circle (`LogoCircle`, `SelestialOrb`).
+
+Work an agent does with another shows as one **Agent conversation** card in the chat, under the latest thing said about it. A run that waits for another agent (`waiting_reply`) is not working and not finished: the chat is free meanwhile, and the answer comes as a new run in the same chat.

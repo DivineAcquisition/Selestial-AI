@@ -6,6 +6,7 @@
  * status (which must never be a hit). The OpenRouter stand-in is turned off for both routes, so an answer can only
  * have come from the route being measured.
  */
+import type { PaidAi } from "../aiBudget/paid";
 import { anthropicKey, envWith } from "./claudeRoute";
 import { gatewayFetch, gatewaySettings, type GatewayAnswer } from "./gateway";
 import { usageMeter, type MeteredCall } from "./meter";
@@ -51,7 +52,7 @@ function summary(expected: string, category: string | null, ms: number, calls: M
 }
 
 /** Runs the comparison. `fetchImpl` and `now` are for tests; a deployment uses its own. */
-export async function runGatewayPilot(options: { env?: Env; fetchImpl?: typeof fetch; now?: () => number } = {}): Promise<PilotResult> {
+export async function runGatewayPilot(options: { spend: PaidAi; env?: Env; fetchImpl?: typeof fetch; now?: () => number }): Promise<PilotResult> {
   const env = options.env ?? process.env;
   const now = options.now ?? (() => Date.now());
   const settings = gatewaySettings("retention.assessment", env);
@@ -63,12 +64,12 @@ export async function runGatewayPilot(options: { env?: Env; fetchImpl?: typeof f
 
   const samples: Extract<PilotResult, { ran: true }>["samples"] = [];
   for (const sample of PILOT_SAMPLES) {
-    const directMeter = usageMeter(options.fetchImpl);
+    const directMeter = usageMeter(options.spend, options.fetchImpl);
     let started = now();
     const direct = await claudeReader(key, directMeter, { env: clientEnv }).read(sample.words);
     const directMs = now() - started;
 
-    const gatewayMeter = usageMeter(options.fetchImpl);
+    const gatewayMeter = usageMeter(options.spend, options.fetchImpl);
     const answers: GatewayAnswer[] = [];
     started = now();
     const through = await claudeReader(key, gatewayMeter, { env: clientEnv, fetch: gatewayFetch(settings.route, gatewayMeter.fetch, (answer) => answers.push(answer)) }).read(sample.words);

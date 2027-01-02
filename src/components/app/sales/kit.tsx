@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { StepFoot, useStepped } from "./steps";
 import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface } from "@/components/ui/selection/tokens";
+import { BIG } from "@/components/app/white-glass";
 
 /**
  * Building blocks of the booking and proposal workspace: numbered sections, selectable cards, summary
@@ -33,7 +34,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n: 
       <section id={id} hidden={stepped.active !== id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-48">
         <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={`${id}-title`} className="font-heading text-[2rem] leading-[1.06] font-semibold tracking-[-0.045em] text-balance text-strong @3xl/main:text-[2.6rem]">
+            <h2 id={`${id}-title`} className={BIG}>
               <span className="sr-only">Step {n}: </span>
               {stepped.questionOf(id) ?? title}
               {done ? <span className="sr-only"> (complete)</span> : null}
@@ -49,7 +50,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n: 
       </section>
     );
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-[0_1px_2px_0_rgb(15_23_42/0.04)] transition-shadow focus-within:shadow-[0_8px_28px_-16px_color-mix(in_oklab,var(--color-brand-500)_45%,transparent)] motion-reduce:transition-none">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-3xl white-box">
       <header className="flex items-start gap-3 px-4 pt-4 pb-3 sm:px-5">
         <span
           aria-hidden

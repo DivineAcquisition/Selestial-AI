@@ -536,6 +536,38 @@ export const health = internalQuery({
   handler: async (ctx): Promise<{ ok: boolean; reasons: string[] }> => selfCheck(ctx, Date.now()),
 });
 
+/** A problem is on the public page only once it has lasted: most clear by themselves in a few minutes. */
+const PUBLIC_AFTER = 10 * MINUTE;
+
+/** The part of Selestial an open platform incident affects, as the public status page names it. Anything else stays with staff. */
+function publicPart(incident: Doc<"incidents">): "website" | "texting" | "email" | "agents" | null {
+  if (incident.kind === "website_down") return "website";
+  if (incident.kind === "telnyx_key_refused" || incident.kind === "telnyx_unreachable") return "texting";
+  if (incident.kind !== "provider_paused") return null;
+  return incident.provider === "telnyx" ? "texting" : incident.provider === "resend" ? "email" : incident.provider === "agent_model" ? "agents" : null;
+}
+
+/** GET /status: each part of Selestial and whether it is in trouble, from the same incidents staff work on. */
+export const publicStatus = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ parts: Record<string, { state: "ok" | "trouble"; since: number | null }> }> => {
+    const now = Date.now();
+    const parts: Record<string, { state: "ok" | "trouble"; since: number | null }> = Object.fromEntries(["website", "work", "agents", "texting", "email"].map((id) => [id, { state: "ok" as const, since: null }]));
+    const open = await ctx.db
+      .query("incidents")
+      .withIndex("by_company_resolved", (q) => q.eq("companyId", undefined).eq("resolvedAt", 0))
+      .take(200);
+    for (const incident of open) {
+      const part = publicPart(incident);
+      if (!part || now - incident.firstSeenAt < PUBLIC_AFTER) continue;
+      parts[part] = { state: "trouble", since: Math.min(parts[part].since ?? Infinity, incident.firstSeenAt) };
+    }
+    // The checks themselves have stopped: scheduled work, which they are part of, isn't running on time.
+    if ((await selfCheck(ctx, now)).reasons.some((reason) => reason.startsWith("checks_"))) parts.work = { state: "trouble", since: null };
+    return { parts };
+  },
+});
+
 /**
  * The self-check behind GET /health, also shown on Staff › Operations (section 28's deployment health).
  *
@@ -653,7 +685,7 @@ export const contactSupport = managerMutation({
 
 // ── Unconfirmed messages: check with the provider, or leave it ───────────────────────────────────────
 
-const PURPOSE: Record<string, string> = { offer: "Job offer", backup_offer: "Job offer", assignment_confirmed: "Job confirmation", reminder: "Visit reminder", before_photos: "Photo reminder", after_photos: "Photo reminder", checklist_link: "Checklist", check_in_nudge: "Check-in reminder", offer_withdrawn: "Offer withdrawn", assignment_ended: "Assignment ended" };
+const PURPOSE: Record<string, string> = { offer: "Job offer", backup_offer: "Job offer", assignment_confirmed: "Job confirmation", reminder: "Visit reminder", before_photos: "Photo reminder", after_photos: "Photo reminder", checklist_link: "Checklist", check_in_nudge: "Check-in reminder", reconfirm: "Visit reconfirmation", departure_check: "On-the-way question", offer_withdrawn: "Offer withdrawn", assignment_ended: "Assignment ended" };
 
 function masked(to: string | undefined, channel: string) {
   if (!to) return "";

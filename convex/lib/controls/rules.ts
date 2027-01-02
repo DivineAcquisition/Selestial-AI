@@ -44,7 +44,7 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       return { words: d.broadcastEnabled ? `Asks ${d.broadcastSize} cleaners at once; the first to accept gets it.` : "Asking several cleaners at once is switched off in the playbook, so this never runs.", href: AGENT_PLAYBOOK.dispatch };
     }
     case "dispatch.send_reminder":
-      return { words: `Reminders go ${minutes(dispatch().reminderLeadMinutes)} before the start.`, href: AGENT_PLAYBOOK.dispatch };
+      return { words: `Reminders go ${minutes(dispatch().reminderLeadMinutes)} before the start${company.residentialPlaybook?.on ? "; visits at homes follow your Residential playbook" : ""}.`, href: AGENT_PLAYBOOK.dispatch };
     case "dispatch.declare_no_show": {
       const d = dispatch();
       return { words: `Asks the cleaner after ${d.contactAfterMinutes} min, alerts you after ${d.alertAfterMinutes} min, and only then considers a no-show at ${d.noShowAfterMinutes} min.`, href: AGENT_PLAYBOOK.dispatch };
@@ -57,7 +57,7 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       return { words: `Concerns are answered within ${retention().recoveryDueHours} hours; a person always handles safety, damage or legal concerns.`, href: AGENT_PLAYBOOK.retention };
     case "retention.request_feedback": {
       const r = retention();
-      return { words: `${r.feedbackAfterFirstService ? "Asks after the first service" : "Asks after services"}, and leaves at least ${r.quietDays} days between asks.`, href: AGENT_PLAYBOOK.retention };
+      return { words: `${r.feedbackAfterFirstService ? "Asks after the first service" : "Asks after services"}${r.feedbackLater === "every" ? " and every later one" : r.feedbackLater === "service_change" ? " and when the service changes" : r.feedbackLater === "periodic" ? ` and at most every ${r.feedbackEveryDays} days after` : ""}, and leaves at least ${r.quietDays} days between asks.`, href: AGENT_PLAYBOOK.retention };
     }
     case "retention.apply_plan_change":
       return { words: `Customers may: ${retention().selfService.join(", ").replace(/_/g, " ")} (only what they ask for, as previewed to them).`, href: AGENT_PLAYBOOK.retention };
@@ -73,6 +73,11 @@ export function ruleFor(action: string, company: Doc<"companies">): Rule | null 
       const r = recruiter();
       return { words: `${r.interviewMinutes}-minute interviews from your open times; a reminder ${r.interviewReminderHours} hours before.`, href: AGENT_PLAYBOOK.recruiter };
     }
+    case "recruiter.send_standing_agreement":
+      return { words: "Only for roles whose agreement you signed ahead, in the exact words you read. With none signed ahead, this does nothing.", href: AGENT_PLAYBOOK.recruiter };
+    case "recruiter.send_standing_offer":
+    case "recruiter.activate_worker":
+      return { words: "Only on roles whose hiring path you approved, exactly as you approved it. With none approved, this does nothing.", href: AGENT_PLAYBOOK.recruiter };
     case "recruiter.decline_fixed_requirement":
       return { words: "Only requirements you marked fixed on a published role. Anything else is a person's decision.", href: AGENT_PLAYBOOK.recruiter };
     default:

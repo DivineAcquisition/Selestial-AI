@@ -19,6 +19,11 @@ if (!shots) throw new Error("Usage: node tests/visual/app.mjs <screenshot-direct
 mkdirSync(shots, { recursive: true });
 const only = process.argv.slice(3);
 const { base, browser, close, root } = await import("./app-server.mjs");
+// Services' pages have the ids and the clock of the backend that answered them (convex/serviceScreens.test.ts).
+const SERVICES = "/app/services";
+const services = JSON.parse(readFileSync(path.join(root, "tests/fixtures/serviceScreens.json"), "utf8"));
+const serviceIds = services.ids;
+const SERVICES_NOW = services.moments.waiting.each.std["services:service"].waiting.submittedAt + 3_600_000;
 
 const SCREENS = [
   ["home", "/app", "home"],
@@ -36,17 +41,19 @@ const SCREENS = [
   ["approvals-desk", "/app/approvals", "approvals", "state=desk"],
   ["approvals-clear", "/app/approvals", "approvals", "state=clear"],
   ["schedule-board", "/app/departments/operations", "schedule-board"],
-  ["integrations", "/app/settings/integrations", "integrations"],
+  ["integrations", "/app/settings/connected-apps", "integrations"],
   ["chat", "/app/chat", "chat"],
   ["chat-dispatch", "/app/chat", "chat", "to=dispatch"],
   ["ask", "/app/chat", "chat", "act=ask"],
   ["live-run", "/app/clients", "live-run"],
   ["quiet-drawings", "/app/clients", "quiet-drawings"],
   ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
+  ["pipeline-commercial", "/app/agents/sales/pipeline", "pipeline", "pipeline=commercial"],
   ["dispatch-board", "/app/agents/dispatch/dispatch-board", "dispatch-board"],
-  // Dispatch › Schedule: the day as lanes, and the same week as a grid.
-  ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],
-  ["schedule-week", "/app/agents/dispatch/schedule", "schedule-lanes", "act=week"],
+  // Dispatch › Schedule: the week, one cleaner's day from it, and a single day as lanes.
+  ["schedule-week", "/app/agents/dispatch/schedule", "schedule-lanes", "dock=1"],
+  ["schedule-person", "/app/agents/dispatch/schedule", "schedule-lanes", "act=person"],
+  ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "act=today"],
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
@@ -56,8 +63,16 @@ const SCREENS = [
   ["cleaners-open", "/app/cleaners", "cleaners", "open=cleanerjo1"],
   ["cleaners-onboarding", "/app/cleaners/onboarding", "cleaners-onboarding"],
   ["calendar", "/app/calendar", "calendar"],
+  // The whole window, and the other views in the height they are given.
+  ["calendar-whole", "/app/calendar", "calendar", "act=calendar-whole"],
+  ["calendar-month", "/app/calendar", "calendar", "view=month"],
+  ["calendar-day", "/app/calendar", "calendar", "view=day"],
+  ["calendar-event", "/app/calendar", "calendar", "item=googleEvents:g1"],
+  // Which Google calendars show, which are only avoided, and where visits go.
+  ["google-calendars", "/app/settings/connected-apps", "integrations", "tool=calendar"],
   ["finance", "/app/finance", "finance"],
   ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
+  ["recruiter-staffing", "/app/agents/recruiter/staffing", "recruiter-staffing"],
   ["settings-overview", "/app/settings", "settings-overview"],
   ["settings-overview-needs", "/app/settings", "settings-overview", "shows=needs"],
   ["settings-overview-done", "/app/settings", "settings-overview", "shows=done"],
@@ -83,8 +98,29 @@ const SCREENS = [
   ["quality-insights", "/app/agents/quality/insights", "quality-insights"],
   ["care-requests", "/app/agents/customer-care/requests", "care-requests"],
   ["care-follow-ups", "/app/agents/customer-care/follow-ups", "care-follow-ups"],
+  // Retention (tests/fixtures/retentionScreens.json, the test backend's answers): its home, its pages, and a case open over one.
+  ["retention-home", "/app/agents/retention", "retention-home"],
+  ["retention-operations", "/app/agents/retention", "retention-operations", "view=operations"],
+  ["retention-attention", "/app/agents/retention/needs-attention", "retention-attention"],
+  ["retention-recovery", "/app/agents/retention/recovery", "retention-recovery"],
+  ["retention-plans", "/app/agents/retention/continuity-renewals", "retention-plans"],
+  ["retention-back", "/app/agents/retention/re-engagement", "retention-back"],
+  ["retention-case", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010588retentionCases"],
+  ["retention-serious", "/app/agents/retention/recovery", "retention-recovery", "case=000000000000010533retentionCases"],
+  ["retention-clear", "/app/agents/retention", "retention-clear"],
   ["clients", "/app/clients", "clients"],
+  ["clients-all", "/app/clients/all", "clients-all"],
+  ["client-new", "/app/clients/new", "client-new"],
+  ["client-plan", "/app/clients/visual/services", "client-profile", "part=services&view=plans"],
+  ["client-messages", "/app/clients/visual/conversations", "client-profile", "part=conversations"],
+  ["client-money", "/app/clients/visual/billing", "client-profile", "part=billing"],
+  ["client-home", "/app/clients/visual/properties/visual", "client-profile", "part=properties"],
+  ["client-details", "/app/clients/visual/details", "client-profile", "part=details"],
   ["booking-forms", "/app/agents/sales/booking-forms", "booking-forms"],
+  ["booking-forms-rules", "/app/agents/sales/booking-forms", "booking-forms", "panel=rules&act=booking-policies"],
+  ["booking-forms-confirm-time", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-confirm-time"],
+  ["booking-forms-remove", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-remove"],
+  ["booking-forms-archived", "/app/agents/sales/booking-forms", "booking-forms", "act=booking-archived"],
   ["booking-builder", "/app/agents/sales/booking-forms/experience_1", "booking-builder"],
   ["client-profile", "/app/clients/customer_hannah/overview", "client-profile", "dock=1"],
   ["cleaner-profile", "/app/cleaners/cleaner_jo/overview", "cleaner-profile"],
@@ -110,9 +146,9 @@ const SCREENS = [
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
   ["playbook-retention", "/app/agents/retention/playbook", "playbook-retention"],
-  ["playbook-care", "/app/agents/customer-care/care-setup", "playbook-care"],
-  ["playbook-recruiter", "/app/agents/recruiter/hiring-setup", "playbook-recruiter"],
-  ["playbook-marketing", "/app/agents/marketing/setup", "playbook-marketing"],
+  ["playbook-care", "/app/agents/customer-care/playbook", "playbook-care"],
+  ["playbook-recruiter", "/app/agents/recruiter/playbook", "playbook-recruiter"],
+  ["playbook-marketing", "/app/agents/marketing/playbook", "playbook-marketing"],
   ["playbook-part", "/app/agents/sales/playbook", "playbook-sales", "act=playbook-voice"],
   ["locked-upgrade", "/app/agents/retention", "locked-upgrade"],
   ["locked-upgrade-office", "/app/agents/retention", "locked-upgrade", "role=office"],
@@ -219,7 +255,7 @@ const SCREENS = [
   // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
   ["prospector-first", "/app/agents/prospector", "prospector-first"],
   ["prospector-guide", "/app/agents/prospector/guide", "prospector-guide"],
-  ["prospector-hours", "/app/agents/prospector/strategy", "prospector-hours", "part=hours"],
+  ["prospector-hours", "/app/agents/prospector/playbook", "prospector-hours", "part=hours"],
   ["prospector-which", "/app/agents/prospector/campaigns/c", "prospector-which", "step=which"],
   ["prospector-ask", "/app/agents/prospector/campaigns/c", "prospector-review", "step=ask"],
   ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
@@ -237,17 +273,19 @@ const SCREENS = [
   ["prospector-visits", "/app/agents/prospector/accounts", "prospector-visits", "view=visit"],
   ["prospector-visits-later", "/app/agents/prospector/accounts", "prospector-visits-later", "view=visit"],
   ["prospector-door", "/app/agents/prospector/accounts", "prospector-door", "view=visit&account=c"],
+  ["prospector-spotted", "/app/agents/prospector/accounts", "prospector-spotted", "view=spotted"],
+  ["prospector-spotted-new", "/app/agents/prospector/accounts", "prospector-spotted-new", "view=spotted"],
   ["prospector-accounts", "/app/agents/prospector/accounts", "prospector-accounts"],
   ["prospector-account", "/app/agents/prospector/accounts", "prospector-accounts", "account=c"],
   ["prospector-conversations", "/app/agents/prospector/conversations", "prospector-conversations"],
   ["prospector-activity", "/app/agents/prospector", "prospector-today", "view=activity"],
   ["prospector-performance", "/app/agents/prospector", "prospector-today", "view=performance"],
-  ["prospector-playbook", "/app/agents/prospector/strategy", "prospector-playbook"],
-  ["prospector-playbook-who", "/app/agents/prospector/strategy", "prospector-playbook", "#who"],
-  ["prospector-playbook-offer", "/app/agents/prospector/strategy", "prospector-playbook", "#offer"],
-  ["prospector-playbook-pace", "/app/agents/prospector/strategy", "prospector-playbook", "#pace"],
-  ["prospector-playbook-sources", "/app/agents/prospector/strategy", "prospector-playbook", "#sources"],
-  ["prospector-setup", "/app/agents/prospector/strategy", "prospector-setup"],
+  ["prospector-playbook", "/app/agents/prospector/playbook", "prospector-playbook"],
+  ["prospector-playbook-who", "/app/agents/prospector/playbook", "prospector-playbook", "#who"],
+  ["prospector-playbook-offer", "/app/agents/prospector/playbook", "prospector-playbook", "#offer"],
+  ["prospector-playbook-pace", "/app/agents/prospector/playbook", "prospector-playbook", "#pace"],
+  ["prospector-playbook-sources", "/app/agents/prospector/playbook", "prospector-playbook", "#sources"],
+  ["prospector-setup", "/app/agents/prospector/playbook", "prospector-setup"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
   // Commercial cleaning (tests/fixtures/commercialScreens.json, the test backend's answers at each step).
@@ -279,19 +317,129 @@ const SCREENS = [
   ["expand-times", "/app/agents/sales/setups/visual", "expand-commitments", "act=edit-commitments"],
   ["expand-portfolio", "/app/clients/portfolio", "expand-portfolio"],
   ["expand-portal", "/c/facility/visual", "expand-portal"],
-  ["commercial-inspect", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=inspect"],
-  // Buildings (tests/fixtures/facilityScreens.json).
-  ["commercial-buildings", "/app/buildings", "commercial-buildings"],
-  ["commercial-buildings-shift", "/app/buildings", "commercial-buildings", "act=board-shift"],
-  ["commercial-buildings-list", "/app/buildings", "commercial-buildings", "view=list"],
-  ["commercial-building", "/app/clients/visual/properties/visual", "commercial-building"],
-  ["commercial-cover", "/app/clients/visual/properties/visual", "commercial-building", "part=shifts&act=building-cover"],
-  ["commercial-team", "/app/clients/visual/properties/visual", "commercial-building", "part=crew&act=building-team"],
-  ["commercial-work", "/app/clients/visual/properties/visual", "commercial-building", "part=work"],
-  ["commercial-access", "/app/clients/visual/properties/visual", "commercial-building", "part=access"],
-  ["commercial-agreed", "/app/clients/visual/properties/visual", "commercial-building", "part=contract"],
-  ["commercial-details", "/app/clients/visual/properties/visual", "commercial-building", "part=details"],
-  ["commercial-building-launch", "/app/clients/visual/properties/visual", "commercial-building-launch"],
+  // Buildings (tests/fixtures/buildingScreens.json).
+  ["buildings", "/app/buildings", "buildings"],
+  ["buildings-several", "/app/buildings", "buildings", "at=several"],
+  ["buildings-covered", "/app/buildings", "buildings", "at=covered"],
+  ["buildings-none", "/app/buildings", "buildings", "at=none"],
+  ["buildings-locked", "/app/buildings", "buildings", "at=locked"],
+  ["buildings-list", "/app/buildings", "buildings", "view=list"],
+  ["buildings-days", "/app/buildings", "buildings", "view=week"],
+  ["buildings-contracts", "/app/clients/contracts", "buildings-contracts", "rows=1"],
+  ["building-home", "/app/clients/visual/properties/visual", "building"],
+  ["building-waiting", "/app/clients/visual/properties/visual", "building", "at=waiting"],
+  ["building-nobody", "/app/clients/visual/properties/visual", "building", "at=nobody"],
+  ["building-tonight", "/app/clients/visual/properties/visual", "building", "at=tonight"],
+  ["building-shifts", "/app/clients/visual/properties/visual", "building", "part=shifts"],
+  ["building-crew", "/app/clients/visual/properties/visual", "building", "part=crew"],
+  ["building-tasks", "/app/clients/visual/properties/visual", "building", "part=work&change=1"],
+  ["building-getting-in", "/app/clients/visual/properties/visual", "building", "part=access"],
+  ["building-checks", "/app/clients/visual/properties/visual", "building", "part=checks&due=1"],
+  ["building-contract", "/app/clients/visual/properties/visual", "building", "part=contract"],
+  ["building-people", "/app/clients/visual/properties/visual", "building", "part=client"],
+  ["building-details", "/app/clients/visual/properties/visual", "building", "part=details"],
+  ["building-history", "/app/clients/visual/properties/visual", "building", "part=history"],
+  ["building-locked", "/app/clients/visual/properties/visual", "building", "at=locked"],
+  // Services: the front page, one service with each page and window, and the pages for all of them (tests/fixtures/serviceScreens.json).
+  ["services", SERVICES, "services"],
+  ["services-several", SERVICES, "services", "at=several"],
+  ["services-clear", SERVICES, "services", "at=clear"],
+  ["services-writing", SERVICES, "services", "at=writing"],
+  ["services-first", SERVICES, "services", "at=first"],
+  ["services-manager", SERVICES, "services", "role=manager"],
+  ["services-office", SERVICES, "services", "role=office"],
+  ["services-stopped", SERVICES, "services", "view=stopped"],
+  ["service", `${SERVICES}/${serviceIds.std}`, "services"],
+  ["service-changing", `${SERVICES}/${serviceIds.std}`, "services", "at=changing"],
+  ["service-unsure", `${SERVICES}/${serviceIds.std}`, "services", "concern=1"],
+  ["service-new", `${SERVICES}/${serviceIds.windows}`, "services"],
+  ["service-stopped", `${SERVICES}/${serviceIds.gutter}`, "services"],
+  ["service-manager", `${SERVICES}/${serviceIds.std}`, "services", "role=manager"],
+  ["service-office", `${SERVICES}/${serviceIds.std}`, "services", "role=office"],
+  ["service-price", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=price"],
+  ["service-when", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=when"],
+  ["service-included", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=included"],
+  ["service-extras", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=extras"],
+  ["service-team", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=team"],
+  ["service-booking", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=booking"],
+  ["service-guests", `${SERVICES}/${serviceIds.turnover}`, "services", "part=guests"],
+  ["service-own", `${SERVICES}/${serviceIds.std}`, "services", "part=own"],
+  ["service-costs", `${SERVICES}/${serviceIds.std}`, "services", "part=costs"],
+  ["service-history", `${SERVICES}/${serviceIds.std}`, "services", "part=history"],
+  ["service-finish", `${SERVICES}/${serviceIds.windows}`, "services", "part=finish"],
+  ["service-side-check", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&open=review"],
+  ["service-side-selestial", `${SERVICES}/${serviceIds.deep}`, "services", "open=assistant"],
+  ["service-side-method", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&part=price&open=method"],
+  ["service-side-back", `${SERVICES}/${serviceIds.std}`, "services", "open=back"],
+  ["service-side-stop", `${SERVICES}/${serviceIds.std}`, "services", "at=clear&open=stop"],
+  ["service-side-words", `${SERVICES}/${serviceIds.std}`, "services", "at=changing&open=words"],
+  ["service-side-customers", `${SERVICES}/${serviceIds.std}`, "services", "open=customers"],
+  ["service-side-own", `${SERVICES}/${serviceIds.std}`, "services", "part=own&open=own"],
+  ["services-new", `${SERVICES}/new`, "services"],
+  ["services-ready", `${SERVICES}/new`, "services", "mode=template"],
+  ["services-empty", `${SERVICES}/new`, "services", "mode=blank"],
+  ["services-bring", `${SERVICES}/new`, "services", "mode=import"],
+  ["services-sorting", `${SERVICES}/imports/${serviceIds.importId}`, "services", "at=import-working"],
+  ["services-found", `${SERVICES}/imports/${serviceIds.importId}`, "services", "at=import-ready"],
+  ["services-review", `${SERVICES}/review`, "services", "at=several"],
+  ["services-try", `${SERVICES}/studio`, "services"],
+  ["services-market", `${SERVICES}/research`, "services"],
+  ["services-market-one", `${SERVICES}/research/${serviceIds.briefId}`, "services"],
+  ["services-costs", `${SERVICES}/setup`, "services"],
+  ["services-costs-first", `${SERVICES}/setup`, "services", "costs=none"],
+  ["services-changes", `${SERVICES}/changes`, "services"],
+  // Agreements: the front page, one agreement in every place it can be, and everything around it (tests/fixtures/agreementScreens.json).
+  ["agreements", "/app/agreements", "agreements"],
+  ["agreements-office", "/app/agreements", "agreements", "role=office"],
+  ["agreements-clear", "/app/agreements", "agreements", "agreements=clear"],
+  ["agreements-none", "/app/agreements", "agreements", "agreements=none"],
+  ["agreements-list", "/app/agreements/all", "agreements-list"],
+  ["agreements-list-narrow", "/app/agreements/all", "agreements-list", "act=agreement-narrow"],
+  ["agreements-archive", "/app/agreements/archive", "agreements-list", "preset=archive"],
+  ["agreements-new", "/app/agreements/new", "agreements-new"],
+  ["agreements-new-kind", "/app/agreements/new", "agreements-new", "act=agreement-kind"],
+  ["agreements-new-kinds", "/app/agreements/new", "agreements-new", "act=agreement-kinds"],
+  ["agreements-upload", "/app/agreements/new", "agreements-new", "mode=upload"],
+  ["agreements-upload-filed", "/app/agreements/new", "agreements-new", "mode=upload&file=ready&act=agreement-file"],
+  ["agreement-priya", "/app/agreements/visual", "agreements-one", "who=priya"],
+  ["agreement-lakeview", "/app/agreements/visual", "agreements-one", "who=lakeview"],
+  ["agreement-approved", "/app/agreements/visual", "agreements-one", "who=approved"],
+  ["agreement-hannah", "/app/agreements/visual", "agreements-one", "who=hannah"],
+  ["agreement-theo", "/app/agreements/visual", "agreements-one", "who=theo"],
+  ["agreement-marcus", "/app/agreements/visual", "agreements-one", "who=marcus"],
+  ["agreement-grace", "/app/agreements/visual", "agreements-one", "who=grace"],
+  ["agreement-jo", "/app/agreements/visual", "agreements-one", "who=jo"],
+  ["agreement-acme", "/app/agreements/visual", "agreements-one", "who=acme"],
+  ["agreement-yourturn", "/app/agreements/visual", "agreements-one", "who=yourTurn"],
+  ["agreement-takenback", "/app/agreements/visual", "agreements-one", "who=takenBack"],
+  ["agreement-declined", "/app/agreements/visual", "agreements-one", "who=declined"],
+  ["agreement-expired", "/app/agreements/visual", "agreements-one", "who=expired"],
+  ["agreement-ended", "/app/agreements/visual", "agreements-one", "who=ended"],
+  ["agreement-endssoon", "/app/agreements/visual", "agreements-one", "who=endsSoon"],
+  ["agreement-office-theo", "/app/agreements/visual", "agreements-one", "who=theo&role=office"],
+  ["agreement-office-lakeview", "/app/agreements/visual", "agreements-one", "who=lakeview&role=office"],
+  ["agreement-side-answers", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-answers"],
+  ["agreement-side-records", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-records"],
+  ["agreement-side-look", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-look"],
+  ["agreement-side-who", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-who"],
+  ["agreement-side-dates", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-dates"],
+  ["agreement-side-notes", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-notes"],
+  ["agreement-side-more", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-more"],
+  ["agreement-side-words", "/app/agreements/visual", "agreements-one", "who=priya&act=agreement-words"],
+  ["agreement-side-copy", "/app/agreements/visual", "agreements-one", "who=marcus&act=agreement-copy"],
+  ["agreement-side-end", "/app/agreements/visual", "agreements-one", "who=grace&act=agreement-end"],
+  ["agreement-side-back", "/app/agreements/visual", "agreements-one", "who=hannah&act=agreement-back"],
+  ["agreement-history", "/app/agreements/visual", "agreements-one", "who=hannah&view=history"],
+  ["agreement-earlier", "/app/agreements/visual", "agreements-one", "who=hannah&version=1"],
+  ["agreements-templates", "/app/agreements/templates", "agreements-templates"],
+  ["agreements-templates-shelf", "/app/agreements/templates", "agreements-templates", "act=agreement-shelf"],
+  ["agreements-template", "/app/agreements/templates/visual", "agreements-template"],
+  ["agreements-template-draft", "/app/agreements/templates/visual", "agreements-template", "which=evenings"],
+  ["agreements-template-edit", "/app/agreements/templates/visual", "agreements-template", "act=agreement-part"],
+  ["agreements-client", "/app/clients/visual", "agreements-client"],
+  ["agreement-sign", "/c/sign/visual", "agreement-sign"],
+  ["agreement-sign-signed", "/c/sign/visual", "agreement-sign", "sign=signed"],
+  ["agreement-sign-expired", "/c/sign/visual", "agreement-sign", "sign=expired"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -312,6 +460,9 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   // The two sizes a design review compares, for a quick look between changes.
   ["1440", { width: 1440, height: 900 }],
   ["390", { width: 390, height: 844 }],
+] : process.env.VISUAL_SIZES === "320" ? [
+  // The narrowest phone, on its own.
+  ["320", { width: 320, height: 640 }],
 ] : process.env.VISUAL_SIZES === "1440" ? [
   ["1440", { width: 1440, height: 900 }],
 ] : [
@@ -350,7 +501,66 @@ const step = (id) => async (page) => {
   await page.locator(`section#${id}:not([hidden])`).waitFor();
   await page.waitForTimeout(300);
 };
+/** Presses what opens at the side, and waits past its opening. */
+const pressed = async (page, name) => {
+  await page.getByRole("button", { name, exact: typeof name === "string" }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(500);
+};
 const ACTS = {
+  "calendar-whole": async (page) => {
+    // Only a wide window has it: a phone's Calendar is a page.
+    const expand = page.getByRole("button", { name: "Expand", exact: true });
+    if (await expand.isVisible()) await expand.click();
+    await page.waitForTimeout(200);
+  },
+  "agreement-narrow": async (page) => pressed(page, "Narrow it"),
+  "agreement-kind": async (page) => page.getByRole("button", { name: /^Priya Shah/ }).click(),
+  "agreement-kinds": async (page) => {
+    await page.getByRole("button", { name: /^Priya Shah/ }).click();
+    await pressed(page, /^Something else/);
+  },
+  // A file chosen from the computer; what the server says about it comes from the fixture.
+  "agreement-file": async (page) => {
+    await page.route("**/upload-here", (route) => route.fulfill({ json: { storageId: "kg0000visual" } }));
+    await page.getByLabel("Choose a file").setInputFiles({ name: "signed-agreement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await page.getByRole("heading", { name: "What is this?" }).waitFor();
+  },
+  "agreement-answers": async (page) => pressed(page, /^Answers/),
+  "agreement-records": async (page) => pressed(page, /from your records$/),
+  "agreement-look": async (page) => pressed(page, /worth a second look$/),
+  "agreement-who": async (page) => pressed(page, "Who signs"),
+  "agreement-dates": async (page) => pressed(page, "Dates"),
+  "agreement-notes": async (page) => pressed(page, /^Notes/),
+  "agreement-more": async (page) => pressed(page, "More"),
+  "agreement-words": async (page) => page.getByText("Every word", { exact: true }).first().click(),
+  "agreement-copy": async (page) => pressed(page, /^Get the signed copy/),
+  "agreement-end": async (page) => pressed(page, /^End it/),
+  "agreement-back": async (page) => pressed(page, "Take it back"),
+  "agreement-shelf": async (page) => pressed(page, /^Homes/),
+  "agreement-part": async (page) => {
+    if (await page.getByRole("button", { name: /^4\s*Schedule/ }).isVisible()) await page.getByRole("button", { name: /^4\s*Schedule/ }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Its heading").fill("When we come");
+  },
+  "booking-remove": async (page) => {
+    await page.getByRole("button", { name: "More for Offices" }).click();
+    await page.getByRole("menuitem", { name: "Remove draft" }).click();
+    await page.getByRole("alertdialog").waitFor();
+    // Past its opening fade, so the picture is of the dialog and not of both.
+    await page.waitForTimeout(600);
+  },
+  "booking-policies": async (page) => page.getByRole("heading", { name: "Payment policies" }).evaluate((el) => el.scrollIntoView({ block: "center" })),
+  "booking-confirm-time": async (page) => {
+    await page.getByRole("button", { name: "Confirm time" }).click();
+    await page.getByRole("dialog").getByLabel("Start time").fill("13:30");
+    await page.getByText("Agree this with the customer first").waitFor();
+    await page.waitForTimeout(600);
+  },
+  "booking-archived": async (page) => {
+    await page.getByRole("button", { name: /Archived forms/ }).click();
+    await page.getByRole("button", { name: "Restore Spring special" }).scrollIntoViewIfNeeded();
+  },
   "show-branches": async (page) => page.getByText("Who works with what").scrollIntoViewIfNeeded(),
   "branch-access": async (page) => {
     await page.getByRole("button", { name: "Change what Morgan works with" }).click();
@@ -394,19 +604,6 @@ const ACTS = {
     await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
     await page.waitForTimeout(150);
   },
-  "building-cover": async (page) => {
-    await page.getByRole("button", { name: "Find someone" }).first().click();
-    await page.getByRole("list", { name: "Who could cover" }).waitFor();
-  },
-  "board-shift": async (page) => {
-    await page.locator('main [data-shift="open"]:visible, main li button:visible[aria-expanded]').first().click();
-    await page.getByRole("list", { name: "Who could cover" }).waitFor();
-  },
-  "building-team": async (page) => {
-    await page.getByRole("button", { name: "Edit the regular crew" }).click();
-    await page.getByRole("dialog").getByText("Regulars, asked first").waitFor();
-    await page.waitForTimeout(400);
-  },
   "bid-tasks": async (page) => {
     await step("pricing")(page);
     const bid = page.getByRole("region", { name: "Bid" });
@@ -417,9 +614,14 @@ const ACTS = {
     if (await bid.getByRole("radiogroup", { name: "Price to use" }).count()) throw new Error("A bid with an unknown speed showed a price.");
     if (await bid.getByRole("button", { name: "Put it on the proposal" }).isEnabled()) throw new Error("A bid with an unknown speed could be used.");
   },
-  week: async (page) => {
-    await page.getByRole("tab", { name: "7 days" }).click();
+  today: async (page) => {
+    await page.getByRole("tab", { name: "Today" }).click();
     await page.waitForTimeout(150);
+  },
+  person: async (page) => {
+    await page.getByRole("button", { name: /^Jo Park/ }).locator("visible=true").first().click();
+    await page.getByRole("dialog", { name: "Jo Park" }).getByText("Overlaps another visit").first().waitFor();
+    await page.waitForTimeout(350);
   },
   palette: async (page) => {
     await page.click("[data-palette-button]");
@@ -456,6 +658,8 @@ const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
 const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
 const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
+// Retention's fixture keeps the test backend's clock too (convex/retentionScreens.test.ts).
+const RETENTION_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/retentionScreens.json"), "utf8")).now;
 const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
@@ -474,8 +678,8 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 );
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen === "services" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+  await context.clock.install({ time: screen === "services" ? SERVICES_NOW : screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") && !screen.startsWith("branch-supervisor") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

@@ -4,9 +4,10 @@
  * Booking Experiences end to end: owners build and publish, customers book through a private link, and
  * a finished booking becomes the company's records once. Payments go through the fake Stripe.
  */
+import { customerScope } from "./lib/checklist/customerScope";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, withoutEmailAddress, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -16,6 +17,7 @@ import { bookingPaymentChanged } from "./lib/booking/payments";
 import { mockEmails } from "./lib/messaging/email";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 import { blankSpec, type Spec } from "./lib/services/spec";
+import { choosePayLater, PAY_LATER } from "../tests/payLater";
 
 const SECRET = "public-form-secret-for-tests-0123456789";
 const WEBHOOK_SECRET = "whsec_booking_tests";
@@ -76,7 +78,7 @@ const RULES = (patch: Record<string, unknown> = {}) => ({
   handle: "alpha-clean",
   profile: { displayName: "Alpha Cleaning", phone: "(512) 555-0100", email: "hello@alpha.example", website: "alpha.example", brandColor: "#1f6feb", accentColor: "#8e5bff" },
   scheduling: { mode: "capacity" as const, noticeHours: 12, horizonDays: 30, slotMinutes: 60, holdMinutes: 15, defaultWindowMinutes: 60 },
-  paymentPolicies: [] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
+  paymentPolicies: [PAY_LATER] as { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string }[],
   agreements: [],
   ...patch,
 });
@@ -108,6 +110,7 @@ async function setup(options: { kind?: "residential" | "commercial" | "short_ter
   for (let i = 0; i < (options.cleaners ?? 1); i += 1) await dispatchCleaner(as, companyId, `Cleaner ${i + 1}`);
   await saveRules(as, companyId);
   const experienceId = await as.mutation(api.bookingExperiences.create, { companyId, kind: options.kind ?? "residential", name: "Home cleaning" });
+  await choosePayLater(t, experienceId);
   return { t, as, companyId, serviceKey, experienceId };
 }
 
@@ -278,6 +281,10 @@ describe("a residential booking with no payment", () => {
     expect(records.jobs[0]).toMatchObject({ startsAt: slot.startsAt, priceCents: 14000, arrivalWindowMinutes: 60, status: "scheduled" });
     expect(records.jobs[0].instructions).toContain("Key under the mat");
     expect(records.jobs[0].serviceSnapshot).toMatchObject({ priceSource: "quote" });
+    // What the customer can read about it later is the version they booked, and nothing they or the office typed.
+    const booked = await s.t.run((ctx) => customerScope(ctx, records.jobs[0]));
+    expect(booked).toMatchObject({ kind: "list", added: [] });
+    expect(JSON.stringify(booked)).not.toContain("Key under the mat");
     expect(records.customers).toHaveLength(1);
     // The booked customer is a client in Clients, on the same record.
     expect(records.customers[0].source).toBe("booking");
@@ -389,7 +396,7 @@ describe("a residential booking with no payment", () => {
     expect(records.customers[0].phone).toBeUndefined();
     expect(records.customers[0].name).toBe("Dana Whitfield-Lee");
     expect(records.jobs[0]).toMatchObject({ customerId });
-    expect(records.jobs[0].instructions).toMatch(/Booked as Dana Whitfield, \+15125550199 \(differs from the customer record/);
+    expect(records.jobs[0].instructions).toMatch(/Booked as Dana Whitfield, \+15125550199 \(differs from the client record/);
   });
 
   it("shows only images the company itself uploaded, and never SVG", async () => {
@@ -430,6 +437,90 @@ describe("a residential booking with no payment", () => {
     expect(await s.t.query(api.bookingPublic.page, { handle: "alpha-clean", slug: got.experience.slug })).toBeNull();
   });
 
+  it("lets a manager remove a draft and bring it back, and leaves a form that was published to the Owner", async () => {
+    const s = await setup();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
+    const office = await addMember(s.t, s.as, s.companyId, "office-a", "office");
+    const lists = async () => {
+      const got = await s.as.query(api.bookingExperiences.overview, { companyId: s.companyId });
+      return { shown: got.experiences.map((x) => x.id), archived: got.archived.map((x) => x.id) };
+    };
+    const set = (as: As, archived: boolean) => as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived });
+
+    await refusal(set(office, true));
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    await set(manager, true);
+    expect(await lists()).toEqual({ shown: [], archived: [s.experienceId] });
+    await set(manager, false);
+    expect(await lists()).toEqual({ shown: [s.experienceId], archived: [] });
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("draft");
+
+    await publish(s.as, s.companyId, s.experienceId);
+    expect(await refusal(set(manager, true))).toContain("Only the Owner");
+    // Restoring a form that isn't archived changes nothing: a live page stays live.
+    await set(s.as, false);
+    expect((await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: s.experienceId })).experience.status).toBe("published");
+    await set(s.as, true);
+    expect(await refusal(set(manager, false))).toContain("Only the Owner");
+  });
+
+  it("doesn't count archived forms toward the limit of 100", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(s.experienceId))!;
+      for (let i = 0; i < 99; i += 1) await ctx.db.insert("bookingExperiences", { ...row, duplicatedFrom: _id, createdAt: _creationTime, slug: `copy-${i}` });
+    });
+    const another = () => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind: "residential", name: "One more" });
+    expect(await refusal(another())).toContain("Archive one first");
+    await s.as.mutation(api.bookingExperiences.archive, { companyId: s.companyId, experienceId: s.experienceId, archived: true });
+    await another();
+  });
+
+  it("asks every instant booking for a deposit unless the Owner allows paying after the visit and chooses it on the form", async () => {
+    const s = await setup();
+    const full = { id: "full", label: "Full payment", kind: "full" as const, balanceTerms: "" };
+    const form = async (id: Id<"bookingExperiences">) => s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: id });
+    const words = async (id: Id<"bookingExperiences">) => (await form(id)).items.map((i) => i.message).join(" ");
+    const create = (name: string, kind: "residential" | "commercial" = "residential") => s.as.mutation(api.bookingExperiences.create, { companyId: s.companyId, kind, name });
+    const apply = (as: As) => as.mutation(api.bookingExperiences.applyPaymentPolicy, { companyId: s.companyId, policyId: "full" });
+    const quoteOf = async (visitor: string) => {
+      const token = await begin(s, visitor);
+      await throughDetails(s, token);
+      return (await s.t.query(api.bookingSessions.view, { token }) as { quote: { grandTotalCents: number; dueNowCents: number; balanceCents: number } }).quote;
+    };
+
+    // Pay after the visit: allowed by the Owner, chosen on this form, and said on its checklist.
+    expect(await words(s.experienceId)).toContain("Pay after the visit is on for this form");
+    await publish(s.as, s.companyId, s.experienceId);
+    expect((await quoteOf("later")).dueNowCents).toBe(0);
+
+    // Taking the choice away brings the deposit back, and nobody can publish what can't be paid.
+    const walkthrough = await create("Offices", "commercial");
+    const second = await create("Second");
+    expect((await form(second)).draft.behavior.paymentPolicyId).toBe("default-deposit");
+    await edit(s.as, s.companyId, s.experienceId, (def) => { def.behavior.paymentPolicyId = null; });
+    expect(await refusal(publish(s.as, s.companyId, s.experienceId))).toContain("aren't ready");
+    await connectStripe(s);
+    await publish(s.as, s.companyId, s.experienceId);
+    const quarter = await quoteOf("quarter");
+    expect(quarter.dueNowCents).toBe(Math.round(quarter.grandTotalCents * 0.25));
+
+    // The Owner's own amount: full here. One press sets it on instant drafts; a request form and a manager are left out.
+    expect(await refusal(apply(s.as))).toContain("Save the booking rules first");
+    await saveRules(s.as, s.companyId, { paymentPolicies: [full] });
+    await refusal(apply(await addMember(s.t, s.as, s.companyId, "manager-a", "manager")));
+    expect(await apply(s.as)).toEqual({ changed: 2 });
+    expect((await form(walkthrough)).draft.behavior.paymentPolicyId).toBeNull();
+    // A form that names no policy pays by the company's first one, already on the version customers see.
+    expect(await quoteOf("full")).toMatchObject({ balanceCents: 0 });
+
+    // A new form never starts with paying later, whatever else is allowed.
+    await saveRules(s.as, s.companyId, { paymentPolicies: [PAY_LATER, full] });
+    expect((await form(await create("Third"))).draft.behavior.paymentPolicyId).toBe("full");
+    await saveRules(s.as, s.companyId, { paymentPolicies: [PAY_LATER] });
+    expect((await form(await create("Fourth"))).draft.behavior.paymentPolicyId).toBe("default-deposit");
+  });
+
   it("emails the confirmation to a new customer under the words the page showed, and asks nothing of an existing one", async () => {
     process.env.EMAIL_PROVIDER = "mock";
     try {
@@ -439,6 +530,9 @@ describe("a residential booking with no payment", () => {
       const token = await begin(s, "new-customer");
       await throughDetails(s, token);
       expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+      // Everybody is told in the step right after the booking's own (lib/booking/handoff.ts tellBooked).
+      vi.advanceTimersByTime(1);
+      await s.t.finishInProgressScheduledFunctions();
       const records = await s.t.run(async (ctx) => ({ customers: await ctx.db.query("customers").collect(), messages: await ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")), permissions: await ctx.db.query("contactPermissions").collect() }));
       expect(records.permissions.filter((p) => p.recipient.kind === "customer")).toEqual([expect.objectContaining({ recipient: { kind: "customer", id: records.customers[0]._id }, channel: "email", category: "operational", status: "granted", source: "web_form", disclosureText: "Alpha Cleaning will email your booking details, confirmation and updates to this address.", recordedBy: { kind: "recipient" } })]);
       expect(records.messages).toEqual([expect.objectContaining({ purpose: "booking_confirmation", status: "queued", to: "dana@example.com" })]);
@@ -453,11 +547,43 @@ describe("a residential booking with no payment", () => {
       const second = await begin(s, "existing-customer");
       await throughDetails(s, second, { email: "lee@example.com" });
       expect(await s.t.mutation(api.bookingSessions.confirm, { token: second })).toMatchObject({ ok: true });
+      vi.advanceTimersByTime(1);
+      await s.t.finishInProgressScheduledFunctions();
       const after = await s.t.run(async (ctx) => ({ messages: await ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")), permissions: await ctx.db.query("contactPermissions").collect() }));
       expect(after.permissions.filter((p) => p.recipient.id === existing)).toHaveLength(0);
       expect(after.messages.find((m) => m.customerId === existing)).toMatchObject({ status: "not_sent" });
     } finally {
       delete process.env.EMAIL_PROVIDER;
+    }
+  });
+
+  it("emails the confirmation from the address made at sign-up when no other one was ever entered", async () => {
+    // Production, December 28, 2026: a new company's first online booking request got no email.
+    process.env.EMAIL_PROVIDER = "mock";
+    process.env.MANAGED_EMAIL_DOMAIN = "mail.selestial.test";
+    try {
+      const s = await setup({ cleaners: 2 });
+      await s.t.run(async (ctx) => {
+        expect(await ctx.db.query("emailSenders").collect()).not.toHaveLength(0);
+        expect((await ctx.db.query("complianceProfiles").collect())[0]?.messaging.emailFromAddress).toBeUndefined();
+      });
+      await publish(s.as, s.companyId, s.experienceId);
+      mockEmails.length = 0;
+      const token = await begin(s, "first-booking");
+      await throughDetails(s, token);
+      expect(await s.t.mutation(api.bookingSessions.confirm, { token })).toMatchObject({ ok: true });
+      await settle(s.t);
+      const mail = mockEmails.filter((row) => row.to === "dana@example.com");
+      expect(mail).toHaveLength(1);
+      expect(mail[0].from).toMatch(/@mail\.selestial\.test>$/);
+      expect((await s.as.query(api.salesInquiries.readiness, { companyId: s.companyId })).find((row) => row.key === "email")).toMatchObject({ ok: true });
+
+      // With no address of any kind, email still says it isn't ready.
+      await withoutEmailAddress(s.t, s.companyId);
+      expect((await s.as.query(api.salesInquiries.readiness, { companyId: s.companyId })).find((row) => row.key === "email")).toMatchObject({ ok: false });
+    } finally {
+      delete process.env.EMAIL_PROVIDER;
+      delete process.env.MANAGED_EMAIL_DOMAIN;
     }
   });
 
@@ -524,6 +650,30 @@ describe("a residential booking with no payment", () => {
       const leeSessions = await s.t.run(async (ctx) => (await ctx.db.query("bookingSessions").collect()).filter((x) => x.contact?.email === "lee@example.com" && !x.recoveryOfferedAt));
       expect(await s.as.mutation(api.bookingExperiences.sendRecovery, { companyId: s.companyId, sessionId: leeSessions[0]._id })).toMatchObject({ status: "not_sent" });
       void customerId;
+    } finally {
+      delete process.env.EMAIL_PROVIDER;
+    }
+  });
+
+  it("sends a finish-your-booking reminder that was refused before, once the customer has given permission", async () => {
+    process.env.EMAIL_PROVIDER = "mock";
+    try {
+      const s = await setup();
+      await publish(s.as, s.companyId, s.experienceId);
+      await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, emailFromAddress: "hello@alpha.example", quietHours: null });
+      await saveRules(s.as, s.companyId, { profile: { ...RULES().profile, mailingAddress: "100 Congress Ave\nAustin, TX 78701" } });
+      const customerId = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home", email: "dana@example.com" });
+      const token = await begin(s, "known");
+      await contact(s.t, token, "dana@example.com");
+      const sessionId = await s.t.run(async (ctx) => (await ctx.db.query("bookingSessions").collect()).find((x) => x.contact?.email === "dana@example.com")!._id);
+      const remind = () => s.as.mutation(api.bookingExperiences.sendRecovery, { companyId: s.companyId, sessionId });
+      expect(await remind()).toMatchObject({ status: "not_sent", problem: expect.stringContaining("permission") });
+      await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: customerId }, channel: "email", category: "marketing", status: "granted", source: "web_form" });
+      expect(await remind()).toMatchObject({ status: "queued" });
+      expect(await refusal(remind())).toBe("A reminder was already sent for this booking.");
+      mockEmails.length = 0;
+      await settle(s.t);
+      expect(mockEmails.filter((mail) => mail.to === "dana@example.com")).toHaveLength(1);
     } finally {
       delete process.env.EMAIL_PROVIDER;
     }
@@ -854,8 +1004,8 @@ describe("requests and other kinds", () => {
     const token = await begin(s);
     await contact(s.t, token);
     await s.t.mutation(api.bookingSessions.setHome, { token, bedrooms: 2, bathrooms: 1, halfBaths: 0 });
-    const offer = (await view(s.t, token)).offers[0];
-    expect(offer.frequencies).toEqual([{ schedule: "every_14_days", label: expect.any(String), discount: "10% off each visit" }]);
+    // The page asks nothing more once a service is chosen, so it offers no schedule itself.
+    expect((await view(s.t, token)).offers[0]).not.toHaveProperty("frequencies");
     await s.t.mutation(api.bookingSessions.selectService, { token, serviceKey: s.serviceKey, schedule: "every_14_days", addOns: [], answers: {} });
     const v = await view(s.t, token);
     expect(v.request).toBe(true);
@@ -893,6 +1043,15 @@ describe("private links", () => {
     await throughDetails(s, token).catch(() => undefined);
     const closed = await view(s.t, token);
     expect(closed.blockers).toContain("This booking page has been closed. Please contact the company.");
+  });
+
+  it("keeps a page's shared ceiling in several rows, so people who start in the same moment don't undo each other", async () => {
+    const s = await setup();
+    await publish(s.as, s.companyId, s.experienceId);
+    for (let i = 0; i < 24; i += 1) await begin(s, `rush-${i}`);
+    const rows = (await s.t.run((ctx) => ctx.db.query("rateLimits").collect())).filter((row) => row.key.startsWith("booking-start-page:"));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(24);
   });
 
   it("starts only through Selestial's server, and limits how many a visitor can start", async () => {

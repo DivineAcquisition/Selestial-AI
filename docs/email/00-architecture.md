@@ -94,7 +94,7 @@ What this table shows:
 | Kind | Who it's from | Looks like | Sent by |
 |---|---|---|---|
 | **Platform notification** | Selestial, to the people who use it | Selestial header, violet action, footer with the reason and settings | Resend, `notify.selestial.io` |
-| **Company communication** | A cleaning company, to its customers, applicants or cleaners | The company's logo and accent; footer says "sent via Selestial" | Resend, `mail.selestial.io`, under the company's name |
+| **Company communication** | A cleaning company, to its customers, applicants or cleaners | The company's logo and accent; a customer's footer says "Powered by Selestial", an applicant's or cleaner's "sent via Selestial" | Resend, `mail.selestial.io`, under the company's name |
 | **Connected-inbox conversation** | A person at the company, from their own Gmail | Plain, written like a person, short signature, no template, no branding | Gmail API, in the existing thread |
 
 Rules that apply to all three:
@@ -169,8 +169,21 @@ Yahoo require DMARC from bulk senders. The fix is at GoDaddy (DNS is on `domainc
 **Priority:**
 - `critical`: sent at once, any hour.
 - `high`: sent at once, inside the member's working hours, otherwise at the start of the next one.
-- `normal`: sent at once and may be grouped within 10 minutes.
+- `normal`: sent at once, unless it is gathered (below).
 - `digest`: appears only in the weekly summary.
+
+**Gathered notices** (December 28, 2026, `convex/lib/notify/gather.ts`). A busy Sales day used to be one email for each
+text. Two kinds of notice are now gathered per person:
+- **Decisions** (`approval_needed`, `approval_expiring`). The first goes at once. Any that follow within 4 hours go
+  together in one email that lists everything still undecided when it goes. An urgent one, or one the next email would
+  reach with under 2 hours left, goes at once by itself. The deadline reminder also covers what is due in the next 8
+  hours, if it has already waited longer than it has left.
+- **What agents did on their own** (`agent_acted`, `retention_outcome`, Recruiter's applicant counts). One recap a day at
+  5:30 PM company time, for every agent. A later stage of the same work replaces the earlier one. A recap with one thing
+  in it is that notice's own email.
+
+Escalations, replies that need a person, a booked interview, a business handed to Sales, payment and security notices are
+never gathered. "Recent notices" and the message rows show one row per email.
 
 **Channels:**
 - **In-app** always exists: the task, the approval and the record already appear in the product. Email is
@@ -196,7 +209,7 @@ Yahoo require DMARC from bulk senders. The fix is at GoDaddy (DNS is on `domainc
 | Sign-in, password, new device | Clerk | Member | Clerk template | — | — | — | — | — | — | **Clerk** | Keep in Clerk |
 | `approval_needed` | `approval.requested` where the agent's authority is **Ask me first** | Members who can decide | Agent approval | Agent, what it wants, why, what approving authorizes, what happens if nobody decides, deadline | `/app/approvals?open={id}` (signed in) | high | email | approvals | `approval:{id}` | Selestial | Build now |
 | `approval_expiring` | Approval still pending 2 h before `decideBy` | Same | Agent approval (reminder) | Same plus time left | Same | high | email | approvals | `approval-expiring:{id}` | Selestial | Build now |
-| `agent_acted` | Agent action with authority **Act and notify me** | Members watching that agent | Activity recap (one email for up to 10 min of actions) | What was done, to which record, and how to undo it if possible | The record | normal | email | activity | `acted:{event id}`, grouped per member per 10 min | Selestial | Needs agents to write `agent.acted` events (Phase 5) |
+| `agent_acted` | Agent action with authority **Act and notify me** | Members watching that agent | Daily recap, 5:30 PM company time | What was done, to which record, and how to undo it if possible | The record | normal | email | activity | `notice:recap:{day}:{member}` | Selestial | Built |
 | (authority **Act automatically**) | — | — | — | — | — | — | Digest only | digest | — | — | By design: no per-action email |
 | `dispatch_escalation` | `assignment.no_check_in_alerted`, `assignment.no_show_suspected`, `dispatch.handed_back`, a coverage request unfilled within 2 h of start | Owner and office members | Dispatch escalation | Visit, customer, area, start time, cleaner, what Dispatch already tried, what's needed | `/app/dispatch?job={id}` | critical | email | escalations | `escalation:{assignment}:{kind}` | Selestial | Build now |
 | `weekly_digest` | Monday 07:30 company time | Each member with the digest on | Weekly digest | Counts from records: visits done/cancelled, approvals decided/expired, invoices paid (sum), applicants, bookings; open decisions | `/app` | digest | email | digest | `digest:{member}:{ISO week}` | Selestial | Build now |
@@ -206,12 +219,12 @@ Yahoo require DMARC from bulk senders. The fix is at GoDaddy (DNS is on `domainc
 | `retention_serious` | `retention_case.opened` with a serious concern | Owner and managers | Alert | Customer, case, the kind of concern (never the customer's words) | Case | critical | email | escalations | `notice:retention_serious:{case}` | Selestial | Built |
 | `retention_attention` | `retention_case.needs_attention` with no approval waiting; `retention_signal.raised` (commitment overdue) | Owner and managers | Alert | Customer, case, what is needed, deadline | Case | high | email | escalations | `decision:{event}` or `overdue:{dueAt}` per case | Selestial | Built |
 | `retention_outcome` | `retention_case.closed` (not routine follow-through) | Owner and managers, except whoever recorded it | Alert | Customer, case, the recorded outcome | Case | normal | email | activity | `notice:retention_outcome:{case}` | Selestial | Built |
-| `inbox_reconnect` | Mailbox becomes `expired` or `error`, or `mailbox.sync_failed` 3 times | The member who connected it, plus the Owner | Gmail reconnection | Address, purposes affected, what's paused, when it stopped | `/app/settings/integrations?tool=gmail` | critical | email | account | `inbox:{mailbox}:{status}:{day}` | Selestial | Build now |
+| `inbox_reconnect` | Mailbox becomes `expired` or `error`, or `mailbox.sync_failed` 3 times | The member who connected it, plus the Owner | Gmail reconnection | Address, purposes affected, what's paused, when it stopped | `/app/settings/connected-apps?tool=gmail` | critical | email | account | `inbox:{mailbox}:{status}:{day}` | Selestial | Build now |
 | `booking_request` | `booking.requested` (needs a person) | Office members | Alert | Customer, service, requested time | Booking | high | email | approvals | `booking-req:{id}` | Selestial | Phase 5 |
 | `proposal_answered` | `proposal.accepted`, `proposal.declined`, `proposal.changes_requested` | Proposal owner | Activity | Customer, total, answer, note | Proposal | normal | email | activity | `proposal:{id}:{answer}` | Selestial | Phase 5 |
 | `agreement_signed` | `agreement.completed` | Agreement owner | Activity | Agreement, parties | Agreement | normal | email | activity | `agreement:{id}:done` | Selestial | Phase 5 |
 | `applicant_ready` | `application.screened` passing, Recruiter **Ask me first** | Hiring members | Activity | Applicant, role, screening result | Applicant | normal | email | approvals | `applicant:{id}:screened` | Selestial | Phase 5 |
-| `product_news` | Manual broadcast | Members who opted in | Marketing | — | — | — | off | product | per broadcast | Selestial (updates.selestial.io) | Later |
+| `product_news` | An approved edition in HQ › Release notes, once its notes are live | Members who opted in, by role, plan and how often they chose | Release notes | The public changelog | The note, a guide or a page of the app | normal | off | product | One row an address an edition (`releaseDeliveries`) | Selestial (`RELEASE_EMAIL_FROM`) | Built, off until turned on ([runbook](../releases/00-runbook.md)) |
 
 ### Company communications (company → its people)
 

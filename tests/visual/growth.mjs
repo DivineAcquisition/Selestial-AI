@@ -110,6 +110,7 @@ const SCREENS = [
   ["18-tracking", "/sales/tracking", "tracking"],
   ["19-partners", "/sales/partners", "partners"],
   ["20-search", "/sales/search", "search"],
+  ["22-search-untested", "/sales/search", "search", "untested"],
   ["21-data-rights", "/sales/data-rights", "data-rights"],
 ];
 const only = process.argv.slice(3);
@@ -219,12 +220,94 @@ async function checkShell() {
   });
 }
 
+/** The AI recommendations section with a keyboard: importing a file, correcting a test, and what a reader can't do. */
+async function checkRecommendations() {
+  const open = async (query = "", viewport = { width: 1440, height: 1000 }) => {
+    const context = await browser.newContext({ viewport });
+    await context.clock.install({ time: fixture.now });
+    const page = await context.newPage();
+    await page.goto(`${base}/sales/search?screen=search${query}`, { waitUntil: "networkidle" });
+    return page;
+  };
+  const check = async (name, run) => {
+    try {
+      await run();
+      console.log(`ok   ${name}`);
+    } catch (error) {
+      failures.push(`${name}:\n  ${String(error).split("\n")[0]}`);
+    }
+  };
+  const must = (value, words) => {
+    if (!value) throw new Error(words);
+  };
+  const calls = (page, name) => page.evaluate((wanted) => window.__calls.filter((call) => call.name === wanted), name);
+  for (const [size, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
+    await check(`an import asks before it corrects anything, and sends only what was ticked (${size})`, async () => {
+      const page = await open("", viewport);
+      await page.getByRole("button", { name: "Import CSV" }).focus();
+      await page.keyboard.press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Import a CSV" });
+      await sheet.getByLabel("File").setInputFiles({ name: "week-1.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeffDate,Round\n") });
+      const submit = sheet.getByRole("button", { name: "Record 1 test", exact: true });
+      await submit.waitFor();
+      must(await sheet.getByText("2 rows left out").count(), "The rows left out aren't counted");
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(shots, `23-search-import-${size}.png`) });
+      await sheet.getByRole("checkbox", { name: "Correct the recorded answer with the file’s" }).focus();
+      await page.keyboard.press("Space");
+      await sheet.getByRole("button", { name: "Record 1 test, correct 1" }).click();
+      must((await calls(page, "aiRecommendations:importCsv")).length === 0, "It corrected an answer without a reason");
+      await sheet.getByLabel("Why these answers are being corrected").fill("Read the answer again");
+      await page.keyboard.press("Enter");
+      const [sent] = await calls(page, "aiRecommendations:importCsv");
+      must(sent && sent.args.corrections.length === 1 && sent.args.corrections[0].revision === 1 && sent.args.reason === "Read the answer again" && sent.args.file === "week-1.csv", JSON.stringify(sent));
+      must((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1, "The page is wider than the screen");
+      await page.context().close();
+    });
+    await check(`a test opens with its question, evidence and history, and closes back where it was (${size})`, async () => {
+      const page = await open("", viewport);
+      const opener = page.getByRole("button", { name: /Accept jobs by text/ }).first();
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const sheet = page.getByRole("dialog", { name: "ChatGPT, Baseline" });
+      await sheet.getByText("What tools let cleaners accept jobs by text").waitFor();
+      must(await sheet.getByText("Why: The name in the answer was a different company.").count(), "The correction's reason isn't shown");
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(shots, `24-search-test-${size}.png`) });
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden" });
+      must(await opener.evaluate((button) => button === document.activeElement), "Focus didn't return to the test");
+      await page.context().close();
+    });
+  }
+  await check("a completed test needs its result and citation chosen, not assumed", async () => {
+    const page = await open();
+    await page.getByRole("button", { name: "Record a test" }).click();
+    const sheet = page.getByRole("dialog", { name: "Record a test" });
+    await sheet.getByRole("button", { name: "Record this test" }).click();
+    must((await page.evaluate(() => window.__calls.length)) === 0, "It recorded a test nobody scored");
+    await sheet.getByLabel("Result for Selestial").selectOption("Mention only");
+    await sheet.getByLabel("Direct citation").selectOption("no");
+    await sheet.getByRole("button", { name: "Record this test" }).click();
+    const [sent] = await calls(page, "aiRecommendations:save");
+    must(sent && sent.args.result === "Mention only" && sent.args.directCitation === false && !("revision" in sent.args), JSON.stringify(sent));
+    await page.context().close();
+  });
+  await check("nothing recorded says so, and claims no zero", async () => {
+    const page = await open("&answers=untested");
+    await page.getByText("Nothing recorded yet").waitFor();
+    must(!(await page.getByText("0%").count()), "It shows 0% for something nobody measured");
+    await page.context().close();
+  });
+}
+
 // Three at a time: each screen has a browser context of its own.
 const queue = [...wanted];
 await Promise.all(Array.from({ length: 3 }, async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await shoot(next);
 }));
 if (!only.length) await checkShell();
+if (!only.length || only.some((part) => "search".includes(part))) await checkRecommendations();
 await browser.close();
 server.close();
 if (failures.length) {

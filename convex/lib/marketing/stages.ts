@@ -102,7 +102,7 @@ export function cleanStage<S extends Stage>(stage: S, value: Stages[S]): Stages[
     case "tracking": {
       const v = value as Stages["tracking"];
       const tag = (text: string) => line(text, 40).toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
-      return { source: tag(v.source), medium: tag(v.medium), salesNote: para(v.salesNote, 600), ...(v.speedToLeadMinutes !== undefined && Number.isFinite(v.speedToLeadMinutes) ? { speedToLeadMinutes: Math.max(1, Math.min(1440, Math.round(v.speedToLeadMinutes))) } : {}), autoTagging: Boolean(v.autoTagging), pixel: Boolean(v.pixel) } as Stages[S];
+      return { source: tag(v.source), medium: tag(v.medium), ...(v.content ? { content: tag(v.content) } : {}), salesNote: para(v.salesNote, 600), ...(v.speedToLeadMinutes !== undefined && Number.isFinite(v.speedToLeadMinutes) ? { speedToLeadMinutes: Math.max(1, Math.min(1440, Math.round(v.speedToLeadMinutes))) } : {}), autoTagging: Boolean(v.autoTagging), pixel: Boolean(v.pixel) } as Stages[S];
     }
     case "review": {
       const v = value as Stages["review"];
@@ -195,7 +195,7 @@ export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   if (!channel) add("channel", "block", "Choose where it runs.");
   if (channel && channel !== "meta_lead_form" && channel !== "google_lsa" && channel !== "organic" && !https(plan.destinationUrl)) add("channel", "block", "Add the https page people land on: your booking page or a page on your website.");
   if (paid && channel !== "google_lsa") {
-    if (plan.dailyBudgetCents === undefined) add("channel", "block", "Plan a daily budget. You set it yourself in the ad account; Selestial never does.");
+    if (plan.dailyBudgetCents === undefined) add("channel", "block", "Plan a daily budget. Planning one authorizes no spending.");
     else if (plan.dailyBudgetCents < BUDGET_LIMITS.minDailyCents || plan.dailyBudgetCents > BUDGET_LIMITS.maxDailyCents) add("channel", "block", `Plan a daily budget between ${money(BUDGET_LIMITS.minDailyCents)} and ${money(BUDGET_LIMITS.maxDailyCents)}.`);
   }
   if (plan.startOn && plan.endOn && plan.endOn < plan.startOn) add("channel", "block", "The end date is before the start date.");

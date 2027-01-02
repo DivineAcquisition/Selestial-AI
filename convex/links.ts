@@ -13,14 +13,16 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { jobFacts } from "./lib/dispatch/facts";
-import { shiftWords } from "./lib/commercial/facilities";
+import { AREA_OUTCOMES } from "./lib/checklist/areas";
+import { atSiteClock, shiftWords } from "./lib/commercial/facilities";
 import { linkMutation, linkQuery, type LinkAccess } from "./lib/builders";
 import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
 import { assignmentLinks, linkState, liveLink, opensJob, photoKindsFor, tokenFor } from "./lib/dispatch/links";
-import { cannotAttend, checkIn, reportDelay, submitCompletion } from "./lib/dispatch/live";
+import { cannotAttend, checkIn, confirmAttendance, etaWords, recordDeparture, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
-import { areaWords, roleWords } from "./lib/dispatch/sms";
+import { offerMiles } from "./lib/dispatch/rankingFacts";
+import { areaWords, milesWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { type Actor } from "./lib/events";
@@ -29,6 +31,7 @@ import {
   attachPhoto as attach,
   backOnSite,
   categoryForKind,
+  confirmArea as confirm,
   photoUploadUrl as uploadUrl,
   removePhoto as remove,
   reportIssue,
@@ -96,6 +99,7 @@ export const offer = linkQuery({
     }
     if (state !== "open") return { ...base, offer: null, jobToken: null };
     const tz = ctx.company.timezone;
+    const site = await atSiteClock(ctx, ctx.company, job);
     const crew = requiredCrew(job);
     return {
       ...base,
@@ -106,11 +110,13 @@ export const offer = linkQuery({
         scope: assignment.scope,
         requiredSkills: (await jobFacts(ctx, ctx.company, job)).requiredSkills,
         ...(await shiftWords(ctx, ctx.company, job)),
-        mustFinishBy: job.hardDeadlineAt ? whenWords(job.hardDeadlineAt, tz) : null,
+        mustFinishBy: job.hardDeadlineAt ? `${whenWords(job.hardDeadlineAt, site.timezone)}${site.zone ? ` ${site.zone}` : ""}` : null,
         /** Size and timing, so the cleaner can judge the work. Never access information. */
         place: placeLines(job.placeDetails),
         /** City and postal code only. The street and the way in come after acceptance. */
         area: areaWords(await ctx.db.get(job.propertyId)),
+        /** How far it is from their other visit that day, only when it is known. */
+        distance: await offerMiles(ctx, ctx.company, job, cleaner._id).then((miles) => (miles === null ? null : milesWords(miles))),
         role: roleWords(assignment.role, crew),
         crewSize: crew,
         estimatedPay: money(assignment.payCents),
@@ -205,7 +211,7 @@ export const job = linkQuery({
     const focus = { purpose: ctx.link.purpose as "job" | "checklist" | "photos", photoKind: ctx.link.photoKind ?? null, allowed: ctx.link.allowed };
     const base = { company: ctx.company.name, cleanerFirstName: firstName(cleaner.name), state, asOf: now, focus };
     if (state !== "active" && state !== "submitted") return { ...base, detail: null };
-    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, asOf: args.asOf });
+    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, ...(focused ? { focus: { purpose: ctx.link.purpose, kinds: photoKindsFor(ctx.link) } } : {}), asOf: args.asOf });
     return { ...base, detail: { ...detail, guidance: await visitGuidance(ctx, jobDoc) } };
   },
 });
@@ -273,13 +279,34 @@ export const requestTimeCorrection = linkMutation({
   },
 });
 
+/** "I'm still coming", the day before. Said twice is once. It rides on the link's permission to say when they arrive. */
+export const confirmAttendanceJob = linkMutation({
+  action: "report_delay",
+  args: {},
+  handler: async (ctx) => {
+    jobLinkOnly(ctx);
+    return confirmAttendance(ctx, ctx.link.assignmentId, asCleaner(ctx), "link");
+  },
+});
+
+/** "On my way", with a time if they give one. Not a check-in, and nothing about a teammate. */
+export const onMyWayJob = linkMutation({
+  action: "report_delay",
+  args: { etaMinutes: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    jobLinkOnly(ctx);
+    const result = await recordDeparture(ctx, ctx.link.assignmentId, args, asCleaner(ctx), "link");
+    return { status: result.status, etaWords: result.etaAt === null ? null : await etaWords(ctx, ctx.company, ctx.link.assignmentId, result.etaAt), pastWindow: result.pastWindow };
+  },
+});
+
 export const reportDelayJob = linkMutation({
   action: "report_delay",
   args: { etaMinutes: v.number(), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     const result = await reportDelay(ctx, ctx.link.assignmentId, args, asCleaner(ctx));
-    return { etaAt: result.etaAt, etaWords: whenWords(result.etaAt, ctx.company.timezone) };
+    return { etaAt: result.etaAt, etaWords: await etaWords(ctx, ctx.company, ctx.link.assignmentId, result.etaAt) };
   },
 });
 
@@ -297,10 +324,20 @@ const checklistState = v.union(v.literal("pending"), v.literal("done"), v.litera
 /** Marks one checklist item done, skipped with a reason, or not done. A teammate's newer answer is never overwritten. */
 export const setChecklistItem = linkMutation({
   action: "checklist",
-  args: { itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState) },
+  args: { itemId: v.id("checklistItems"), state: checklistState, skipReason: v.optional(v.string()), expected: v.optional(checklistState), revision: v.optional(v.number()) },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     return setItem(ctx, caller(ctx), args);
+  },
+});
+
+/** The crew lead confirms one area of the visit: complete, partial or not done. Part of working the checklist. */
+export const confirmArea = linkMutation({
+  action: "checklist",
+  args: { areaKey: v.string(), status: literals(AREA_OUTCOMES), note: v.optional(v.string()), revision: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    jobLinkOnly(ctx);
+    return confirm(ctx, caller(ctx), args);
   },
 });
 
@@ -321,7 +358,7 @@ export const photoUploadUrl = linkMutation({
  */
 export const attachPhoto = linkMutation({
   action: "photos",
-  args: { storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")) },
+  args: { storageId: v.id("_storage"), kind: photoKind, clientKey: v.string(), itemId: v.optional(v.id("checklistItems")), areaKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
     photoKindAllowed(ctx, args.kind);

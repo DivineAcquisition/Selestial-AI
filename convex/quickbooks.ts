@@ -28,7 +28,8 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { companyName, realWait, withRetry, type Wait } from "./lib/quickbooks/api";
-import { authorizeUrl, DEFAULT_ENDPOINTS, DISCOVERY_LIFE, endpoints, exchange, quickbooksApp, quickbooksRedirect, QuickBooksError, refresh, revoke, type Fetcher, type Tokens } from "./lib/quickbooks/oauth";
+import { REVOKE_AGAIN } from "./lib/google/oauth";
+import { authorizeUrl, DEFAULT_ENDPOINTS, DISCOVERY_LIFE, endpoints, exchange, quickbooksApp, quickbooksRedirect, QuickBooksError, refresh, revoke, syncOffered, type Fetcher, type Tokens } from "./lib/quickbooks/oauth";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 
 /** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
@@ -46,6 +47,8 @@ export function setQuickBooksFetchForTests(next: Fetcher | null, wait: Wait | nu
   waiter = wait;
 }
 const go: Fetcher = (url, init) => (fetcher ?? fetch)(url, init);
+/** How every call to Intuit is sent, for convex/quickbooksSync.ts. */
+export const quickbooksFetch: Fetcher = go;
 const wait: Wait = (ms) => (waiter ?? realWait)(ms);
 
 /**
@@ -58,7 +61,7 @@ export function logQuickBooksError(context: { companyId?: string; connectionId?:
 
 /** Where the Owner lands after Intuit, with what happened. */
 export function afterQuickBooks(outcome: string, origin?: string | null): string {
-  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations/quickbooks?result=${encodeURIComponent(outcome)}`;
+  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/connected-apps/quickbooks?result=${encodeURIComponent(outcome)}`;
 }
 
 async function connectionOf(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">) {
@@ -84,6 +87,8 @@ export const status = companyQuery({
     return {
       available: await ready(),
       environment: app?.environment ?? null,
+      /** Whether copying invoices and payments is open. Said before the Owner signs in to Intuit, not only after. */
+      copies: app !== null && syncOffered({ environment: row?.environment ?? app.environment }),
       canManage: ctx.role === "owner",
       connection:
         row && row.status !== "disconnected"
@@ -544,12 +549,36 @@ export const disconnect = ownerMutation({
 
 /** Revokes a stored authorization at Intuit, so QuickBooks shows Selestial as disconnected too. */
 export const revokeSealed = internalAction({
-  args: { sealedRefreshToken: v.string(), connectionId: v.id("quickbooksConnections") },
-  handler: async (_ctx, args) => {
+  args: { sealedRefreshToken: v.string(), connectionId: v.id("quickbooksConnections"), attempt: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     const app = quickbooksApp();
     const token = await unseal(args.sealedRefreshToken, args.connectionId);
     if (!app || !token) return false;
-    return revoke(app, token, go);
+    const revoked = await revoke(app, token, go);
+    const attempt = args.attempt ?? 0;
+    // Intuit wasn't answering: asked again for about a day.
+    if (!revoked && attempt < REVOKE_AGAIN.length) await ctx.scheduler.runAfter(REVOKE_AGAIN[attempt], internal.quickbooks.revokeRetry, { ...args, attempt: attempt + 1 });
+    else if (!revoked) await ctx.runMutation(internal.quickbooks.revokeFailed, { connectionId: args.connectionId });
+    return revoked;
+  },
+});
+
+/** Asked again only while QuickBooks is still disconnected: the Owner may have connected it again since. */
+export const revokeRetry = internalMutation({
+  args: { sealedRefreshToken: v.string(), connectionId: v.id("quickbooksConnections"), attempt: v.number() },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (connection?.status === "disconnected") await ctx.scheduler.runAfter(0, internal.quickbooks.revokeSealed, args);
+    return null;
+  },
+});
+
+export const revokeFailed = internalMutation({
+  args: { connectionId: v.id("quickbooksConnections") },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (connection?.status === "disconnected") await recordEvent(ctx, { companyId: connection.companyId, type: "quickbooks.revoke_failed", actor: { kind: "system" }, subject: { table: "companies", id: connection.companyId } });
+    return null;
   },
 });
 

@@ -9,6 +9,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { jobEvidence } from "./lib/checklist/records";
 import { owned } from "./lib/access";
 import { entitledBuilders } from "./lib/builders";
 import { OPEN_STATUSES } from "./lib/clientCare/requestStatus";
@@ -97,10 +98,7 @@ export const forJob = companyQuery({
     const items = (await itemsOf(ctx, ctx.companyId, job._id)).sort((a, b) => a.order - b.order);
     const crew = new Map(items.map((item) => [item._id as string, item]));
     const rows = inspection?.status === "complete" ? inspection.items : items.map((item) => ({ itemId: item._id, label: item.label, ...(item.section ? { section: item.section } : {}), ...(inspection?.items.find((row) => row.itemId === item._id) ?? {}) }));
-    const photos = await ctx.db
-      .query("evidence")
-      .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
-      .take(200);
+    const photos = await jobEvidence(ctx, job);
     const members = runsBuildings(ctx.role) ? await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(200) : [];
     return {
       jobId: job._id,

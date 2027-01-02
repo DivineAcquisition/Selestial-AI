@@ -140,7 +140,7 @@ export function SettingsNav() {
   return (
     <>
       {/* Without room beside the form: one bar. */}
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 @4xl/main:hidden">
+      <div className="flex items-center justify-between gap-2 rounded-xl white-box px-3 py-2 @4xl/main:hidden">
         <div className="min-w-0">
           <Link href={SETTINGS_ROOT} className="text-xs text-muted-foreground hover:text-strong">
             Settings
@@ -171,7 +171,7 @@ export function SettingsNav() {
       </Sheet>
 
       {/* With room beside the form: a grouped menu. */}
-      <nav aria-label="Settings" className="hidden rounded-2xl border border-border bg-card p-3 @4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:block @4xl/main:max-h-app-sticky @4xl/main:self-start @4xl/main:overflow-y-auto">
+      <nav aria-label="Settings" className="hidden rounded-2xl white-box p-3 @4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:block @4xl/main:max-h-app-sticky @4xl/main:self-start @4xl/main:overflow-y-auto">
         <SearchBox id={`${id}-search`} value={query} onChange={setQuery} />
         {overviewLink()}
         <SettingsNavList sections={sections} shortcuts={shortcuts} activeId={onOverview ? undefined : current?.id} showPurpose={searching} />

@@ -7,29 +7,29 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { mayDo, useOptionalCompany } from "@/components/app/company";
-import { useCommandPalette } from "@/components/app/command-palette";
 import { useHelp } from "@/components/app/help/context";
 import { useNavOwner } from "@/components/app/nav-owner";
 
 import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
 import { heading, MARK, row } from "@/components/app/nav-row";
-import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
+import { companyRows, current, GROUP_ICON, ITEM_ICON, linked, NavBadge, NEWS_WORDS, NewsDot, NotBuilt, overviewOf, type BusinessOption } from "@/components/app/sidebar-parts";
 import { SidebarRail } from "@/components/app/sidebar-rail";
 import { useSidebarStore } from "@/components/app/sidebar-state";
 import { Check, ChevronDown, ChevronRight } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
-import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
+import { AGENTS, DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
   activeFor,
   agentsIn,
   disclosedTabs,
   hrefFor,
-  mayShow,
+  maySee,
   selectDepartment,
   shownDepartment,
   toggleAgent,
+  forAreas,
   forLimited,
 } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
@@ -72,9 +72,8 @@ function Disclosure({ open, controls, label, onToggle }: { open: boolean; contro
  * A company-wide destination. One that is not built is listed and says so; it is not a link. `onOpen` makes a
  * plain click open a panel instead (Help & Support); a new-tab click still follows the link to the full page.
  */
-function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
+function ItemRow({ item, active, badge, news, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; /** A quiet dot, in words for a screen reader, when nothing on this row needs the person. */ news?: string | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
-  const palette = useCommandPalette();
   const href = hrefFor(item);
   const inner = (
     <>
@@ -82,28 +81,9 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
         <Icon className={cn("size-[18px]", active && "text-state-selected-ink")} aria-hidden />
       </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : null}
+      {href === null ? <NotBuilt /> : badge ? <span className="flex max-w-[55%] min-w-0 justify-end">{<NavBadge badge={badge} />}</span> : news ? <NewsDot words={news} /> : null}
     </>
   );
-  // Search has no page of its own; inside the workspace its row opens the command palette.
-  if (item.id === "search" && palette && href === null)
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          onNavigate?.();
-          palette.show();
-        }}
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Meta+K Control+K"
-        className={cn(row, "w-full text-left", linked)}
-      >
-        <span className={MARK}>
-          <Icon className="size-[18px]" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      </button>
-    );
   if (href === null) {
     return (
       <span className={cn(row, "text-muted-foreground/70")} aria-disabled="true">
@@ -211,7 +191,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
   // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
-  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;
+  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} agent={agent.id} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -250,7 +230,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
                   on={here && active.tab === tab.id}
                   onNavigate={onNavigate}
                   muted={!built}
-                  trailing={href === null ? <NotBuilt quiet={!built} /> : mark ? <span className="flex max-w-[60%] min-w-0 justify-end"><NavBadge badge={mark} /></span> : null}
+                  trailing={href === null ? <NotBuilt quiet={!built} /> : mark ? <span className="flex max-w-[60%] min-w-0 justify-end"><NavBadge badge={mark} agent={agent.id} /></span> : null}
                 />
               </li>
             );
@@ -376,27 +356,27 @@ function BusinessSelector({ company, businesses, activeId, onSwitch }: { company
  * small mark shows which department holds the page that is open, so it can be found again after
  * browsing another department.
  */
-function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { selected: DepartmentId; onSelect: (department: DepartmentId) => void; panelId: string; tabId: (department: DepartmentId) => string; holdsCurrent: DepartmentId | null }) {
+function DepartmentTabs({ departments, selected, onSelect, panelId, tabId, holdsCurrent }: { departments: readonly { id: DepartmentId; label: string }[]; selected: DepartmentId; onSelect: (department: DepartmentId) => void; panelId: string; tabId: (department: DepartmentId) => string; holdsCurrent: DepartmentId | null }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const go = (index: number) => {
-    const next = DEPARTMENTS[(index + DEPARTMENTS.length) % DEPARTMENTS.length];
+    const next = departments[(index + departments.length) % departments.length];
     onSelect(next.id);
     refs.current[next.id]?.focus();
   };
-  const at = DEPARTMENTS.findIndex((department) => department.id === selected);
+  const at = departments.findIndex((department) => department.id === selected);
   return (
     <div
       role="tablist"
       aria-label="Department"
       className={cn(trayGroup, "flex flex-nowrap justify-self-stretch")}
       onKeyDown={(event) => {
-        const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: DEPARTMENTS.length - 1 };
+        const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: departments.length - 1 };
         if (!(event.key in keys)) return;
         event.preventDefault();
         go(keys[event.key]);
       }}
     >
-      {DEPARTMENTS.map((department) => {
+      {departments.map((department) => {
         const on = department.id === selected;
         const here = holdsCurrent === department.id && !on;
         return (
@@ -471,6 +451,7 @@ export function Sidebar({
   facts,
   onNavigate,
   helpAttention = 0,
+  helpNews = false,
   recruiterOnly = false,
   agentAccess,
 }: {
@@ -486,6 +467,8 @@ export function Sidebar({
   onNavigate?: () => void;
   /** Help & Support requests that need this person: a reply not yet read, or a question waiting on them. */
   helpAttention?: number;
+  /** What's new has a note this person hasn't been shown (help/whats-new.tsx). Shown only while nothing there needs them. */
+  helpNews?: boolean;
   /** The plan opens Recruiter alone: start on Team, and say which agents need Operate. */
   recruiterOnly?: boolean;
   /** Each agent's state from the one entitlement policy (billing.entitlements). Undefined while it loads. */
@@ -500,16 +483,21 @@ export function Sidebar({
   const ids = useId();
   const panelId = `${ids}-agents`;
   const tabId = (department: DepartmentId) => `${ids}-tab-${department}`;
-  const department = shownDepartment(state, recruiterOnly);
   const scroller = useRef<HTMLDivElement>(null);
   // Collapsing is for the sidebar beside the page. In the phone's drawer (which closes when a destination is
   // chosen, so it passes onNavigate) the whole list is always shown.
   const collapsed = state.collapsed === true && !onNavigate;
   useActiveInView(scroller, pathname, collapsed);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const { workflowPowers: powers, limited } = useOptionalCompany() ?? {};
+  const { workflowPowers: powers, limited, areas } = useOptionalCompany() ?? {};
+  // A department with none of this person's agents isn't offered, and isn't the one open.
+  const departments = DEPARTMENTS.filter((row) => forAreas(forLimited(agentsIn(row.id), limited), areas).length > 0);
+  const remembered = shownDepartment(state, recruiterOnly);
+  const department = departments.some((row) => row.id === remembered) ? remembered : (departments[0]?.id ?? remembered);
+  // Without day-to-day work there are one or two agents at most: listed as they are, not under departments that would be empty.
+  const few = areas && !areas.includes("operations") ? forAreas(forLimited(AGENTS, limited), areas) : null;
   // Workflows follows what the Owner let this person do with them, which may differ from their role.
-  const shown = (items: readonly NavItem[]) => forLimited(items, limited).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
+  const shown = (items: readonly NavItem[]) => forAreas(forLimited(items, limited), areas).filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : maySee(item, { role, areas, limited })));
 
   if (collapsed) {
     return (
@@ -525,6 +513,7 @@ export function Sidebar({
         facts={facts}
         agentAccess={agentAccess}
         helpAttention={helpAttention}
+        helpNews={helpNews}
         scroller={scroller}
       />
     );
@@ -547,13 +536,14 @@ export function Sidebar({
             )}
           </ul>
 
+          {few?.length === 0 ? null : (
           <section aria-labelledby={`${ids}-agents-heading`} className="grid gap-2">
             <h2 id={`${ids}-agents-heading`} className={heading}>
               Agents
             </h2>
-            <DepartmentTabs selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
-            <ul id={panelId} role="tabpanel" aria-labelledby={tabId(department)} className="grid gap-0.5">
-              {forLimited(agentsIn(department), limited).map((agent) => (
+            {few ? null : <DepartmentTabs departments={departments} selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />}
+            <ul id={panelId} {...(few ? { "aria-labelledby": `${ids}-agents-heading` } : { role: "tabpanel", "aria-labelledby": tabId(department) })} className="grid gap-0.5">
+              {(few ?? forAreas(forLimited(agentsIn(department), limited), areas)).map((agent) => (
                 <AgentRow
                   key={agent.id}
                   agent={agent}
@@ -567,6 +557,7 @@ export function Sidebar({
               ))}
             </ul>
           </section>
+          )}
 
           <section aria-labelledby={`${ids}-company-heading`} className="grid gap-2">
             <h2 id={`${ids}-company-heading`} className={heading}>
@@ -595,13 +586,14 @@ export function Sidebar({
                   item={item}
                   active={active.item === item.id}
                   badge={helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null}
+                  news={helpNews ? NEWS_WORDS : null}
                   onOpen={() => (help.open ? help.closeHelp() : help.openHelp())}
                   expanded={help.open}
                   launcher={help.launcher as React.Ref<HTMLAnchorElement>}
                   onNavigate={onNavigate}
                 />
               ) : (
-                <ItemRow item={item} active={active.item === item.id} badge={item.id === "help" && helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null} onNavigate={onNavigate} />
+                <ItemRow item={item} active={active.item === item.id} badge={item.id === "help" && helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null} news={item.id === "help" && helpNews ? NEWS_WORDS : null} onNavigate={onNavigate} />
               )}
             </li>
           ))}

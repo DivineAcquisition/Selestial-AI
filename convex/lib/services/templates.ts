@@ -222,6 +222,41 @@ export const TEMPLATES: readonly Template[] = [
     },
   }),
 
+  tpl({
+    id: "com-recurring",
+    category: "commercial",
+    name: "Recurring commercial maintenance",
+    blurb: "A contract for regular visits to one or more sites, scoped and priced after a walkthrough.",
+    methods: ["custom_quote", "recurring_package", "hourly_per_crew"],
+    staffing: "Set at the walkthrough from the area cleaned, the tasks and how often, never from a customer's own estimate.",
+    spec: {
+      summary: "Regular cleaning of your site on an agreed schedule, with the task list written into your agreement.",
+      included: scope({ "Every visit": ["The tasks agreed for each area", "Empty trash and recycling", "Clean and disinfect restrooms"], "On its own schedule": ["Periodic tasks set out in the agreement"] }),
+      excluded: ["Tasks not in the agreement", "Hazardous materials", "Exterior windows above ground floor"],
+      pricing: { method: "custom_quote", fromCents: null, laborMinutes: null },
+      team: { crewSize: 2, maxCrew: 6, maxVisitMinutes: 300, skills: [], arrivalWindowMinutes: 60 },
+      questions: [ask("Area to clean (sq ft)", "number"), ask("Visits a week", "number"), ask("Preferred hours", "choice", { options: ["During business hours", "After hours", "Weekends"] })],
+      walkthroughNotes: ["Always: the scope, access and hours are agreed on site"],
+    },
+  }),
+  tpl({
+    id: "com-periodic",
+    category: "commercial",
+    name: "Initial or periodic deep clean",
+    blurb: "A one-time clean before a contract starts, or a deeper clean every so often.",
+    methods: ["custom_quote", "per_area", "hourly_per_crew"],
+    staffing: "A larger crew for one visit. Condition decides the time, so it is seen first.",
+    spec: {
+      summary: "A detailed one-time clean to bring a site up to standard, or a deeper clean on a longer cycle.",
+      included: scope({ "Whole site": ["Detail edges, corners and baseboards", "High dusting within reach", "Deep-clean restrooms and break rooms"] }),
+      excluded: ["Floor stripping and waxing unless added", "Carpet extraction unless added", "Work at height"],
+      pricing: { method: "custom_quote", fromCents: null, laborMinutes: null },
+      team: { crewSize: 3, maxCrew: 8, maxVisitMinutes: 480, skills: [], arrivalWindowMinutes: 60 },
+      questions: [ask("Area to clean (sq ft)", "number"), ask("When was it last cleaned in detail", "text")],
+      walkthroughNotes: ["Always: condition decides the time and price"],
+    },
+  }),
+
   // ── Short-term rentals ──
   tpl({
     id: "str-turnover",

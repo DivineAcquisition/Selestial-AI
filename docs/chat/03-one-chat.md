@@ -27,6 +27,9 @@ Built in one place, `convex/lib/chat/links.ts` (`chatLink`), used by the server 
 | `/app/agents/chat?draft=` | the words move to the message box and leave the address |
 | `/app/agents/<agent>?thread=` | the same conversation in Chat, with the way back to the agent's page |
 
+The server sends the first four on before anything is drawn (`src/lib/app/chat/moved.ts`, asked by `src/proxy.ts`). An agent's page sends its own on once
+it has opened, since the same address is also that agent's page.
+
 Opening any address sends nothing, starts nothing and makes no record. Words a person typed are never in an address.
 
 ## The list (`convex/chatHistory.ts`)
@@ -86,14 +89,56 @@ step count and a draggable divider is gone: the steps are in the conversation.
 
 ## Looks
 
-`src/app/chat.css` and `src/components/app/chat/hub/`. The team arc and the ribbon are identity and never move. Work is said in
-words. While Chat is open the app's sidebar folds to its strip; unfolding it moves the list behind a button, so two lists are
+`src/app/chat.css` and `src/components/app/chat/hub/`. The team arc and the ribbon are identity and never move. While Chat is open the app's sidebar folds to its strip; unfolding it moves the list behind a button, so two lists are
 never side by side.
+
+## Motion (December 30, 2026)
+
+Until this date nothing in a conversation moved. The Owner asked for a faster, livelier Chat, so now:
+
+| What | How |
+|---|---|
+| A reply being written | The server still saves words about three times a second. The page lets each save out letter by letter, faster the further behind it is, and finishes at once when the reply is whole (`src/lib/app/chat/typing.ts`). Half-written Markdown never shows its marks. |
+| A message, step or card that arrives | Steps in once, in 260 ms. What was there when the conversation opened does not (`src/components/motion/arrive.tsx`). |
+| Work that is really running | A light round its face and over its words, for exactly as long as the record says it runs. |
+| Following a reply | The page glides to its end. Scrolling up stops it at once. |
+
+Settings › Motion decides how much: Calm keeps short fades only, Reduced (or the device's own setting) keeps nothing. This is
+how the reply is shown, not how soon the model starts to answer.
+
+## Nothing internal is shown, and nothing is a dead end (December 30, 2026)
+
+The Owner's direction: a chat never shows a field, an id, JSON or code, and nothing in it stops someone from getting a job done.
+
+**Shown.** The prompts say it (`convex/lib/chat/prompt.ts`, `convex/agents/runtime/prompt.ts`), and `convex/lib/chat/plain.ts`
+makes it so whatever a model writes: every reply, step, notice and error passes through it on the way out of the server, in old
+conversations too, and while a reply is still being written. The record keeps the original words. What a tool was given and what
+it returned is no longer sent to a chat at all; staff and Agent activity still have it. **The exact text a person approves is
+never changed**, so what they approve is what is sent.
+
+**Carried on** (`convex/lib/chat/start.ts`):
+
+| Before | Now |
+|---|---|
+| After Approve, the answer had ended; the person had to ask again | The rest goes on by itself. A decline ends it. If the thing had changed, the new preview is put up |
+| An answer stopped after 8 steps or 4 minutes | 24 steps or 7 minutes, then the next run goes on, twice at most (`MAX_CARRIED`) |
+| A step refused once answered with the same refusal, even after what was missing was added | It is tried again, up to 4 times for one message |
+| No message could be sent while an answer was being written | It is kept, and answered next |
+| An answer cut off at its length limit, or a step that broke, ended it | It goes on where it stopped; a broken step is undone and another way is found |
+| A chosen model that isn't available gave no answer | The usual model answers, and says so |
+| Marketing's chat refused anything else | It does whatever Chat does, where the plan has Company Chat |
+
+Every answer uses the company's credits, and one that goes on is an answer of its own (the Owner's decision of December 30,
+2026): held before the model is asked, charged once it is given, and released if it fails or is stopped. Without the credits
+nothing more is done, and the chat says so and keeps what was done.
+
+**What still stops something, on purpose:** the Owner's say over what is theirs, consent and STOP, quiet hours, ad spend, the
+plan and its credits, and the "Stop all agents" switch. Recruiter's free setup chat stays with hiring.
 
 ## Checks
 
 ```
-npx vitest run convex/chatHistory.test.ts convex/lib/chat/links.test.ts src/lib/app/chat
+npx vitest run convex/chatHistory.test.ts convex/chatCarriesOn.test.ts convex/lib/chat src/lib/app/chat
 npx vitest run --config tests/journey/vitest.config.ts tests/journey/chat.journey.ts
 JOURNEY_SHOTS=<dir>    keeps the pictures; JOURNEY_WIDTHS=390,1440 narrows them
 ```

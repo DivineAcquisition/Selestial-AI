@@ -3,6 +3,7 @@
  * and what the company is ready to do. Any member reads; only the Owner changes the profile. Carrier
  * registration is approved or rejected only by Selestial staff, who check it with the provider.
  */
+import { knownFirstName } from "./lib/greeting";
 import { v } from "convex/values";
 
 import { companyQuery, ownerMutation, staffMutation } from "./lib/builders";
@@ -98,9 +99,18 @@ async function liveForAnotherCompany(ctx: QueryCtx, number: string, companyId: I
   return false;
 }
 
+/** One first name, or nothing. It greets as "it's Jess with ...", so a role, a full name or a placeholder doesn't fit. */
+function assistantName(value: string): string | undefined {
+  const name = value.trim();
+  if (!name) return undefined;
+  if (name.length > 20 || knownFirstName(name) !== name || /^(sales|care|dispatch|retention|recruiter|quality|prospector|assistant|owner|manager|bot|ai)$/i.test(name)) throw userError("Give the assistant one first name, such as Jess, or leave it empty.");
+  return name;
+}
+
 export const updateMessaging = ownerMutation({
   args: {
     senderName: v.optional(v.string()),
+    assistantName: v.optional(v.string()),
     smsNumber: v.optional(v.string()),
     emailFromAddress: v.optional(v.string()),
     quietHours: v.optional(v.union(v.null(), quietHoursValidator)),
@@ -110,6 +120,7 @@ export const updateMessaging = ownerMutation({
     const current = (await readProfile(ctx, ctx.companyId)).messaging;
     const next = { ...current };
     if (args.senderName !== undefined) next.senderName = optionalText(args.senderName, "The sender name", 60);
+    if (args.assistantName !== undefined) next.assistantName = assistantName(args.assistantName);
     if (args.smsNumber !== undefined) {
       const number = args.smsNumber.trim() ? e164(args.smsNumber, "The texting number") : undefined;
       if (number) {
@@ -194,6 +205,8 @@ export const setSuspended = staffMutation({
     if (!company) notFound();
     const note = text(args.note, "The note", 500);
     if (note.length < 10) throw userError("Say why, so the next person can tell what happened and when it can be lifted.");
+    // A company being deleted was suspended so nothing more is sent to its customers. That stays.
+    if (!args.suspended && (company.closingAt !== undefined || company.deletedAt !== undefined)) throw userError("This company is being deleted, so its sending stays suspended.");
     await ctx.db.patch(company._id, { suspendedAt: args.suspended ? (company.suspendedAt ?? Date.now()) : undefined });
     // During a restore's lock-down, the decision is kept on the company's lock-down row, so release never undoes it
     // however busy the company was (platform review P5-013: release looked for it among 2,000 events only).

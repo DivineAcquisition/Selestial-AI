@@ -11,6 +11,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
@@ -261,7 +262,7 @@ export const sync = internalAction({
     if (!(await ctx.runMutation(internal.recruiterInbox.lease, { connectionId: args.connectionId }))) return null;
     // What this run did, recorded whatever happens: the screens show real runs, never a guess.
     const runId = await ctx.runMutation(internal.recruiterInbox.startRun, { connectionId: args.connectionId });
-    const meter = usageMeter();
+    const meter = usageMeter(paidAi(ctx, { payer: { companyId: start.companyId }, agent: "recruiter", what: "recruiter.hiring_email_read" }));
     const report = { outcome: "failed" as "read" | "partial" | "failed", filed: 0, opened: 0, possible: 0, problem: undefined as string | undefined };
     try {
       const opened = await openConnector(ctx, args.connectionId, start.provider);
@@ -406,7 +407,7 @@ export const openReading = internalMutation({
     const connection = await ctx.db.get(args.connectionId);
     const company = connection ? await ctx.db.get(connection.companyId) : null;
     if (!connection || !company) return null;
-    const opened = await openExecution(ctx, { company, key: `hiring-read:${connection._id}:${args.messageId.slice(0, 200)}`, agent: "recruiter", task: "hiring_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "mailboxConnections", id: connection._id }, link: { label: "Hiring inbox", path: "/app/agents/recruiter/hiring-setup" } });
+    const opened = await openExecution(ctx, { company, key: `hiring-read:${connection._id}:${args.messageId.slice(0, 200)}`, agent: "recruiter", task: "hiring_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "mailboxConnections", id: connection._id }, link: { label: "Hiring inbox", path: "/app/agents/recruiter/playbook" } });
     return opened.ok && !opened.repeated ? opened.executionId : null;
   },
 });

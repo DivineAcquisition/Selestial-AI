@@ -13,6 +13,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { currentPermission, setPermission, withdrawChannel } from "../compliance/permissions";
 import type { RecordedBy } from "../compliance/schema";
 import type { Actor } from "../events";
+import { applicantsByEmail } from "./applications";
 import { SMS_CONSENT_WORDING } from "./form";
 
 const SOURCE_WORDS: Record<string, string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter", direct: "an email to the company", manual: "the company (entered by a person)", other: "a forwarded message", api: "the company's connected integration" };
@@ -64,5 +65,18 @@ export async function recordTextConsent(ctx: MutationCtx, applicant: Doc<"applic
 export async function withdrawApplicantContact(ctx: MutationCtx, applicant: Doc<"applicants">, how: { source: "email_reply" | "staff"; evidence: string; recordedBy: RecordedBy }, actor: Actor): Promise<void> {
   for (const channel of ["email", "sms"] as const) {
     await withdrawChannel(ctx, { companyId: applicant.companyId, recipient: asRecipient(applicant), channel, source: how.source, recordedBy: how.recordedBy, evidence: how.evidence, actor, at: Date.now() });
+  }
+}
+
+/**
+ * Someone asked not to be contacted: nothing more goes to them. Their address can be on file more than once (someone who
+ * applies again is kept as a second person until a person merges them), and the request is about the address, so every
+ * record that has it stops.
+ */
+export async function stopContact(ctx: MutationCtx, applicant: Doc<"applicants">, reason: string, how: { source: "email_reply" | "staff"; evidence: string; recordedBy: RecordedBy }, actor: Actor): Promise<void> {
+  const same = applicant.email ? (await applicantsByEmail(ctx, applicant.companyId, applicant.email)).filter((row) => row._id !== applicant._id) : [];
+  for (const row of [applicant, ...same]) {
+    await ctx.db.patch(row._id, { doNotContact: { at: Date.now(), reason } });
+    await withdrawApplicantContact(ctx, row, how, actor);
   }
 }

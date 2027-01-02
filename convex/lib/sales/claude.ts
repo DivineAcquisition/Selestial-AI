@@ -14,6 +14,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { noSpend, type PaidAi } from "../aiBudget/paid";
 import { REGISTRY } from "../ai/registry";
 
 import { readByRule, type ReadInput } from "./interpret";
@@ -96,14 +97,14 @@ function typed(value: string, type: "number" | "choice" | "yes_no" | "text"): st
   return value;
 }
 
-export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): SalesModel {
+export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number; spend?: PaidAi } = {}): SalesModel {
   // Retries for 429, 5xx and dropped connections are the SDK's own.
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch, spend: options.spend ?? noSpend });
   return {
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {
       const keys = input.requirements.map((row) => `- ${row.key}: ${row.label} (${row.type}${row.options ? `; one of ${row.options.map((option) => `"${option.value}" meaning ${option.label}`).join(", ")}` : ""})`).join("\n");
-      const context = `${input.lastAsked ? `The company last asked about: ${input.lastAsked}. A short reply is probably its answer.\n` : ""}${input.quoteOut ? "The customer has been sent a quote.\n" : "No quote has been sent yet, so the customer cannot be accepting one.\n"}`;
+      const context = `${input.lastAsked ? `The company last asked about: ${input.lastAsked}. A short reply is probably its answer.\n` : ""}${input.askedRooms ? "The company last asked how many bedrooms and bathrooms, in that order.\n" : ""}${input.quoteOut ? "The customer has been sent a quote.\n" : "No quote has been sent yet, so the customer cannot be accepting one.\n"}`;
       const prompt = `Read this message from a prospective customer.\n${context}Record a fact only for these keys, and only when the customer states it outright:\n${keys}\n<customer_message>\n${quote(input.text.slice(0, MESSAGE_CHARS))}\n</customer_message>`;
       const answer = await ask<ReadAnswer>(client, prompt, READ_SCHEMA, 2000);
       if (!answer) return readByRule(input);
@@ -123,7 +124,9 @@ export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch
       const answers = input.approvedAnswers.length ? `Answers the company approved, to use only if the customer asked that question:\n${input.approvedAnswers.map((row) => `- ${row.question} -> ${row.answer}`).join("\n")}\n` : "";
       const limit = input.channel === "sms" ? "Keep it under 480 characters: it is a text message." : "Keep it short: a few plain sentences.";
       const prompt = `Reword the draft below for ${input.companyName}, in a ${input.tone} tone. ${limit}
-Keep every fact, amount, date and question exactly as the draft has it, and keep "{link}" exactly where a link belongs. Add nothing the draft does not say: no price, no discount, no availability, no guarantee, no promise. Answer the customer's actual question first if the draft answers one. Do not use a person's name for the sender: the message comes from the company's assistant.
+Keep every fact, amount, date and question exactly as the draft has it, and keep "{link}" exactly where a link belongs. Add nothing the draft does not say: no price, no discount, no availability, no guarantee, no promise. Answer the customer's actual question first if the draft answers one.
+Introduce the sender only if the draft does, and then the same way: the company's assistant. Never a person's name, a job title or a role. If the draft has no introduction the conversation is already under way: add no introduction and no greeting. If the draft names a room count, say it once. Keep the draft's last line, its signature, exactly as it is.
+Write the way a friendly office texts: contractions, short plain sentences, no dashes, lists or emoji. Never write "just checking in", "Certainly", "Absolutely", "Great question", or "I hope this finds you well".
 ${answers}${input.knowledge ? `${input.knowledge}\nUse company knowledge only to answer a question the customer asked, in plain words, and only where it adds no figure, price, date or promise beyond the draft.\n` : ""}${input.customerMessage ? `The customer's last message, for context only:\n<customer_message>\n${quote(input.customerMessage.slice(0, MESSAGE_CHARS))}\n</customer_message>\n` : ""}Draft:\n${input.draft}`;
       const answer = await ask<{ message: string }>(client, prompt, WORD_SCHEMA, 1500);
       return answer && typeof answer.message === "string" && answer.message.trim() ? answer.message.trim() : null;

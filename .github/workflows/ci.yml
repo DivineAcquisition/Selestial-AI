@@ -6,7 +6,7 @@
 # the build job's first real step fails if either appears. Vercel's own production build remains the only thing
 # that deploys, and it waits for the one aggregate check at the end of this file: "Release readiness".
 #
-# Every check runs as its own job, in parallel, and the tests run in four shards balanced by measured time
+# Every check runs as its own job, in parallel, and the tests run in eight shards balanced by measured time
 # (scripts/test-shards.mjs). Each job first decides whether the change can affect what it checks
 # (.github/actions/scope → scripts/change-scope.mjs): on a pull request a docs-only change skips the checks and
 # a site-only change skips the backend's type check; on `main` and manual runs every job always runs everything.
@@ -24,17 +24,22 @@ on:
 permissions:
   contents: read
 
-# A pull request's newer push replaces its older run: only the latest push matters there. On main, every commit
-# gets its own group and its run always finishes: the release gate (scripts/release-gate.mjs) deploys a commit
-# only when its own checks passed, so a run cancelled by the next merge used to stop that commit's production
-# build (#325 and #323 on 14 Dec 2026). A per-commit group also never queues behind, or replaces, another run.
+# A pull request's newer push replaces its older run: only the latest push matters there. On main one run goes at a
+# time and always finishes: the release gate (scripts/release-gate.mjs) deploys a commit only when its own checks
+# passed, so a run cancelled half way stopped that commit's production build (#325 and #323 on 14 Dec 2026). While it
+# runs, only the newest merge waits its turn; GitHub drops the merges in between, whose code the newest one contains.
+# Vercel builds main the same way (one at a time, the newest next). A run for every merge filled the machines instead:
+# on 28 Dec 2026 ten were in line and a merge waited 11 minutes for its first check. A run started by hand has its own group, so it never takes main's place.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-main-{0}', github.sha) }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || github.event_name == 'push' && 'ci-main' || format('ci-manual-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
 
+# Every job downloads the code twice at most: a first try that is stopped after 3 minutes (it takes under one), and a second
+# only when the first didn't finish. On 28 Dec 2026 two jobs froze in `git fetch` until their whole time limit (#485), and
+# on `main` one frozen job is enough for the release gate to stop a production deployment.
 jobs:
   changes:
     name: Change scope
@@ -50,9 +55,18 @@ jobs:
       tests: ${{ steps.plan.outputs.tests }}
       build: ${{ steps.plan.outputs.build }}
       interactions: ${{ steps.plan.outputs.interactions }}
+      browser_journeys: ${{ steps.plan.outputs.browser_journeys }}
       journeys: ${{ steps.plan.outputs.journeys }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: plan
@@ -66,7 +80,15 @@ jobs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -87,9 +109,16 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
-      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -99,28 +128,15 @@ jobs:
       - id: setup
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
-      # The compiler's own incremental state (file content hashes and results), never source or secrets. tsc
-      # re-checks every file whose content, or whose dependencies' content, differs from the saved state, so an
-      # older state can only make the check faster, never skip a file that changed. Saved from main only.
-      - id: tsc-cache
+      # TypeScript 7, the native compiler, pinned with its own lockfile (tools/typescript): the whole app in under a
+      # minute and a half instead of up to eleven, so there is no saved state to restore. Next.js, ESLint and Convex keep
+      # the TypeScript they are built for, in the site's own dependencies.
+      - name: Install the compiler
         if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+        run: npm ci --prefix tools/typescript --no-audit --no-fund
       - name: Type-check the app
         if: steps.scope.outputs.run == 'true'
-        # A full check (a change to convex/_generated/api.d.ts invalidates most of the saved state) needs about
-        # 4.5 GB of heap, past Node's 4 GB default on this runner (16 GB). Measured December 18, 2026.
-        env:
-          NODE_OPTIONS: --max-old-space-size=7168
-        run: npm run typecheck
-      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+        run: npx next typegen && tools/typescript/node_modules/.bin/tsc --noEmit --incremental false
 
   typecheck-convex:
     name: Type-check the Convex backend
@@ -129,9 +145,16 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
-      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -141,40 +164,35 @@ jobs:
       - id: setup
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
-      - id: tsc-cache
+      - name: Install the compiler
         if: steps.scope.outputs.run == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: .cache/convex.tsbuildinfo
-          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-
+        run: npm ci --prefix tools/typescript --no-audit --no-fund
       - name: Type-check the Convex backend
         if: steps.scope.outputs.run == 'true'
-        # A full check uses about 2.4 GB of heap, past the 2 GB default Node picked on this runner (it ran out there
-        # after 2 minutes, with no type error). Main measures the same. Measured December 22, 2026.
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: npx tsc --noEmit -p convex --incremental --tsBuildInfoFile .cache/convex.tsbuildinfo
-      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
-        with:
-          path: .cache/convex.tsbuildinfo
-          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
+        run: tools/typescript/node_modules/.bin/tsc --noEmit -p convex
 
   tests:
-    name: Tests (${{ matrix.shard }}/4)
+    name: Tests (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       # Every shard reports, so one failure shows all failures; the aggregate still fails on any of them.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     outputs:
       ran: ${{ steps.scope.outputs.run }}
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -186,8 +204,8 @@ jobs:
         uses: ./.github/actions/setup
       - name: Tests
         if: steps.scope.outputs.run == 'true'
-        run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
-      # The shard's report: "Every test file ran" checks all four together, and its per-file durations rebalance
+        run: npx vitest run --shard=${{ matrix.shard }}/8 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
+      # The shard's report: "Every test file ran" checks all eight together, and its per-file durations rebalance
       # the shards (node scripts/test-shards.mjs record vitest-report-*.json).
       - if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -209,7 +227,15 @@ jobs:
       # Types are checked by "Type-check the app" in this same run, and the aggregate requires both jobs.
       SELESTIAL_BUILD_TYPECHECK: skip
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -261,7 +287,15 @@ jobs:
       modules-cache: ${{ steps.setup.outputs.cache-hit }}
       browser-cache: ${{ steps.browser-cache.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -282,10 +316,13 @@ jobs:
       # refused to refresh, the browser was never installed and main's 0006a81e missed production. Chromium's system
       # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs. With the browser
       # restored from the cache, Playwright skips the download and installs only the system packages.
+      # That takes about 20 seconds. On 30 Dec 2026 Ubuntu's mirror took 8 minutes, the job ran out of time and main's
+      # d8bf06ba missed production. The runner already has what Chromium needs to start (the packages are fonts and newer
+      # versions), so after two minutes the job goes on without them. A browser that can't start still fails the job.
       - name: Install the browser
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          npx playwright install --with-deps chromium
+          timeout 120 npx playwright install --with-deps chromium || { echo "::warning::Ubuntu's packages took too long or failed. Going on with the runner's own."; timeout 120 npx playwright install chromium; }
         if: steps.scope.outputs.run == 'true'
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width
@@ -295,15 +332,96 @@ jobs:
       - name: Objectives screens
         if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
         run: node tests/objectives/run.mjs interaction-failures/objectives
+      # Agent conversations over the backend's own functions in convex-test: the model and delivery are stood in for.
+      - name: Agent conversations
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        run: node tests/collab/run.mjs interaction-failures/collab
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: interaction-failures
           path: interaction-failures
 
+  # What a new owner and their customers do, in a real browser over the app's own server functions (docs/launch/release-checks.md,
+  # "Browser journeys"): first trial, setup, hiring, going live, purchase, phone sizes, and a customer booking and paying on
+  # the real website. Stripe, Square, Autumn, texts and email are stand-ins; nothing is deployed and no key is offered.
+  browser-journeys:
+    name: Browser journeys (${{ matrix.suite }}, ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 1/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 2/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 3/4 }
+          - { suite: owner, config: tests/journey/vitest.config.ts, shard: 4/4 }
+          - { suite: booking, config: tests/booking/vitest.config.ts, shard: 1/2 }
+          - { suite: booking, config: tests/booking/vitest.config.ts, shard: 2/2 }
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: browser_journeys
+      - name: This job must not be able to deploy
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      # The browser is the Google Chrome this image comes with, as owners use: Playwright's own small one can't play the ads
+      # and clips these journeys make. The ad renderer in them is the real one, and it needs ffmpeg, which the image lacks.
+      - name: Chrome, and ffmpeg for the ad renderer
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          google-chrome --version
+          [ "${{ matrix.suite }}" = "owner" ] || exit 0
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          # A package server that stops answering is let go after 15 seconds and asked again, and the second try asks Ubuntu's
+          # own servers in place of the runner's nearby copy. On January 1, 2027 an install hung, and the tests never ran.
+          quick="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
+          install() { sudo timeout 120 apt-get $quick update -qq && sudo timeout 150 apt-get $quick install -y -qq --no-install-recommends ffmpeg > /dev/null; }
+          elsewhere() { sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' -o -name 'apt-mirrors.txt' \) -exec sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' {} +; }
+          install || { elsewhere; install; }
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+      - name: Journeys
+        if: steps.scope.outputs.run == 'true'
+        run: npx vitest run --config ${{ matrix.config }} --shard=${{ matrix.shard }}
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
+          JOURNEY_SHOTS: shots
+          BOOKING_SHOTS: shots
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-journeys-${{ strategy.job-index }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file in the
   # repository ran in one of the shards and passed something, nothing is focused with .only, and the total is not far
-  # short (scripts/test-evidence.mjs, on all four shards' reports together).
+  # short (scripts/test-evidence.mjs, on all eight shards' reports together).
   test-evidence:
     name: Every test file ran
     needs: tests
@@ -312,7 +430,15 @@ jobs:
     outputs:
       ran: ${{ steps.scope.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: scope
@@ -326,7 +452,7 @@ jobs:
           merge-multiple: true
       - name: Every test file ran
         if: steps.scope.outputs.run == 'true'
-        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json
+        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json vitest-report-5.json vitest-report-6.json vitest-report-7.json vitest-report-8.json
 
   journeys-config:
     name: "Backend journeys: configuration"
@@ -338,7 +464,15 @@ jobs:
     outputs:
       state: ${{ steps.state.outputs.state }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - id: state
@@ -362,6 +496,9 @@ jobs:
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
       CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3210
       CONVEX_SELF_HOSTED_SITE_URL: http://127.0.0.1:3211
+      # Official self-hosted image, pinned to precompiled-2026-12-21-26984c6 (the digest :latest pointed at on
+      # 31 Dec 2026). The old ghcr.io/get-convex namespace now denies anonymous pulls.
+      CONVEX_BACKEND_IMAGE: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
     steps:
       - name: This job must not be able to deploy anywhere but its own backend
         run: |
@@ -369,7 +506,13 @@ jobs:
             echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -379,17 +522,32 @@ jobs:
       - run: npm ci
       - name: Start a throwaway backend
         run: |
-          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
+          docker pull "$CONVEX_BACKEND_IMAGE"
+          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 "$CONVEX_BACKEND_IMAGE"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:3210/version > /dev/null
           echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
+      # A new backend refuses code until sign-in is configured. `none` lets this commit deploy; the journeys
+      # then set the development instance's issuer (`tests/backend/journeys.mjs --configure`).
+      - name: Let the empty backend accept this commit
+        run: npx convex env set CLERK_JWT_ISSUER_DOMAIN none
+      # Type-check the Convex backend already ran in this workflow. Deploy regenerates
+      # convex/_generated/api.d.ts with every module; TypeScript 5 then collapses the API to
+      # `never` (2,980 errors on run 52907576077). Keep the committed bindings and skip that
+      # second typecheck so the journey suites can run.
       - name: Deploy this commit to it
-        run: npx convex deploy --yes
+        run: npx convex deploy --yes --codegen disable --typecheck disable
       - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
       - name: Redesign journeys (setup, Home, Recruiter)
         run: REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs
+      # Last, because it deploys this commit again with the functions that break a link on purpose (tests/backend/links).
+      - name: Customer links (quote, pay, sign and portal that fail)
+        run: CUSTOMER_LINKS_REPORT=customer-links.json node tests/backend/customer-links.mjs
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
       - name: The journeys ran on this commit and every check passed
-        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json
+        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json customer-links.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -397,7 +555,64 @@ jobs:
           path: |
             journeys.json
             redesign-journeys.json
+            customer-links.json
           if-no-files-found: ignore
+
+  first-day:
+    name: "A new owner's first day (real app, sign-up and backend)"
+    # The product as a new owner meets it: the marketing site, a real sign-up on the development sign-in instance, this
+    # commit's built app and this commit's Convex functions on a throwaway backend, through a booking, a hire and an invoice
+    # (tests/trial-owner/stack.mjs). Billing and Stripe are answered inside the job; nobody is written to and nothing is
+    # deployed. It needs the same development key as the backend journeys, and follows the same rules: it starts only when
+    # "configuration" says ready, and once started any step that breaks fails it.
+    needs: journeys-config
+    if: needs.journeys-config.outputs.state == 'ready'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      CONVEX_BACKEND_IMAGE: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
+    steps:
+      - name: This job must not be able to deploy anywhere but its own backend
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+      - name: A development sign-in key, never production
+        run: node scripts/journey-evidence.mjs preflight
+      - uses: ./.github/actions/setup
+      # What the live sign-in instance asks of a new person, the development one asks too. Otherwise a sign-up that works
+      # here can be one no customer meets. Reads the settings each publishes; changes nothing.
+      - name: Sign-up asks the same questions here as live
+        run: node scripts/sign-in-parity.mjs
+      - name: Chrome and the backend's image
+        run: |
+          google-chrome --version
+          docker pull "$CONVEX_BACKEND_IMAGE"
+      - name: The whole day
+        run: FIRST_DAY_REPORT=first-day.json node tests/trial-owner/stack.mjs
+        env:
+          JOURNEY_CHROMIUM: /usr/bin/google-chrome
+          STACK_SHOTS: shots
+      - name: The day was gone through on this commit and every step worked
+        run: node scripts/journey-evidence.mjs verify first-day.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-day
+          path: |
+            first-day.json
+            shots
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The one check production waits for (scripts/release-gate.mjs), and the run's readiness summary: what ran, what
   # passed, what did not run and why, and what no machine can check (scripts/release-readiness.mjs). `always()`
@@ -408,12 +623,20 @@ jobs:
   # the full run production requires when the same commit reaches main.
   readiness:
     name: ${{ github.event_name == 'pull_request' && 'Pull request readiness' || 'Release readiness' }}
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, first-day]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - env:
@@ -426,7 +649,7 @@ jobs:
   # this run's own job list. Not part of the aggregate, and it runs after it, so it never delays a release.
   report:
     name: Pipeline timing
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys, readiness]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, browser-journeys, journeys-config, journeys, first-day, readiness]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -434,7 +657,15 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          sparse-checkout: scripts
+      - name: Download the code again
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - name: Summarise this run

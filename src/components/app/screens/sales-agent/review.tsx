@@ -12,11 +12,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { eyebrow } from "@/components/app/agent";
+import type { Need } from "@/components/app/agent-home/frame";
 import { SegmentEstimate } from "@/components/app/billing/segment-estimate";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, useRun } from "@/components/app/form";
 import { Mark } from "@/components/app/sales/look";
-import { AlertTriangle, Check, ChevronRight, PenLine, SendIcon } from "@/components/icons";
+import { AlertTriangle, Check, ChevronRight, Mail, PenLine, SendIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,7 +76,7 @@ function Preview({ item, body, onBody, editing, disabled }: { item: Item; body: 
         </div>
       </details>
       {item.stale ? (
-        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+        <p className="flex items-start gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>This no longer applies and will not be sent: {item.stale}</span>
         </p>
@@ -139,7 +140,7 @@ type BatchMessaging = Extract<Waiting["firstBatch"], { decided: false }>["messag
 /** The bulk preview: who gets a message and who can't, segments, cost against the balance and the batch limit, and no AI credits. */
 function BatchCost({ preview }: { preview: NonNullable<BatchMessaging> }) {
   return (
-    <div className={cn("rounded-xl border px-3.5 py-3 text-sm", preview.overLimit ? "border-destructive/40 bg-destructive/10" : preview.problem ? "border-warning/40 bg-warning/10" : "border-border bg-card")} role="status">
+    <div className={cn("rounded-xl border px-3.5 py-3 text-sm", preview.overLimit ? "border-destructive/40 bg-destructive/10" : preview.problem ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card")} role="status">
       <p className={eyebrow}>Before you send</p>
       <p className="mt-1 text-strong">{preview.words}</p>
       {preview.problem ? <p className="mt-1 font-medium text-strong">{preview.problem}</p> : null}
@@ -173,11 +174,11 @@ function FirstBatch({ batchId, items, owner, messaging }: { batchId: Id<"salesBa
 
   if (done) {
     return (
-      <div className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-strong" role="status">
+      <div className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong" role="status">
         <p className="font-semibold">First review done: {plural(done.sent, "message")} sent, {done.skipped} set aside.</p>
         <p className="mt-1 text-muted-foreground">From here Sales acts under the permissions in Settings. Nothing about those changed.</p>
         {done.problems.map((problem) => (
-          <p key={problem} className="mt-1 text-warning-foreground">
+          <p key={problem} className="mt-1 text-strong">
             {problem}
           </p>
         ))}
@@ -266,7 +267,7 @@ function NeedRow({ name, segment, words, flag, open, onToggle, href, action, chi
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base leading-tight font-semibold tracking-[-0.015em] text-strong">{name}</span>
           <span className="mt-0.5 line-clamp-2 block text-sm leading-snug text-muted-foreground">
-            {flag ? <span className="font-semibold text-warning-foreground">{flag} </span> : null}
+            {flag ? <span className="font-semibold text-state-selected-ink">{flag} </span> : null}
             {words}
           </span>
         </span>
@@ -294,33 +295,49 @@ function NeedRow({ name, segment, words, flag, open, onToggle, href, action, chi
  * Everyone who needs a person, one line each: a message Sales is holding opens in its line, to read, edit and decide there;
  * an opportunity whose next step is a person's opens its record.
  */
+/** What waits on a person, once each: the first messages, each message to decide, then opportunities that need something else. */
+function waitingOn(waiting: Waiting, attention: readonly Attention[]) {
+  const batch = !waiting.firstBatch.decided && waiting.firstBatch.batchId && waiting.firstBatch.items.length > 0 ? waiting.firstBatch : null;
+  // A message to decide already says what its opportunity needs, so the opportunity isn't listed twice.
+  const held = new Set<string>([...waiting.pending, ...(batch?.items ?? [])].map((item) => item.opportunityId));
+  return { batch, pending: waiting.pending, others: attention.filter((card) => !held.has(card.opportunityId)) };
+}
+const saidIn = (item: Item) => `“${item.editable.replaceAll("{link}", "[quote link]").replace(/\s+/g, " ").trim()}”`;
+
+/** The same, as the cards on Sales's Home. A message is read and sent right there. */
+export function salesNeeds(waiting: Waiting, attention: readonly Attention[], now: number, onOpen: (id: string) => void): Need[] {
+  const { batch, pending, others } = waitingOn(waiting, attention);
+  return [
+    ...(batch ? [{ key: "batch", name: "First messages", icon: Mail, title: "Read Sales’s first messages", detail: `${plural(batch.items.length, "message")}, none sent yet`, press: "Review", body: <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} /> }] : []),
+    ...pending.map((item) => ({ key: item.actionId as string, name: item.customer, title: `Read the reply to ${item.customer}`, detail: saidIn(item), press: "Read", body: <ul><PendingItem item={item} canDecide={waiting.canDecide} onOpen={onOpen} /></ul> })),
+    ...others.map((card) => ({ key: card.opportunityId as string, name: card.customer, title: card.customer, late: card.nextAction && until(card.nextAction.dueAt, now).late ? "Late." : null, detail: card.nextAction?.what ?? card.attentionWords, press: "Open", href: recordHref("opportunity", card.opportunityId) })),
+  ];
+}
+
 export function NeedsYou({ attention, onOpen, now }: { attention: readonly Attention[]; onOpen: (id: string) => void; now: number }) {
   const { companyId } = useCompany();
   const waiting = useQuery(api.salesActions.waiting, { companyId });
   const [openId, setOpenId] = useState<string | null>(null);
   if (waiting === undefined) return <Skeleton className="h-28 rounded-2xl" />;
-  const batch = !waiting.firstBatch.decided && waiting.firstBatch.batchId && waiting.firstBatch.items.length > 0 ? waiting.firstBatch : null;
+  const { batch, pending, others } = waitingOn(waiting, attention);
   const toggle = (id: string) => setOpenId((current) => (current === id ? null : id));
-  // A message to decide already says what its opportunity needs, so the opportunity isn't listed twice.
-  const held = new Set<string>([...waiting.pending, ...(batch?.items ?? [])].map((item) => item.opportunityId));
-  const others = attention.filter((card) => !held.has(card.opportunityId));
-  const total = waiting.pending.length + (batch ? 1 : 0) + others.length;
+  const total = pending.length + (batch ? 1 : 0) + others.length;
   return (
     <section aria-labelledby="sales-needs" className="min-w-0">
       <h2 id="sales-needs" className="mb-2.5 font-heading text-xl font-semibold tracking-[-0.03em] text-strong">
         {total === 0 ? "Nothing needs you" : total === 1 ? "One needs you" : `${total} need you`}
       </h2>
       {total === 0 ? (
-        <p className="rounded-[1.35rem] border border-border bg-card px-5 py-4 text-sm text-muted-foreground">No opportunity is waiting on a person. Sales is waiting on customers, or on a reminder’s time.</p>
+        <p className="rounded-2xl white-box px-5 py-4 text-sm text-muted-foreground">No opportunity is waiting on a person. Sales is waiting on customers, or on a reminder’s time.</p>
       ) : (
-        <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+        <ul className="rounded-3xl white-box px-3 py-1 sm:px-4">
           {batch ? (
             <NeedRow name="First messages" words={`Sales wrote its first ${plural(batch.items.length, "message")} and sent none of them.`} open={openId === "batch"} onToggle={() => toggle("batch")} action="Review them">
               <FirstBatch batchId={batch.batchId!} items={batch.items} owner={!waiting.ownerOnlyBatch} messaging={batch.messaging} />
             </NeedRow>
           ) : null}
-          {waiting.pending.map((item) => (
-            <NeedRow key={item.actionId} name={item.customer} words={`${item.kindWords}: “${item.editable.replaceAll("{link}", "[quote link]").replace(/\s+/g, " ").trim()}”`} open={openId === item.actionId} onToggle={() => toggle(item.actionId)} action="Read the reply">
+          {pending.map((item) => (
+            <NeedRow key={item.actionId} name={item.customer} words={`${item.kindWords}: ${saidIn(item)}`} open={openId === item.actionId} onToggle={() => toggle(item.actionId)} action="Read the reply">
               <ul>
                 <PendingItem item={item} canDecide={waiting.canDecide} onOpen={onOpen} />
               </ul>

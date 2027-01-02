@@ -245,6 +245,35 @@ describe("Recruiter's automatic sends and drafted replies", () => {
     expect(emailsTo(MARIA).at(-1)!.text).toContain("we provide all supplies and vacuums");
   });
 
+  it("gives a question back to a person when its draft never comes, or has nothing to be written from, and charges nothing", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.as.mutation(api.recruiter.updatePlaybook, { companyId: s.companyId, settings: { hiringFaq: "Equipment: we provide all supplies and vacuums." } });
+    await invited(s);
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "Do I need my own vacuum?" }));
+    const [{ findingId }] = (await s.findings()).open;
+    const draft = async () => (await s.t.run((ctx) => ctx.db.get(findingId)))!.draft;
+    const drafting = (at: number) => s.t.run((ctx) => ctx.db.patch(findingId, { draft: { state: "drafting", at } }));
+
+    // Its job was lost. Not given up on while it may still be writing.
+    await drafting(Date.now() - 9 * 60_000);
+    expect(await s.t.mutation(internal.recruiterDrafts.sweep, {})).toBe(0);
+    await drafting(Date.now() - 11 * 60_000);
+    expect(await s.t.mutation(internal.recruiterDrafts.sweep, {})).toBe(1);
+    expect(await draft()).toMatchObject({ state: "unavailable", why: expect.stringContaining("Write the reply yourself") });
+    expect(await s.t.mutation(internal.recruiterDrafts.sweep, {})).toBe(0);
+
+    // Asked for again, but their message is no longer on the record.
+    mockDrafter.answer = () => ({ answerable: true, reply: "You won't need your own vacuum: we provide all supplies and vacuums." });
+    await s.as.mutation(api.recruiterDrafts.request, { companyId: s.companyId, findingId });
+    await s.t.run(async (ctx) => { for (const row of await ctx.db.query("sourceMessages").collect()) if (row.classification === "applicant_reply") await ctx.db.patch(row._id, { excerpt: undefined }); });
+    await flush(s.t);
+    expect(await draft()).toMatchObject({ state: "unavailable", why: expect.stringContaining("nothing to write from") });
+    expect(mockDrafter.seen).toEqual([]);
+    expect((await s.t.run((ctx) => ctx.db.query("aiExecutions").collect())).filter((row) => row.task === "hiring_reply_draft")).toEqual([]);
+  });
+
   it("drafts from approved hiring knowledge, whose figures count as approved, and notes what nothing approved answers", async () => {
     process.env.RECRUITER_MODEL = "mock";
     const s = await setup();

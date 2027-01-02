@@ -84,10 +84,9 @@ export const sweep = internalMutation({
     for (const status of QUARANTINED) {
       const rows = await ctx.db
         .query("fileChecks")
-        .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - QUARANTINE_DAYS * DAY))
+        .withIndex("by_status_deleted_updated", (q) => q.eq("status", status).eq("deletedAt", undefined).lt("updatedAt", now - QUARANTINE_DAYS * DAY))
         .take(100);
       for (const row of rows) {
-        if (row.deletedAt) continue;
         if (row.policy === "legacy") {
           // Moved out of this window so it never blocks the files that are deleted.
           await ctx.db.patch(row._id, { updatedAt: now });
@@ -159,6 +158,7 @@ export const gateFor = internalQuery({
  * may ask; the file is checked from the start, with its retries, and stays held until the check finishes.
  */
 export const retry = companyMutation({
+  anyArea: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const row = await ctx.db

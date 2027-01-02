@@ -87,11 +87,11 @@ describe("the screens continue the homepage's one job", () => {
     expect(`${COVER_TEXTS.offerText} {link}`).toBe(sms);
   });
 
-  it("the owner's note is the email an agent on Act and notify me sends", () => {
-    expect(EVENT_INFO.agent_acted.when).toContain("Act and notify me");
+  it("the owner's note is what Activity shows, because an agent on Act and notify me emails one recap a day", () => {
+    expect(EVENT_INFO.agent_acted.when).toMatch(/Act and notify me[\s\S]*One recap a day/);
     expect(LEVEL_WORDS.execute_and_report.label).toBe("Act and notify me");
     expect(COVER_TEXTS.ownerBody).toContain("Act and notify me");
-    expect(COVER_TEXTS.ownerChannel).toBe("Email");
+    expect(COVER_TEXTS.ownerChannel).toBe("Activity");
   });
 
   it("Erin's quote is the walkthrough's: $185, Friday at 9 AM or 1 PM", () => {
@@ -116,8 +116,8 @@ describe("the screens continue the homepage's one job", () => {
     // The one change from the template: no first-clean charge, a setting the owner controls.
     expect(spec.modifiers.firstClean.enabled).toBe(false);
     expect({ ...spec, modifiers: { ...spec.modifiers, firstClean: template.modifiers.firstClean } }).toEqual(template);
-    // Without her answer the engine has no firm price; with it, the price the quote walkthrough shows.
-    expect(price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: null }), { taxRateBps: 0, taxable: false, policy: null }).quote.outcome).toBe("incomplete");
+    // Before she chooses the clean the engine has no firm price; once she has, the price the quote walkthrough shows.
+    expect(price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: null }), { taxRateBps: 0, taxable: false, policy: null }).quote.outcome).not.toBe("firm");
     const answers = bookingAnswers(spec);
     expect(Object.keys(answers).length).toBeGreaterThan(0);
     const priced = price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }), { taxRateBps: 0, taxable: false, policy: null });

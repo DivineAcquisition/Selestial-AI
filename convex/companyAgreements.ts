@@ -15,23 +15,38 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { can, capabilitiesOf, entitlements, mayDraft, mayRead, readableClasses, requireExpand } from "./lib/agreements/access";
 import { DOC_TYPES, DOC_TYPE_BY_KEY, SUPPORTING_KINDS, type AccessClass } from "./lib/agreements/catalog";
-import { kitFor, missingRequired, render } from "./lib/agreements/compose";
+import { kitFor, render } from "./lib/agreements/compose";
 import { diffLines } from "./lib/agreements/diff";
 import { nextQuestions, progress, sections as intakeSections } from "./lib/agreements/intake";
 import { LEGAL_NOTICE, reviewNotes } from "./lib/agreements/legal";
 import { categoryValidator, partyValidator, termsValidator, workflowValidator } from "./lib/agreements/schema";
 import { signingStatus } from "./lib/agreements/signing";
-import { addLink, approve, archive, confirmAssumption, createAgreement, createAmendment, hasManualEdits, kitOf, lifecycleStatus, load, readiness, recordAnswers, removeLink, requestReview, saveVersion, setLifecycle, setSkipped, typeOf, unarchive, versionRow, withdrawApproval } from "./lib/agreements/store";
+import { addLink, approve, archive, confirmAssumption, createAgreement, createAmendment, hasManualEdits, kitOf, lifecycleStatus, load, readiness, recordAnswers, removeLink, renewForAnotherTerm, requestReview, saveVersion, setLifecycle, setSkipped, typeOf, unarchive, versionRow, withdrawApproval } from "./lib/agreements/store";
 import { kitFromTemplate, loadTemplate, reviewedVersion } from "./lib/agreements/templates";
-import { matchesView, VIEWS, VIEW_LABEL } from "./lib/agreements/views";
+import { missingFor, money, standingFor } from "./lib/agreements/facts";
+import { byUrgency, renewalFacts } from "./lib/agreements/standing";
+import { matchesTurn, matchesView, TURNS, VIEWS, VIEW_LABEL, type Turn } from "./lib/agreements/views";
 import { localParts } from "./lib/availability";
 
 const linkInput = v.object({ table: v.union(v.literal("customers"), v.literal("properties"), v.literal("cleaners"), v.literal("jobs"), v.literal("applications")), id: v.string() });
-const viewValidator = v.union(...VIEWS.map((view) => v.literal(view)));
+const viewValidator = v.union(...[...VIEWS, ...TURNS].map((view) => v.literal(view)));
 
 const todayOf = (company: Doc<"companies">) => localParts(Date.now(), company.timezone).day;
 
-/** A row for a list: no document text, no terms. */
+type ReadCtx = Parameters<Parameters<typeof companyQuery>[0]["handler"]>[0];
+type Request = Doc<"agreementSignatureRequests">;
+
+/** The signature request now open on each agreement, for a list: read by state, not one agreement at a time. */
+async function openRequests(ctx: ReadCtx): Promise<Map<string, Request>> {
+  const out = new Map<string, Request>();
+  for (const status of ["queued", "sent", "partially_signed"] as const)
+    for (const row of await ctx.db.query("agreementSignatureRequests").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(300)) out.set(row.agreementId, row);
+  return out;
+}
+
+const unreached = (request: Request | undefined) => Boolean(request?.signers.some((signer) => signer.status === "bounced"));
+
+/** A row for a list: no document text, and of the answers only the price and how often. */
 function summary(row: Doc<"agreements">, today: string) {
   const type = DOC_TYPE_BY_KEY.get(row.docType);
   return {
@@ -56,17 +71,10 @@ function summary(row: Doc<"agreements">, today: string) {
   };
 }
 
-async function readableRows(ctx: Parameters<Parameters<typeof companyQuery>[0]["handler"]>[0], limit = 500): Promise<Doc<"agreements">[]> {
+async function readableRows(ctx: ReadCtx, limit = 500): Promise<Doc<"agreements">[]> {
   const classes = new Set(readableClasses(ctx.role));
   const rows = await ctx.db.query("agreements").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(limit);
   return rows.filter((row) => classes.has(row.access));
-}
-
-function missingFor(row: Doc<"agreements">): number {
-  if (row.workflow !== "draft" && row.workflow !== "needs_review") return 0;
-  const type = DOC_TYPE_BY_KEY.get(row.docType);
-  if (!type || row.origin === "upload") return 0;
-  return missingRequired(type, row.terms, kitOf(row)).filter((key) => !row.skipped.includes(key)).length;
 }
 
 // ── The catalog and what the signed-in role may use ─────────────────────────────────────────────
@@ -109,13 +117,19 @@ export const overview = companyQuery({
   args: {},
   handler: async (ctx) => {
     const today = todayOf(ctx.company);
-    const rows = (await readableRows(ctx)).filter((row) => !row.archivedAt);
     const totalAll = await readableRows(ctx);
+    const rows = totalAll.filter((row) => !row.archivedAt);
+    const requests = await openRequests(ctx);
+    const card = (row: Doc<"agreements">) => ({ ...summary(row, today), money: money(row), standing: standingFor(ctx.role, row, today, requests.get(row._id)), signers: (requests.get(row._id)?.signers ?? []).map((s) => ({ role: s.role, name: s.name, status: s.status })) });
+    const cards = rows.map(card);
+    const mine = cards.filter((c) => matchesTurn("you", c.standing)).sort((a, b) => byUrgency(a, b));
+    const theirs = cards.filter((c) => matchesTurn("them", c.standing));
+    const signed = cards.filter((c) => matchesTurn("signed", c.standing));
     const out = VIEWS.map((view) => {
-      const matched = rows.filter((row) => matchesView(view, row, today, missingFor(row)));
+      const matched = rows.filter((row) => matchesView(view, row, today, missingFor(row), unreached(requests.get(row._id))));
       return { view, label: VIEW_LABEL[view], count: matched.length, items: matched.slice(0, 5).map((row) => summary(row, today)) };
     });
-    return { today, total: totalAll.filter((r) => !r.archivedAt).length, archived: totalAll.filter((r) => r.archivedAt).length, scanned: totalAll.length, capped: totalAll.length >= 500, views: out, canDraft: can(ctx.role, "draft"), signing: signingStatus() };
+    return { today, total: totalAll.filter((r) => !r.archivedAt).length, archived: totalAll.filter((r) => r.archivedAt).length, scanned: totalAll.length, capped: totalAll.length >= 500, views: out, canDraft: can(ctx.role, "draft"), signing: signingStatus(), you: { count: mine.length, items: mine.slice(0, 8) }, them: { count: theirs.length, items: theirs.slice(0, 3) }, signed: { count: signed.length, items: signed.slice(0, 3) } };
   },
 });
 
@@ -160,6 +174,9 @@ export const list = companyQuery({
       candidates = rows;
     } else candidates = await readableRows(ctx);
 
+    const requests = await openRequests(ctx);
+    const turn = TURNS.includes(args.view as Turn) ? (args.view as Turn) : null;
+    const named = turn ? undefined : (args.view as (typeof VIEWS)[number] | undefined);
     const rows = candidates.filter((row) => {
       if (!classes.has(row.access)) return false;
       if ((args.archived ?? false) !== (row.archivedAt !== undefined)) return false;
@@ -167,7 +184,8 @@ export const list = companyQuery({
       if (args.docType && row.docType !== args.docType) return false;
       if (args.workflow && row.workflow !== args.workflow) return false;
       if (args.lifecycle && lifecycleStatus(row, today) !== args.lifecycle) return false;
-      if (args.view && !matchesView(args.view, row, today, missingFor(row))) return false;
+      if (named && !matchesView(named, row, today, missingFor(row), unreached(requests.get(row._id)))) return false;
+      if (turn && !matchesTurn(turn, standingFor(ctx.role, row, today, requests.get(row._id)))) return false;
       const date = (row.lifecycle.effectiveOn ?? new Date(row.updatedAt).toISOString().slice(0, 10));
       if (args.from && date < args.from) return false;
       if (args.to && date > args.to) return false;
@@ -183,7 +201,7 @@ export const list = companyQuery({
     });
     const limit = Math.min(Math.max(Math.trunc(args.limit ?? 25), 1), 50);
     const offset = Math.max(Math.trunc(args.offset ?? 0), 0);
-    return { rows: rows.slice(offset, offset + limit).map((row) => summary(row, today)), total: rows.length, offset, limit, nextOffset: offset + limit < rows.length ? offset + limit : null, capped: !text && !args.link && candidates.length >= 500 };
+    return { rows: rows.slice(offset, offset + limit).map((row) => ({ ...summary(row, today), money: money(row), standing: standingFor(ctx.role, row, today, requests.get(row._id)) })), total: rows.length, offset, limit, nextOffset: offset + limit < rows.length ? offset + limit : null, capped: !text && !args.link && candidates.length >= 500 };
   },
 });
 
@@ -300,6 +318,17 @@ export const get = companyQuery({
       reviewNotes: reviewNotes(flags, state ?? undefined, current.terms),
       legalNotice: LEGAL_NOTICE,
       engagementMismatch,
+      /** The Owner signed the company's side ahead (lib/recruiter/match/agreement.ts): it is added after the other person signs, and nobody is asked for it. */
+      signedAhead: agreement.standing !== undefined && ["sent", "partially_signed"].includes(agreement.workflow),
+      /** What a signer wrote when they said no, on Selestial's own signing. */
+      declineReason: requests[0]?.status === "declined" ? ((await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", ctx.companyId).eq("requestId", requests[0]._id)).take(20)).find((link) => link.declined)?.declined?.reason ?? null) : null,
+      /** Today on the company's calendar, so the page counts days as the server does. */
+      today,
+      standing: standingFor(ctx.role, agreement, today, requests.find((r) => ["queued", "sent", "partially_signed"].includes(r.status))),
+      money: money({ terms: current.terms }),
+      renewal: renewalFacts(agreement),
+      /** Its end is decided on the service contract it belongs to (convex/commercialBilling.ts), which keeps its own dates and reminders. */
+      renewsWithContract: (await ctx.db.query("contractRenewals").withIndex("by_agreement", (q) => q.eq("agreementId", agreement._id)).first()) !== null,
       capabilities: {
         manageRenewals: can(ctx.role, "manageRenewals"),
         archiveExport: can(ctx.role, "archiveExport"),
@@ -325,6 +354,7 @@ export const compare = companyQuery({
 
 /** The exact text of one version, for download. Recorded in the audit trail; the text itself is not. */
 export const exportVersion = companyMutation({
+  anyArea: true,
   args: { agreementId: v.string(), version: v.optional(v.number()), format: v.literal("pdf") },
   handler: async (ctx, args) => {
     const agreement = await load(ctx, args.agreementId);
@@ -334,7 +364,15 @@ export const exportVersion = companyMutation({
     // The label is the exported version's own: an earlier draft of a signed agreement is never printed as signed
     // (platform review P3-056).
     const status = agreement.workflow === "signed" && row.version === agreement.signedVersion ? "Signed" : (agreement.workflow === "signed" || agreement.workflow === "approved") && row.version === agreement.approvedVersion ? "Approved draft" : "Draft";
-    return { title: agreement.title, markdown: row.markdown, version: row.version, hash: row.hash, footer: `${agreement.title} | version ${row.version} | ${status} | ${row.hash.slice(0, 12)}`, signedByProvider: agreement.provenance === "provider_signed" };
+    // Selestial's own signing keeps no separate signed file: the copy is this exact text with each recorded signature under it.
+    const signatures: { name: string; typedName: string; at: number; /** When it was typed, for one given ahead and added here at `at`. */ aheadAt: number | null }[] = [];
+    if (status === "Signed" && agreement.provenance === "provider_signed") {
+      const requests = await ctx.db.query("agreementSignatureRequests").withIndex("by_company_agreement", (q) => q.eq("companyId", ctx.companyId).eq("agreementId", agreement._id)).order("desc").take(20);
+      const done = requests.find((request) => request.status === "completed" && request.version === row.version && request.hash === row.hash);
+      const links = done ? await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", ctx.companyId).eq("requestId", done._id)).take(20) : [];
+      for (const link of links) if (link.signature && link.signature.hash === row.hash) signatures.push({ name: link.signerName, typedName: link.signature.typedName, at: link.signature.at, aheadAt: link.signature.standing?.approvedAt ?? null });
+    }
+    return { title: agreement.title, markdown: row.markdown, version: row.version, hash: row.hash, footer: `${agreement.title} | version ${row.version} | ${status} | ${row.hash.slice(0, 12)}`, signedByProvider: agreement.provenance === "provider_signed", signatures };
   },
 });
 
@@ -461,6 +499,20 @@ export const changeLifecycle = companyMutation({
   },
 });
 
+/**
+ * A person decides not to stand in the way of an agreement that renews itself: its dates move to the next term's end and
+ * the reminder to decide is closed. Only for one whose own words renew it. Anything else (a new price, a new length, an
+ * agreement that simply ends) is a new document both sides sign.
+ */
+export const letItRenew = companyMutation({
+  args: { agreementId: v.string(), /** The end date the person was looking at, so pressing twice never renews it twice. */ endsOn: v.string() },
+  handler: async (ctx, args) => {
+    const agreement = await load(ctx, args.agreementId);
+    await renewForAnotherTerm(ctx, agreement, args.endsOn);
+    return null;
+  },
+});
+
 export const archiveAgreement = companyMutation({
   args: { agreementId: v.string(), reason: v.string() },
   handler: async (ctx, args) => {
@@ -525,31 +577,35 @@ export const resolveComment = companyMutation({
 const EVENT_WORDS: Record<string, string> = {
   "agreement.created": "created the agreement",
   "agreement.revised": "saved a new version",
-  "agreement.review_requested": "sent it for review",
-  "agreement.approved": "approved the version",
+  "agreement.review_requested": "asked for a yes",
+  "agreement.approved": "approved it",
   "agreement.first_approval": "gave the first approval",
-  "agreement.approval_withdrawn": "withdrew the approval",
-  "agreement.routing_changed": "changed approval routing",
-  "agreement.signature_requested": "sent it for signature",
-  "agreement.delivery_failed": "could not deliver it for signature",
-  "agreement.partially_signed": "recorded a partial signature",
+  "agreement.approval_withdrawn": "took the yes back",
+  "agreement.routing_changed": "changed how many people approve it",
+  "agreement.signature_requested": "sent it to sign",
+  "agreement.delivery_failed": "couldn't deliver it",
+  "agreement.partially_signed": "recorded a signature",
   "agreement.signed": "recorded every required signature",
   "agreement.declined": "recorded that a signer declined",
-  "agreement.withdrawn": "withdrew the signature request",
-  "agreement.signing_expired": "closed the signature request: it expired",
-  "agreement.reminder_sent": "sent a reminder to signers",
-  "agreement.signed_copy_stored": "stored the completed document from the signing service",
-  "agreement.signed_copy_failed": "could not retrieve the completed document",
-  "agreement.signed_copy_downloaded": "downloaded the signed document",
-  "agreement.exported": "exported a version",
-  "agreement.external_signature_verified": "verified a document signed elsewhere",
-  "agreement.parties_changed": "changed the parties",
+  "agreement.withdrawn": "took it back",
+  "agreement.signing_expired": "closed it: it ran out of time",
+  "agreement.reminder_sent": "sent a reminder",
+  "agreement.signed_copy_stored": "stored the signed file",
+  "agreement.signed_copy_failed": "couldn't get the signed file",
+  "agreement.signed_copy_downloaded": "downloaded the signed copy",
+  "agreement.exported": "downloaded a copy",
+  "agreement.external_signature_verified": "checked it was signed elsewhere",
+  "agreement.parties_changed": "changed who signs",
   "agreement.lifecycle_changed": "changed its dates",
-  "agreement.archived": "archived it",
-  "agreement.restored": "restored it from the archive",
-  "agreement.amendment_started": "started an amendment or replacement",
-  "agreement.commented": "added a review note",
-  "agreement.renewal_reminder": "opened a renewal reminder task",
+  "agreement.archived": "put it away",
+  "agreement.restored": "brought it back",
+  "agreement.amendment_started": "started a change or a new one",
+  "agreement.commented": "added a note",
+  "agreement.renewal_reminder": "added a reminder to decide on its renewal",
+  "agreement.renewal_kept": "let it renew for another term",
+  "agreement.address_fixed": "put a signer's email right and approved it again",
+  "agreement.signer_signed": "recorded a signature",
+  "agreement.superseded": "marked it as replaced",
   "agreement_file.added": "added a file",
   "agreement_file.downloaded": "downloaded the original file",
 };
@@ -575,7 +631,7 @@ export const activity = companyQuery({
         if (!names.has(id)) names.set(id, (await ctx.db.get(id))?.name ?? "A team member");
         who = names.get(id)!;
       }
-      out.push({ id: row._id, at: row.at, who, text: EVENT_WORDS[row.type] ?? row.type.replace(/[._]/g, " "), version: typeof row.data?.version === "number" ? row.data.version : null });
+      out.push({ id: row._id, at: row.at, who, text: row.type === "agreement.partially_signed" && row.data?.of ? `recorded ${row.data.signed} of ${row.data.of} signatures` : EVENT_WORDS[row.type] ?? row.type.replace(/[._]/g, " "), version: typeof row.data?.version === "number" ? row.data.version : null });
     }
     return out;
   },

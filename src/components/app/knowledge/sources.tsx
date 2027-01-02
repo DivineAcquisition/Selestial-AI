@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useNow } from "@/components/app/use-now";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -36,7 +37,7 @@ export function KnowledgeSources() {
                           </Link>
                         } detail="Upload a handbook, a price sheet or a checklist, paste text, or connect Google Drive. Selestial reads it and drafts entries for you to approve." />
       ) : (
-        <section className="rounded-2xl border border-border bg-card">
+        <section className="rounded-2xl white-box">
           <ul className="divide-y divide-border">
             {data.sources.map((s) => (
               <li key={s.id}>
@@ -99,7 +100,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid content-start gap-4">
           {source.status === "awaiting_confirmation" && x?.credits ? (
-            <section className="grid gap-3 rounded-2xl border border-brand-500/30 bg-brand-50/40 px-4 py-4 sm:px-5">
+            <section className="grid gap-3 rounded-2xl border border-brand-500/30 bg-brand-950/40 px-4 py-4 sm:px-5">
               <p className="text-sm font-semibold text-strong">{x.method === "transcript" ? "This recording has to be transcribed" : "This file has to be read by AI"}</p>
               <p className="text-sm text-strong">
                 {x.method === "transcript"
@@ -137,7 +138,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
           ) : null}
 
           {source.status === "ready" && x ? (
-            <section className="grid gap-3 rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
+            <section className="grid gap-3 rounded-2xl white-box px-4 py-4 sm:px-5">
               <p className="text-sm font-semibold text-strong">{x.drafted ? "Drafts made from this source" : x.drafting ? "Selestial is drafting entries…" : "Turn what was read into entries"}</p>
               {x.draftError ? <Notice tone="warning">{x.draftError}</Notice> : null}
               {!x.drafted && !x.drafting ? (
@@ -170,7 +171,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
           <FormError message={error} />
 
           {source.text ? (
-            <section className="rounded-2xl border border-border bg-card">
+            <section className="rounded-2xl white-box">
               <header className="border-b border-border px-4 py-3 sm:px-5">
                 <h3 className="font-heading text-sm tracking-tight text-strong">What Selestial read</h3>
                 <p className="text-xs text-muted-foreground">Only Owners and Managers see this. Agents use only approved entries, never this text.</p>
@@ -206,8 +207,8 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
                 <p className="text-muted-foreground">Kept. It can be opened once its file check has finished.</p>
               )
             ) : source.driveLink ? (
-              <a href={source.driveLink} target="_blank" rel="noreferrer noopener" className="font-medium text-brand-600 hover:underline">
-                Open in Google Drive
+              <a href={source.driveLink} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:underline">
+                <IntegrationMark id="google-drive" size="xs" /> Open in Google Drive
               </a>
             ) : source.url ? (
               <a href={source.url} target="_blank" rel="noreferrer noopener" className="font-medium text-brand-600 hover:underline">

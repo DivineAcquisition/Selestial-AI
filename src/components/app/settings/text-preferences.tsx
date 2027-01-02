@@ -12,6 +12,7 @@ import { Phone } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { PhoneInput, phoneProblem } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -53,7 +54,7 @@ export function TextPreferences({ categories, quiet }: { categories: Category[];
   const [saved, setSaved] = useState<string | null>(null);
   const textable = categories.filter((row) => row.textable);
 
-  if (phone === undefined) return null;
+  if (phone === undefined) return <Skeleton className="h-48 rounded-2xl" />;
   const say = (words: string) => {
     setSaved(words);
     window.setTimeout(() => setSaved(null), 4000);

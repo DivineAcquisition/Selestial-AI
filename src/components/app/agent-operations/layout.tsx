@@ -24,6 +24,7 @@ import { createContext, useContext, useLayoutEffect, useEffect, useRef } from "r
 
 import { agentPortrait } from "@/components/app/agent";
 import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
+import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { AgentRunList } from "@/components/app/agent-runtime/runs";
 import { AGENT_CARD } from "@/components/app/billing/agent-card";
 import { canManage, mayDo, useCompany, type Role } from "@/components/app/company";
@@ -145,6 +146,7 @@ export function AgentOperations(props: AgentOperationsProps) {
           )
         ) : view === "activity" ? (
           <div className="grid min-w-0 gap-6">
+            <ConversationsLine />
             {props.activity}
             {props.runs === undefined ? <AgentRunList agent={agent} /> : props.runs}
           </div>
@@ -312,7 +314,7 @@ function ViewNav({ agent, name, view, pathname, params, briefing }: { agent: Age
 }
 
 /** The agent's specialist pages that are built, for More's "Go to" list; the page being shown is left out. */
-function defaultTools(agent: Agent, pathname: string, role: Role): { label: string; href: string }[] {
+export function defaultTools(agent: Agent, pathname: string, role: Role): { label: string; href: string }[] {
   const entry = agentById(agent);
   if (!entry) return [];
   return disclosedTabs(entry).flatMap((tab) => {
@@ -332,8 +334,8 @@ function SetupBlocker({ agent }: { agent: Agent }) {
   if (!readiness || readiness.status !== "needs_setup") return null;
   const fix = readiness.checks.find((row) => row.state === "blocked" && row.action)?.action;
   return (
-    <section aria-label="Needs setup" className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-2xl border border-warning/35 bg-warning/5 px-4 py-3 text-sm">
-      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+    <section aria-label="Needs setup" className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm">
+      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-300" />
       <div className="min-w-0 flex-1">
         <p className="font-medium text-strong">{readiness.headline}</p>
         {readiness.blockers[0] ? <p className="text-muted-foreground">{readiness.blockers[0]}</p> : null}

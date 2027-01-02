@@ -46,7 +46,7 @@ export function KnowledgeLibrary() {
   return (
     <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="grid content-start gap-3" aria-label="Collections">
-        <nav className="rounded-2xl border border-border bg-card p-2">
+        <nav className="rounded-2xl white-box p-2">
           <ul className="grid gap-0.5">
             <li>
               <CollectionButton active={collectionId === null} onClick={() => setCollectionId(null)} label="All knowledge" count={frame.total} />
@@ -89,7 +89,7 @@ export function KnowledgeLibrary() {
                                     )
                                   } detail={search ? "Drafts are found by their title; approved entries by their words too." : "Write it, upload a document, connect Google Drive or start from a template. Each entry is a draft until an Owner or Manager approves it."} />
         ) : (
-          <section className="rounded-2xl border border-border bg-card">
+          <section className="rounded-2xl white-box">
             <ul className="divide-y divide-border">
               {rows.map((row) => (
                 <EntryListRow key={row.id} row={row} showCollection={collectionId === null} />
@@ -109,7 +109,7 @@ function CollectionButton({ active, onClick, label, count }: { active: boolean; 
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors", active ? "bg-brand-50 font-semibold text-brand-700" : "text-strong hover:bg-muted/60")}
+      className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors", active ? "bg-brand-950 font-semibold text-brand-300" : "text-strong hover:bg-muted/60")}
     >
       <span className="truncate">{label}</span>
       <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
@@ -125,7 +125,7 @@ function Stat({ value, label, hint, href, highlight }: { value: number; label: s
       <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
     </>
   );
-  const style = cn("block h-full rounded-2xl border bg-card px-4 py-3.5", highlight ? "border-brand-500/30" : "border-border");
+  const style = cn("block h-full rounded-2xl white-box px-4 py-3.5", highlight ? "border-brand-500/30" : "");
   return <li>{href ? <Link href={href} className={cn(style, "transition-all hover:-translate-y-px hover:shadow-sm")}>{body}</Link> : <div className={style}>{body}</div>}</li>;
 }
 
@@ -140,7 +140,7 @@ function Collections({ chosen, first, last }: { chosen: { id: string; name: stri
   const { busy, error, run } = useRun();
   const id = chosen?.id as Id<"knowledgeCollections"> | undefined;
   return (
-    <details className="rounded-2xl border border-border bg-card px-3 py-2 text-sm">
+    <details className="rounded-2xl white-box px-3 py-2 text-sm">
       <summary className="cursor-pointer py-1 font-medium text-strong">Manage collections</summary>
       <div className="mt-2 grid gap-3">
         {chosen && id ? (

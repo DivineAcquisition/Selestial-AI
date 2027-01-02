@@ -100,6 +100,8 @@ export const pendingValidator = v.object({
   /** After this, the question is followed up once, then handed to a person. */
   expiresAt: v.number(),
   reminded: v.boolean(),
+  /** How many times it was asked again because their answer couldn't be read. A person takes it after once. */
+  again: v.optional(v.number()),
 });
 export type Pending = typeof pendingValidator.type;
 
@@ -281,6 +283,8 @@ export const clientCareTables = {
     providerKey: v.string(),
     /** Up to 1,000 characters of the client's own words, with access codes withheld. */
     text: v.string(),
+    /** With the texts sent just before it, which waited to be read together (lib/messaging/replyPace.ts). Absent: `text` alone. */
+    readText: v.optional(v.string()),
     withheld: v.boolean(),
     /** The withheld original, sealed to this row, when the message carried new access details. */
     sealed: v.optional(v.string()),

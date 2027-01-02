@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
+import { fakeStripe } from "../tests/fakeStripe";
 import { addMember, company, dispatchJob, person, refusal } from "../tests/harness";
 import { careLink, CUSTOMER_PHONE, DAY, flush, HOUR, JOB_START, mailingAddress, retentionSetup, textsTo, WEEK } from "../tests/retentionHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
@@ -11,6 +12,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_FOUND } from "./lib/errors";
+import { setStripeTransportForTests } from "./lib/finance/stripe";
 import { mockEmails } from "./lib/messaging/email";
 import { composeNotice } from "./lib/notify/compose";
 import { mockInbox, resetMockInboxes } from "./lib/recruiter/mailbox";
@@ -205,6 +207,29 @@ describe("recovery, in the cases that go wrong", () => {
     expect(detail.actions.find((a) => a.kind === "correction_visit")!.visit!.jobId).toBeNull();
   });
 
+  it("asks whether a correction worked once a person hands the case back, and never says the customer was asked when nobody did", async () => {
+    const s = await retentionSetup();
+    await s.trust();
+    const caseId = await report(s, await s.completed({ scope: SCOPE, checklist: CHECKLIST }), "The shower was missed.");
+    await s.approveAll();
+    const correctionId = (await s.detail(caseId)).actions.find((a) => a.kind === "correction_visit")!.visit!.jobId!;
+    await s.as.mutation(api.retentionAgent.takeOver, { companyId: s.companyId, caseId });
+    await s.finish(correctionId);
+    const asked = () => textsTo().filter((body) => body.includes("Did that put it right?")).length;
+    expect(asked()).toBe(0);
+    await s.as.mutation(api.retentionAgent.handBack, { companyId: s.companyId, caseId });
+    await flush(s.t);
+    expect(asked()).toBe(1);
+    // Taken and handed back again: asked once.
+    await s.as.mutation(api.retentionAgent.takeOver, { companyId: s.companyId, caseId });
+    await s.as.mutation(api.retentionAgent.handBack, { companyId: s.companyId, caseId });
+    await flush(s.t);
+    expect(asked()).toBe(1);
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    await s.reconcile();
+    expect((await s.detail(caseId)).card.outcome).toMatchObject({ code: "correction_done_unconfirmed" });
+  });
+
   it("closes a correction the customer never confirmed as exactly that", async () => {
     const s = await retentionSetup();
     await s.trust();
@@ -310,6 +335,64 @@ describe("recurring-service continuity", () => {
     expect(await refusal(manager.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" }))).toContain("Only the Owner");
     expect((await s.approve(approval._id))?.detail).toContain("Handed to the Owner in Revenue");
     expect(await s.t.run(async (ctx) => (await ctx.db.query("refunds").collect()).length)).toBe(0);
+  });
+
+  it("calls a refund it handed to Revenue done only once the money went back, never while it is being sent or after it failed", async () => {
+    const s = await retentionSetup();
+    const jobId = await dispatchJob(s.as, s.companyId, s.place, { startsAt: JOB_START + WEEK, endsAt: JOB_START + WEEK + 2 * HOUR });
+    const invoiceId = await openInvoice(s, 0, { jobId, paidCents: 16000, status: "paid" });
+    await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "No cleaner available" });
+    await s.reconcile();
+    const [signal] = (await s.signals()).filter((row) => row.kind === "paid_without_service");
+    const { caseId } = await s.as.mutation(api.retentionAgent.caseFromSignal, { companyId: s.companyId, signalId: signal._id });
+    await s.as.mutation(api.retentionAgent.proposeRemedy, { companyId: s.companyId, caseId, kind: "refund", reason: "The visit was cancelled by us.", amountCents: 16000, invoiceId });
+    for (const approval of await s.pending()) await s.approve(approval._id);
+    const action = async () => (await s.detail(caseId)).actions.find((a) => a.kind === "refund")!;
+    expect(await action()).toMatchObject({ status: "underway", handoff: { status: "open" } });
+    const again = async () => {
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      await s.reconcile();
+    };
+    // The Owner starts it in Revenue; Stripe refuses it. Nothing went back to the customer.
+    const refundId = await s.t.run(async (ctx) => {
+      const now = Date.now();
+      const paymentId = await ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 16000, method: "card", source: "stripe", status: "succeeded", clientKey: "paid-0001", stripe: { accountId: "acct_1", livemode: false, createTries: 1, paymentIntentId: "pi_1" }, refundedCents: 0, succeededAt: now, createdAt: now, updatedAt: now });
+      return ctx.db.insert("refunds", { companyId: s.companyId, paymentId, invoiceId, customerId: s.place.customerId, amountCents: 16000, reason: "Cancelled by us", status: "sending", alsoCredit: false, tries: 1, clientKey: "refund-0001", createdAt: now, updatedAt: now });
+    });
+    await again();
+    expect(await action()).toMatchObject({ status: "underway" });
+    await s.t.run((ctx) => ctx.db.patch(refundId, { status: "failed", problem: "Stripe didn't refund it: insufficient funds." }));
+    await again();
+    expect(await action()).toMatchObject({ status: "underway", actualCostCents: null });
+    await s.t.run((ctx) => ctx.db.patch(refundId, { status: "succeeded", settledAt: Date.now() }));
+    await again();
+    expect(await action()).toMatchObject({ status: "done", handoff: { status: "returned" }, actualCostCents: 16000 });
+  });
+
+  it("closes a card form that asks for the old amount when the Owner approves a credit, as Revenue does", async () => {
+    const stripe = fakeStripe();
+    setStripeTransportForTests(stripe.fetch);
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+    try {
+      const s = await retentionSetup();
+      const jobId = await s.completed({ scope: SCOPE, checklist: CHECKLIST });
+      const caseId = await report(s, jobId, "The shower was missed.");
+      const invoiceId = await openInvoice(s, 16000, { jobId });
+      await s.t.run((ctx) => ctx.db.patch(invoiceId, { lines: [{ id: "line-1", kind: "service", description: "Home cleaning", quantity: 1, unitCents: 16000, amountCents: 16000, taxable: false }] }));
+      // The customer has the card form open for the whole $160.
+      const form = (await (await stripe.fetch("https://api.stripe.com/v1/payment_intents", { method: "POST", headers: { "Stripe-Account": "acct_1" }, body: "amount=16000&currency=usd" })).json()) as { id: string };
+      const paymentId = await s.t.run(async (ctx) => ctx.db.insert("payments", { companyId: s.companyId, invoiceId, customerId: s.place.customerId, amountCents: 16000, method: "card", source: "stripe", status: "awaiting_customer", clientKey: "open-form-0001", stripe: { accountId: "acct_1", livemode: false, createTries: 1, paymentIntentId: form.id }, refundedCents: 0, createdAt: Date.now(), updatedAt: Date.now() }));
+      await s.as.mutation(api.retentionAgent.proposeRemedy, { companyId: s.companyId, caseId, kind: "credit", reason: "The shower was missed.", amountCents: 6000, invoiceId });
+      for (const approval of await s.pending()) await s.approve(approval._id);
+      await flush(s.t);
+      expect((await s.t.run((ctx) => ctx.db.get(invoiceId)))!.totals).toMatchObject({ creditedCents: 6000, balanceCents: 10000 });
+      // It can't be paid any more: they start again on the same link, for the $100 that is owed.
+      expect(stripe.state.intents.get(form.id)!.status).toBe("canceled");
+      expect((await s.t.run((ctx) => ctx.db.get(paymentId)))!.status).toBe("canceled");
+    } finally {
+      setStripeTransportForTests(null);
+      vi.unstubAllEnvs();
+    }
   });
 
   it("pauses service without pausing billing, says so before and after, and raises what is still due", async () => {

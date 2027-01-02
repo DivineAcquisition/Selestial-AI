@@ -46,11 +46,19 @@ export type Review = {
   urgent?: boolean;
   /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
   ownerOnly?: boolean;
+  /** Everything the person approves, word for word (an email as it will go), up to WHOLE_CHARS. Shown under the summary, never cut. */
+  whole?: string;
   /**
-   * What the preview a person approves is bound to (a Company Chat preview's bindsTo). Kept with the proposal; when
-   * the approval is carried out the review runs again, and if this changed, nothing is done.
+   * What the preview a person approves is bound to: a Company Chat preview's bindsTo, or what the summary says and the
+   * words rest on (the visit's time and pay, the quote's price, the conversation as it stood). Kept with the proposal;
+   * when the approval is carried out the review runs again, and if this changed, nothing is done.
    */
   bindsTo?: string;
+  /**
+   * The input as it is approved, when the model named records by a filter ("every one older than 30 days"): the same
+   * call naming exactly the records the summary counts, so a record that arrives later is never part of the approval.
+   */
+  frozen?: Record<string, unknown>;
   /**
    * `propose` is set only because nobody asked for this in chat (use_app_action), so an Owner's standing grant for this
    * exact Selestial action may cover it (lib/controls/grants.ts). Never set for any other reason to ask.
@@ -80,7 +88,17 @@ export type Display =
     }
   | { kind: "images"; title?: string; storageIds: Id<"_storage">[] }
   /** A configuration plan (lib/plans): the card opens the plan panel, where the person reviews and approves it. */
-  | { kind: "plan"; planId: Id<"configurationPlans"> };
+  | { kind: "plan"; planId: Id<"configurationPlans"> }
+  /** Shared work with other agents (agents/collab): the card reads it live, for whoever may see it. */
+  | { kind: "collab"; conversationId: Id<"agentConversations"> };
+
+/** The longest preview kept whole on an approval. A longer one is refused before it is asked, never cut. */
+export const WHOLE_CHARS = 6000;
+/** How an approval that carries its whole preview begins. */
+const WHOLE_LEAD = "Exactly this, once:\n\n";
+/** What an approval's `authorizes` says for a review, and the whole preview read back from it. */
+export const authorizesFor = (review: Pick<Review, "summary" | "whole">, lead = "Exactly this, once: "): string => (review.whole ? `${WHOLE_LEAD}${review.whole}` : `${lead}${review.summary}`.slice(0, 2000));
+export const wholeOf = (authorizes: string | undefined): string | null => (authorizes?.startsWith(WHOLE_LEAD) ? authorizes.slice(WHOLE_LEAD.length) : null);
 
 /** The most pictures one tool result shows the model. */
 export const MAX_TOOL_IMAGES = 10;
@@ -112,6 +130,8 @@ export type AgentTool = {
    */
   actions?: readonly string[];
   integration?: IntegrationId;
+  /** Offered, and usable, only while agents may work together for the company (agents/collab/settings.ts). */
+  together?: true;
   /** Hidden from the model unless this returns true (an integration not connected, a feature off). */
   available?: (ctx: MutationCtx, company: Doc<"companies">) => Promise<boolean>;
   review?: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<Review>;

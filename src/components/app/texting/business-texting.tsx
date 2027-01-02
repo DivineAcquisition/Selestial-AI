@@ -26,7 +26,7 @@ import { formatPhone } from "./context";
 type Overview = (typeof api.businessTexting.overview)["_returnType"];
 
 const TONE: Record<Overview["tone"], "success" | "warning" | "info" | "error" | "outline"> = { good: "success", warning: "warning", bad: "error", progress: "info", neutral: "outline" };
-const VIA: Record<Overview["routes"][number]["via"], string> = { selestial: "Your Selestial number", quo: "Your Quo number", none: "Not available yet" };
+const VIA: Record<Overview["routes"][number]["via"], string> = { selestial: "Your Selestial number", quo: "Your Quo number", highlevel: "Your HighLevel number", none: "Not available yet" };
 
 function Week({ week }: { week: Overview["week"] }) {
   const rows = [
@@ -79,6 +79,7 @@ export function BusinessTexting() {
             <p className="text-sm text-strong">{view.number ? `Texts go out from ${formatPhone(view.number)}${view.senderName ? ` as ${view.senderName}` : ""}.` : view.about}</p>
             {view.number ? <p className="text-sm text-muted-foreground">{view.about}</p> : view.step ? <p className="text-sm text-muted-foreground">{view.step}</p> : null}
             {view.provider.quo ? <p className="text-xs text-muted-foreground">Quo numbers connected: {view.provider.quo.numbers.map(formatPhone).join(", ")}{view.provider.quo.forNew ? ", used for new conversations" : ""}.</p> : null}
+            {view.provider.highlevel ? <p className="text-xs text-muted-foreground">New conversations go through HighLevel{view.provider.highlevel.number ? `, from ${formatPhone(view.provider.highlevel.number)}` : ""}. HighLevel bills those texts.</p> : null}
           </div>
         </div>
 
@@ -177,7 +178,7 @@ export function BusinessTexting() {
         {!view.provider.quo && view.state !== "ready" ? (
           <p className="text-xs text-muted-foreground">
             Already text from Quo (formerly OpenPhone)?{" "}
-            <Link href="/app/settings/integrations/quo" className="font-medium text-strong underline-offset-2 hover:underline">
+            <Link href="/app/settings/connected-apps/quo" className="font-medium text-strong underline-offset-2 hover:underline">
               Connect your Quo account instead
             </Link>
             .

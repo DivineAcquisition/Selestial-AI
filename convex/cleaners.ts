@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { cleanerNumberChanged } from "./lib/dispatch/numberChange";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { cleanerStatusValidator } from "./lib/statuses";
@@ -22,13 +23,16 @@ function withoutPay(cleaner: Doc<"cleaners">): Doc<"cleaners"> {
   return rest;
 }
 
+/** The most cleaners `cleaners.list` returns for one status. A larger team uses the Cleaners directory. */
+export const LIST_CAP = 1000;
+
 export const list = companyQuery({
   args: { status: v.optional(cleanerStatusValidator) },
   handler: async (ctx, args) => {
     const rows = await ctx.db
       .query("cleaners")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "ready"))
-      .take(200);
+      .take(LIST_CAP);
     return ctx.role === "owner" ? rows : rows.map(withoutPay);
   },
 });
@@ -88,6 +92,7 @@ export const update = managerMutation({
       ...(args.skills !== undefined ? { skills: tags(args.skills, "Skills") } : {}),
       ...(args.serviceAreas !== undefined ? { serviceAreas: tags(args.serviceAreas, "Service areas", 200).map((code) => code.toUpperCase()) } : {}),
     });
+    if (args.phone !== undefined) await cleanerNumberChanged(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, name: cleaner.name, before: cleaner.phone, after: optionalText(args.phone, "Phone", 40), actor: byMember(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.updated", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return null;
   },

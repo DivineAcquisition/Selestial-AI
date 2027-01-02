@@ -13,6 +13,8 @@ One codebase, one Vercel project and one backend serve all three. Moving the scr
 ## What is where
 
 - **Addresses:** each HQ section has its own top-level path. Sales is `/sales` (`src/app/(product)/sales`).
+  Release notes is `/releases` (`src/app/(product)/releases`): product news about shipped changes, its approvals and its emails
+  ([runbook](../releases/00-runbook.md)). It has capabilities of its own, `releases.edit` and `releases.approve`, so the Growth role doesn't see it.
 - **Navigation:** `src/components/hq/nav.ts` draws the sidebar and the jump menu (⌘K).
 - **Shell:** `src/components/hq/shell.tsx`, in Violet Glass (`docs/design-system/04-violet-glass.md`), light and dark.
 - **Screens:** `src/components/hq/sales/*`. What each does: [Growth](../growth/00-architecture.md),

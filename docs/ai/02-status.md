@@ -34,6 +34,13 @@ Four levels, used strictly:
    `claude-haiku-5-5`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `text-embedding-3-small`,
    `gemini-3.8-flash` and `gemini-omni-1.2-flash`. The OpenAI image models need the organization's
    verification for image generation, where OpenAI requires it.
+   **When a provider refuses:** the backend logs say why, as `AI provider refused a request: openai 429
+   credit_balance_exhausted (provider_account)`. `provider_account` means the account is out of credit or over
+   a limit: fix it in the provider's billing settings. `rate_limited` is real traffic, and image requests wait
+   up to a minute for it by themselves.
+   **Staff are alerted** when OpenAI refuses for the account (`ai_account_exhausted`, Staff › Operations): from
+   a customer's refused request, or an hourly one-word check on production. OpenAI offers no balance to read, so
+   this says it ran out, not that it is about to. It clears by itself once a request goes through.
 3. **Data terms.** Confirm that each provider's data-retention terms suit company photos and documents.
    Opus 5.5 and Fable-class models need 30-day retention, not zero data retention.
 4. **Run the evaluation.** Run `AI_EVAL=1 npx vitest run convex/ai.eval.test.ts` with keys. Then review

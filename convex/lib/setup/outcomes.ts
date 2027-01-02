@@ -73,7 +73,7 @@ export const OUTCOMES: Record<OutcomeId, OutcomeInfo> = {
     title: "Find commercial clients",
     promise: "A draft commercial targeting strategy for you to confirm. Nothing is researched or sent.",
     agent: "prospector",
-    href: "/app/agents/prospector/strategy",
+    href: "/app/agents/prospector/playbook",
   },
   care: {
     id: "care",

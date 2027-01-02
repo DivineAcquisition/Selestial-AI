@@ -63,16 +63,26 @@ export function webAddress(url: string | null | undefined): string | null {
   return /^https?:\/\/[^\s"'<>]+$/i.test(trimmed) ? trimmed : null;
 }
 
-/** A hex colour a company chose, kept only if white text on it is readable (contrast ≥ 4.5:1). */
-export function safeAccent(color: string | null | undefined): string {
-  const hex = (color ?? "").trim();
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return TOKENS.violet;
+/** How light a #RRGGBB colour is, from 0 to 1 (WCAG relative luminance). */
+function luminanceOf(hex: string): number {
   const channel = (i: number) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
-  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-  return 1.05 / (luminance + 0.05) >= 4.5 ? hex.toUpperCase() : TOKENS.violet;
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** The WCAG contrast between two #RRGGBB colours, from 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+  const [light, dark] = [luminanceOf(a), luminanceOf(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** A hex colour a company chose, kept only if white text on it is readable (contrast ≥ 4.5:1). */
+export function safeAccent(color: string | null | undefined): string {
+  const hex = (color ?? "").trim();
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return TOKENS.violet;
+  return contrastRatio(hex, "#FFFFFF") >= 4.5 ? hex.toUpperCase() : TOKENS.violet;
 }
 
 // ── Blocks ───────────────────────────────────────────────────────────────────────────────────────
@@ -288,7 +298,20 @@ export type Identity =
    */
   | { kind: "platform"; markUrl?: string | null }
   /** A cleaning company writing to its customers, applicants or cleaners. */
-  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; viaSelestial: boolean; address?: string | null; /** The company's own help address and privacy page, when it has them. */ supportEmail?: string | null; privacyUrl?: string | null };
+  | { kind: "company"; name: string; logoUrl?: string | null; accent?: string | null; /** "powered": customer mail, with the badge under the message. "via": mail to the company's own people and applicants. "none": the company's own mailbox. */ attribution: Attribution; address?: string | null; /** The company's own help address and privacy page, when it has them. */ supportEmail?: string | null; privacyUrl?: string | null; /** How the company chose to present its email (lib/email/branding.ts). */ look?: Look | null };
+
+/** A few fixed choices, never free-form. Classic, light and left is the frame every email has without one. */
+export type Look = { layout: "classic" | "banner" | "letter"; header: "light" | "dark"; logoAlign: "left" | "center" };
+
+const PLAIN_LOOK: Look = { layout: "classic", header: "light", logoAlign: "left" };
+const lookOf = (identity: Identity): Look => (identity.kind === "company" && identity.look) || PLAIN_LOOK;
+const isPlain = (look: Look) => look.layout === "classic" && look.header === "light" && look.logoAlign === "left";
+/** The dark header. White on it, and a logo on its own white plate. */
+const DARK_HEADER = TOKENS.dark.card;
+
+export type Attribution = "powered" | "via" | "none";
+/** The whole of what a customer's email says about Selestial. One line, the same in every version of it. */
+export const POWERED_BY = "Powered by Selestial";
 
 export type Footer = {
   /** Why this person got it: "You're getting this because you're the Owner of Sparkle Cleaning." */
@@ -296,6 +319,8 @@ export type Footer = {
   preferencesUrl?: string | null;
   /** Only for email a person can opt out of. Security and account notices never carry one. */
   unsubscribeUrl?: string | null;
+  /** Selestial's postal address, on its own promotional email (product news), as US law asks of commercial mail. */
+  postalAddress?: string | null;
 };
 
 function header(identity: Identity): Block {
@@ -311,10 +336,17 @@ function header(identity: Identity): Block {
   }
   const logo = webAddress(identity.logoUrl);
   const name = escapeHtml(oneLine(identity.name));
+  const look = lookOf(identity);
+  const dark = look.header === "dark";
+  const center = look.logoAlign === "center";
+  const ink = dark ? "#FFFFFF" : null;
+  // With images off, the alt text is the company's name.
+  const mark = logo
+    ? `<img src="${escapeHtml(logo)}" height="40" alt="${name}" style="display:${center ? "inline-block" : "block"};height:40px;max-width:200px;border:0;font-family:${FONT};font-size:18px;font-weight:700;color:${TOKENS.text};">`
+    : `<span style="font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;color:${ink ?? (safeAccent(identity.accent) === TOKENS.violet ? TOKENS.text : safeAccent(identity.accent))};"${dark ? "" : ' class="sx-text"'}>${name}</span>`;
   return {
-    html: logo
-      ? `<img src="${escapeHtml(logo)}" height="40" alt="${name}" style="display:block;height:40px;max-width:200px;border:0;font-family:${FONT};font-size:18px;font-weight:700;color:${TOKENS.text};">`
-      : `<span style="font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;color:${safeAccent(identity.accent) === TOKENS.violet ? TOKENS.text : safeAccent(identity.accent)};" class="sx-text">${name}</span>`,
+    // A logo on the dark header sits on a white plate, so a dark logo never disappears into it.
+    html: logo && dark ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""}><tr><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:8px;padding:6px 10px;">${mark}</td></tr></table>` : mark,
     text: oneLine(identity.name),
   };
 }
@@ -334,15 +366,24 @@ function footerParts(identity: Identity, f: Footer): { reason: string; help: str
     reason: oneLine(f.reason),
     help: platform ? PLATFORM_HELP : support && /^[^\s@<>"]+@[^\s@<>"]+$/.test(support) ? `Questions? Contact ${support}.` : null,
     links: candidates.filter((c): c is { label: string; url: string } => c.url !== null),
-    sender: platform ? platformSenderLine() : `${oneLine(identity.name)}${identity.viaSelestial ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
+    sender: platform ? `${platformSenderLine()}${f.postalAddress ? ` · ${oneLine(f.postalAddress)}` : ""}` : `${oneLine(identity.name)}${identity.attribution === "via" ? " · sent via Selestial" : ""}${identity.address ? ` · ${oneLine(identity.address)}` : ""}`,
   };
 }
 
 /** The footer as plain text, for a message that goes without the frame (a company's own Gmail or HighLevel). */
 export function footerText(identity: Identity, f: Footer): string {
   const { reason, help, links, sender } = footerParts(identity, f);
-  return [reason, help, ...links.map((l) => `${l.label}: ${l.url}`), sender].filter(Boolean).join("\n");
+  return [...(powered(identity) ? [POWERED_BY, ""] : []), ...[reason, help, ...links.map((l) => `${l.label}: ${l.url}`), sender].filter(Boolean)].join("\n");
 }
+
+const powered = (identity: Identity) => identity.kind === "company" && identity.attribution === "powered";
+
+/**
+ * The attribution under a customer's email: words in a small outlined label, never an image and never a link, so it reads
+ * the same with pictures off and is not taken for something to press.
+ */
+const badge = () =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;"><tr><td style="border:1px solid ${TOKENS.border};border-radius:999px;padding:4px 11px;font-family:${FONT};font-size:12px;line-height:16px;color:${TOKENS.secondary};" class="sx-panel sx-sub">${POWERED_BY}</td></tr></table>`;
 
 function footer(identity: Identity, f: Footer): Block {
   const { reason, help, links, sender } = footerParts(identity, f);
@@ -350,6 +391,7 @@ function footer(identity: Identity, f: Footer): Block {
   const anchors = links.map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" style="color:${TOKENS.secondary};text-decoration:underline;" class="sx-sub">${l.label}</a>`);
   return {
     html: [
+      powered(identity) ? badge() : "",
       `<p style="margin:0;${style}" class="sx-sub">${escapeHtml(reason)}</p>`,
       help ? `<p style="margin:6px 0 0;${style}" class="sx-sub">${escapeHtml(help)}</p>` : "",
       anchors.length ? `<p style="margin:8px 0 0;${style}" class="sx-sub">${anchors.join(" &nbsp;·&nbsp; ")}</p>` : "",
@@ -386,6 +428,30 @@ const DARK_CSS = `
   .sx-pad{padding:24px 20px!important;}
   .sx-outer{padding:16px 10px!important;}
 }`;
+const BAND_CSS = `
+@media only screen and (max-width:620px){.sx-band{padding:16px 20px!important;}}`;
+
+/** The header and the card in a look the company chose. The plain look never comes here: it is the frame in renderEmail. */
+function styledFrame(look: Look, head: string, content: string): string {
+  const dark = look.header === "dark";
+  const align = `align="${look.logoAlign}"`;
+  const gap = (px: number) => `<tr><td style="height:${px}px;line-height:${px}px;font-size:0;">&nbsp;</td></tr>`;
+  const block = (radius: number, padding: string) => `<tr><td ${align} bgcolor="${DARK_HEADER}" style="background-color:${DARK_HEADER};border-radius:${radius}px;padding:${padding};">${head}</td></tr>`;
+  const card = (padding: string, cls: string, inner: string) => `<tr><td bgcolor="${TOKENS.card}" style="background-color:${TOKENS.card};border:1px solid ${TOKENS.border};border-radius:14px;padding:${padding};" class="${cls}">${inner}</td></tr>`;
+  const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>`;
+  if (look.layout === "banner") {
+    const band = dark
+      ? `<tr><td ${align} bgcolor="${DARK_HEADER}" style="background-color:${DARK_HEADER};border-radius:13px 13px 0 0;padding:20px 36px;" class="sx-band">${head}</td></tr>`
+      : `<tr><td ${align} style="border-bottom:1px solid ${TOKENS.border};padding:20px 36px;" class="sx-rule sx-band">${head}</td></tr>`;
+    return card("0", "sx-card", table(`${band}<tr><td style="padding:28px 36px 32px 36px;" class="sx-pad">${content}</td></tr>`));
+  }
+  if (look.layout === "letter") {
+    const top = dark ? block(10, "14px 18px") : `<tr><td ${align} style="padding:0 0 18px 0;border-bottom:1px solid ${TOKENS.border};" class="sx-rule">${head}</td></tr>`;
+    return `<tr><td style="padding:0 8px;">${table(`${top}${gap(22)}<tr><td>${content}</td></tr>`)}</td></tr>`;
+  }
+  const top = dark ? `${block(14, "16px 20px")}${gap(14)}` : `<tr><td ${align} style="padding:0 4px 18px 4px;">${head}</td></tr>`;
+  return `${top}${card("32px 36px", "sx-card sx-pad", content)}`;
+}
 
 /**
  * A whole email. `blocks` is the card's content in order; empty blocks are skipped. The plain-text
@@ -394,12 +460,19 @@ const DARK_CSS = `
 export function renderEmail(input: { identity: Identity; preheader: string; blocks: Block[]; footer: Footer; lang?: string; surface?: "tinted" | "white" }): { html: string; text: string } {
   // "white": one white page with no card around the words, for a plain appointment notice.
   const white = input.surface === "white";
-  const page = white ? TOKENS.card : TOKENS.page;
+  const look = lookOf(input.identity);
+  const page = white || look.layout === "letter" ? TOKENS.card : TOKENS.page;
   const head = header(input.identity);
   const foot = footer(input.identity, input.footer);
   const blocks = input.blocks.filter((b) => b.html);
   const body = blocks.map((b, i) => `${i ? spacer(20) : ""}<tr><td>${b.html}</td></tr>`).join("");
   const preheader = escapeHtml(oneLine(input.preheader));
+  const frame = isPlain(look)
+    ? `<tr><td style="padding:0 4px 18px 4px;">${head.html}</td></tr>
+      <tr><td bgcolor="${TOKENS.card}" style="background-color:${TOKENS.card};${white ? "padding:8px 4px 24px 4px;" : `border:1px solid ${TOKENS.border};border-radius:14px;padding:32px 36px;`}" class="${white ? "sx-card" : "sx-card sx-pad"}">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${body}</table>
+      </td></tr>`
+    : styledFrame(look, head.html, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${body}</table>`);
   const html = `<!doctype html>
 <html lang="${input.lang ?? "en"}" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -410,7 +483,7 @@ export function renderEmail(input: { identity: Identity; preheader: string; bloc
 <meta name="supported-color-schemes" content="light dark">
 <title>${preheader}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
-<style>${DARK_CSS}</style>
+<style>${DARK_CSS}${look.layout === "banner" ? BAND_CSS : ""}</style>
 </head>
 <body style="margin:0;padding:0;background-color:${page};" class="sx-page">
 <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:${TOKENS.secondary};">${preheader}${"&#8199;&#65279;&#847; ".repeat(40)}</div>
@@ -418,10 +491,7 @@ export function renderEmail(input: { identity: Identity; preheader: string; bloc
   <tr><td align="center" style="padding:32px 16px;" class="sx-outer">
     <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
-      <tr><td style="padding:0 4px 18px 4px;">${head.html}</td></tr>
-      <tr><td bgcolor="${TOKENS.card}" style="background-color:${TOKENS.card};${white ? "padding:8px 4px 24px 4px;" : `border:1px solid ${TOKENS.border};border-radius:14px;padding:32px 36px;`}" class="${white ? "sx-card" : "sx-card sx-pad"}">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${body}</table>
-      </td></tr>
+      ${frame}
       <tr><td style="padding:20px 8px 0 8px;">${foot.html}</td></tr>
     </table>
     <!--[if mso]></td></tr></table><![endif]-->

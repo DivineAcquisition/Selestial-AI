@@ -1,11 +1,13 @@
 # One answer first
 
+> The owner asked for [White Glass](11-white-glass.md) everywhere on January 1, 2027, so the violet panel and the 48px headline are gone. What a page
+> says first, and what a door says, stay as below.
+
 For a page with a lot in it. `src/components/app/one-answer.tsx`.
 
 - **Headline**: the page's answer in a short sentence, with the place's name above it. Work it out from the record; never a
   slogan. "2 are waiting on you." not "Onboarding".
-- **VioletPanel**: the one thing to act on. One per page. It is violet in both themes and dark enough for white text; put
-  `onViolet` for the main press and `onVioletQuiet` for the second.
+- **The one thing to act on**: a `Glass` box with the violet outline (`trace`) and the page's one filled button.
 - **Door**: a way in to one part. It says what is behind it right now ("6 of 7 done"), and shows a flag only when something
   there needs a person. A door is a link when the part has an address.
 
@@ -39,6 +41,15 @@ and leave everything behind a door unreadable. A press that saves, sends or star
   what is on the page as it opens; what a press opens is checked by `tests/interaction` and the agents' own checks.
 - `convex/redesignedPages.test.ts` checks what the pages' actions save, for the ones no other test runs.
 - A new page: look first for the page it would be a view of. Two pages never show the same thing.
+
+## Small pages
+
+The owner's correction of December 27, 2026: banners and choices had grown too big. On a working page the headline is 24px, not 48px; the
+one thing to act on is a line of about 57px or a lit button in its row, never a tall panel with a picture; a choice is a 32px pill;
+other parts are small links, not door cards. The pieces are in `src/components/app/small-page.tsx` (the headline and the small links) and
+`src/components/app/screens/retention/rows.tsx` (rows), and Retention
+(`docs/retention/02-pages.md`) is the first agent made of them. A page already built with `Door` keeps them until the
+owner asks.
 
 ## Choices
 

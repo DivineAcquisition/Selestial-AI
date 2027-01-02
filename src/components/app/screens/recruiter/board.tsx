@@ -22,7 +22,7 @@ import { CLOSURE_WORDS, SOURCE_WORDS, STAGE_WORDS, WhoActs, type ApplicationRow 
 
 type Pending = { row: ApplicationRow; to: ColumnId };
 
-export function PipelineBoard({ rows, openId, onOpen, canMove }: { rows: ApplicationRow[]; openId: string | null; onOpen: (id: ApplicationRow["applicationId"]) => void; canMove: boolean }) {
+export function PipelineBoard({ rows, openId, onOpen, canMove, totals, exact = true }: { rows: ApplicationRow[]; openId: string | null; onOpen: (id: ApplicationRow["applicationId"]) => void; canMove: boolean; /** Everyone in each column, when `rows` holds only the newest of them. */ totals?: Record<string, number>; exact?: boolean }) {
   const [dragging, setDragging] = useState<ApplicationRow | null>(null);
   const [over, setOver] = useState<ColumnId | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -65,9 +65,10 @@ export function PipelineBoard({ rows, openId, onOpen, canMove }: { rows: Applica
               className={cn("flex w-64 shrink-0 flex-col gap-2 rounded-2xl border p-2.5 transition-colors", over === column.id ? "border-brand-500 bg-brand-500/5" : dragging && allowed ? "border-dashed border-brand-500/50 bg-muted/30" : dragging ? "border-border bg-muted/10 opacity-60" : "border-border bg-muted/30")}
             >
               <h2 id={`column-${column.id}`} className="flex items-center justify-between px-1 text-sm font-semibold text-strong">
-                {column.label} <span className="text-xs font-normal tabular-nums text-muted-foreground">{cards.length}</span>
+                {column.label} <span className="text-xs font-normal tabular-nums text-muted-foreground">{(totals?.[column.id] ?? cards.length).toLocaleString("en-US")}{exact ? "" : "+"}</span>
               </h2>
               {cards.length === 0 ? <p className="px-1 py-4 text-center text-xs text-muted-foreground">{dragging && allowed ? "Drop here" : "Nobody here"}</p> : null}
+              {totals && totals[column.id] > cards.length && cards.length ? <p className="px-1 text-xs text-muted-foreground">The newest {cards.length}. The list has everyone.</p> : null}
               {cards.map((row) => (
                 <Card key={row.applicationId} row={row} active={openId === row.applicationId} canMove={canMove} dragging={dragging?.applicationId === row.applicationId} onOpen={() => onOpen(row.applicationId)} onDragStart={() => setDragging(row)} onDragEnd={() => { setDragging(null); setOver(null); }} onMove={(to) => setPending({ row, to })} />
               ))}
@@ -113,7 +114,7 @@ function Card({ row, active, canMove, dragging, onOpen, onDragStart, onDragEnd, 
       }}
       onDragEnd={onDragEnd}
       data-testid={`card-${row.applicationId}`}
-      className={cn("grid gap-1.5 rounded-xl border bg-card p-3 text-sm shadow-xs", active ? "border-brand-500" : "border-border", dragging ? "opacity-50" : "", movable ? "cursor-grab active:cursor-grabbing" : "")}
+      className={cn("grid gap-1.5 rounded-xl white-box p-3 text-sm", active ? "border-brand-500" : "", dragging ? "opacity-50" : "", movable ? "cursor-grab active:cursor-grabbing" : "")}
     >
       <button type="button" onClick={onOpen} className="grid gap-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         <span className="flex items-start justify-between gap-2">

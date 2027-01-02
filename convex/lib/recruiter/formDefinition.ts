@@ -25,7 +25,7 @@ export const FORM_VERSION = 1;
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
-export const FIELD_KINDS = ["text", "long_text", "email", "phone", "number", "yes_no", "choice", "multi", "date", "address", "file", "consent", "statement"] as const;
+export const FIELD_KINDS = ["text", "long_text", "email", "phone", "number", "yes_no", "choice", "multi", "date", "hours", "address", "file", "consent", "statement"] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 export const fieldKindValidator = literals(FIELD_KINDS);
 
@@ -39,13 +39,14 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   choice: "One choice",
   multi: "Several choices",
   date: "Date",
+  hours: "Days and hours",
   address: "Home address",
   file: "File upload",
   consent: "Agreement checkbox",
   statement: "Text only (no answer)",
 };
 
-/** Kinds a company can add as its own question. Email, phone and address are standard fields only. */
+/** Kinds a company can add as its own question. Email, phone, address and days with hours are standard fields only. */
 export const CUSTOM_KINDS: readonly FieldKind[] = ["text", "long_text", "number", "yes_no", "choice", "multi", "date", "file", "consent", "statement"];
 
 export const DISPLAYS = ["one_at_a_time", "sections"] as const;
@@ -65,7 +66,10 @@ export const OVER_18_WORDING = "Are you 18 or older?";
 type Builtin = {
   kind: FieldKind;
   label: string;
+  /** Read by applicants, under the question. */
   help?: string;
+  /** Read by the Owner in the form builder. Never shown to an applicant. */
+  note?: string;
   /** required: always required. wording: the label and choices cannot change. */
   locked?: readonly ("required" | "wording")[];
   options?: readonly string[];
@@ -81,20 +85,25 @@ export const BUILTINS: Record<string, Builtin> = {
   fullName: { name: "Full name", kind: "text", label: "Full name", locked: ["required"] },
   email: { name: "Email", kind: "email", label: "Email address", locked: ["required"] },
   phone: { name: "Phone", kind: "phone", label: "Phone number" },
-  smsConsent: { name: "Permission to text", kind: "consent", label: "Permission to text", locked: ["wording"], help: "The wording is set by what phone carriers require, with your company's name." },
+  smsConsent: { name: "Permission to text", kind: "consent", label: "Permission to text", locked: ["wording"], note: "The wording is set by what phone carriers require, with your company's name." },
   city: { name: "City or area", kind: "text", label: "City or area you live in", help: "A general area is enough. We do not need your street address." },
   address: { name: "Home address", kind: "address", label: "Where do you live?" },
   experienceYears: { name: "Years of experience", kind: "number", label: "Years of paid cleaning experience" },
   experienceSummary: { name: "Experience in their words", kind: "long_text", label: "Tell us about your relevant experience" },
   availableDays: { name: "Days available", kind: "multi", label: "Days you can usually work", options: WEEKDAYS, locked: ["wording"] },
+  availableHours: { name: "Days and hours", kind: "hours", label: "Which days and hours can you usually work?", help: "Add each day you can work, with the earliest you can start and the latest you must finish.", note: "The only question screening can check hours from. Days alone never say which hours." },
   hoursPerWeek: { name: "Hours per week", kind: "number", label: "Hours you want to work in a week" },
+  jobsPerWeek: { name: "Jobs per week", kind: "number", label: "How many jobs could you take in a usual week?" },
   earliestStart: { name: "Earliest start", kind: "text", label: "When could you start?" },
-  serviceAreas: { name: "Areas they can work in", kind: "multi", label: "Areas you can work in", help: "The choices are the role's coverage areas. Shown only for a role that has them.", locked: ["wording"] },
-  workAuthorized: { name: "Work authorization", kind: "yes_no", label: WORK_AUTHORIZED_WORDING, locked: ["wording"], help: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
-  over18: { name: "18 or older", kind: "yes_no", label: OVER_18_WORDING, locked: ["wording"], help: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
+  serviceAreas: { name: "Areas they can work in", kind: "multi", label: "Areas you can work in", note: "The choices are the role's coverage areas. Shown only for a role that has them.", locked: ["wording"] },
+  workAuthorized: { name: "Work authorization", kind: "yes_no", label: WORK_AUTHORIZED_WORDING, locked: ["wording"], note: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
+  over18: { name: "18 or older", kind: "yes_no", label: OVER_18_WORDING, locked: ["wording"], note: "Fixed wording. Have your counsel confirm how and when you ask this in your state." },
   resume: { name: "Resume", kind: "file", label: "Resume", help: "PDF, Word, plain text, JPG or PNG, up to 10 MB." },
 };
 export const BUILTIN_KEYS = Object.keys(BUILTINS);
+/** What an applicant may read under a question. Forms saved before notes were kept apart carry an Owner's note as their help. */
+const OWNER_NOTES = new Set(Object.values(BUILTINS).flatMap((row) => (row.note ? [row.note] : [])));
+export const helpForApplicant = (help: string): string => (OWNER_NOTES.has(help) ? "" : help);
 
 /** Wording an application never asks for, in a label, help text or choice. Onboarding collects these, privately. */
 const SENSITIVE: { pattern: RegExp; about: string }[] = [
@@ -262,7 +271,7 @@ function field(input: FormField, earlier: Map<string, FormField>): FormField {
     out.showIf = { fieldId: parent.id, equals: plain(input.showIf.equals, "A condition's answer", FORM_LIMITS.option, false) };
   }
   if (input.knockout) {
-    if (kind === "statement" || kind === "file" || kind === "address" || kind === "email" || kind === "phone") throw userError(`"${label}" can't end an application by its answer.`);
+    if (kind === "statement" || kind === "file" || kind === "address" || kind === "hours" || kind === "email" || kind === "phone") throw userError(`"${label}" can't end an application by its answer.`);
     const test = input.knockout.test;
     if (test.kind === "below" && kind !== "number") throw userError(`"${label}" can only use "less than" when it asks for a number.`);
     if (test.kind === "below" && (!Number.isFinite(test.value) || test.value < 0 || test.value > 10_000)) throw userError(`"${label}" needs a minimum from 0 to 10,000.`);

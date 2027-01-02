@@ -82,7 +82,7 @@ function load(src: string): Promise<void> {
  * The chooser's tabs. Folders are listed with a Docs view narrowed to the folder type, opened at My Drive so the
  * Owner can walk into sub-folders: Google's own FOLDERS view lists only a flat set and often shows nothing. Then the
  * shared drives and what was shared with them, where a company's folders usually live. `spreadsheets`: only Google
- * Sheets are listed (Settings › Integrations › Google Sheets).
+ * Sheets are listed (Settings › Connected apps › Google Sheets).
  */
 export function pickerViews(picker: any, options: { folders: boolean; spreadsheets?: boolean; fileIds?: string[] }): any[] {
   const base = () => {
@@ -104,7 +104,7 @@ export function pickerViews(picker: any, options: { folders: boolean; spreadshee
 
 const FOLDER_TYPE = "application/vnd.google-apps.folder";
 
-/** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Integrations › Google Sheets). */
+/** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Connected apps › Google Sheets). */
 export async function pickFromDrive(options: { folders: boolean; spreadsheets?: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
   const config = pickerConfig();
   if (!config) throw new InputNotice("Choosing files from Google Drive is still being set up by Selestial’s team.");

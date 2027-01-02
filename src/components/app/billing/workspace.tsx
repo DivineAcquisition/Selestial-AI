@@ -107,7 +107,7 @@ function Outstanding({ overview, onPaid }: { overview: Overview; onPaid: () => v
       <p className="mt-0.5 text-sm text-muted-foreground">{overview.locked ? "Your account is locked until this is paid. It reopens as soon as Stripe confirms the payment." : "A payment didn't go through. Pay it here with your card on file, or add a different card first."}</p>
       <ul className="mt-3 grid gap-2">
         {overview.outstanding.map((row) => (
-          <li key={row.invoiceId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+          <li key={row.invoiceId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl white-box px-3 py-2 text-sm">
             <span className="text-strong">
               {row.label} · {row.number ?? "Invoice"} · {day(row.createdAt)}
             </span>
@@ -177,7 +177,7 @@ function PaymentMethods({ overview }: { overview: Overview }) {
         {overview.methods.map((method) => {
           const expiry = expiryWords(method, now);
           return (
-            <li key={method.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+            <li key={method.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl white-box px-3 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 <span aria-hidden className="grid h-8 w-12 shrink-0 place-items-center rounded-md border border-border bg-muted text-2xs font-semibold text-strong">
                   {method.kind === "card" ? (BRANDS[method.brand] ?? method.brand).slice(0, 4) : method.kind === "link" ? "Link" : "Bank"}

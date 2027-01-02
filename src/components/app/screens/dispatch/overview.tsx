@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { ReadinessPanel } from "./readiness";
+import { Guard, Unavailable } from "@/components/app/settings/guard";
 import { GroupBadge, Incomplete, Staffing, type JobRow } from "./shared";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -178,7 +180,7 @@ export function DispatchOverviewScreen() {
                   disabled={!some}
                   onClick={() => setShown(on ? null : count.id)}
                   className={cn(
-                    "rounded-2xl border bg-card px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500",
+                    "rounded-2xl white-box px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500",
                     on ? "border-brand-500/60" : "border-border",
                     some ? "hover:border-brand-500/50" : "cursor-default",
                   )}
@@ -217,6 +219,7 @@ export function DispatchOverviewScreen() {
             </Panel>
           ) : null}
         </section>
+          {today ? <Guard fallback={() => <Unavailable what="Ready for the next two weeks" />}><ReadinessPanel from={today} /></Guard> : null}
           <Panel title={`Tasks with Dispatch · ${withDispatch.length}`}>
             <TaskList list={withDispatch} empty={overview.paused ? "Dispatch is paused and is working on nothing." : "Dispatch has no open task of its own."} now={now} timezone={timezone} onOpen={(taskId) => open({ kind: "task", id: taskId })} />
           </Panel>

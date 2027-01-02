@@ -25,7 +25,8 @@ const HOLDS: Readonly<Record<string, string>> = {
   import: "Bring your clients and work in",
   agents: "What needs your yes first",
   messaging: "Sender, texting, quiet hours",
-  integrations: "Google, Gmail and your other tools",
+  "connected-apps": "Google, Gmail and your other tools",
+  "email-branding": "Your logo and colors on email",
   "company-messages": "Every email sent for you",
   developers: "API keys and webhooks",
   assistants: "Use Claude with your records",
@@ -92,12 +93,12 @@ export function setupStatus(input: { role: SettingsRole; configured: boolean | u
 
   rows.push(
     appIssues === undefined
-      ? { section: "integrations", state: "checking", words: "Checking your connections…" }
+      ? { section: "connected-apps", state: "checking", words: "Checking your connections…" }
       : appIssues === null
-        ? { section: "integrations", state: "none", words: "The apps Selestial works with for you." }
+        ? { section: "connected-apps", state: "none", words: "The apps Selestial works with for you." }
         : appIssues > 0
-          ? { section: "integrations", state: "attention", words: `${appIssues} connection${appIssues === 1 ? " needs" : "s need"} attention.` }
-          : { section: "integrations", state: "ready", words: "No connection problems." },
+          ? { section: "connected-apps", state: "attention", words: `${appIssues} connection${appIssues === 1 ? " needs" : "s need"} attention.` }
+          : { section: "connected-apps", state: "ready", words: "No connection problems." },
   );
 
   const terms = op("agreements");

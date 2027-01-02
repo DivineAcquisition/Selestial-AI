@@ -29,8 +29,7 @@ export function linkFor(phone: string, purpose: "offer" | "job" | "checklist" | 
 
 export const PHONES = { Lena: "+15550101010", Rosa: "+15550102020", Mia: "+15550103030", Noor: "+15550104040" } as const;
 
-export async function setup(names: (keyof typeof PHONES)[] = ["Lena", "Rosa"], phones: Partial<Record<keyof typeof PHONES, string | null>> = {}) {
-  const t = start();
+export async function setup(names: (keyof typeof PHONES)[] = ["Lena", "Rosa"], phones: Partial<Record<keyof typeof PHONES, string | null>> = {}, t: T = start()) {
   const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
   // Texting is set up and approved, and every cleaner made by dispatchCleaner agreed to work texts.
   const smsNumber = await readyMessaging(t, companyId, "Alpha Cleaning");

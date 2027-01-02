@@ -60,6 +60,17 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   inspect_application: { working: "Recruiter is reading the application", done: "Recruiter read the application" },
   request_application_invitation: { working: "Recruiter is routing the invitation", done: "Invitation" },
   prepare_hiring_offer: { working: "Recruiter is drafting the offer", done: "Hiring offer drafted" },
+  find_applicants: { working: "Recruiter is looking through applicants", done: "Looked through applicants" },
+  save_applicant_list: { working: "Saving the list", done: "Applicant list" },
+  explain_role_match: { working: "Recruiter is reading the screening result", done: "Read the screening result" },
+  read_screening: { working: "Reading the role's screening", done: "Read the role's screening" },
+  draft_screening: { working: "Recruiter is drafting the screening", done: "Screening drafted" },
+  preview_screening_change: { working: "Checking who the change would affect", done: "Checked the change" },
+  change_screening: { working: "Changing the draft", done: "Screening draft changed" },
+  application_drop_off: { working: "Checking where people stop", done: "Checked where people stop" },
+  ask_for_missing_answers: { working: "Recruiter is preparing the questions", done: "Missing answers" },
+  read_hiring_path: { working: "Reading the role's hiring path", done: "Read the hiring path" },
+  shifts_needing_people: { working: "Checking which shifts need people", done: "Checked the shifts" },
   create_hiring_need: { working: "Preparing a hiring need", done: "Hiring need" },
   create_task: { working: "Creating a task", done: "Task" },
   save_draft: { working: "Writing the draft", done: "Draft saved" },
@@ -70,6 +81,11 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   send_customer_message: { working: "Checking customer messaging", done: "Customer message" },
   update_price_book: { working: "Checking the price book", done: "Live price change" },
   launch_campaign: { working: "Checking how launching works", done: "Campaign launch" },
+  prepare_ad_launch: { working: "Marketing is planning the ads", done: "Ads planned" },
+  revise_ad_launch: { working: "Changing the plan", done: "Plan changed" },
+  ad_launch_status: { working: "Checking the ads", done: "Checked the ads" },
+  send_ad_launch_to_owner: { working: "Sending it to the Owner", done: "Sent to the Owner" },
+  stop_ad_launch: { working: "Stopping the ads", done: "Ads stopped" },
   marketing_overview: { working: "Marketing is reading your records", done: "Marketing overview" },
   marketing_campaign: { working: "Reading the campaign", done: "Campaign" },
   start_marketing_campaign: { working: "Starting a campaign", done: "Campaign started" },
@@ -93,6 +109,9 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   prospector_adjust_strategy: { working: "Preparing a strategy change", done: "Changed the strategy" },
   team_status: { working: "Checking on your agents", done: "Checked on your agents" },
   hand_to_agent: { working: "Handing this to an agent", done: "Handed to an agent" },
+  ask_team: { working: "Asking the agents", done: "Asked the agents" },
+  read_team_answer: { working: "Reading the agents' answers", done: "Read the agents' answers" },
+  read_shared_context: { working: "Reading what the agents know", done: "Read what the agents know" },
   read_agent_chat: { working: "Reading the agent's answer", done: "Read the agent's answer" },
 };
 
@@ -109,9 +128,11 @@ export const SPECIALIST_NAMES: Record<string, string> = {
   "team-coordinator": "Team Coordinator",
 };
 
-export function toolWords(tool: string, status: StepStatus): string {
-  const words = TOOL_WORDS[tool] ?? { working: "Working", done: tool.replace(/_/g, " ") };
-  return status === "running" ? words.working : words.done;
+/** What a step is called. `title` is the server's own words for it, so an action without words here never shows its inner name. */
+export function toolWords(tool: string, status: StepStatus, title?: string | null): string {
+  const words = TOOL_WORDS[tool];
+  if (words) return status === "running" ? words.working : words.done;
+  return title || (status === "running" ? "Working" : "Work in Selestial");
 }
 
 export const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -128,9 +149,9 @@ export function chatFailureWords(error: unknown): { title: string; body: string;
   const message = error instanceof Error ? error.message : String(error);
   if (NOT_DEPLOYED.test(message)) {
     return {
-      title: "Chat is not switched on for this workspace yet",
-      body: "The chat screens are here, but the server side of Company Chat has not been deployed to this workspace's backend yet. Nothing is wrong with your account, and the rest of Selestial works as usual.",
-      short: "Its server side is not deployed yet. The rest of Selestial works as usual.",
+      title: "Chat isn't ready in this workspace yet",
+      body: "Nothing is wrong with your account, and the rest of Selestial works as usual. Try again in a few minutes.",
+      short: "It isn't ready here yet. The rest of Selestial works as usual.",
     };
   }
   return { title: "Chat could not load", body: "Something went wrong while loading chat. The rest of Selestial still works. Try again in a moment.", short: "Something went wrong. Try again in a moment." };

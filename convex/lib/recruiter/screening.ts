@@ -1,7 +1,7 @@
 /**
  * Screening: each of the role's criteria against what the applicant actually answered, with the answer
- * quoted as evidence. There is no score. The result is a recommendation a person can check line by
- * line, and only a person moves the applicant forward or turns them down, with one exception the Owner
+ * quoted as evidence. There is no score here. The result is a recommendation a person can check line by
+ * line (a role's own approved points, where an Owner chose to use them, are lib/recruiter/match and decide nothing), and only a person moves the applicant forward or turns them down, with one exception the Owner
  * has to switch on: a published fixed requirement (see decisions.ts).
  *
  * Nothing here reads a name, an address, a photo or free text to guess anything about a person.
@@ -24,6 +24,8 @@ import { queueApplicantMessage } from "./outbox";
 import type { Answers, Criterion, CriterionOutcome, Fact } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { informationEmail, partsFor } from "./words";
+import { enroll } from "./match/route";
+import { screenByRules } from "./match/store";
 
 export const COLLECT = "recruiter.acknowledge_and_collect";
 
@@ -143,11 +145,19 @@ export async function runScreening(ctx: MutationCtx, applicationId: Id<"applicat
   await recordEvent(ctx, { companyId: application.companyId, type: "application.screened", actor: RECRUITER, subject: { table: "screenings", id: screeningId }, data: { applicationId, recommendation: result.recommendation } });
   const who = applicant.name ?? "An applicant";
   const dueAt = Date.now() + 2 * DAY;
+  // The role's approved rules, where it has them (lib/recruiter/match). Found and kept here; nothing is decided by it.
+  const matched = await screenByRules(ctx, applicationId, { trigger: application.stage === "application_submitted" ? "submitted" : "rescreened", actor: RECRUITER });
   const staged = await setStage(ctx, application, "screening", RECRUITER, { nextAction: { what: `Review ${who}'s screening summary and decide the next step`, by: "owner", dueAt } });
+  // An application on its role's automatic path is the path's: it offers, asks or raises its own one question, and no
+  // review is opened or fixed requirement acted on beside it (lib/recruiter/match/route.ts).
+  if (await enroll(ctx, staged, need)) {
+    await setNextAction(ctx, staged, { what: "Check it against what the role requires", by: "recruiter" });
+    return screeningId;
+  }
   await askPerson(ctx, staged, {
     what: "review",
     title: `Review ${who} for ${need.title}`,
-    question: `${result.summary.suggestedNextStep} Experience: ${result.summary.experience} Availability: ${result.summary.availability} Met: ${result.summary.met.join("; ") || "none checked"}. Concerns: ${result.summary.concerns.join("; ") || "none found"}.`,
+    question: `${matched.ok ? matched.evaluation.nextStep : result.summary.suggestedNextStep} Experience: ${result.summary.experience} Availability: ${result.summary.availability} Met: ${result.summary.met.map((row) => row.replace(/\.+$/, "")).join("; ") || "none checked"}. Concerns: ${result.summary.concerns.map((row) => row.replace(/\.+$/, "")).join("; ") || "none found"}.`,
     dueAt,
     completionCondition: "A person decided to interview, hold, offer or turn down this applicant",
   });

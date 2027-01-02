@@ -11,7 +11,7 @@ the app's own plan-to-agent mapping (`convex/lib/billing/catalog.ts`). `autumn.c
 `atmn`.
 
 Every commercial value is approved and in code: plan prices, included credits (Essentials 1,500, Operate 5,000,
-Expand 10,000, Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
+Expand 7,500, Recruiter 500) and the four credit packs. The sandbox may override included credits through the environment
 (`billing/sandbox.env.example`). A pack's price is never edited in place: a new price is a new plan id.
 
 Retired items that still exist live stay listed: `agent_team_coordinator`, and the `agent_quality` bonus on
@@ -39,14 +39,48 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
 
-## Next run (approved December 13, 2026)
-
-Catalog `2026-12-13.1` adds the `essentials` plan ($129 a month, 1,500 `selestial_credits`, Sales, Recruiter and Dispatch) and
-the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is changed or removed. The Owner approved the
-**sandbox** push on December 13; production follows only after a sandbox test checkout of Essentials passes. After production,
-staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
-
 ## Last run
+
+December 31, 2026, against live Autumn, at the Owner's request: `operate` from $299 back to $349 with `plans.update`, the price alone,
+straight after the site showed $349 (#655). It had been $299 for part of that day (#647). Updated in place, still version 2. Its 12 items and
+5,000 credits, every other plan and all eight customers' plans read the same before and after, and the drift check reported no changes.
+Nobody was on `operate` at $299.
+
+### December 30
+
+December 30, 2026, against live Autumn, at the Owner's request: `operate_early_249` created with `plans.create`, the
+early-user price of Operate at $249 a month for new companies. Same group, features and 5,000 credits as `operate_early`,
+which stays at $199 for the three companies in their free trial on it. Every other plan and every customer's plan read the
+same before and after. It had to exist before the code that sells it was released.
+
+Then, once the code was live (merged as #638), `recruiter` went from $49 to $69 with `plans.update`, its two items
+unchanged. Nobody was on `recruiter` or `recruiter_intro`, so it was updated in place (still version 1). Every other plan and
+every customer's plan read the same before and after, and the drift check reported no changes. To undo either price: set it
+back the same way and revert the code.
+
+The same day, in live Stripe, the seven products Autumn made (Launch, Operate, Operate (early-user), 185 credits, Selestial
+Credits, Messaging funds, Messaging balance) were given descriptions. Autumn doesn't send its own plan descriptions to
+Stripe, so a product it makes later (Recruiter, the $249 plan, other credit packs) needs one added after its first checkout.
+They name no price, but Launch's and Operate's name agents and credits: change them when those change.
+
+### December 28
+
+December 28, 2026, against live Autumn (catalog `2026-12-28.1`), at the Owner's request: `feature_advanced_workflows` added
+to `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), matching the app, which already gave
+Operate workflows. Each was a `catalog.update` with `versioning: "existing"` and `skip_deletions: true`, one plan at a time,
+sending the live items unchanged plus the one feature and no price. `catalog.preview_update` came first each time and showed
+one added feature, no price or allowance change, no new version and no migration. `operate_early` has two subscriptions in
+their trial; every customer's record read the same before and after. NovaraCleaning stays on `operate` version 1, which
+doesn't list the feature; the app reads its access from the plan, so it has workflows.
+
+Later the same day, at the Owner's request, `agent_quality` was added the same way to `operate` (version 2) and
+`operate_founding_partner` (catalog `2026-12-20.1`; `operate_early` already had it). Customers' records again read the same
+before and after, and the drift check reports no changes.
+
+From a cloud session the check needs `NODE_USE_ENV_PROXY=1`, and `AUTUMN_SECRET_KEY` set to a placeholder that starts with
+`am_sk_live_`: the environment's network adds the real key.
+
+### December 19
 
 December 19, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: `agent_prospector` added to
 `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), the three lines the December 18 drift

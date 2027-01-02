@@ -7,8 +7,10 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Loading, LoadProblem } from "@/components/app/load-problem";
 import { problemWords } from "@/components/cleaner/shell";
 import { calendarDate, clientKey, moneyInput, parseMoney, usd } from "@/lib/app/finance";
+import { reportLinkFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
@@ -35,16 +37,18 @@ export function PayPage({ token }: { token: string }) {
   useEffect(() => {
     if (!paymentId || typeof window === "undefined") return;
     const search = new URLSearchParams(window.location.search);
-    if (search.get("redirect_status") || search.get("square") === paymentId) void returned({ token, paymentId }).catch(() => undefined);
+    if (search.get("redirect_status") || search.get("square") === paymentId) void returned({ token, paymentId }).catch(() => { /* The provider's own notice brings the same answer a little later. */ });
   }, [paymentId, returned, token]);
 
   if (view === undefined) {
     return (
       <Shell company={null}>
-        <div aria-busy="true" className="grid gap-3">
-          <div className="h-40 animate-pulse rounded-3xl bg-muted" />
-          <div className="h-56 animate-pulse rounded-3xl bg-muted" />
-        </div>
+        <Loading title="We couldn’t load this invoice">
+          <div aria-busy="true" className="grid gap-3">
+            <div className="h-40 animate-pulse rounded-3xl bg-muted" />
+            <div className="h-56 animate-pulse rounded-3xl bg-muted" />
+          </div>
+        </Loading>
       </Shell>
     );
   }
@@ -278,10 +282,23 @@ function crewWords(names: string[]): string {
 }
 
 const stripes = new Map<string, Promise<Stripe | null>>();
+/** Null when Stripe's script can't be loaded: blocked by the browser, or no connection. */
 function stripeFor(publishableKey: string, accountId: string) {
   const id = `${publishableKey}:${accountId}`;
-  if (!stripes.has(id)) stripes.set(id, loadStripe(publishableKey, { stripeAccount: accountId }));
+  if (!stripes.has(id))
+    stripes.set(
+      id,
+      loadStripe(publishableKey, { stripeAccount: accountId }).catch((error: unknown) => {
+        reportLinkFailure(error, "card_form");
+        return null;
+      }),
+    );
   return stripes.get(id)!;
+}
+
+/** Nothing can have been charged: the form never opened. Loading the page again loads Stripe again. */
+function NoCardForm() {
+  return <LoadProblem title="The payment form didn’t load">Nothing was charged. Check your connection, or turn off any ad blocker for this page, then try again.</LoadProblem>;
 }
 
 function Attempt({ token, paymentId, view, onRestart }: { token: string; paymentId: Id<"payments">; view: View; onRestart: () => void }) {
@@ -289,7 +306,15 @@ function Attempt({ token, paymentId, view, onRestart }: { token: string; payment
   const publishableKey = attempt?.publishableKey ?? null;
   const accountId = attempt?.accountId ?? null;
   const stripe = useMemo(() => (publishableKey && accountId ? stripeFor(publishableKey, accountId) : null), [publishableKey, accountId]);
-  if (attempt === undefined) return <Panel><div className="h-40 animate-pulse rounded-xl bg-muted" /></Panel>;
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    let here = true;
+    void stripe?.then((loaded) => here && setBlocked(!loaded));
+    return () => {
+      here = false;
+    };
+  }, [stripe]);
+  if (attempt === undefined) return <Panel><Loading title="We couldn’t load your payment"><div className="h-40 animate-pulse rounded-xl bg-muted" /></Loading></Panel>;
   if (attempt === null) {
     return (
       <Panel>
@@ -347,6 +372,7 @@ function Attempt({ token, paymentId, view, onRestart }: { token: string; payment
       </Panel>
     );
   }
+  if (blocked) return <Panel><NoCardForm /></Panel>;
   if (!stripe || !attempt.clientSecret) return <Panel><div className="h-40 animate-pulse rounded-xl bg-muted" /></Panel>;
   return (
     <Panel>
@@ -430,7 +456,9 @@ function ConfirmForm({ token, paymentId, amountCents }: { token: string; payment
   const stripe = useStripe();
   const elements = useElements();
   const returned = useMutation(api.pay.returned);
-  const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
+  const { busy, problem, checkOnly, submit } = usePaymentConfirmation((fault) => reportLinkFailure(fault, "confirm"));
+  const [unopened, setUnopened] = useState(false);
+  if (unopened) return <NoCardForm />;
   return (
     <form
       onSubmit={async (event) => {
@@ -443,7 +471,13 @@ function ConfirmForm({ token, paymentId, amountCents }: { token: string; payment
         }, () => returned({ token, paymentId }));
       }}
     >
-      <PaymentElement options={{ layout: "tabs" }} />
+      <PaymentElement
+        options={{ layout: "tabs" }}
+        onLoadError={({ error }) => {
+          reportLinkFailure(new Error(error.type), "card_form");
+          setUnopened(true);
+        }}
+      />
       {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
       {problem ? (
         <p role="alert" className="mt-3 rounded-xl border border-destructive/40 bg-destructive/8 px-3 py-2 text-sm text-destructive-foreground">
@@ -512,6 +546,12 @@ function Details({ view }: { view: View }) {
           <>
             <dt className="text-muted-foreground">Refunded to you</dt>
             <dd className="text-right tabular-nums">{usd(view.refundedCents)}</dd>
+          </>
+        ) : null}
+        {view.takenBackCents ? (
+          <>
+            <dt className="text-muted-foreground">Returned to you by your bank</dt>
+            <dd className="text-right tabular-nums">{usd(view.takenBackCents)}</dd>
           </>
         ) : null}
         <dt className="mt-1 border-t border-border pt-2 font-medium text-strong">Balance</dt>

@@ -5,10 +5,11 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChecklistEditor, HowItWorks, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
-import { onVioletQuiet } from "@/components/app/one-answer";
-import { CalendarCheckIcon, Hand, HistoryIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
-import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
+import { ChecklistEditor, HowItWorks, lineAction, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type PlaybookFlow, type WorkflowStep } from "@/components/app/agentic";
+import { CalendarCheckIcon, Hand, HistoryIcon, HouseIcon, Link2, MessagesSquare, ShieldCheck, Users, Workflow as WorkflowIcon, type LucideIcon } from "@/components/icons";
+import { ScopeArea } from "@/components/checklists/areas";
+import { checklistProblems, checklistRules, checklistSummary, flattenChecklist, groupChecklist, minutesWords, newAreaId, type ChecklistSection } from "@/lib/app/agentic";
+
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
@@ -22,8 +23,10 @@ import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
+import { CATEGORY_LABELS } from "../../../../../convex/lib/services/spec";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { CalloutWorkflow } from "./callout-workflow";
+import { ResidentialPlaybook } from "./residential-playbook";
 import { NumberField } from "@/components/ui/fields";
 
 type Policy = FunctionReturnType<typeof api.dispatchOps.policy>;
@@ -55,7 +58,7 @@ const ROWS: Record<Exclude<SectionId, "communication" | "permissions">, Row[]> =
   assignment: [
     { key: "offerWindowMinutes", label: "Time a cleaner has to answer an offer", unit: "minutes", hint: "After this the offer expires and the next cleaner is asked. Never later than the visit’s start." },
     { key: "lookAheadDays", label: "How far ahead Dispatch staffs visits", unit: "days", hint: "Visits further out wait until they come into view." },
-    { key: "travelBufferMinutes", label: "Time kept free between a cleaner’s visits", unit: "minutes", hint: "A fixed allowance. It is not a measured drive: travel time between properties is not looked up." },
+    { key: "travelBufferMinutes", label: "Time kept free between a cleaner’s visits", unit: "minutes", hint: "A fixed allowance, not a measured drive. The drive can be added for visits at homes." },
     { key: "leadPremiumPercent", label: "Extra pay for the lead of a crew", unit: "%", hint: "On top of what the lead would otherwise get. Only on visits that need more than one cleaner." },
     { key: "weeklyHoursMark", label: "Tell me when a shift would take a cleaner past", unit: "hours a week", hint: "Sunday to Saturday, from recorded and booked time. A planning warning, not a payroll or overtime decision. 0 turns it off." },
   ],
@@ -311,14 +314,42 @@ function Permissions({ keys, canEdit, all }: { keys: string[] | "all"; canEdit: 
   );
 }
 
+type Template = FunctionReturnType<typeof api.dispatchOps.checklistTemplates>[number];
+
+/** Which checklist this is, when a name isn't enough: the kind of work its published service is for, or that it goes by name alone. */
+function aboutTemplate(template: Template, all: readonly Template[]): string {
+  const kind = (row: Template) => (row.service ? `${CATEGORY_LABELS[row.service.category]}${row.service.status === "archived" ? ", archived" : ""}` : "By service name");
+  const twins = all.filter((row) => row.serviceType.trim().toLowerCase() === template.serviceType.trim().toLowerCase() && kind(row) === kind(template));
+  // Two services with one name for one kind of work: the first task tells them apart.
+  return twins.length > 1 ? `${kind(template)}, starts with “${template.items[0]?.label ?? ""}”` : kind(template);
+}
+
+/** A checklist's rooms as the crew's cards show them, to read. */
+function AreaPreview({ sections, base }: { sections: readonly ChecklistSection[]; base: string }) {
+  const filled = sections.map((section) => ({ ...section, items: section.items.filter((item) => item.label.trim()) })).filter((section) => section.items.length);
+  return (
+    <div className="mt-2 grid gap-3 @container">
+      {filled.map((section, index) => (
+        <div key={section.id ?? index} className="grid gap-1.5">
+          <ScopeArea index={index + 1} id={`${base}-area-${index + 1}`} name={section.name.trim() || "General"} tasks={section.items.map((item) => item.label)} photos={new Set(section.items.flatMap((item, at) => (item.requiresPhoto ? [at] : [])))} heading="h4" />
+          {section.confirm ? <p className="px-1 text-xs text-muted-foreground">Needs before and after photos, and the crew lead confirms it.</p> : section.photos ? <p className="px-1 text-xs text-muted-foreground">Needs its own before and after photos.</p> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Templates({ canEdit }: { canEdit: boolean }) {
   const { companyId } = useCompany();
   const templates = useQuery(api.dispatchOps.checklistTemplates, { companyId });
   const save = useMutation(api.dispatchOps.setChecklistTemplate);
   const retire = useMutation(api.dispatchOps.retireChecklistTemplate);
   const { busy, error, run } = useRun();
-  // Rooms and tasks, edited as rows; stored as the same `{ label, section?, requiresPhoto }[]` as before.
-  const [editing, setEditing] = useState<{ serviceType: string; sections: ChecklistSection[]; isNew: boolean; version?: number } | null>(null);
+  // Rooms and tasks, edited as rows. An edit carries the record it was opened from: a service's name alone can't say
+  // which checklist is meant when two services share it.
+  const [editing, setEditing] = useState<{ templateId?: Template["templateId"]; serviceType: string; about: string | null; sections: ChecklistSection[]; version: number } | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
+  const isNew = editing !== null && editing.templateId === undefined;
   const problems = editing ? [...(editing.serviceType.trim() ? [] : ["Name the service this checklist is for."]), ...checklistProblems(editing.sections)] : [];
   return (
     <div className="grid gap-3">
@@ -334,22 +365,27 @@ function Templates({ canEdit }: { canEdit: boolean }) {
         <ul className="grid gap-2">
           {templates.map((template) => {
             const summary = checklistSummary(template.items);
+            const rooms = groupChecklist(template.items, template.areas);
+            const about = aboutTemplate(template, templates);
+            const open = shown === template.templateId;
             return (
               <li key={template.templateId} className={cn("rounded-xl border border-border bg-background px-3 py-2.5 text-sm", template.retired && "opacity-60")}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p>
                     <span className="font-medium text-strong">{template.serviceType}</span>
+                    {about ? <span className="ms-2 inline-flex rounded-md bg-brand-500/10 px-1.5 py-0.5 text-2xs font-semibold text-brand-300">{about}</span> : null}
                     <span className="text-xs text-muted-foreground">
                       {" "}
                       · {summary.rooms} {summary.rooms === 1 ? "room" : "rooms"} · {summary.tasks} {summary.tasks === 1 ? "task" : "tasks"}
-                      {summary.photos ? ` · ${summary.photos} with a photo` : ""} · version {template.version}
+                      {summary.photos ? ` · ${summary.photos} with a photo` : ""}
+                      {template.areas.length ? ` · ${template.areas.length} with ${template.areas.length === 1 ? "its" : "their"} own photos` : ""} · version {template.version}
                       {template.by ? ` · by ${template.by}` : ""}
                       {template.retired ? " · not used for new visits" : ""}
                     </span>
                   </p>
                   {canEdit ? (
                     <div className="flex gap-2">
-                      <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, sections: groupChecklist(template.items), isNew: false, version: template.version })}>
+                      <Button variant="outline" size="xs" onClick={() => setEditing({ templateId: template.templateId, serviceType: template.serviceType, about, sections: rooms, version: template.version })}>
                         {template.retired ? "Use again, edited" : "Edit checklist"}
                       </Button>
                       {!template.retired ? (
@@ -360,12 +396,21 @@ function Templates({ canEdit }: { canEdit: boolean }) {
                     </div>
                   ) : null}
                 </div>
-                <div className="mt-1.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-                  {groupChecklist(template.items).map((room, index) => (
-                    <p key={index}>
-                      <span className="font-medium text-strong">{room.name || "General"}</span>: {room.items.map((item) => `${item.label}${item.requiresPhoto ? " (photo)" : ""}`).join(", ")}
-                    </p>
-                  ))}
+                {open ? (
+                  <AreaPreview sections={rooms} base={template.templateId} />
+                ) : (
+                  <div className="mt-1.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                    {rooms.map((room, index) => (
+                      <p key={index}>
+                        <span className="font-medium text-strong">{room.name || "General"}</span>: {room.items.map((item) => `${item.label}${item.requiresPhoto ? " (photo)" : ""}`).join(", ")}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-1.5">
+                  <Button type="button" variant="ghost" size="xs" aria-expanded={open} onClick={() => setShown(open ? null : template.templateId)}>
+                    {open ? "Show as a list" : "Preview the areas"}
+                  </Button>
                 </div>
               </li>
             );
@@ -374,21 +419,25 @@ function Templates({ canEdit }: { canEdit: boolean }) {
       )}
       {editing ? (
         <form
-          className="grid gap-3 rounded-xl border border-brand-500/30 bg-card p-3"
+          className="grid gap-3 rounded-xl white-box border-brand-500/30 p-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (problems.length) return;
             void run(async () => {
               // An edit names the version it started from, so a save made over someone else's newer version is refused.
-              await save({ companyId, serviceType: editing.serviceType.trim(), items: flattenChecklist(editing.sections), ...(editing.version !== undefined ? { expectedVersion: editing.version } : {}) });
+              await save({ companyId, ...(editing.templateId ? { templateId: editing.templateId } : {}), serviceType: editing.serviceType.trim(), items: flattenChecklist(editing.sections), areas: checklistRules(editing.sections), expectedVersion: editing.version });
               setEditing(null);
             });
           }}
         >
-          <Field label="Service" hint={editing.isNew ? "Matched to a visit’s service, ignoring capitals and spacing." : undefined}>
-            <TextInput value={editing.serviceType} onChange={(event) => setEditing({ ...editing, serviceType: event.target.value })} required maxLength={80} readOnly={!editing.isNew} />
+          <Field label="Service" hint={isNew ? "Matched to a visit’s service, ignoring capitals and spacing." : (editing.about ?? undefined)}>
+            <TextInput value={editing.serviceType} onChange={(event) => setEditing({ ...editing, serviceType: event.target.value })} required maxLength={80} readOnly={!isNew} />
           </Field>
           <ChecklistEditor sections={editing.sections} onChange={(sections) => setEditing({ ...editing, sections })} />
+          <details className="rounded-xl border border-border bg-background px-3 py-2">
+            <summary className="min-h-8 cursor-pointer text-sm font-medium text-strong">See it as the crew’s areas</summary>
+            <AreaPreview sections={editing.sections} base="editing" />
+          </details>
           {problems.length ? (
             <ul className="grid gap-0.5 text-xs text-warning-foreground">
               {problems.map((problem) => (
@@ -409,7 +458,7 @@ function Templates({ canEdit }: { canEdit: boolean }) {
         </form>
       ) : canEdit ? (
         <div>
-          <Button variant="outline" size="sm" onClick={() => setEditing({ serviceType: "", sections: [{ name: "Kitchen", items: [{ label: "", requiresPhoto: false }] }], isNew: true })}>
+          <Button variant="outline" size="sm" onClick={() => setEditing({ serviceType: "", about: null, sections: [{ id: newAreaId(), name: "Kitchen", items: [{ label: "", requiresPhoto: false }] }], version: 0 })}>
             Add a checklist for a service
           </Button>
         </div>
@@ -485,7 +534,7 @@ function Messages() {
     <div className="grid gap-3">
       <div>
         <p className="text-sm font-medium text-strong">The texts cleaners receive</p>
-        <p className="text-xs leading-relaxed text-muted-foreground">Worded exactly as they go out, shown here for an example visit. Each names the company and carries at most one link. They are fixed wording, kept short and factual; changing them is not built yet.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Worded exactly as they go out, shown here for an example visit. Each names the company and carries at most one link. They are kept short and factual. The reminder and the questions for visits at homes can be worded under <a href="#homes" className="font-medium text-brand-300 underline-offset-4 hover:underline">Visits at homes</a>.</p>
       </div>
       {samples === undefined ? (
         <Skeleton className="h-32" />
@@ -515,6 +564,7 @@ export function PlaybookScreen() {
   const settings = useQuery(api.dispatch.settings, { companyId });
   const permissions = useQuery(api.permissions.list, { companyId });
   const owner = role === "owner";
+  const homes = useQuery(api.dispatchPlaybook.view, { companyId });
   const ready = policy && settings && permissions;
   const levelOf = (key: string) => permissions?.actions.find((action) => action.key === key)?.level;
   const coverLevel = levelOf("dispatch.run_backup_coverage");
@@ -527,6 +577,14 @@ export function PlaybookScreen() {
     return (
       <Panel>
         <div className="grid gap-6">
+          {homes?.applied?.on && (section === "assignment" || section === "coverage" || section === "day-of") ? (
+            <p className="rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Visits at homes follow your Residential playbook for the values it sets. These are for every other visit.{" "}
+              <a href="#homes" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+                Open Visits at homes
+              </a>
+            </p>
+          ) : null}
           {section === "assignment" || section === "coverage" || section === "day-of" ? <NumbersForm section={section} policy={policy} settings={settings} canEdit={owner} coverLevels={coverLevels} /> : null}
           {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
           {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
@@ -558,8 +616,8 @@ export function PlaybookScreen() {
 
   const flows: PlaybookFlow[] = ready
     ? [
-        { id: "cover", label: "A cleaner drops out", title: "When a cleaner drops out", steps: coverLine(policy, coverLevels), note: policy.coverRule ? <>Includes your published callout workflow (revision {policy.coverRule.revision}). <a href="#workflows">Open Workflows</a></> : undefined, action: <a href="#coverage" className={onVioletQuiet}>Every way it can go</a> },
-        { id: "check-in", label: "No check-in", title: "When a cleaner hasn’t checked in", steps: noCheckInSteps({ contact: String(policy.contactAfterMinutes), alert: String(policy.alertAfterMinutes), noShow: String(policy.noShowAfterMinutes) }), action: <a href="#day-of" className={onVioletQuiet}>Change these times</a> },
+        { id: "cover", label: "A cleaner drops out", title: "When a cleaner drops out", steps: coverLine(policy, coverLevels), note: policy.coverRule ? <>Includes your published callout workflow (revision {policy.coverRule.revision}). <a href="#workflows">Open Workflows</a></> : undefined, action: <a href="#coverage" className={lineAction}>Every way it can go</a> },
+        { id: "check-in", label: "No check-in", title: "When a cleaner hasn’t checked in", steps: noCheckInSteps({ contact: String(policy.contactAfterMinutes), alert: String(policy.alertAfterMinutes), noShow: String(policy.noShowAfterMinutes) }), action: <a href="#day-of" className={lineAction}>Change these times</a> },
       ]
     : [];
   const DETAIL: Record<SectionId, string> = {
@@ -570,8 +628,8 @@ export function PlaybookScreen() {
     permissions: "What Dispatch may do without asking",
   };
   return (
-    <PlaybookSections
-      label="Dispatch Playbook"
+    <PlaybookSections agent="dispatch"
+     
       how={
         <HowItWorks
           does={["Offers each visit to the cleaners who fit it, and staffs days ahead", "Finds cover when a confirmed cleaner drops out", "Watches check-ins and texts a cleaner who hasn’t arrived"]}
@@ -580,6 +638,7 @@ export function PlaybookScreen() {
       }
       sections={[
         { id: "steps", label: "Step by step", flows, content: ready ? undefined : <Skeleton className="h-64 rounded-[1.75rem]" /> },
+        { id: "homes", aliases: ["residential"], label: "Visits at homes", icon: HouseIcon, detail: homes ? (homes.applied?.on ? "Your Residential playbook is on" : "A ready set of rules to look over") : "Rules for homes only", badge: homes ? (homes.applied?.on ? "On" : "Off") : undefined, group: "everyday" as const, content: <ResidentialPlaybook /> },
         ...SECTIONS.map((section) => ({ id: section.id, label: section.label, icon: SECTION_ICON[section.id], detail: DETAIL[section.id], group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })),
         { id: "reach", label: "Connections", icon: Link2, detail: "What Dispatch can reach right now", group: "detailed" as const, content: policy ? <Health policy={policy} /> : <Skeleton className="h-40 rounded-2xl" /> },
         { id: "workflows", label: "Workflows", icon: WorkflowIcon, detail: "Your own rules for a callout", group: "detailed" as const, content: <CalloutWorkflow /> },

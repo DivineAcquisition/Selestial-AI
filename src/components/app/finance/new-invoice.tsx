@@ -39,7 +39,7 @@ function Picker({ onCreated }: { onCreated: (id: Id<"invoices">) => void }) {
         {(
           [
             { id: "job", label: "A completed visit", body: `${sources.jobs.length} not invoiced yet`, icon: CalendarCheckIcon },
-            { id: "customer", label: "A customer", body: "Any amount, any reason", icon: Users },
+            { id: "customer", label: "A client", body: "Any amount, any reason", icon: Users },
           ] as const
         ).map((option) => (
           <button
@@ -90,8 +90,8 @@ function Picker({ onCreated }: { onCreated: (id: Id<"invoices">) => void }) {
             void run(async () => onCreated((await create({ companyId, customerId: customer as Id<"customers"> })).invoiceId));
           }}
         >
-          <Field label="Customer">
-            <SearchableSelect value={customer} onValueChange={(next) => setCustomer(next ?? "")} options={sources.customers.map((c) => ({ value: c.id, label: c.name }))} placeholder="Search customers" />
+          <Field label="Client">
+            <SearchableSelect value={customer} onValueChange={(next) => setCustomer(next ?? "")} options={sources.customers.map((c) => ({ value: c.id, label: c.name }))} placeholder="Search clients" />
           </Field>
           <Button type="submit" disabled={!customer || busy}>
             Start draft

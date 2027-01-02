@@ -16,6 +16,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
+import { EVIDENCE_READ } from "./lib/checklist/areas";
+import { jobAreas, jobEvidence } from "./lib/checklist/records";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
@@ -67,7 +69,7 @@ export const view = salesLinkQuery({
     const who = request.recipient.kind === "cleaner" ? await ctx.db.get(request.recipient.cleanerId) : await ctx.db.get(request.recipient.customerId);
     const submissions = await ctx.db.query("qualitySubmissions").withIndex("by_company_request", (q) => q.eq("companyId", company._id).eq("requestId", request._id)).take(20);
     const files = await ctx.db.query("qualityFiles").withIndex("by_company_request", (q) => q.eq("companyId", company._id).eq("requestId", request._id)).take(40);
-    const photos = job ? await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id)).take(500) : [];
+    const photos = job ? await jobEvidence(ctx, job) : [];
     const state = requestLinkState(request, Date.now());
     return {
       state,
@@ -166,7 +168,14 @@ export const attachFile = salesLinkMutation({
       const duplicate = await ctx.db.query("evidence").withIndex("by_company_assignment_key", (q) => q.eq("companyId", company._id).eq("assignmentId", assignment._id).eq("clientKey", clientKey)).first();
       if (duplicate) return { ok: true, words: "Already added." };
       const checklistItemId = item.id.startsWith("photo:") ? ctx.db.normalizeId("checklistItems", item.id.slice(6)) ?? undefined : undefined;
-      await ctx.db.insert("evidence", { companyId: company._id, jobId: request.jobId, assignmentId: assignment._id, cleanerId, kind: item.photoKind, checklistItemId, storageId: args.storageId, clientKey, uploadedAt: Date.now() });
+      // A photo asked for one area is kept with that area, and only when it is still one of this visit's.
+      const visit = { _id: request.jobId, companyId: company._id };
+      const area = item.id.startsWith("area:") ? (await jobAreas(ctx, visit)).find((row) => row.key === item.id.split(":").slice(2).join(":")) : undefined;
+      if ((await jobEvidence(ctx, visit)).length >= EVIDENCE_READ - 1) {
+        await discardUpload(ctx, args.storageId);
+        return no("This visit has as many photos as it can hold. Contact the office.");
+      }
+      await ctx.db.insert("evidence", { companyId: company._id, jobId: request.jobId, assignmentId: assignment._id, cleanerId, kind: item.photoKind, checklistItemId, ...(area ? { areaKey: area.key } : {}), storageId: args.storageId, clientKey, uploadedAt: Date.now() });
       await ctx.db.patch(request._id, { lastActionAt: Date.now(), lastAction: "upload" });
       await recordEvent(ctx, { companyId: company._id, type: "job.photo_added", actor: { kind: "quality_link", requestId: request._id }, subject: { table: "jobs", id: request.jobId }, data: { kind: item.photoKind, via: "quality_request" } });
       const job = await ctx.db.get(request.jobId);

@@ -98,6 +98,8 @@ export const subjectValidator = v.union(
   // Creative Studio (convex/lib/ai/schema.ts).
   v.object({ table: v.literal("mediaAssets"), id: v.id("mediaAssets") }),
   v.object({ table: v.literal("mediaJobs"), id: v.id("mediaJobs") }),
+  v.object({ table: v.literal("creativeSets"), id: v.id("creativeSets") }),
+  v.object({ table: v.literal("creativeItems"), id: v.id("creativeItems") }),
   // Plans and credits (convex/lib/billing/schema.ts).
   v.object({ table: v.literal("billingAccounts"), id: v.id("billingAccounts") }),
   v.object({ table: v.literal("billingDunning"), id: v.id("billingDunning") }),
@@ -142,6 +144,7 @@ export const subjectValidator = v.union(
   // Finance: the company's own money (convex/lib/finance/schema.ts).
   v.object({ table: v.literal("invoices"), id: v.id("invoices") }),
   v.object({ table: v.literal("payments"), id: v.id("payments") }),
+  v.object({ table: v.literal("paymentHolds"), id: v.id("paymentHolds") }),
   v.object({ table: v.literal("refunds"), id: v.id("refunds") }),
   v.object({ table: v.literal("invoiceCredits"), id: v.id("invoiceCredits") }),
   v.object({ table: v.literal("stripeAccounts"), id: v.id("stripeAccounts") }),
@@ -154,6 +157,9 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("expenses"), id: v.id("expenses") }),
   v.object({ table: v.literal("expenseRules"), id: v.id("expenseRules") }),
   v.object({ table: v.literal("expenseImports"), id: v.id("expenseImports") }),
+  // Launch (convex/lib/launch/schema.ts).
+  v.object({ table: v.literal("launches"), id: v.id("launches") }),
+  v.object({ table: v.literal("launchCreatives"), id: v.id("launchCreatives") }),
   // Booking Experiences (convex/lib/booking/schema.ts).
   v.object({ table: v.literal("bookingExperiences"), id: v.id("bookingExperiences") }),
   v.object({ table: v.literal("bookingSessions"), id: v.id("bookingSessions") }),
@@ -195,6 +201,7 @@ export const subjectValidator = v.union(
   // Marketing (convex/lib/marketing/schema.ts).
   v.object({ table: v.literal("marketingSetups"), id: v.id("marketingSetups") }),
   v.object({ table: v.literal("marketingCampaigns"), id: v.id("marketingCampaigns") }),
+  v.object({ table: v.literal("marketingLaunches"), id: v.id("marketingLaunches") }),
   v.object({ table: v.literal("marketingContentItems"), id: v.id("marketingContentItems") }),
   v.object({ table: v.literal("marketingResearch"), id: v.id("marketingResearch") }),
   v.object({ table: v.literal("marketingReviews"), id: v.id("marketingReviews") }),
@@ -202,6 +209,7 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
   v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
   v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
+  v.object({ table: v.literal("marketingCreativeSets"), id: v.id("marketingCreativeSets") }),
   // Prospector (convex/lib/prospector/schema.ts).
   v.object({ table: v.literal("prospectorSettings"), id: v.id("prospectorSettings") }),
   v.object({ table: v.literal("prospectorOrganizations"), id: v.id("prospectorOrganizations") }),

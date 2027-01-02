@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CompanyProvider, type Role } from "@/components/app/company";
 
+import { spottedAnswer, type SpottedAnswer } from "../../../../tests/fixtures/prospectorSpotted";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Account, Onboarding, StartedOverview } from "./shared";
 
@@ -31,6 +32,7 @@ const { CampaignScreen } = await import("./campaign");
 const { CallList, CallOne } = await import("./calls");
 const { VisitList, VisitOne } = await import("./visits");
 const { ProspectorHome } = await import("./home");
+const { Spotted, SpottedView } = await import("./spotted");
 
 const companyId = "company1" as Id<"companies">;
 function render(role: Role, node: React.ReactNode) {
@@ -156,8 +158,10 @@ describe("Prospector onboarding", () => {
     expect(page).toContain("Not offered, because it is for homes: Home cleaning.");
     // No claims confirmed: none are made.
     expect(page).toContain("Emails say nothing like “insured” or “green” until you confirm it");
-    // The real progress steps, listed without numbers of done or percentages.
-    expect(page).toContain("Verifying email addresses");
+    // What it will do, step by step, before anything is confirmed.
+    expect(page).toContain("How Prospector works.");
+    expect(page).toContain("From a stranger to a walkthrough");
+    expect(page).toContain("First email");
     expect(page).not.toMatch(/\d+%/);
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -189,7 +193,7 @@ describe("Prospector Overview", () => {
     expect(page).toContain("No email verification source is available yet.");
     expect(page).toContain("Waiting");
     expect(page).toContain("Find more");
-    // Pause and Adjust strategy are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
+    // Pause and Prospector's Playbook are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
     expect(page).toMatch(/Find more More Overview Activity Performance Controls/);
     // Sending: the company's own mailbox, today's limit and what is queued.
     expect(page).toContain("Sending from outreach@juniper-cleaning.example, your own mailbox.");
@@ -202,7 +206,7 @@ describe("Prospector Overview", () => {
   });
 
   it("says plainly when there is no mailbox to send from", () => {
-    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations." };
+    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Connected apps." };
     data = { "prospector:overview": { ...started, sending: { ...started.sending, mailbox: none, today: null } } };
     const page = text(render("owner", <ProspectorOverviewScreen />));
     expect(page).toContain("No outreach mailbox.");
@@ -233,11 +237,11 @@ describe("Prospector Overview", () => {
     expect(page).not.toContain("Connect a mailbox");
     expect(page).not.toContain("Find more");
     expect(page).not.toContain("Pause Prospector");
-    expect(page).not.toContain("Choose a CSV file");
+    expect(page).not.toContain("Choose an Excel or CSV file");
   });
 });
 
-describe("Adjust strategy", () => {
+describe("Prospector's Playbook", () => {
   const active = onboarding({
     status: "active",
     sentence: started.objective,
@@ -420,10 +424,34 @@ describe("Prospector Conversations and Activity", () => {
   });
 });
 
+describe("Prospector's watches", () => {
+  const view = (role: Role, running: boolean, over: Partial<SpottedAnswer> = {}) => text(render(role, <SpottedView view={{ ...spottedAnswer(at, running), isOwner: role === "owner", canManage: role !== "office", ...over }} />));
+
+  it("shows each thing found with its source, and only what can be done with it", () => {
+    const html = render("owner", <SpottedView view={spottedAnswer(at, true)} />);
+    const page = text(html);
+    for (const words of ["3 things to look at.", "Cedar County", "Closes Mar 19", "Open the bid", "Northside Strength", "Opened Feb 12", "From Austin Example News", "Growing", "Looking now"]) expect(page).toContain(words);
+    // A bid isn't a business to add.
+    expect(html.match(/Add to Accounts/g)).toHaveLength(2);
+    expect(html).toContain('rel="noopener noreferrer nofollow"');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("says what a look costs before anything is on, and what stops it", () => {
+    const page = view("owner", false);
+    for (const words of ["Nothing waiting.", "Turn on a watch below", "around Austin, TX. Each look uses 10 credits"]) expect(page).toContain(words);
+    expect(view("manager", false)).toContain("Only the Owner can turn a watch on");
+    expect(view("owner", false, { ready: { ok: false, reason: "Prospector is paused." } })).toContain("Prospector is paused.");
+    const office = view("office", true);
+    expect(office).not.toContain("Add to Accounts");
+    expect(office).not.toContain("Dismiss");
+  });
+});
+
 describe("before the answers arrive, and when there are none", () => {
   it("draws every page while it loads", () => {
     data = {};
-    for (const page of [<ProspectorHome key="h" />, <CampaignScreen key="c" id="c1" />, <ProspectorAccountsScreen key="a" />, <ProspectorConversationsScreen key="t" />, <CallList key="l" />, <CallOne key="k" id="o1" />, <VisitList key="v" />, <VisitOne key="d" id="o1" />]) expect(render("owner", page)).toContain('aria-busy="true"');
+    for (const page of [<ProspectorHome key="h" />, <CampaignScreen key="c" id="c1" />, <ProspectorAccountsScreen key="a" />, <ProspectorConversationsScreen key="t" />, <CallList key="l" />, <CallOne key="k" id="o1" />, <VisitList key="v" />, <VisitOne key="d" id="o1" />, <Spotted key="s" />]) expect(render("owner", page)).toContain('aria-busy="true"');
   });
 
   it("says when Prospector isn't set up, and when a business isn't this company's", () => {

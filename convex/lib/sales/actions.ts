@@ -22,14 +22,18 @@ import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { followUpOwnedBy } from "../workflows/ownership";
 import { requestFromAgent } from "../../bookings";
-import { planFollowUp } from "./agentFollowUps";
+import { planFollowUp, resumeFollowUps } from "./agentFollowUps";
 import { isOpen, load, SALES, setNext, setStage, type Opp } from "./agentOpportunity";
+import { conversationAt } from "../quo/route";
 import { draftFor, ensurePublicId, markSent, priceOpportunity, sendProblem } from "./agentQuotes";
 import type { ActionKind } from "./agentSchema";
 import { queueSalesMessage, type SalesLink, type SalesPurpose } from "./outbox";
 import { OPEN_STATUSES, closeApproval, openActions, retire } from "./quiet";
 import { salesSettings } from "./settings";
 import type { Voice } from "./words";
+import { knownFirstName } from "../greeting";
+import { agentName, agentSender } from "../messaging/sender";
+import { threadActive } from "../messaging/smsVoice";
 
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 60 * 60_000;
@@ -113,6 +117,11 @@ export async function staleReason(ctx: Ctx, opportunity: Opp, action: Doc<"sales
   if (by === "sales" && opportunity.agent.takeover) return "A person took over this conversation, so the agent sends nothing.";
   if (!isOpen(opportunity.agent.stage) && !(action.kind === "follow_up" && opportunity.agent.stage === "deferred")) return "The opportunity is no longer open.";
   if ((opportunity.lastInboundAt ?? 0) > (action.basis.lastInboundAt ?? 0)) return "The customer replied after this was written. The agent reads the reply first.";
+  if (action.channel === "sms") {
+    const customer = await ctx.db.get(opportunity.customerId);
+    const conversation = customer?.phone ? await conversationAt(ctx, opportunity.companyId, customer.phone) : null;
+    if ((conversation?.lastExternalAt ?? 0) > action.createdAt) return "Someone at your company answered after this was written.";
+  }
   if (action.quoteId) {
     const quote = await ctx.db.get(action.quoteId);
     if (!quote) return "The quote no longer exists.";
@@ -125,14 +134,20 @@ export async function staleReason(ctx: Ctx, opportunity: Opp, action: Doc<"sales
   return null;
 }
 
+/** Whether anything was sent to them yet, and whether the conversation is under way now. */
+export function conversationState(opportunity: Pick<Opp, "firstResponseAt" | "lastInboundAt" | "lastOutboundAt">, now: number): { firstContact: boolean; active: boolean } {
+  const firstContact = opportunity.firstResponseAt === undefined;
+  return { firstContact, active: !firstContact && threadActive(Math.max(opportunity.lastInboundAt ?? 0, opportunity.lastOutboundAt ?? 0), now) };
+}
+
 export async function voiceOf(ctx: Ctx, company: Doc<"companies">, opportunity: Opp): Promise<Voice> {
   const settings = salesSettings(company);
-  return { company: company.name, tone: settings.voice.tone, signature: settings.voice.signature, firstContact: opportunity.firstResponseAt === undefined, channel: opportunity.agent.channel };
+  return { company: await agentSender(ctx, company), assistant: await agentName(ctx, company), tone: settings.voice.tone, signature: settings.voice.signature, ...conversationState(opportunity, Date.now()), channel: opportunity.agent.channel };
 }
 
 export type Sent = { ok: boolean; detail: string };
 
-const firstNameOf = (name: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") ? "the customer" : name.split(/\s+/)[0] || "the customer");
+const firstNameOf = (name: string) => knownFirstName(name) ?? "the customer";
 
 /**
  * Sends one action, if it is still right to. `actor` is who is sending: the agent (its own permission, or
@@ -157,7 +172,7 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
     return { ok: false, detail: `Not sent. ${why}` };
   }
   const customer = await ctx.db.get(opportunity.customerId);
-  if (!customer) return { ok: false, detail: "Not sent. The customer record no longer exists." };
+  if (!customer) return { ok: false, detail: "Not sent. The client record no longer exists." };
   const first = firstNameOf(customer.name);
 
   // Booking: the booking engine requests it, holds the time and confirms it when nothing is outstanding.
@@ -231,7 +246,19 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
       else await setNext(ctx, fresh, { what: `${first} has not answered after ${followUp.maxAttempts} ${followUp.maxAttempts === 1 ? "reminder" : "reminders"}. Close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: now + 3 * DAY });
     }
   } else {
-    await setNext(ctx, fresh, { what: `Waiting for ${first} to reply`, by: "customer", dueAt: now + 3 * DAY });
+    // An answer, or the steps left before a booking. Their message ended the reminders that were planned, so the next one is
+    // planned from here; without it, a customer who said "sounds good" and got busy never heard about their quote again.
+    const about = quote && fresh.quoteId === quote._id ? quote : null;
+    const preview = "A reminder, written when it is due.";
+    let next: Awaited<ReturnType<typeof resumeFollowUps>> = null;
+    if (about?.status === "sent" && fresh.agent.stage === "quote_sent") next = await resumeFollowUps(ctx, company, fresh, { purpose: "quote", quoteId: about._id, reason: `${first} has the quote and has not answered.`, preview, actor: SALES });
+    else if (about?.status === "accepted" && fresh.agent.stage === "booking_pending" && !fresh.bookingId) {
+      const missing = { purpose: "missing_info" as const, quoteId: about._id, reason: `${first} accepted the quote and has not finished the booking details.`, preview, actor: SALES };
+      next = await resumeFollowUps(ctx, company, fresh, missing);
+      if (!next && action.kind === "booking_steps") next = await planFollowUp(ctx, company, fresh, { ...missing, attempt: 1 });
+    }
+    if (next === "over") await setNext(ctx, fresh, { what: `Every reminder has gone to ${first}. If they don't answer, close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: now + 3 * DAY });
+    else await setNext(ctx, fresh, { what: `Waiting for ${first} to reply${next ? "; a reminder is planned" : ""}`, by: "customer", dueAt: next?.dueAt ?? now + 3 * DAY });
   }
   return { ok: true, detail: message.status === "held" ? `Planned. ${message.problem ?? "It goes when quiet hours end."}` : "Handed to the message service." };
 }

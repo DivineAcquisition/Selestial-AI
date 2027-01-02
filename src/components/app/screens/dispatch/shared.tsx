@@ -2,14 +2,15 @@
 
 import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
+import { BIG, RoundPress } from "@/components/app/agreements/look";
+import { Pills } from "@/components/app/clients/look";
 import { TextInput } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
-import { TriangleAlert } from "@/components/icons";
+import { ChevronLeft, ChevronRight, TriangleAlert } from "@/components/icons";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { addLocalDays, clock, dayName, localDate, localDayStart, zonedInstant } from "@/lib/app/format";
-import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
+import { addLocalDays, clock, dayName, localDate, localDayStart, longDay, zonedInstant } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
@@ -94,38 +95,6 @@ export function Staffing({ row, words = true }: { row: Staffed; words?: boolean 
   );
 }
 
-export type StaffingTotals = { visits: number; required: number; accepted: number; offers: number; open: number; short: number };
-
-/** Places across the visits still to happen or happening. A cancelled or finished visit needs nobody. */
-export function staffingTotals(rows: readonly JobRow[]): StaffingTotals {
-  const live = rows.filter((row) => row.status !== "cancelled" && row.group !== "closed");
-  const sum = (pick: (row: JobRow) => number) => live.reduce((all, row) => all + pick(row), 0);
-  return { visits: live.length, required: sum((row) => row.requiredCrew), accepted: sum((row) => row.acceptedCrew), offers: sum((row) => row.offersOut), open: sum((row) => row.openPlaces), short: live.filter((row) => row.openPlaces > 0).length };
-}
-
-/** The range at a glance: the places needed, the ones accepted, the offers still unanswered and what is left open. */
-export function StaffingStrip({ rows, partial }: { rows: readonly JobRow[]; partial?: boolean }) {
-  const t = staffingTotals(rows);
-  if (t.visits === 0) return null;
-  const facts = [
-    { label: "Places needed", value: t.required, detail: `${t.visits} ${t.visits === 1 ? "visit" : "visits"} not finished${partial ? ", of those loaded" : ""}` },
-    { label: "Accepted", value: t.accepted, detail: "Cleaners who said yes" },
-    { label: "Offers unanswered", value: t.offers, detail: "Asked, not accepted" },
-    { label: "Still open", value: t.open, detail: t.short ? `Across ${t.short} ${t.short === 1 ? "visit" : "visits"}` : "Every place is accepted", short: t.open > 0 },
-  ];
-  return (
-    <dl className="mb-4 grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card shadow-(--elevation-xs) @3xl/main:grid-cols-4" data-staffing-strip>
-      {facts.map((fact) => (
-        <div key={fact.label} className="-mt-px -ml-px border-t border-l border-line-subtle px-4 py-3">
-          <dt className="type-meta text-muted-foreground">{fact.label}</dt>
-          <dd className={cn("font-heading text-2xl font-semibold tabular-nums", fact.short ? "text-destructive-foreground" : "text-strong")}>{fact.value}</dd>
-          <dd className="type-meta text-muted-foreground">{fact.detail}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 export function GroupBadge({ group }: { group: Group }) {
   return (
     <Badge variant={GROUP[group].variant} size="sm">
@@ -146,8 +115,8 @@ export function arrivalLabel(row: Pick<JobRow, "startsAt" | "arrivalEndsAt">, ti
 export function Incomplete({ what, shown, total }: { what: string; shown?: number; total?: { total: number; atLeast: boolean } }) {
   const all = total ? `${total.atLeast ? "more than " : ""}${total.total.toLocaleString()}` : null;
   return (
-    <p role="status" className="flex items-start gap-2 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+    <p role="status" className="flex items-start gap-2 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] px-4 py-2.5 text-sm text-strong dark:bg-brand-500/15">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
       <span>
         {all && shown !== undefined ? `Showing ${shown.toLocaleString()} of ${all} ${what} in this range.` : `This list stops at 200 ${what}, so it may not be all of them.`} The counts here cover only what is shown. Choose a shorter range{what === "visits" ? ", or use the Dispatch Board, which loads every page," : ""} to see everything.
       </span>
@@ -158,7 +127,7 @@ export function Incomplete({ what, shown, total }: { what: string; shown?: numbe
 // ── The range of days a screen shows ────────────────────────────────────────────────────────────────
 
 export type RangeMode = "today" | "tomorrow" | "week" | "day";
-export type Range = { mode: RangeMode; from: number; to: number; label: string; set: (mode: RangeMode) => void; day: string; setDay: (day: string) => void; step: (days: number) => void };
+export type Range = { mode: RangeMode; from: number; to: number; label: string; /** The same in the middle of a sentence. */ when: string; /** Its first day, in full. */ long: string; set: (mode: RangeMode) => void; day: string; setDay: (day: string) => void; step: (days: number) => void };
 
 /** Days on the company's clock. `now` only decides what "today" is, so the range is steady within a day. */
 export function useRange(now: number, timezone: string, initial: RangeMode = "today"): Range {
@@ -177,6 +146,8 @@ export function useRange(now: number, timezone: string, initial: RangeMode = "to
     from,
     to,
     label,
+    when: mode === "today" ? "today" : mode === "tomorrow" ? "tomorrow" : mode === "week" ? "this week" : `on ${dayName(from, timezone)}`,
+    long: longDay(from, timezone),
     set: setMode,
     day: localDate(from, timezone),
     setDay: (day) => {
@@ -190,30 +161,42 @@ export function useRange(now: number, timezone: string, initial: RangeMode = "to
   };
 }
 
-export function RangePicker({ range, week = true }: { range: Range; week?: boolean }) {
+export function RangePicker({ range, week = true, steps = false }: { range: Range; week?: boolean; steps?: boolean }) {
   const options: { id: RangeMode; label: string }[] = [
     { id: "today", label: "Today" },
     { id: "tomorrow", label: "Tomorrow" },
     ...(week ? [{ id: "week" as const, label: "7 days" }] : []),
   ];
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="tablist" aria-label="Which days to show" className={trayGroup}>
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            aria-selected={range.mode === option.id}
-            onClick={() => range.set(option.id)}
-            className={cn("rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", range.mode === option.id ? trayOn : "text-muted-foreground hover:text-strong")}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      <TextInput type="date" aria-label="Choose a day" value={range.mode === "week" ? "" : range.day} onChange={(event) => (event.target.value ? range.setDay(event.target.value) : undefined)} className="min-h-8 w-auto px-2 py-1 text-xs" />
+    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <Pills label="Which days to show" items={options} at={range.mode === "day" ? null : range.mode} onPick={range.set} />
+      <TextInput type="date" aria-label="Choose a day" value={range.mode === "week" ? "" : range.day} onChange={(event) => (event.target.value ? range.setDay(event.target.value) : undefined)} className="min-h-10 w-auto rounded-full px-2.5 py-1 text-xs sm:px-3 sm:text-sm" />
+      {steps && range.mode !== "week" ? (
+        <>
+          <RoundPress icon={ChevronLeft} label="The day before" onPress={() => range.step(-1)} />
+          <RoundPress icon={ChevronRight} label="The day after" onPress={() => range.step(1)} />
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** A Dispatch page's answer: where the reader is, the headline, the days shown and the page's presses. */
+export function DispatchHead({ page, title, range, steps, children }: { page: string; title: string; range: Range; /** Presses for the day before and the day after. */ steps?: boolean; children: ReactNode }) {
+  return (
+    <header className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3.5">
+      <div className="min-w-0 flex-1 basis-44">
+        <p className="text-sm font-medium text-muted-foreground">
+          {page}, <span className="@2xl/main:hidden">{range.mode === "day" ? range.label : range.when}</span>
+          <span className="hidden @2xl/main:inline">{range.mode === "week" ? "the next 7 days" : range.long}</span>
+        </p>
+        <h1 className={BIG}>{title}</h1>
+      </div>
+      <div className="order-last w-full @4xl/main:order-none @4xl/main:w-auto">
+        <RangePicker range={range} steps={steps} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2 self-end @4xl/main:self-center">{children}</div>
+    </header>
   );
 }
 

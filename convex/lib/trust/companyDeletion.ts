@@ -134,6 +134,15 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("earnings", "What each cleaner earned per visit: payroll and contractor-payment (1099) records. Free-text facts are removed.", { personal: ["facts", "voidReason"], counsel: true }),
   keep("teamPayments", "Payouts to cleaners: amounts, dates and references. The note is removed.", { personal: ["note"] }),
   keep("payReleaseBatches", "Pay runs the Owner approved: who was paid what, for which days, and when. Part of the payout record. The cancel reason is removed.", { personal: ["canceled"] }),
+  keep("payAutopayAuthorizations", "What the Owner authorized autopay to send: to whom, up to how much, and in which words. Part of the payout record."),
+  keep("payAutopayRuns", "What happened on each autopay payday. Part of the payout record."),
+  del("payAutopays", "Whether autopay was on and its next payday. It ends with the company."),
+  del("achLanes", "Which bank transfer step was running. Working state only."),
+  del("achBalances", "The last cleared balance Stripe reported for the company's own account."),
+  del("connectBanks", "The company bank contractor pay was charged to: Stripe's references, its name and last four digits. What was charged is kept with each run."),
+  del("companyStripes", "The company's own Stripe account contractors were paid from: which account it is, and its sealed key. What was paid is kept with each run."),
+  del("connectPayees", "Each contractor's own Stripe payout account reference and their bank's last four digits. What was paid is kept in teamPayments."),
+  del("achEnrollments", "Whether Stripe could pay each cleaner by bank transfer, and their bank's last four digits. What was paid is kept in teamPayments."),
   del("payHolds", "Pauses on paying a cleaner, with their reasons. What was paid is kept in teamPayments."),
   del("payReleaseSettings", "When the Owner wanted a reminder to review team pay."),
   del("payReleaseReminders", "Reminders to review team pay. They never paid anything."),
@@ -181,6 +190,10 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("growthMrrChanges", "Selestial's subscription revenue ledger (plan, cents and the kind of change): accounting, like revenueEvents. No personal data."),
   del("economicsMonthly", "Selestial's monthly economics rollup for the company, rebuilt from the billing ledger, which is kept."),
   del("costGovernorMonths", "Selestial's internal running total of its own AI provider cost for the company, rebuilt from aiUsage."),
+  keep("aiBudgetPeriods", "Selestial's own total of what AI providers charged for the company's work each month, and the monthly limit it is held to. Kept to check the providers' invoices. Amounts only.", { uncounted: true }),
+  keep("aiSpendAttempts", "Each request Selestial sent to an AI provider for the company: which model, how much, and when. Never what was asked or answered. Kept to check the providers' invoices.", { uncounted: true }),
+  keep("aiBudgetDenials", "AI requests that weren't sent because they didn't fit the monthly limit: which agent, model and amount. Cleared by age.", { uncounted: true }),
+  keep("aiBudgetIncidents", "Selestial's own notices to its staff about the monthly AI limit. Amounts only.", { uncounted: true }),
   del("costGovernorEvents", "Selestial's internal cost governor thresholds and deferrals for the company: margin control, no personal data."),
   del("impactAssumptions", "The Owner's minutes and hourly rates for the Impact report's estimates."),
   keep("messagingTopUps", "Messaging balance purchases and refunds: Selestial's billing ledger.", { personal: ["invoiceUrl", "problem"] }),
@@ -197,7 +210,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("ghlTrackingJobs", "Selestial's own outbox copying this company's signup, trial, payment or cancellation into GoHighLevel. Holds the Owner's email, name and campaign visit; not needed once the company is gone."),
   keep("teamSetups", "Whether Selestial set up the company's team for the holiday offer, and when. Selestial's own record of a promise made with a purchase. The staff note is removed.", { personal: ["note"] }),
   keep("foundingPartnerGrants", "A Founding Partner grant: the complimentary Operate Selestial gave this company, and when it started and ended. Selestial's own billing record, and what stops the same grant being given twice. The invited person's name and address, the copies and the history words are removed.", { personal: ["email", "contactName", "cc", "replyTo", "senderName", "userId", "log", "delivery.cc", "delivery.problem", "endProblem", "revokeReason"] }),
-  keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
+  keep("earlyOffers", "The early-user plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
   // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts).
   keep("planLimitExemptions", "Whether the company was exempt from the team limits, since when and why. Selestial's own billing record of a commercial commitment. No personal data."),
   keep("enterpriseContracts", "The Enterprise contract terms Selestial offered and the company accepted: price, credits, limits, dates and each step. Selestial's own record of a commercial agreement. Staff's free-text note is removed.", { personal: ["note", "problem"] }),
@@ -223,6 +236,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("supportNotes", "Staff notes about the company's support requests."),
   del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
   del("supportDrafts", "Unsent support requests."),
+  del("supportEmailCases", "Where automatic email support stands on each request."),
+  del("supportEmailTurns", "What automatic email support checked and drafted for each request."),
+  del("supportEmailOptOuts", "Who turned automatic support check-ins off."),
   del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
   // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
   del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),
@@ -276,6 +292,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("performanceViews", "Each person's Performance dashboard layout and saved views."),
   del("performanceGoals", "The Owner's Performance goals and their earlier versions."),
   del("checklistItems", "Visit checklists."),
+  del("checklistAreas", "Areas of visit checklists with photos or a confirmation of their own."),
   del("checklistTemplates", "Checklist templates."),
   del("evidence", "Photos from visits, with their files."),
   del("jobReports", "Reports cleaners wrote about visits."),
@@ -283,6 +300,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("timeEntries", "Cleaners' check-in, check-out and break times."),
   del("timeCorrections", "Requests to correct those times, and the decisions."),
   del("cleanerAccounts", "Cleaners' My Work sign-ins."),
+  // The mobile app (convex/lib/mobile/schema.ts).
+  del("mobileInstallations", "Phones registered for the mobile app's notifications."),
+  del("mobileNotices", "The mobile app's notification center."),
   del("replyReadings", "How cleaners' replies were read."),
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),
@@ -324,6 +344,14 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
   del("agentRoutines", "Work an agent repeats on a schedule someone asked for: its note, how often and until when."),
   del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
+  // Agents' shared work (convex/agents/collab/schema.ts).
+  del("agentConversations", "Work agents did together: what it was about, who may see it, the limits set on it and how it ended."),
+  del("agentConversationLinks", "Which records each piece of shared work is about."),
+  del("agentRequests", "Questions agents asked one another, who owed the next step, and how each ended."),
+  del("agentConversationMessages", "What agents and people said in shared work, with what each answer was checked against."),
+  del("agentContinuations", "Which waiting work each answer went back to."),
+  del("agentSubscriptions", "Changes to a record an agent asked to be told about, and until when."),
+  del("collaborationSettings", "Whether agents may work together for the company, its budget and notices, and who switched it."),
   // The intelligence layer (convex/intelligence/schema.ts).
   del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
@@ -378,6 +406,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("sourceMessages", "Emails read from the company's inbox."),
   keep("emailSenders", "The company's Selestial email addresses. Kept so an address is never given to another company: mail to it is refused, never delivered to someone else."),
   del("emailSettings", "How the company's business email is set up: names, signature, replies and limits."),
+  del("emailBranding", "How the company's email looked: each save of its logo, colors and layout."),
   del("emailThreads", "Business email conversations: who they were with and who owned them. The messages sent are kept in messages."),
   del("emailInbound", "Emails received on the company's business email, with their attachments."),
   del("emailDomains", "The company's own sending domain requests and their DNS records."),
@@ -395,6 +424,18 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("applicantBriefs", "Applicant briefs."),
   del("applicantBriefChanges", "The history of each applicant brief."),
   del("screenings", "Screening of applications."),
+  del("screeningRubrics", "The rules each role is screened by, while being edited."),
+  del("screeningRubricVersions", "Approved versions of each role's screening rules."),
+  del("matchEvaluations", "Results of screening applications by a role's rules."),
+  del("matchEvidence", "What was learned about an applicant after they applied."),
+  del("matchBackfills", "Records of screening earlier applications again."),
+  del("applicationSearch", "The search copy of each application. It holds the applicant's name."),
+  del("applicationSearchState", "How far a company's search copy was built."),
+  del("applicantViews", "Applicant lists people saved."),
+  del("hiringPolicies", "The Owner's standing permission for each role's hiring path."),
+  del("standingAgreements", "The working agreement an Owner signed ahead for each role."),
+  del("hiringRoutes", "Where each application was on its role's hiring path."),
+  del("phoneScreens", "Notes from guided phone screens."),
   del("interviewSlots", "Interview times."),
   del("interviews", "Interviews."),
   del("hiringOffers", "Offers to applicants."),
@@ -441,6 +482,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleConnections", "Google connections, disconnected and revoked first."),
   del("googleCredentials", "Sealed Google authorizations (deleted on disconnect; any left are deleted here)."),
   del("googleOAuthStates", "Ten-minute Google sign-in records."),
+  del("stripeSignIns", "Stripe sign-ins in progress, as hashes. Each is deleted within the hour anyway."),
   del("squareOAuthStates", "Ten-minute Square authorization records, with any sealed tokens waiting for confirmation."),
   del("googleResources", "Google calendars, sheets and accounts chosen."),
   del("googleJobs", "Google work, cancelled on disconnect."),
@@ -454,11 +496,15 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleChoices", "Short-lived lists from Google."),
   del("googleSheetSources", "Worksheet names and preview rows read from spreadsheets the Owner picked."),
   del("googleBusy", "Short-lived busy times."),
+  del("googleEvents", "Short-lived copies of events on the Google calendars shown."),
   del("googleAdsSnapshots", "Ads reports."),
   del("googleTravel", "Cached drive times."),
   del("googleDriveTexts", "Text read from Drive files."),
   del("googleSettings", "Google settings."),
   del("quickbooksConnections", "QuickBooks connections, disconnected and revoked at Intuit first."),
+  del("auditEntries", "Who changed what in the company."),
+  del("ssoConnections", "The company's single sign-on, removed at the sign-in service first."),
+  del("quickbooksRecords", "Which record in QuickBooks is which record here. What was written in QuickBooks is the company's and stays there."),
   del("quickbooksCredentials", "Sealed QuickBooks tokens (deleted on disconnect; any left are deleted here)."),
   del("quickbooksStates", "Ten-minute QuickBooks sign-in records."),
   del("connectorConnections", "Jobber and Housecall Pro connections, disconnected first."),
@@ -496,6 +542,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("inboundMessages", "Texts and emails customers sent. Opt-outs among them are kept in suppressions and consent records."),
   del("mediaAssets", "Images and videos, with their files."),
   del("mediaJobs", "Image and video work."),
+  del("creativeSets", "Creative sets and their briefs."),
+  del("creativeItems", "The ads in creative sets."),
+  del("creativeQuotes", "Prices shown for creative sets. What was charged is kept with the other billing records."),
   del("services", "The service catalog."),
   del("serviceVersions", "Versions of services."),
   del("serviceDrafts", "Service drafts."),
@@ -512,7 +561,22 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("bookingExperienceVersions", "Published versions of booking pages."),
   del("bookingSessions", "Customers' booking sessions."),
   del("bookingHolds", "Held booking times."),
-  del("bookingImages", "Booking page images, with their files."),
+  del("bookingLinks", "The private links booking messages carried."),
+  del("noticeSettings", "Which notices the company sends."),
+  del("noticeTemplates", "The company's own words for its notices."),
+  del("noticeObligations", "What clients and cleaners were told about their visits, and what became of it."),
+  del("customerCredits", "Credit the company owed its customers."),
+  del("creditUses", "Which bookings that credit was used on."),
+  del("bookingCodes", "Hashes of codes sent to customers to use their credit."),
+  del("referralCodes", "Customers' referral codes."),
+  del("referrals", "Which customers came through another's code."),
+  del("paymentAuthorizations", "Customers' permissions to charge a saved card, with Stripe's ids for it on the company's own account."),
+  del("cardForms", "Card forms customers opened, with Stripe's ids for them on the company's own account."),
+  del("protectionLinks", "Customers' private card links."),
+  del("holdOperations", "Requests made to Stripe about holds on customers' cards. What was collected is in payments."),
+  del("paymentHolds", "Holds on customers' cards. None is still in place when a company is deleted; what was collected is in payments."),
+  del("bookingWaitlist", "Email addresses left by people outside the service area."),
+  del("bookingImages", "Booking page images and the logo in its email, with their files."),
   del("bookingAcceptances", "Customers' acceptance of the company's booking terms; the company's own records, which it had an export of.", ),
   del("bookingEvents", "Booking page analytics."),
   del("salesOpportunities", "Sales inquiries."),
@@ -567,6 +631,12 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("activations", "First agent work."),
   del("activationTasks", "First agent work steps."),
   del("configOutputs", "What business setup prepared."),
+  del("launches", "What the Owner approved to go live."),
+  del("launchItems", "What each approval published, piece by piece."),
+  del("launchLog", "The record of what a launch did."),
+  del("staffingPlans", "Seven-day staffing plans."),
+  del("retentionPrograms", "Repeat-business sequences."),
+  del("launchCreatives", "Marketing drafts made at launch (the files are in Creative Studio)."),
   del("retentionSignals", "Retention signals."),
   del("retentionCases", "Retention cases."),
   del("retentionEntries", "Retention case history."),
@@ -606,6 +676,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingConnections", "The Meta ad account connection, with its sealed token."),
   del("marketingImports", "Results and lead imports."),
   del("marketingAdAuthorizations", "Ad-spend authorizations."),
+  del("marketingLaunches", "Launch plans across channels, and their approvals."),
+  del("marketingLaunchVersions", "Earlier versions of launch plans."),
+  del("marketingAdAccounts", "What each connected ad account said about itself."),
   del("marketingActions", "Marketing's published posts and campaign changes, as recorded."),
   del("marketingPublishConnections", "The Meta publishing connection, with its sealed token."),
   del("marketingMetaGrants", "The Meta connections for leads, conversion feedback and campaigns, with their sealed tokens."),
@@ -615,6 +688,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("marketingAdStats", "What the ad account reported, by day."),
   del("marketingConversionEvents", "Outcomes sent to the company's own Meta dataset."),
   del("marketingMetaOperations", "What Selestial asked Meta to make or change."),
+  del("marketingCreativeSets", "Ad creative sets and their briefs."),
+  del("marketingCreativeItems", "The ads in each creative set."),
+  del("marketingCreativeRevisions", "Every version of those ads' words and plans."),
+  del("marketingCreativeRenders", "Which files were made for them."),
+  del("marketingCreativePresets", "Saved ad mixes."),
+  del("marketingQuotes", "Customer reviews saved for reuse, with how each person agreed."),
+  del("marketingCreativeUses", "Which ad version ran in which launch."),
   // Care (convex/lib/clientCare/schema.ts).
   del("careRequests", "Care requests."),
   del("careMessages", "Clients' messages as Care read them."),
@@ -638,6 +718,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("prospectorEnrollments", "Which businesses each campaign chose, left out or wrote to."),
   del("prospectorDrafts", "Previewed first emails for a campaign's businesses, and edits to them."),
   del("prospectorTouches", "Calls and visits the team made to those businesses: how each ended, and the notes."),
+  del("prospectorWatches", "What Prospector watches for the company, and when it last looked."),
+  del("prospectorSpotted", "Businesses, bids and public posts those watches found, with their sources."),
   del("prospectorLinks", "The walkthrough and quote links in Prospector's emails, with how often each page was opened."),
   del("prospectorRequests", "Walkthrough and quote requests made from those links: who asked, for which site, and where each went."),
   keep("prospectorMessages", "That a prospecting email was sent or received, when, and how it ended: commercial-email sending records. The words, subject and sender are removed; the recipient is kept only as a hash.", {
@@ -675,8 +757,10 @@ export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PL
  * Every settings object goes: each can hold the Owner's words, people's names, phone numbers or member ids.
  */
 export const COMPANY_TOMBSTONE_CLEARS = [
+  "sso",
   "dispatch",
   "dispatchPolicy",
+  "residentialPlaybook",
   "coverRule",
   "quoteRule",
   "customWorkflows",
@@ -727,6 +811,7 @@ export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
   excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",
   servicesMigratedAt: "Marks the one-time services migration done, so it never runs on the tombstone.",
   createdAt: "Required. When the company was created. Not personal.",
+  budgetRootId: "Which company's monthly AI limit this one counted towards, so deleting a workspace never gives a business a second one. An id only.",
 };
 
 // ── Scrubbing a row against its validator ─────────────────────────────────────────────────────────
@@ -862,3 +947,45 @@ export const KEPT_FOR_OWNER: readonly { what: string; why: string }[] = [
   { what: "Selestial's billing for your plan", why: "Selestial's own accounting." },
   { what: "This request and the record of the deletion", why: "Proof of what was done. Kept for three years after it closes." },
 ];
+
+/**
+ * The empty companies browser tests left on the live backend on November 15 and 16, 2026. Their people are made-up
+ * example.com accounts, so no Owner can ask for the deletion, and each Monday their summary emails were refused in a
+ * burst that held up everyone's email (December 21 and 28). A fixed list, never a rule: no other company can match it.
+ * Staff delete them once with `companyDeletion.deleteTests`; the list can go when none is left.
+ */
+export const OLD_TEST_COMPANIES: string[] = [
+  "kx7a5wwf5s6ame6rwta723wktx8j87jb", // E2E Cleaning mwibrxct
+  "kx774tdj68dnvv9j1d3ejsvkeh8j8g6s", // E2E Cleaning mwic28hz
+  "kx7ephfk7p2m7pxz1snwmkd3h98j9rb6", // E2E Cleaning mwic9dyo
+  "kx7cpdvw7weg7xv11p0rvj9kn58jap44", // Repro mwij730o
+  "kx78j088y11tq55753nz1pcjdn8jbtcz", // Repro mwij84u2
+  "kx78mdgmpx0kp22pj60k19mjhn8jbkwq", // Repro mwij9ufb
+  "kx76q8zv2wkmtfy3czq9k75a218jaffd", // E2E Cleaning mwijbdi0
+  "kx7cde2qyzkhjy0wqcjgwngc3d8jabm9", // E2E Cleaning mwijhpnv
+  "kx7ckejw421rh1c9bhavy356gd8ja82a", // E2E Cleaning mwijw6z7
+  "kx798gszffzh4fq7jg32w92w3h8jb3mw", // E2E Cleaning mwikrpi9
+  "kx72mbyqhe6rj8bg6sjb29v6n58jahqp", // E2E Cleaning mwiw2sot
+  "kx7cxp2bpkq141ck4gq3mefpxx8jajnm", // E2E New mwiw2sot
+  "kx7eea4sbnvy67mc1q2whye6298jbnrn", // E2E Cleaning mwiwhteq
+  "kx75960jfbk8az09qwf02fdxpd8janhf", // E2E New mwiwhteq
+  "kx78jvmy9d6cypgfr8xg6nrxkd8jbnpf", // E2E Cleaning mwiwtqqa
+  "kx71hk4y6p19k2yngn8fe9q7wn8jamxd", // E2E New mwiwtqqa
+  "kx7572j07466c3e9qbafcqhdh58jb6er", // Avatar check mwiyh7i9
+  "kx72qdkkbztnygsz5thwyfg8bx8jac9j", // Shot check mwiz8xif
+  "kx7bcjyn7fy7s0chtfcg7w9gj58jaqwn", // Shot check mwizxp6x
+  "kx73zb1pmwyfq9k2vbeavga1xx8jbfmn", // Shot check mwj00da9
+  "kx77wxvtbdnn9qvrq7sa9fgrxx8janzp", // Shot check mwj08rep
+  "kx7bw8xjcjvh59aybhyysnkprs8jbz95", // Shot check mwj09tyc
+];
+/**
+ * Test companies people at Selestial made by hand, named by Selestial's owner for deletion on December 28, 2026. They have
+ * real sign-ins, so what is checked is different: no active plan, and no client, visit, invoice or payment in them.
+ */
+export const NAMED_TEST_COMPANIES: string[] = [
+  "kx799enyhcjqy9sfed7pac758x8kf2d4", // asdfasdf
+  "kx768vvnkh26xeg8pbpnyx4g898m87jt", // Test OB Recruiter
+  "kx79rz8vasmywc9qemg95j6r5x8mvjqy", // Rose Test Cleaning
+];
+/** What staff type to confirm. */
+export const DELETE_TESTS_PHRASE = "DELETE TEST COMPANIES";

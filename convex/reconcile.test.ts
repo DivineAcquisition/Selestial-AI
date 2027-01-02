@@ -234,12 +234,20 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./staffAccess.ts:effectiveAccess");
     // Staff console: a company's Enterprise contract, read by staff and written by staff admins (convex/enterprise.ts).
     outsideWorkspace.add("./enterprise.ts:forCompany");
+    // Staff console: whether single sign-on is offered to a company (convex/singleSignOn.ts). Staff only, and recorded.
+    for (const name of ["staffStatus", "setOpen", "staffTurnOff"]) outsideWorkspace.add(`./singleSignOn.ts:${name}`);
     outsideWorkspace.add("./enterprise.ts:saveDraft");
     // Staff console: Selestial Objectives for one company, its switch (admin only, recorded) and its status (staff only) (convex/objectives.ts).
     outsideWorkspace.add("./objectives.ts:setAvailability");
     outsideWorkspace.add("./objectives.ts:staffStatus");
+    // Staff console: agents working together for one company, its rollout switch (admin only, with a note, recorded) and counts (convex/agentCollabWork.ts).
+    outsideWorkspace.add("./agentCollabWork.ts:setAvailability");
+    outsideWorkspace.add("./agentCollabWork.ts:staffStatus");
     // Staff console: switching Selestial Workflows on or off for one company (convex/workflows.ts). Staff admin only, audited.
     outsideWorkspace.add("./workflows.ts:setEnabled");
+    // Staff console: one company's month against the AI ceiling, and which company's room a workspace uses (convex/aiBudget.ts). Staff admins only.
+    outsideWorkspace.add("./aiBudget.ts:company");
+    outsideWorkspace.add("./aiBudget.ts:shareBudget");
     // Staff console: outside assistants (MCP) for one company, the release switch (admin only, with a reason, audited) and counts (convex/mcpStaff.ts).
     outsideWorkspace.add("./mcpStaff.ts:status");
     outsideWorkspace.add("./mcpStaff.ts:setOpen");
@@ -255,6 +263,10 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./intelligence/api.ts:setInternal");
     // My Work: a cleaner's own sign-in (cleanerQuery/cleanerMutation), never a workspace member, so no support session can act through it.
     const cleanerSignIn = (name: string) => name.startsWith("./myWork.ts:");
+    // Mobile: the cleaner's own notices (cleanerQuery/cleanerMutation, as My Work), and a phone's push
+    // registration, which belongs to the signed-in person's own device and is re-checked against their membership or
+    // binding. A support session never registers a phone.
+    for (const name of ["cleanerNotices", "markCleanerNoticeRead", "markAllCleanerNoticesRead", "registerDevice"]) outsideWorkspace.add(`./mobile.ts:${name}`);
     expect(missing.filter((name) => !outsideWorkspace.has(name) && !cleanerSignIn(name))).toEqual([]);
   });
 });

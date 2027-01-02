@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { coverageWords, evaluateCoverage, parseBulkZips, zipsToAdd, type BulkEntry, type Radius } from "../../../../convex/lib/coverage";
+import { bookingArea, bookingPostalCode } from "../../../../convex/lib/booking/area";
 import { MapPreview } from "./map-preview";
 
 type ListKind = "served" | "excluded";
@@ -171,7 +172,7 @@ function RadiusCard({ radius, canEdit, onChange, onRemove }: { radius: Radius; c
   const [coordProblem, setCoordProblem] = useState<string | null>(null);
   const located = Number.isFinite(radius.lat) && Number.isFinite(radius.lng) && !(radius.lat === 0 && radius.lng === 0);
   return (
-    <li className="grid gap-4 rounded-2xl border border-border bg-card p-4 @3xl:grid-cols-[1fr_280px]">
+    <li className="grid gap-4 rounded-2xl white-box p-4 @3xl:grid-cols-[1fr_280px]">
       <div className="grid content-start gap-3">
         <div className="flex items-start justify-between gap-2">
           <Field label="Name" className="flex-1">
@@ -243,7 +244,9 @@ function RadiusCard({ radius, canEdit, onChange, onRemove }: { radius: Radius; c
 function Tester({ draft }: { draft: Coverage }) {
   const [address, setAddress] = useState({ line1: "", postalCode: "", lat: undefined as number | undefined, lng: undefined as number | undefined });
   const result = address.postalCode.trim() || address.lat !== undefined ? evaluateCoverage(draft, address) : null;
-  const tone = !result ? "" : result.state === "in" || result.state === "anywhere" ? "border-success/30 bg-success/8" : result.state === "out" ? "border-destructive/30 bg-destructive/6" : "border-warning/30 bg-warning/8";
+  // The same rule the public form uses, so the answer here is the one a customer gets.
+  const online = result ? bookingArea(draft, address) : null;
+  const tone = !result ? "" : result.state === "in" || result.state === "anywhere" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : result.state === "out" ? "border-destructive/30 bg-destructive/6" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15";
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 @lg:grid-cols-[1fr_140px]">
@@ -253,10 +256,16 @@ function Tester({ draft }: { draft: Coverage }) {
         </Field>
       </div>
       {result ? (
-        <p role="status" className={cn("rounded-xl border px-3 py-2 text-sm text-strong", tone)}>
-          <span className="font-semibold">{result.state === "in" || result.state === "anywhere" ? "Served. " : result.state === "out" ? "Not served. " : "Can't tell yet. "}</span>
-          {coverageWords(result)}
-        </p>
+        <div role="status" className={cn("grid gap-1 rounded-xl border px-3 py-2 text-sm text-strong", tone)}>
+          <p>
+            <span className="font-semibold">Online booking: </span>
+            {online === true ? "can book." : online === false ? (bookingPostalCode(address.postalCode) ? "stopped at the ZIP code." : "enter a 5-digit ZIP code.") : "needs the full address before it can be booked."}
+          </p>
+          <p>
+            <span className="font-semibold">Your team: {result.state === "in" || result.state === "anywhere" ? "served. " : result.state === "out" ? "not served. " : "can't tell yet. "}</span>
+            {coverageWords(result)}
+          </p>
+        </div>
       ) : null}
     </div>
   );
@@ -309,8 +318,9 @@ export function CoverageSection() {
             </p>
           ) : (
             <p>
-              An address is served when its ZIP code is on your list <span className="font-medium text-strong">or</span> it is inside one of your circles. A ZIP code on your never-serve list is refused even inside a circle. An address
-              without a map location can’t be checked against a circle: it is located automatically, or an Owner or Manager confirms it.
+              <span className="font-medium text-strong">Online booking: </span>
+              {current.serviceAreas.length ? "only the ZIP codes on your list can book, even when another ZIP code is inside one of your circles." : "an address inside one of your circles can book, once it is found on the map."} <span className="font-medium text-strong">Bookings your team makes: </span>
+              an address is served when its ZIP code is on your list or it is inside a circle, and an Owner or Manager can approve one outside. A ZIP code on your never-serve list is refused everywhere.
             </p>
           )}
         </div>

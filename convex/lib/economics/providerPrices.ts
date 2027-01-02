@@ -50,8 +50,8 @@ export const TOOL_PRICES: readonly PriceRow[] = [
   { id: "web_search", vendor: "Anthropic", item: "Web search", cents: 1, unit: "per search", label: "ESTIMATED", source: `$10 per 1,000 searches, Anthropic pricing page read ${ANTHROPIC_PRICES_ON}.` },
   { id: "web_fetch", vendor: "Anthropic", item: "Web fetch", cents: 0, unit: "per fetch (tokens only)", label: "ESTIMATED", source: `No charge beyond tokens, Anthropic pricing page read ${ANTHROPIC_PRICES_ON}.` },
   { id: "transcription", vendor: "ElevenLabs", item: "Transcription", cents: 20, unit: "per hour", label: "ESTIMATED", source: "ElevenLabs Scribe, lib/ai/registry.ts (verified 2026-12-06)." },
-  { id: "image", vendor: "Media provider", item: "Image generation or edit", cents: null, unit: "per image", label: "UNKNOWN", source: "The registry has no verified per-image rate. The simulator plans with an ASSUMED $0.04 and says so." },
-  { id: "video", vendor: "Media provider", item: "Video generation", cents: null, unit: "per second", label: "UNKNOWN", source: "The registry has no verified per-second rate. The simulator plans with an ASSUMED $0.40 a second and says so." },
+  { id: "image", vendor: "Media provider", item: "Image generation or edit", cents: 5.28, unit: "per 1024 × 1024 image", label: "ESTIMATED", source: "OpenAI pricing and image guide read 2026-12-31: 1,756 output tokens at $30 a million. An edit also reads its source, about 0.8 cents." },
+  { id: "video", vendor: "Media provider", item: "Video generation", cents: 6.95, unit: "per second, 720p", label: "ESTIMATED", source: "Google pricing page read 2026-12-31: 5,792 tokens a second at $12 a million." },
 ];
 
 /** The model tiers the router uses and their published token rates, in dollars per million tokens. */

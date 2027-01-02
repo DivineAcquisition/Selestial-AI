@@ -3,14 +3,16 @@
  * what was proposed": every check runs again at that moment, against the record as it is then, and the
  * answer says whether the action was carried out and why not if it was not.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { CarriedOut } from "../dispatch/workflow";
 import type { Actor } from "../events";
 import { afterDeclineDecision } from "./decisions";
-import { afterInterviewInviteDecision } from "./interviews";
+import { afterInterviewInviteDecision, afterInterviewInviteExpiry } from "./interviews";
 import { afterInvitationDecision, afterInvitationExpiry, sendFollowUp } from "./invitations";
-import { afterOfferDecision } from "./offers";
+import { sendClarification } from "./match/clarify";
+import { lookSoon, routeOf } from "./match/route";
+import { afterOfferDecision, afterOfferExpiry } from "./offers";
 import { sendInformationRequest } from "./screening";
 import { sendUrgentOutreach } from "./urgent";
 
@@ -25,6 +27,17 @@ async function record(ctx: MutationCtx, approval: Doc<"approvals">, result: Carr
   return result;
 }
 
+/** The question goes, and an application on its role's hiring path waits for the answer instead of for a person. */
+async function afterClarificationApproval(ctx: MutationCtx, applicationId: Id<"applications">, fields: string[], question: string, decidedBy: Actor): Promise<CarriedOut> {
+  const sent = await sendClarification(ctx, applicationId, fields, question, decidedBy);
+  const route = await routeOf(ctx, applicationId);
+  if (sent.ok && route?.state === "needs_information") {
+    await ctx.db.patch(route._id, { clarifiedAt: Date.now(), code: undefined, who: "applicant" });
+    await lookSoon(ctx, applicationId);
+  }
+  return sent;
+}
+
 export async function afterRecruiterDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
   const proposal = approval.proposal;
   if (!proposal) return null;
@@ -35,6 +48,7 @@ export async function afterRecruiterDecision(ctx: MutationCtx, approval: Doc<"ap
     case "send_follow_up":
       return record(ctx, approval, approved ? await sendFollowUp(ctx, proposal.applicationId, proposal.attempt, decidedBy) : null);
     case "request_information":
+      if (approved && proposal.fields?.length) return record(ctx, approval, await afterClarificationApproval(ctx, proposal.applicationId, proposal.fields, proposal.question, decidedBy));
       return record(ctx, approval, approved ? await sendInformationRequest(ctx, proposal.applicationId, proposal.question, decidedBy) : null);
     case "invite_to_interview":
       return record(ctx, approval, await afterInterviewInviteDecision(ctx, proposal.interviewId, decision, decidedBy));
@@ -53,4 +67,6 @@ export async function afterRecruiterDecision(ctx: MutationCtx, approval: Doc<"ap
 export async function afterRecruiterExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {
   const proposal = approval.proposal;
   if (proposal?.kind === "send_invitation") await afterInvitationExpiry(ctx, proposal.applicationId);
+  if (proposal?.kind === "send_hiring_offer") await afterOfferExpiry(ctx, approval, proposal.offerId);
+  if (proposal?.kind === "invite_to_interview") await afterInterviewInviteExpiry(ctx, proposal.interviewId);
 }

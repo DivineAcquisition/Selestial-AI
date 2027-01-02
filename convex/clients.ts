@@ -20,8 +20,10 @@ import { companyMutation, companyQuery, managerMutation, managerQuery, type Memb
 import { contactsOf, plansOf, possibleDuplicates, propertiesOf, refreshClient, relationshipOf, RELATIONSHIP_WORDS, viewsOf } from "./lib/clients/directory";
 import { CLIENT_VIEWS, clientViewValidator, communicationValidator, CONTACT_ROLES, propertyKindValidator, relationshipValidator, type ClientView } from "./lib/clients/schema";
 import { breaksIn } from "./lib/clients/year";
+import { needRows, type Need } from "./lib/clients/needs";
 import { ATTENTION_WORDS, clientTasks, companyAttention, pendingApprovalFor, taskCard, visitSummary, type AttentionKind } from "./lib/clients/signals";
 import { userError } from "./lib/errors";
+import { holds } from "./lib/finance/authority";
 import { describeEvents } from "./lib/eventWords";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager } from "./lib/roles";
@@ -30,6 +32,7 @@ import { optionalEmail, optionalText, text } from "./lib/text";
 import { addressValidator } from "./schema";
 import { locateIfNeeded } from "./lib/locate";
 import { cleanAddress } from "./properties";
+import { customerNumberChanged } from "./lib/compliance/permissions";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
 type Ctx = QueryCtx & MemberAccess;
@@ -133,7 +136,7 @@ async function directoryRow(ctx: Ctx, row: Doc<"clientViews">, view: ClientView)
     .order("desc")
     .take(5);
   const nameOf = (id: Id<"properties">) => properties.find((p) => p._id === id)?.label ?? properties.find((p) => p._id === id)?.address.line1 ?? "A property";
-  const nextVisit = next ? await visitSummary(ctx, ctx.company, next, nameOf) : null;
+  const nextVisit = next ? await visitSummary(ctx, ctx.company, next, nameOf, false) : null;
   const services = [...new Set([...plans.map((p) => p.serviceId as string), ...recent.map((j) => j.serviceType)])];
   const serviceNames: string[] = [];
   for (const id of services.slice(0, 4)) {
@@ -163,6 +166,23 @@ async function directoryRow(ctx: Ctx, row: Doc<"clientViews">, view: ClientView)
 
 export type DirectoryRow = Awaited<ReturnType<typeof directoryRow>>;
 
+/** Who needs a person now, most pressing first (lib/clients/needs.ts): the headline of Clients and the first rows of its list. */
+export const needYou = companyQuery({
+  args: { view: v.optional(clientViewValidator), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const view = args.view ?? "all";
+    const found = await needRows(ctx, ctx.company, isManager(ctx.role), view);
+    const limit = Math.min(Math.max(1, args.limit ?? 25), 100);
+    const rows: (DirectoryRow & { need: Need })[] = await Promise.all(
+      found.slice(0, limit).map(async ({ row, need }) => {
+        const shown = await directoryRow(ctx, row, view);
+        return { ...shown, need: need.kind === "setup" && shown.properties.count === 0 ? { ...need, text: "No address yet" } : need };
+      }),
+    );
+    return { total: found.length, rows };
+  },
+});
+
 /** What the directory's frame shows: view counts, the attention strip, owners to filter by, and whether the directory still needs preparing. */
 export const overview = companyQuery({
   args: {},
@@ -182,10 +202,13 @@ export const overview = companyQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active"))
       .first();
-    const anyRow = await ctx.db
-      .query("clientViews")
-      .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId))
-      .first();
+    // The oldest is the last one prepareDirectory puts in.
+    const anyRow = anyCustomer
+      ? await ctx.db
+          .query("clientViews")
+          .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", anyCustomer._id))
+          .first()
+      : null;
     const members = (
       await ctx.db
         .query("members")
@@ -204,29 +227,36 @@ export const overview = companyQuery({
   },
 });
 
-/** Builds the directory for clients made before it existed, a batch at a time. The screen calls it until it says done. */
+/** Clients put in the directory by one call: each takes several reads, and a call has a time limit (docs/launch/capacity.md). */
+const PREPARE_AT_ONCE = 40;
+
+/**
+ * Builds the directory for clients made before it existed, a batch at a time: the screen calls it with the place it gave
+ * back until it says done. Newest first, so the oldest client is the last one in, and overview's `needsPrepare` stays true
+ * until then: closing the page part way never leaves the rest out.
+ */
 export const prepareDirectory = companyMutation({
+  anyArea: true,
   fullPlan: true,
-  args: {},
-  handler: async (ctx) => {
-    let prepared = 0;
-    for (const status of ["active", "archived"] as const) {
-      const rows = await ctx.db
-        .query("customers")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
-        .take(2000);
-      for (const customer of rows) {
-        if (prepared >= 100) return { done: false, prepared };
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId))
+      .order("desc")
+      .paginate({ numItems: PREPARE_AT_ONCE, cursor: args.cursor ?? null });
+    const prepared = await Promise.all(
+      page.page.map(async (customer) => {
         const has = await ctx.db
           .query("clientViews")
           .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
           .first();
-        if (has) continue;
+        if (has) return 0;
         await refreshClient(ctx, customer._id);
-        prepared += 1;
-      }
-    }
-    return { done: true, prepared };
+        return 1;
+      }),
+    );
+    return { done: page.isDone, prepared: prepared.reduce<number>((sum, n) => sum + n, 0), cursor: page.isDone ? null : page.continueCursor };
   },
 });
 
@@ -269,7 +299,7 @@ export const profile = companyQuery({
       updatedAt: customer.updatedAt ?? customer.createdAt,
       role: ctx.role,
       canManage: manager,
-      canSeeBilling: ctx.role === "owner",
+      canSeeBilling: holds(ctx, "read"),
     };
   },
 });
@@ -295,6 +325,8 @@ export const summary = companyQuery({
       .take(40);
     const upcoming = await Promise.all(upcomingJobs.slice(0, 12).map((job) => visitSummary(ctx, ctx.company, job, nameOf)));
     const plans = (await plansOf(ctx, ctx.companyId, customer._id)).filter((p) => p.state !== "ended");
+    // Recurring service sold through Sales, a contract's included, is its own record (as in the directory and archiving).
+    const recurring = await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id)).take(50);
     const planCards = [];
     for (const plan of plans) {
       const service = await ctx.db.get(plan.serviceId);
@@ -324,7 +356,7 @@ export const summary = companyQuery({
     }
     events.sort((a, b) => b.at - a.at);
     const activity = await describeEvents(ctx, ctx.company, events.slice(0, 15), now);
-    return { upcoming, nextVisit: upcoming[0] ?? null, plans: planCards, handling, attention: attention.slice(0, 8), activity: activity.map((e) => ({ id: e.id, at: e.at, actor: e.actor.label, text: e.text, described: e.described, type: e.type })) };
+    return { upcoming, nextVisit: upcoming[0] ?? null, plans: planCards, recurring: { active: recurring.filter((p) => p.status === "active").length, other: recurring.filter((p) => p.status === "paused").length }, handling, attention: attention.slice(0, 8), activity: activity.map((e) => ({ id: e.id, at: e.at, actor: e.actor.label, text: e.text, described: e.described, type: e.type })) };
   },
 });
 
@@ -562,7 +594,10 @@ export const saveContact = companyMutation({
     if (becomesPrimary) {
       for (const other of contacts) if (other._id !== contactId && other.roles.includes("primary")) await ctx.db.patch(other._id, { roles: other.roles.filter((r) => r !== "primary"), updatedAt: now });
     }
-    if (roles.includes("primary")) await ctx.db.patch(customer._id, { email, phone, phoneKey: phoneKeyOf(phone), revision: (customer.revision ?? 0) + 1, updatedAt: now });
+    if (roles.includes("primary")) {
+      await ctx.db.patch(customer._id, { email, phone, phoneKey: phoneKeyOf(phone), revision: (customer.revision ?? 0) + 1, updatedAt: now });
+      await customerNumberChanged(ctx, { companyId: ctx.companyId, customerId: customer._id, before: customer.phone, after: phone, actor: byMember(ctx) });
+    }
     await recordEvent(ctx, { companyId: ctx.companyId, type: existing ? "customer.contact_updated" : "customer.contact_added", actor: byMember(ctx), subject: { table: "customers", id: customer._id }, data: { contact: fields.name, roles: roles.join(", ") } });
     await refreshClient(ctx, customer._id);
     return { contactId };

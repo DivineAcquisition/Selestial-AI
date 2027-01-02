@@ -26,7 +26,8 @@ const MONDAY_9AM = local("2027-03-08", 9);
 const THURSDAY_9AM = local("2027-03-11", 9);
 
 const HOMES: QuoteFollowUpSettings = { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }] };
-const REMINDER = /Checking in on your/;
+/** Sales' own words: the first reminder, one in the middle, and the last. */
+const REMINDER = /Checking in on your|did you go with someone else|No worries if the timing isn't right/;
 
 type S = Awaited<ReturnType<typeof agentSetup>>;
 
@@ -106,7 +107,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     const s = await setup();
     const view = await s.view();
     // What is live is read from Sales' Playbook: its quote timing, for every kind of work.
-    expect(view.live).toMatchObject({ revision: 0, settings: { kinds: ["residential", "commercial", "short_term_rental"], steps: [{ wait: 48, unit: "hours" }, { wait: 120, unit: "hours" }] } });
+    expect(view.live).toMatchObject({ revision: 0, settings: { kinds: ["residential", "commercial", "short_term_rental"], steps: [{ wait: 24, unit: "hours" }, { wait: 72, unit: "hours" }, { wait: 144, unit: "hours" }] } });
     const { version } = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings: HOMES, expectedVersion: null });
     await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
     expect(await refusal(s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version }))).toMatch(/aren't switched on/);
@@ -115,7 +116,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     // Drafted and tested, not published: the Playbook's 48 hours.
     const [first] = await scheduled(s);
     expect(first).toMatchObject({ purpose: "quote", attempt: 1 });
-    expect(Math.abs(first.dueAt - (FRIDAY_4PM + 48 * 3_600_000))).toBeLessThan(60_000);
+    expect(Math.abs(first.dueAt - (FRIDAY_4PM + 24 * 3_600_000))).toBeLessThan(60_000);
     expect(first.rule).toBeUndefined();
   });
 
@@ -304,7 +305,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     const [second] = await scheduled(s);
     expect(second.rule).toBeUndefined();
     expect(await playbook()).toBeNull();
-    expect(Math.abs(second.dueAt - (MONDAY_9AM + 120 * 3_600_000))).toBeLessThan(60_000);
+    expect(Math.abs(second.dueAt - (MONDAY_9AM + 72 * 3_600_000))).toBeLessThan(60_000);
   });
 
   it("sends the owner's own words, keeps a sequence on the words it started with, and goes back to Sales' words when Workflows are switched off", async () => {

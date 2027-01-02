@@ -30,9 +30,10 @@ const PAGE = 200;
 const CHECK_RANK: CheckStatus[] = ["execution_failed", "blocked", "missing_information", "requires_approval", "needs_correction", "passed"];
 
 export const sweep = internalMutation({
-  args: { cursor: v.optional(v.string()) },
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const now = Date.now();
+    // The first page's time, carried through: Convex refuses a cursor once the range it was given for has moved.
+    const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", "scheduled").gt("startsAt", now).lt("startsAt", now + HORIZON_DAYS * DAY))
@@ -47,7 +48,7 @@ export const sweep = internalMutation({
       for (const row of open) companies.add(row.companyId);
     }
     for (const companyId of companies) await ctx.scheduler.runAfter(0, internal.intelligence.api.observe, { companyId });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.sweep, { cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.sweep, { cursor: page.continueCursor, now });
     return companies.size;
   },
 });
@@ -225,7 +226,7 @@ export const staffOverview = staffQuery({
 
     // Runtime runs still working, by agent and state. Finished runs are the runtime's own report (docs/agents/runtime.md).
     const runs = { active: {} as Record<string, number>, byAgent: {} as Record<string, number>, byLevel: {} as Record<string, number>, stale: 0 };
-    for (const status of ["queued", "running", "waiting_approval"] as const) {
+    for (const status of ["queued", "running", "waiting_approval", "waiting_reply"] as const) {
       const rows = await ctx.db
         .query("agentRuns")
         .withIndex("by_status_heartbeat", (q) => q.eq("status", status))

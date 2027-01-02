@@ -7,6 +7,7 @@
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
+import { memberMayChange, refuseChange } from "./lib/areas";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { payWords } from "./lib/recruiter/offers";
 import { approveReadiness, completeHandoff, readinessSummary, recordRequirement } from "./lib/recruiter/handoff";
@@ -51,8 +52,11 @@ export const queue = companyQuery({
 });
 
 export const record = managerMutation({
+  // A new cleaner's hand-off is hiring's work as much as the day-to-day's.
+  anyArea: true,
   args: { handoffId: v.id("onboardingHandoffs"), requirement: v.string(), done: v.boolean(), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    if (!memberMayChange(ctx.member, ctx.role, undefined)) refuseChange(ctx.member, ctx.role, "recruiting");
     await recordRequirement(ctx, await owned(ctx, args.handoffId), args.requirement, args.done, ctx.member, args.note);
     return null;
   },

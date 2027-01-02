@@ -77,13 +77,13 @@ export const setAutoTopUp = ownerMutation({
       // Autumn charges the saved card with no checkout of its own, so a usable card must already be on file.
       const cardIssue = await cardProblem(ctx, ctx.companyId, "automatic top-ups are charged to it", now);
       if (cardIssue) throw userError(cardIssue);
-      autoTopUp = { enabled: true, threshold, amount, monthlyMax, authorizedAt: now, authorizedBy: ctx.member._id, wording };
+      autoTopUp = { enabled: true, threshold, amount, monthlyMax, authorizedAt: now, authorizedBy: ctx.member._id, wording, turningOnAt: now };
     } else if (controls.autoTopUp.enabled) {
       // It is on in Autumn until Autumn confirms otherwise, so it stays shown as on until then: the card can
       // still be charged. The amounts the Owner authorized are left exactly as they were.
-      autoTopUp = { ...controls.autoTopUp, turningOffAt: now };
+      autoTopUp = { ...controls.autoTopUp, turningOffAt: now, turningOnAt: undefined };
     } else {
-      autoTopUp = { ...controls.autoTopUp, enabled: false, threshold, amount, monthlyMax, turningOffAt: undefined };
+      autoTopUp = { ...controls.autoTopUp, enabled: false, threshold, amount, monthlyMax, turningOffAt: undefined, turningOnAt: undefined };
     }
     await ctx.db.patch(account._id, { messagingControls: { ...controls, autoTopUp } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.enabled ? "billing.messaging_auto_topup_authorized" : "billing.messaging_auto_topup_off", actor: byMember(ctx), subject: { table: "billingAccounts", id: account._id }, data: { threshold, amount, monthlyMax } });
@@ -142,6 +142,34 @@ export const autoTopUpStillOn = internalMutation({
   },
 });
 
+/** Autumn has the Owner's choice to top up automatically. */
+export const autoTopUpOn = internalMutation({
+  args: { companyId: v.id("companies"), version: v.number() },
+  handler: async (ctx, args) => {
+    const account = await accountFor(ctx, args.companyId, connectedOrRefuse().env);
+    const controls = account ? controlsOf(account) : null;
+    if (!account || controls?.autoTopUp.turningOnAt !== args.version) return;
+    await ctx.db.patch(account._id, { messagingControls: { ...controls, autoTopUp: { ...controls.autoTopUp, turningOnAt: undefined } } });
+  },
+});
+
+/**
+ * Hours after the Owner turned it on, nobody knows whether Autumn was told (convex/stuckWork.ts). So it is turned off there, the
+ * way the Owner would, and they are asked to choose again: what is shown is then what is true of the card.
+ */
+export const autoTopUpNeverOn = internalMutation({
+  args: { companyId: v.id("companies"), version: v.number() },
+  handler: async (ctx, args) => {
+    const account = await accountFor(ctx, args.companyId, connectedOrRefuse().env);
+    const controls = account ? controlsOf(account) : null;
+    if (!account || controls?.autoTopUp.turningOnAt !== args.version) return;
+    const now = Date.now();
+    await ctx.db.patch(account._id, { messagingControls: { ...controls, autoTopUp: { ...controls.autoTopUp, turningOnAt: undefined, turningOffAt: now } } });
+    await noticeOnce(ctx, (await ctx.db.get(account._id))!, "messaging_topup_failed", "Automatic top-up could not be turned on, so it is being turned off. If you still want it, turn it on again on the Messaging tab.", { always: true });
+    await ctx.scheduler.runAfter(0, internal.messagingFunds.applyAutoTopUp, { companyId: args.companyId, version: now });
+  },
+});
+
 export const autoTopUpProblem = internalMutation({
   args: { companyId: v.id("companies"), problem: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
@@ -151,7 +179,7 @@ export const autoTopUpProblem = internalMutation({
     const controls = controlsOf(account);
     if (args.problem) {
       // Not set in Autumn: shown as off, so nobody believes a card will be charged when it won't be.
-      await ctx.db.patch(account._id, { messagingControls: { ...controls, autoTopUp: { ...controls.autoTopUp, enabled: false } } });
+      await ctx.db.patch(account._id, { messagingControls: { ...controls, autoTopUp: { ...controls.autoTopUp, enabled: false, turningOnAt: undefined } } });
       await noticeOnce(ctx, (await ctx.db.get(account._id))!, "messaging_topup_failed", `Automatic top-up could not be turned on: ${args.problem} It is off.`, { always: true });
     }
   },
@@ -172,6 +200,7 @@ export const applyAutoTopUp = internalAction({
     const answer = await setMessagingAutoTopUp({ customerId: target.customerId, enabled: a.enabled && !turningOff, threshold: a.threshold, quantity: a.amount, perMonth: Math.floor(a.monthlyMax / a.amount) }, `autotopup:${args.companyId}:${args.version}${attempt ? `:${attempt}` : ""}`);
     if (answer.kind === "ok" || answer.kind === "replayed") {
       if (turningOff) await ctx.runMutation(internal.messagingFunds.autoTopUpOff, { companyId: args.companyId, version: a.turningOffAt! });
+      else if (a.turningOnAt !== undefined) await ctx.runMutation(internal.messagingFunds.autoTopUpOn, { companyId: args.companyId, version: a.turningOnAt });
       return;
     }
     if (turningOff) {
@@ -234,8 +263,9 @@ export const purchaseAnswered = internalMutation({
     if (existing) {
       if (existing.status !== "paid") await ctx.db.patch(existing._id, { status, invoiceUrl: args.url ?? existing.invoiceUrl, problem: args.problem, updatedAt: now });
       if (!existing.invoiceId && intent.invoiceId) await ctx.db.patch(existing._id, { invoiceId: intent.invoiceId });
+      if (!existing.stripeInvoiceId && intent.stripeInvoiceId) await ctx.db.patch(existing._id, { stripeInvoiceId: intent.stripeInvoiceId });
     } else {
-      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
+      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, ...(intent.stripeInvoiceId ? { stripeInvoiceId: intent.stripeInvoiceId } : {}), invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
     }
     if (args.paid) {
       // The ledger row is the messaging grant's own record: the purchase is fulfilled once it reads paid.
@@ -279,10 +309,16 @@ export const autoTopUpEvent = internalMutation({
  * won gives back what was taken. The balance may go below zero; outbound messages then wait.
  */
 export async function paymentEvent(ctx: MutationCtx, input: { invoiceId: string; eventId: string; kind: "refund" | "dispute_opened" | "dispute_won" | "dispute_lost"; cents: number }) {
-  const topUp = await ctx.db
-    .query("messagingTopUps")
-    .withIndex("by_invoice", (q) => q.eq("invoiceId", input.invoiceId))
-    .first();
+  // Stripe names the invoice by its own id. A top-up bought by hand is kept under Autumn's, with Stripe's beside it.
+  const topUp =
+    (await ctx.db
+      .query("messagingTopUps")
+      .withIndex("by_invoice", (q) => q.eq("invoiceId", input.invoiceId))
+      .first()) ??
+    (await ctx.db
+      .query("messagingTopUps")
+      .withIndex("by_stripe_invoice", (q) => q.eq("stripeInvoiceId", input.invoiceId))
+      .first());
   if (!topUp || topUp.applied.includes(input.eventId)) return null;
   const now = Date.now();
   let change = 0;

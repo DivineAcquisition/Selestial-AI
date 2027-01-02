@@ -49,11 +49,11 @@ export function ObjectivesList() {
       {rows === undefined ? (
         <Skeleton className="h-40 rounded-2xl" />
       ) : rows.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">
+        <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">
           {tab === "open" ? "No objectives under way. Tell your team what to accomplish from Today." : "Nothing here yet."}
         </p>
       ) : (
-        <ul className="grid rounded-2xl border border-border bg-card p-1 sm:p-2">
+        <ul className="grid rounded-2xl white-box p-1 sm:p-2">
           {(rows as ObjectiveRow[]).map((row) => (
             <ObjectiveListRow key={row.id} row={row} now={now} />
           ))}
@@ -85,7 +85,7 @@ function OwnerStop({ stopped }: { stopped: boolean }) {
   return (
     <div className="mb-4 grid gap-2">
       {asking ? (
-        <div role="group" aria-label="Confirm: stop all objective work" className="grid gap-2 rounded-xl border border-border bg-card p-3">
+        <div role="group" aria-label="Confirm: stop all objective work" className="grid gap-2 rounded-xl white-box p-3">
           <p className="text-sm text-strong">Stop all objective work?</p>
           <ul className="list-disc pl-5 text-sm text-foreground">
             <li>Agent work for any objective stops at its next step, and no objective can start.</li>

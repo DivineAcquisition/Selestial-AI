@@ -22,7 +22,7 @@ function MeasureCard({ measure }: { measure: Measure }) {
   const blocked = measure.state === "not_set_up" || measure.state === "restricted";
   const earlier = before(measure);
   return (
-    <div className={cn("rounded-2xl border bg-card p-4", blocked ? "border-dashed border-border" : "border-border")}>
+    <div className="rounded-2xl white-box p-4">
       <p className="text-xs font-medium text-muted-foreground">{measure.label}</p>
       {blocked ? (
         <p className="mt-2 text-sm font-medium text-muted-foreground">{STATE_WORDS[measure.state as keyof typeof STATE_WORDS]}</p>

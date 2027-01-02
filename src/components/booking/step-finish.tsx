@@ -2,15 +2,12 @@
 
 /**
  * Property details and the agreement, checkout, and confirmation: the reference's last three screens.
- * Checkout is one centered column of stacked cards; payment is the company's own Stripe account; and
+ * Checkout is one centered column of stacked cards; payment goes through the company's own provider (payment.tsx); and
  * the confirmation says exactly which state the booking is in, never more.
  */
-import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, Star, WarningCircle } from "@phosphor-icons/react";
+import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, WarningCircle } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AddressSearchInput, type SuggestionLook } from "@/components/address-search";
 import { cn } from "@/lib/utils";
@@ -18,14 +15,20 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { CustomQuestion } from "../../../convex/lib/booking/definition";
-import { copyOf, sectionOn, useBooking } from "./context";
-import { BottomBar, Editable, Field, Notice, Pill, StepHeading } from "./parts";
-import { Faqs } from "./step-service";
+import { nextStepsFor } from "../../../convex/lib/booking/nextSteps";
+import { buyerOf, copyOf, sectionOn, useBooking } from "./context";
+import { AgreementText, CalendarLinks, CreditBox, MoneyBox, ReferralBox, ShareBox, SignedAgreement } from "./extras";
+import { BottomBar, Editable, Field, focusField, Notice, Pill, StepHeading } from "./parts";
+import { Payment } from "./payment";
+import { dueWords, Faqs } from "./step-service";
 import { TrustRow } from "./step-start";
+import { SummaryDetails, useSlow } from "./summary";
 import { moneyExact } from "./theme";
 
+import { CardForm, returnedForm, type CardFormView, type HoldLook } from "@/components/pay/card-hold";
 import { Checkbox, ChoiceChips, RadioButtonGroup, Select } from "@/components/ui/selection";
 import { useStill } from "@/components/still";
+import { phoneWords } from "@/lib/app/client-words";
 
 // ── Details and agreement ────────────────────────────────────────────────────────────────────────
 
@@ -127,21 +130,7 @@ function Agreement() {
       ) : agreement.markdown ? (
         <>
           <div tabIndex={0} aria-label={agreement.title} className="max-h-64 overflow-y-auto rounded-lg border border-[color:var(--bk-hairline)] bg-[var(--bk-muted)] p-4 text-[13px] leading-relaxed">
-            {agreement.markdown.split("\n").map((line, i) =>
-              line.startsWith("# ") ? (
-                <p key={i} className="mb-2 text-base font-semibold">
-                  {line.slice(2)}
-                </p>
-              ) : line.startsWith("## ") ? (
-                <p key={i} className="mt-3 font-semibold">
-                  {line.slice(3)}
-                </p>
-              ) : line ? (
-                <p key={i} className="mt-1">
-                  {line}
-                </p>
-              ) : null,
-            )}
+            <AgreementText markdown={agreement.markdown} />
           </div>
           <Field id="bk-sign-name" label="Type your full name to sign" required>
             <input id="bk-sign-name" className="bk-input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -196,10 +185,21 @@ export function DetailsStep() {
   const [zipNote, setZipNote] = useState<string | null>(null);
   if (!view) return null;
   const questions = view.questions.filter((q) => !q.showIf || (q.showIf.kind === "answer_equals" ? String(answers[q.showIf.questionId]) === q.showIf.value : true));
-  const missing = questions.filter((q) => q.required && (answers[q.id] === undefined || answers[q.id] === "") && !(q.purpose === "access" && view.accessSaved));
-  const ready = address.line1.trim() && address.city.trim() && address.region.trim() && missing.length === 0;
+  const missing = [
+    ...(address.line1.trim() ? [] : [{ id: "bk-line1", label: "Street address" }]),
+    ...(address.city.trim() ? [] : [{ id: "bk-city", label: "City" }]),
+    ...(address.region.trim() ? [] : [{ id: "bk-state", label: "State" }]),
+    ...questions.filter((q) => q.required && (answers[q.id] === undefined || answers[q.id] === "" || (Array.isArray(answers[q.id]) && (answers[q.id] as string[]).length === 0)) && !(q.purpose === "access" && view.accessSaved)).map((q) => ({ id: `bk-q-${q.id}`, label: q.label })),
+  ];
+  const paidFor = view.payment.state === "succeeded" || view.payment.state === "simulated";
   const agreementPending = Boolean(view.agreement && !view.agreement.accepted);
+  const saveLabel = agreementPending ? "Save details" : paidFor ? "Finish my booking" : copy.button || "Continue";
   const save = async () => {
+    if (missing.length) {
+      setError(`Please add: ${missing.map((m) => m.label).join(", ")}.`);
+      focusField(missing[0]!.id);
+      return;
+    }
     setBusy(true);
     setError(null);
     const clean: Record<string, string | number | boolean | string[]> = {};
@@ -207,7 +207,9 @@ export function DetailsStep() {
     const result = await actions.setDetails({ line1: address.line1, ...(address.line2.trim() ? { line2: address.line2 } : {}), city: address.city, region: address.region, postalCode: address.postalCode }, clean);
     setBusy(false);
     if (!result.ok) return setError(result.why);
-    if (!view.agreement || view.agreement.accepted) next();
+    // Paid already: finishing the details finishes the booking, and the page follows its new state by itself.
+    if (paidFor || result.outOfArea) return;
+    if (result.complete && (!view.agreement || view.agreement.accepted)) next();
   };
   return (
     <div className="flex flex-1 items-start justify-center px-3 py-8 @3xl:px-4 @3xl:py-12">
@@ -219,10 +221,11 @@ export function DetailsStep() {
           </div>
           <Editable id="copy:details" label="the heading">
             <h1 data-editable-text className="text-lg font-semibold tracking-tight @3xl:text-xl">{copy.title}</h1>
-            <p data-editable-text className="mx-auto max-w-sm text-sm text-[color:var(--bk-muted-text)]">{view.payment.state === "succeeded" ? "Your payment is received. Add these details to finish your booking." : copy.subtitle}</p>
+            <p data-editable-text className="mx-auto max-w-sm text-sm text-[color:var(--bk-muted-text)]">{paidFor ? "Payment received. Your time is held for you: add these details to finish your booking. You won't be asked to pay again." : copy.subtitle}</p>
           </Editable>
         </div>
         <form
+          id="bk-details"
           className="space-y-6 px-5 pb-6 @3xl:px-6"
           onSubmit={(e) => {
             e.preventDefault();
@@ -285,156 +288,27 @@ export function DetailsStep() {
             </Editable>
           ) : null}
           {error ? <Notice tone="bad" title={error} /> : null}
-          <button type="submit" disabled={!ready || busy} className="bk-btn h-12 w-full text-base @3xl:h-14">
-            {busy ? "Saving…" : view.agreement && !view.agreement.accepted ? "Save details" : copy.button || "Continue"}
-          </button>
-          {view.address ? <Agreement /> : null}
-          {view.address && !agreementPending && view.states.answers === "complete" ? (
-            <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
-              Continue to checkout
+          <div className="hidden @3xl:block">
+            <button type="submit" disabled={busy} className="bk-btn h-14 w-full text-base">
+              {busy ? "Saving…" : saveLabel}
             </button>
+          </div>
+          {view.address ? <Agreement /> : null}
+          {view.address && !agreementPending && !paidFor && view.states.answers === "complete" ? (
+            <div className="hidden @3xl:block">
+              <button type="button" onClick={next} className="bk-btn-outline h-11 w-full">
+                Continue to checkout
+              </button>
+            </div>
           ) : null}
         </form>
       </div>
-      <BottomBar onBack={back ?? undefined} continueLabel="Continue" />
+      <BottomBar onBack={back ?? undefined} form="bk-details" continueLabel={saveLabel} busy={busy} />
     </div>
   );
 }
 
 // ── Checkout ─────────────────────────────────────────────────────────────────────────────────────
-
-const stripes = new Map<string, Promise<Stripe | null>>();
-function stripeFor(publishableKey: string, accountId: string) {
-  const id = `${publishableKey}:${accountId}`;
-  if (!stripes.has(id)) stripes.set(id, loadStripe(publishableKey, { stripeAccount: accountId }));
-  return stripes.get(id)!;
-}
-
-function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: number }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const { actions } = useBooking();
-  const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
-  return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!stripe || !elements) return;
-        await submit(() => {
-          const url = new URL(window.location.href);
-          url.search = `?payment=${paymentId}`;
-          return stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
-        }, () => actions.paymentReturned(paymentId));
-      }}
-      className="space-y-4"
-    >
-      <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
-        <PaymentElement options={{ layout: "tabs" }} />
-      </div>
-      {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
-      {problem ? <Notice tone="bad" title={problem} /> : null}
-      <button type="submit" disabled={!stripe || busy} className="bk-btn h-14 w-full text-lg">
-        {checkOnly ? (busy ? "Checking…" : "Check payment status") : busy ? "Paying…" : `Pay ${moneyExact(amountCents)}`}
-      </button>
-    </form>
-  );
-}
-
-function Payment() {
-  const { token, view, actions } = useBooking();
-  const squareBack = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("square");
-  const [paymentId, setPaymentId] = useState<string | null>(squareBack ?? (view?.payment.paymentId && (view.payment.state === "started" || view.payment.state === "processing") ? view.payment.paymentId : null));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const attempt = useQuery(api.bookingSessions.paymentAttempt, token && paymentId ? { token, paymentId: paymentId as Id<"payments"> } : "skip");
-  const publishableKey = attempt?.publishableKey ?? null;
-  const accountId = attempt?.accountId ?? null;
-  const stripe = useMemo(() => (publishableKey && accountId ? stripeFor(publishableKey, accountId) : null), [publishableKey, accountId]);
-  useEffect(() => {
-    if (!paymentId || typeof window === "undefined") return;
-    const search = new URLSearchParams(window.location.search);
-    // Back from a card check or Square's checkout: ask the provider now. Being sent back proves nothing.
-    if (search.get("redirect_status") || search.get("square") === paymentId) void actions.paymentReturned(paymentId);
-  }, [paymentId, actions]);
-  if (!view) return null;
-  const ready = view.blockers.every((b) => b === "The payment hasn't been received.");
-  if (view.test) {
-    return (
-      <div className="space-y-3">
-        <Notice tone="warn" title="Test booking">
-          Nothing is charged. This shows the payment step and lets you finish the flow.
-        </Notice>
-        <button type="button" disabled={!ready || busy} onClick={async () => { setBusy(true); const r = await actions.simulatePayment(); setBusy(false); if (!r.ok) setError(r.why); }} className="bk-btn h-14 w-full text-lg">
-          Simulate paying {moneyExact(view.quote?.dueNowCents ?? 0)}
-        </button>
-        {error ? <Notice tone="bad" title={error} /> : null}
-      </div>
-    );
-  }
-  if (!view.payment.canPayByCard) return <Notice tone="warn" title="Online payment isn't available right now">Please contact the company to finish your booking.</Notice>;
-  if (!paymentId || attempt?.status === "failed" || attempt?.status === "canceled") {
-    return (
-      <div className="space-y-3">
-        {attempt?.status === "failed" || attempt?.status === "canceled" ? <Notice tone="bad" title="That payment didn't go through">{attempt.problem ?? "Nothing was charged. You can try again."}</Notice> : null}
-        {!ready ? <Notice tone="info" title="Before paying">{view.blockers.filter((b) => b !== "The payment hasn't been received.").join(" ")}</Notice> : null}
-        {error ? <Notice tone="bad" title={error} /> : null}
-        <button
-          type="button"
-          disabled={!ready || busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            const r = await actions.startPayment();
-            setBusy(false);
-            if (!r.ok) setError(r.why);
-            else if (r.paymentId) setPaymentId(r.paymentId);
-          }}
-          className="bk-btn h-14 w-full text-lg"
-        >
-          {busy ? "Preparing…" : `Continue to pay ${moneyExact(view.quote?.dueNowCents ?? 0)}`}
-        </button>
-      </div>
-    );
-  }
-  if (attempt === undefined || attempt?.preparing || attempt?.status === "checking") {
-    return (
-      <div className="space-y-3 py-2" aria-busy="true">
-        <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
-        <div className="h-12 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />
-        <p className="text-center text-sm text-[color:var(--bk-muted-text)]">Preparing a secure payment form…</p>
-      </div>
-    );
-  }
-  if (attempt?.status === "processing") return <Notice tone="info" title="Your payment is processing">This page updates when it clears. You don&apos;t need to pay again.</Notice>;
-  if (attempt?.status === "succeeded") return <Notice tone="good" title="Payment received">Finishing your booking…</Notice>;
-  if (attempt?.checkoutUrl !== undefined && attempt?.checkoutUrl !== null && squareBack === paymentId && !attempt.problem) {
-    return (
-      <Notice tone="info" title="We're checking whether your payment completed">
-        This page updates on its own. Please don&apos;t pay again; nothing will be charged twice.{" "}
-        <a href={attempt.checkoutUrl} target="_top" className="font-semibold underline underline-offset-4">
-          I didn&apos;t finish paying
-        </a>
-      </Notice>
-    );
-  }
-  if (attempt?.checkoutUrl) {
-    return (
-      <div className="space-y-3">
-        {attempt.problem ? <Notice tone="bad" title="Square declined the payment">{attempt.problem}</Notice> : null}
-        <a href={attempt.checkoutUrl} target="_top" className="bk-btn flex h-14 w-full items-center justify-center text-lg">
-          {attempt.problem ? "Try another card on Square" : `Continue to Square to pay ${moneyExact(attempt.amountCents)}`}
-        </a>
-        <p className="text-center text-xs text-[color:var(--bk-muted-text)]">You&apos;ll pay on Square&apos;s secure checkout, then come back here to finish.</p>
-      </div>
-    );
-  }
-  if (!stripe || !attempt?.clientSecret) return <div className="h-40 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />;
-  return (
-    <Elements stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef", borderRadius: "10px" } } }}>
-      <PayForm key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} />
-    </Elements>
-  );
-}
 
 function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
@@ -449,14 +323,15 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 }
 
 function NextSteps({ title = "What happens next" }: { title?: string }) {
-  const { def } = useBooking();
+  const { def, view } = useBooking();
+  const steps = nextStepsFor(def.content.nextSteps, { agreed: view?.hold?.accepted, state: view?.confirmation.hold?.state });
   return (
     <Editable id="section:next_steps" label="next steps" className="bk-card p-5 text-left @2xl:p-6">
       <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--bk-brand-text)]">{title}</p>
       <ol className="mt-5">
-        {def.content.nextSteps.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s.id} className="relative flex gap-3 pb-5 last:pb-0">
-            {i < def.content.nextSteps.length - 1 ? <span aria-hidden className="absolute left-[17px] top-9 h-[calc(100%-2.25rem)] w-px bg-[rgb(var(--bk-brand-rgb)/0.25)]" /> : null}
+            {i < steps.length - 1 ? <span aria-hidden className="absolute left-[17px] top-9 h-[calc(100%-2.25rem)] w-px bg-[rgb(var(--bk-brand-rgb)/0.25)]" /> : null}
             <span className="relative z-[1] grid h-9 w-9 shrink-0 place-items-center rounded-xl bk-solid">
               <CheckCircle className="h-4 w-4" aria-hidden weight="bold" />
             </span>
@@ -471,17 +346,290 @@ function NextSteps({ title = "What happens next" }: { title?: string }) {
   );
 }
 
+/** Whether the rest may be charged to today's card once the work is done. Its own box: paying today never means yes to it. */
+function LaterCharge() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const offer = view?.autopay;
+  // A plan's own terms are with the plan, above the payment, and aren't optional.
+  if (!offer || offer.required) return null;
+  return (
+    <div className="mb-4 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-3 text-sm">
+      <label className="flex cursor-pointer items-start gap-2">
+        <Checkbox
+          className="mt-0.5 shrink-0"
+          checked={offer.accepted}
+          disabled={busy}
+          onCheckedChange={async (on) => {
+            setBusy(true);
+            setError(null);
+            const result = await actions.allowAutopay(on, offer.hash);
+            setBusy(false);
+            if (!result.ok) setError(result.why);
+          }}
+        />
+        <span>{offer.words}</span>
+      </label>
+      <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">This is optional. Leave it empty and you get a link to pay the rest yourself.</p>
+      {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+    </div>
+  );
+}
+
+const HOLD_LOOK: HoldLook = { button: "bk-btn h-12 w-full text-base", quiet: "bk-btn-outline h-11 w-full text-sm", box: "rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4", muted: "text-sm text-[color:var(--bk-muted-text)]", bad: "text-sm text-red-700" };
+
+/**
+ * The temporary hold before the visit: what is paid today, what is held and when, when it is collected and what cancelling
+ * does, then the box beside the exact words. It starts empty. Where the company needs one, the other way out is right here.
+ */
+function HoldTerms() {
+  const { view, actions, company } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const hold = view?.hold;
+  if (!hold || !view.quote) return null;
+  const act = async (run: () => Promise<{ ok: true } | { ok: false; why: string }>) => {
+    setBusy(true);
+    setError(null);
+    const result = await run();
+    setBusy(false);
+    if (!result.ok) setError(result.why);
+  };
+  return (
+    <section aria-label="Card hold before your visit" className="mb-4 space-y-3 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4 text-sm">
+      <div className="space-y-2">
+        <Row icon={null} label="Total" value={moneyExact(view.quote.grandTotalCents ?? 0)} />
+        <Row icon={null} label="Charged today" value={moneyExact(hold.paidNowCents)} />
+        <Row icon={null} label="Temporary hold" value={`Up to ${moneyExact(hold.capCents)}`} />
+        <Row icon={null} label="Placed" value={hold.soon ? "Once your booking is confirmed" : `Around ${hold.placedLabel}`} />
+        <Row icon={null} label="Collected" value="After your visit is reviewed" />
+        <Row icon={null} label="If you cancel" value="The hold is released" />
+      </div>
+      <label className="flex cursor-pointer items-start gap-2 border-t border-[color:var(--bk-hairline)] pt-3">
+        <Checkbox className="mt-0.5 shrink-0" checked={hold.accepted} disabled={busy || hold.cardSaved} onCheckedChange={(on) => void act(() => actions.agreeHold(on, hold.hash))} />
+        <span className="[overflow-wrap:anywhere]">{hold.words}</span>
+      </label>
+      {hold.declined === "pay_link" ? (
+        <p className="text-xs text-[color:var(--bk-muted-text)]">This is optional. Leave it empty and {company.name} sends you a link to pay the rest.</p>
+      ) : hold.accepted ? null : (
+        <div className="space-y-2">
+          <p className="text-xs text-[color:var(--bk-muted-text)]">{company.name} asks for this hold to book online. Rather not? Send your booking as a request and agree another way to pay with them. Nothing is charged.</p>
+          <button type="button" disabled={busy} className="bk-btn-outline h-11 w-full text-sm" onClick={() => void act(() => actions.arrangePayment(true))}>
+            Arrange another way to pay
+          </button>
+        </div>
+      )}
+      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+    </section>
+  );
+}
+
+/** Nothing is paid today, so the card is saved on a form of its own. The booking is made when Stripe says it was. */
+function HoldCard() {
+  const { view, actions, company, token } = useBooking();
+  const [formId, setFormId] = useState<string | null>(returnedForm);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef<string | null>(null);
+  const form = useQuery(api.bookingSessions.cardForm, token && formId ? { token, formId: formId as Id<"cardForms"> } : "skip") as CardFormView | null | undefined;
+  useEffect(() => {
+    if (formId && returnedForm() === formId) void actions.cardReturned(formId);
+    // Asked once, for the address the bank sent them back to.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const begin = async () => {
+    setBusy(true);
+    setError(null);
+    key.current ??= `card-${crypto.randomUUID()}`;
+    const answer = await actions.startCardForm(key.current);
+    setBusy(false);
+    if (!answer.ok) return setError(answer.why);
+    key.current = null;
+    setFormId(answer.formId ?? null);
+  };
+  if (view?.hold?.cardSaved) return <Notice tone="info" title="Your card is saved">Confirming your booking…</Notice>;
+  // A test shows what comes next without a real form.
+  if (view?.test) return <Notice tone="info" title="A customer saves their card here">A test booking never saves a real card. Everything after this works the same.</Notice>;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-[color:var(--bk-muted-text)]">First your card is saved, with nothing charged. The hold comes later, and is separate.</p>
+      {formId ? (
+        <CardForm form={form} look={HOLD_LOOK} brand={company.brandColor} label="Save my card and book" buyer={buyerOf(view)} onReturned={() => actions.cardReturned(formId)} onSource={(source) => actions.cardEntered(formId, source)} onAgain={() => { setFormId(null); void begin(); }} />
+      ) : (
+        <button type="button" disabled={busy} onClick={() => void begin()} className="bk-btn h-14 w-full text-lg">
+          {busy ? "Opening…" : "Add my card"}
+        </button>
+      )}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </div>
+  );
+}
+
+/** They asked to arrange payment with the company instead of agreeing to a hold: the way back. */
+function BackFromArranging() {
+  const { view, actions } = useBooking();
+  const [busy, setBusy] = useState(false);
+  if (!view?.arranging) return null;
+  return (
+    <button type="button" disabled={busy} className="mt-3 text-sm underline underline-offset-2" onClick={async () => { setBusy(true); await actions.arrangePayment(false); setBusy(false); }}>
+      Go back to booking online
+    </button>
+  );
+}
+
+/** Starting a plan: what is for today, what comes after, when, how it ends, and the box without which nothing starts. */
+function PlanTerms() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const plan = view?.plan;
+  const terms = view?.autopay?.required ? view.autopay : null;
+  if (!plan || !view.quote) return null;
+  const total = view.quote.grandTotalCents;
+  return (
+    <section aria-label="Your plan" className="bk-card space-y-3 p-5 text-left">
+      <p className="text-base font-semibold">Your plan</p>
+      {view.schedule ? <Row icon={null} label="First visit" value={`${view.schedule.label}${plan.first ? `, ${plan.first}` : ""}`} /> : null}
+      <Row icon={null} label="How often" value={view.summary?.cadence.visits ?? "—"} />
+      {total !== null ? <Row icon={null} label={plan.kind === "monthly" ? "First month" : "First visit's price"} value={moneyExact(total)} /> : null}
+      {view.quote.dueNowCents > 0 ? <Row icon={null} label="Paid today" value={moneyExact(view.quote.dueNowCents)} /> : null}
+      {view.quote.balanceCents > 0 ? <Row icon={null} label="After the first visit" value={moneyExact(view.quote.balanceCents)} /> : null}
+      {plan.later ? <Row icon={null} label="After that" value={plan.later} /> : null}
+      {plan.next ? <Row icon={null} label="First renewal" value={plan.next} /> : null}
+      <Row icon={null} label="Paid with" value={plan.collect === "card" ? "The card you pay with today" : `A link ${view.company.name} sends you`} />
+      <div className="text-sm">
+        <p className="text-[color:var(--bk-muted-text)]">To end it</p>
+        <p className="font-medium [overflow-wrap:anywhere]">{plan.cancellation}</p>
+      </div>
+      {terms ? (
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[color:var(--bk-hairline)] bg-white p-3 text-sm">
+          <Checkbox
+            className="mt-0.5 shrink-0"
+            checked={terms.accepted}
+            disabled={busy}
+            onCheckedChange={async (on) => {
+              setBusy(true);
+              setError(null);
+              const result = await actions.allowAutopay(on, terms.hash);
+              setBusy(false);
+              if (!result.ok) setError(result.why);
+            }}
+          />
+          <span className="[overflow-wrap:anywhere]">{terms.words}</span>
+        </label>
+      ) : null}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </section>
+  );
+}
+
+const lengthWords = (minutes: number, crew = 1) => `${Math.round((minutes / 60) * 2) / 2} hours${crew > 1 ? `, ${crew} cleaners` : ""}`;
+
+/** When the team comes: one visit, or each of two with its own service, length and time. */
+function Times() {
+  const { view } = useBooking();
+  if (!view?.schedule) return null;
+  const day = <CalendarBlank className="h-3.5 w-3.5" aria-hidden />;
+  const clock = <Clock className="h-3.5 w-3.5" aria-hidden />;
+  if (!view.pair) {
+    return (
+      <>
+        <Row icon={day} label="Date" value={view.schedule.label} />
+        <Row icon={clock} label="Arrival" value={view.schedule.windowLabel} />
+      </>
+    );
+  }
+  const visits = [
+    { time: view.schedule, minutes: view.quote?.elapsedMinutes, crew: view.quote?.crew },
+    { time: view.followUp, minutes: view.pair.elapsedMinutes, crew: view.pair.crew },
+  ];
+  return (
+    <>
+      {visits.map(({ time, minutes, crew }, i) => (
+        <section key={i} aria-label={i === 0 ? "First visit" : "Second visit"} className="space-y-2 rounded-lg border border-[color:var(--bk-hairline)] bg-white/70 p-3">
+          <p className="text-sm font-semibold">
+            {i === 0 ? "First visit" : "Second visit"}: {view.summary?.visits?.[i]?.name}
+          </p>
+          <Row icon={day} label="Date" value={time?.label ?? "Not chosen yet"} />
+          {time ? <Row icon={clock} label="Arrival" value={time.windowLabel} /> : null}
+          {minutes ? <Row icon={clock} label="About" value={lengthWords(minutes, crew)} /> : null}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** How often, what one price buys, and what comes after the first one. Said only from the summary, never guessed. */
+function HowOften() {
+  const cadence = useBooking().view?.summary?.cadence;
+  if (!cadence) return null;
+  return (
+    <>
+      <Row icon={null} label="How often" value={cadence.visits} />
+      {cadence.kind !== "one_time" ? <Row icon={null} label="Priced" value={cadence.price} /> : null}
+      {cadence.renews ? <Row icon={null} label={`After ${cadence.first?.replace(/^The/, "the") ?? "that"}`} value={cadence.renews} /> : null}
+      {cadence.extras ? <p className="text-xs text-[color:var(--bk-muted-text)]">{cadence.extras}</p> : null}
+    </>
+  );
+}
+
+/** The company's own policies: to read, and to tick where the page asks. Kept apart from the signed agreement. */
+function Policies() {
+  const { view, actions } = useBooking();
+  const [error, setError] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<string[] | null>(null);
+  const policies = view?.policies ?? [];
+  if (!policies.length) return null;
+  const accepted = ticked ?? policies.filter((p) => p.accepted).map((p) => p.id);
+  const tick = async (id: string, on: boolean) => {
+    const next = on ? [...accepted, id] : accepted.filter((x) => x !== id);
+    setTicked(next);
+    setError(null);
+    const result = await actions.acknowledgePolicies(next);
+    setTicked(null);
+    if (!result.ok) setError(result.why);
+  };
+  const link = (p: (typeof policies)[number]) => (
+    <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2 [overflow-wrap:anywhere]">
+      {p.label}
+    </a>
+  );
+  const plain = policies.filter((p) => !p.acknowledge || view!.request);
+  return (
+    <div className="bk-card space-y-3 p-5 text-left text-sm">
+      <p className="text-base font-semibold">Policies</p>
+      {policies.filter((p) => !plain.includes(p)).map((p) => (
+        <label key={p.id} className="flex cursor-pointer items-start gap-2">
+          <Checkbox className="mt-0.5 shrink-0" checked={accepted.includes(p.id)} onCheckedChange={(on) => void tick(p.id, on)} />
+          <span>I have read and accept the {link(p)}.</span>
+        </label>
+      ))}
+      {plain.length ? <p className="flex flex-wrap gap-x-4 gap-y-1">{plain.map((p) => <span key={p.id}>{link(p)}</span>)}</p> : null}
+      {error ? <Notice tone="bad" title={error} /> : null}
+    </div>
+  );
+}
+
 export function CheckoutStep() {
-  const { def, view, actions, go, back } = useBooking();
+  const { def, view, actions, go, back, company } = useBooking();
   const copy = copyOf(def, "checkout").copy;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const holdLeft = useHoldLeft(view?.holdExpiresAt ?? null);
+  const lookupSlow = useSlow(view?.areaLookup?.state === "pending", 25_000);
+  const paying = useOnScreen("bk-finish");
   if (!view) return null;
   const quote = view.quote;
-  const offer = view.offers.find((o) => o.serviceKey === quote?.serviceKey);
+  const summary = view.summary;
+  const name = summary?.name ?? "—";
   const pays = view.payment.required;
   const request = view.request;
+  const checkingArea = request && view.areaLookup?.state === "pending" && !lookupSlow;
+  const changed = view.states.quote === "changed" && quote !== null && quote.grandTotalCents !== null;
+  // Which part to accept again, as the server saw it (outcome.ts whatChanged).
+  const moved = changed ? (view.changed ?? (view.accepted?.grandTotalCents === quote!.grandTotalCents ? "due" : "price")) : null;
+  const dueChanged = moved === "due";
 
   const finish = async () => {
     setBusy(true);
@@ -490,15 +638,35 @@ export function CheckoutStep() {
     setBusy(false);
     if (!result.ok) setError(result.why);
   };
+  const accept = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await actions.acceptQuote({ ...quote!, grandTotalCents: quote!.grandTotalCents! }, view.schedule?.startsAt, { followUpStartsAt: view.pair ? view.followUp?.startsAt : undefined });
+    setBusy(false);
+    if (!result.ok) setError(result.why);
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
-      <StepHeading id="copy:checkout" title={copy.title} subtitle={request ? (view.requestWords ?? copy.subtitle) : pays && quote ? `${quote.policyWords}. ${quote.balanceTerms}`.trim() : copy.subtitle} size="lg" />
-      {view.states.quote === "changed" && quote?.grandTotalCents !== null && quote ? (
-        <Notice tone="warn" title={`The price is now ${moneyExact(quote.grandTotalCents!)}`}>
-          Something you changed affects the price. Please accept the new price to continue.
-          <button type="button" className="bk-btn mt-3 h-10 w-full" onClick={() => void actions.acceptQuote(quote.inputHash, quote.grandTotalCents!)}>
-            Accept {moneyExact(quote.grandTotalCents!)}
+      <StepHeading id="copy:checkout" title={copy.title} subtitle={request ? (view.requestWords ?? copy.subtitle) : pays && quote ? `${quote.policyWords}.${quote.balanceCents > 0 && quote.balanceTerms ? ` The rest: ${quote.balanceTerms.replace(/\.?$/, ".")}` : ""}` : copy.subtitle} size="lg" />
+      {(moved === "time" || moved === "service" || moved === "terms") && !request ? (
+        <Notice tone="warn" title={moved === "time" && view.schedule ? (view.pair && view.followUp ? `Your visits are now ${view.schedule.label} and ${view.followUp.label}` : `Your arrival time is now ${view.schedule.label}`) : "Your booking changed"}>
+          <p>
+            {moved === "time" && view.schedule ? `${view.schedule.windowLabel}. ${view.pair && view.followUp ? `Then ${view.followUp.windowLabel[0]!.toLowerCase()}${view.followUp.windowLabel.slice(1)}. ` : ""}` : "Check the service, what's included and the terms below. "}
+            Your total is {moneyExact(quote!.grandTotalCents!)}, with {quote!.dueNowCents > 0 ? moneyExact(quote!.dueNowCents) : "nothing"} due today. Nothing is charged until you accept.
+          </p>
+          <button type="button" disabled={busy} className="bk-btn mt-3 h-11 w-full" onClick={() => void accept()}>
+            {busy ? "Saving…" : moved === "time" ? "Accept this time" : "Accept these changes"}
+          </button>
+        </Notice>
+      ) : changed && !request ? (
+        <Notice tone="warn" title={dueChanged ? `The amount due today is now ${moneyExact(quote!.dueNowCents)}` : `The price is now ${moneyExact(quote!.grandTotalCents!)}`}>
+          <p>
+            {dueChanged && view.accepted ? `It was ${moneyExact(view.accepted.dueNowCents)}. Your total is still ${moneyExact(quote!.grandTotalCents!)}` : `${view.accepted ? `It was ${moneyExact(view.accepted.grandTotalCents)}. ` : ""}${moneyExact(quote!.dueNowCents)} is due today`}
+            {quote!.balanceCents > 0 ? `, with ${moneyExact(quote!.balanceCents)} due later.` : "."} Nothing is charged until you accept.
+          </p>
+          <button type="button" disabled={busy} className="bk-btn mt-3 h-11 w-full" onClick={() => void accept()}>
+            {busy ? "Saving…" : dueChanged ? `Accept ${moneyExact(quote!.dueNowCents)} due today` : `Accept ${moneyExact(quote!.grandTotalCents!)}`}
           </button>
         </Notice>
       ) : null}
@@ -520,16 +688,11 @@ export function CheckoutStep() {
           <Sparkle className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {request ? "Your request" : "Your booking"}
         </p>
         <div className="space-y-3">
-          <Row icon={null} label="Service" value={offer?.name ?? "—"} />
-          {quote?.scheduleLabel ? <Row icon={null} label="How often" value={quote.scheduleLabel} /> : null}
-          {quote ? <Row icon={<Clock className="h-3.5 w-3.5" aria-hidden />} label="About" value={`${Math.round((quote.elapsedMinutes / 60) * 2) / 2} hours${quote.crew > 1 ? `, ${quote.crew} cleaners` : ""}`} /> : null}
+          <Row icon={null} label="Service" value={name} />
+          <HowOften />
+          {quote && !view.pair ? <Row icon={<Clock className="h-3.5 w-3.5" aria-hidden />} label="About" value={lengthWords(quote.elapsedMinutes, quote.crew)} /> : null}
           <hr className="border-[color:var(--bk-hairline)]" />
-          {view.schedule ? (
-            <>
-              <Row icon={<CalendarBlank className="h-3.5 w-3.5" aria-hidden />} label="Date" value={view.schedule.label} />
-              <Row icon={<Clock className="h-3.5 w-3.5" aria-hidden />} label="Arrival" value={view.schedule.windowLabel} />
-            </>
-          ) : null}
+          <Times />
           <Row icon={<MapPin className="h-3.5 w-3.5" aria-hidden />} label="Location" value={view.address ? `${view.address.line1}, ${view.address.city}` : `ZIP ${view.postalCode}`} />
         </div>
       </div>
@@ -539,7 +702,10 @@ export function CheckoutStep() {
           <div className="space-y-2 text-sm" aria-label="Price breakdown">
             {quote.lines.filter((l) => l.kind !== "billed_later").map((line) => (
               <div key={line.key} className="flex items-baseline justify-between gap-4">
-                <span>{line.kind === "base" ? (offer?.name ?? line.label) : line.label}</span>
+                <span>
+                  {line.kind === "base" && !line.key.startsWith("space:") ? (line.visit ? `${line.visit === 2 ? "Second" : "First"} visit: ${summary?.visits?.[line.visit - 1]?.name ?? name}` : (summary?.firstName ?? name)) : line.label}
+                  {(line.kind === "add_on" || line.key.startsWith("space:")) && line.detail && !line.detail.startsWith("1 × ") ? <span className="block text-xs text-[color:var(--bk-muted-text)]">{line.detail}</span> : null}
+                </span>
                 <span className="font-medium tabular-nums">{line.amountCents < 0 ? "−" : ""}{moneyExact(Math.abs(line.amountCents))}</span>
               </div>
             ))}
@@ -550,19 +716,31 @@ export function CheckoutStep() {
               </div>
             ) : null}
             <div className="flex items-baseline justify-between border-t border-[rgb(var(--bk-brand-rgb)/0.15)] pt-2">
-              <span className="font-semibold">{request ? "Estimate" : "Total"}</span>
+              <span className="font-semibold">{request ? (quote.outcome === "firm" ? "Price" : "Estimate") : "Total"}{summary && summary.cadence?.kind !== "one_time" && summary.cadence ? <span className="font-normal text-[color:var(--bk-muted-text)]"> {summary.cadence.price}</span> : null}</span>
               <span className="font-semibold tabular-nums">{moneyExact(quote.grandTotalCents)}</span>
             </div>
+            {quote.creditCents > 0 ? (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <span>Your credit</span>
+                  <span className="font-medium tabular-nums">−{moneyExact(quote.creditCents)}</span>
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <span className="font-semibold">Left to pay</span>
+                  <span className="font-semibold tabular-nums">{moneyExact(quote.grandTotalCents - quote.creditCents)}</span>
+                </div>
+              </>
+            ) : null}
           </div>
           {pays ? (
             <>
               <div className="flex items-baseline justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Pill tone="solid">{quote.dueNowCents < quote.grandTotalCents ? "Deposit" : "Paid in full"}</Pill>
+                    <Pill tone="solid">{quote.balanceCents > 0 ? "Deposit" : quote.creditCents > 0 ? "The rest" : "Full payment"}</Pill>
                     <span className="text-base font-bold">Pay now</span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[color:var(--bk-muted-text)]">Charged when you confirm</p>
+                  <p className="mt-0.5 text-xs text-[color:var(--bk-muted-text)]">Charged when you pay</p>
                 </div>
                 <span className="text-2xl font-extrabold tabular-nums text-[color:var(--bk-brand-text)] @3xl:text-3xl">{moneyExact(quote.dueNowCents)}</span>
               </div>
@@ -577,46 +755,69 @@ export function CheckoutStep() {
               ) : null}
             </>
           ) : !request ? (
-            <p className="text-xs text-[color:var(--bk-muted-text)]">Nothing is charged now. {quote.balanceTerms || "You'll get an invoice after the visit."}</p>
+            <p className="text-xs text-[color:var(--bk-muted-text)]">Nothing is due today. {quote.creditCents > 0 && quote.balanceCents === 0 ? "Your credit pays for all of it." : view.outcome?.laterWords || quote.balanceTerms || "You'll get an invoice after the visit."}</p>
           ) : null}
         </div>
       ) : null}
 
-      {sectionOn(def, "checkout", "included") && offer?.included.length ? (
+      {!request ? <CreditBox /> : null}
+      <ReferralBox />
+
+      {summary && (summary.property.length || summary.extras.length || (sectionOn(def, "checkout", "included") && (summary.itemCount || summary.excluded.length))) ? (
         <Editable id="section:included" label="what's included" className="bk-card p-5 text-left">
-          <p className="mb-3 flex items-center gap-2 text-base font-semibold">
-            <Star className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> What&apos;s included
-          </p>
-          <div className="grid gap-1.5 text-sm">
-            {offer.included.slice(0, 12).map((item) => (
-              <div key={item} className="flex items-start gap-2">
-                <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
-                <span className="text-[color:var(--bk-muted-text)]">{item}</span>
-              </div>
-            ))}
-            {offer.excluded.length ? <p className="mt-2 text-xs text-[color:var(--bk-muted-text)]">Not included: {offer.excluded.join("; ")}.</p> : null}
-          </div>
+          <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
         </Editable>
       ) : null}
 
       {sectionOn(def, "checkout", "next_steps") && def.content.nextSteps.length ? <NextSteps /> : null}
       {sectionOn(def, "checkout", "faq") && def.content.faqs.length ? <Faqs /> : null}
 
+      <PlanTerms />
+      <Policies />
+      <div id="bk-finish" className="scroll-mt-28">
       <Editable id="payment" label="payment" className="bk-card p-5 text-left @2xl:p-6">
         <p className="flex items-center gap-2 text-lg font-semibold">
           {pays ? <Bank className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> : <Receipt className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />}
           {pays ? "Payment details" : request ? "Send your request" : "Confirm your booking"}
         </p>
         <p className="mb-4 mt-1 text-sm text-[color:var(--bk-muted-text)]">{pays && quote ? `Pay ${moneyExact(quote.dueNowCents)} now${quote.balanceCents > 0 ? ` · ${moneyExact(quote.balanceCents)} later` : ""}` : request ? "Nothing is charged." : "Nothing is charged now."}</p>
-        {pays ? (
-          <Payment />
+        {view.eligible?.ok === false && view.payment.state !== "succeeded" && view.payment.state !== "processing" ? (
+          <Notice tone="warn" title={view.eligible.why ?? "Online booking is unavailable right now."}>
+            Nothing was charged and your booking isn&apos;t confirmed.
+          </Notice>
+        ) : pays ? (
+          <>
+            {view.addressUnplaced && view.address ? (
+              <div className="mb-4">
+                <Notice tone="warn" title="Is this address right?">
+                  <p>We couldn&apos;t find {[view.address.line1, view.address.city].join(", ")} on the map. If it&apos;s right, go ahead and pay. If not, go back and correct it.</p>
+                </Notice>
+              </div>
+            ) : null}
+            <LaterCharge />
+            <HoldTerms />
+            {view.hold?.declined === "ask_us" && !view.hold.accepted ? null : <Payment />}
+          </>
         ) : (
           <>
-            {!request && view.blockers.length ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
+            {request ? null : <HoldTerms />}
+            {!request && view.blockers.length && !(view.hold && view.blockers.length === 1) ? <Notice tone="info" title="Before confirming">{view.blockers.join(" ")}</Notice> : null}
             {error ? <div className="mt-3"><Notice tone="bad" title={error} /></div> : null}
-            <button type="button" disabled={busy || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
-              {busy ? "Sending…" : copy.button || (request ? "Send request" : "Confirm booking")}
-            </button>
+            {request ? (
+              checkingArea ? (
+                <Notice tone="info" title="Checking your address">
+                  <p>We&apos;re making sure {company.name} serves it. This takes a few seconds.</p>
+                </Notice>
+              ) : (
+                <Notice tone="info" title="This sends a request, not a booking">
+                  <p>No card is needed and no time is reserved. {company.name} replies to agree the next step with you.</p>
+                </Notice>
+              )
+            ) : null}
+            {!request && view.hold?.needsCard && view.hold.accepted && view.blockers.length <= 1 ? <HoldCard /> : <button type="button" disabled={busy || checkingArea || (!request && view.blockers.length > 0)} onClick={() => void finish()} className="bk-btn mt-3 h-14 w-full text-lg">
+              {busy ? "Sending…" : checkingArea ? "Checking your address…" : request ? "Send request" : copy.button || "Confirm booking"}
+            </button>}
+            <BackFromArranging />
           </>
         )}
         <div className="mt-4 flex items-center justify-center gap-4 border-t border-[color:var(--bk-hairline)] pt-4 text-xs text-[color:var(--bk-muted-text)]">
@@ -625,11 +826,12 @@ export function CheckoutStep() {
           </span>
           {pays ? (
             <span className="flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Card payment by Stripe
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Secure {view.payment.provider === "square" ? "Square" : "Stripe"} checkout
             </span>
           ) : null}
         </div>
       </Editable>
+      </div>
       {sectionOn(def, "checkout", "trust") ? <TrustRow /> : null}
       {back ? (
         <div className="hidden @3xl:block">
@@ -638,9 +840,22 @@ export function CheckoutStep() {
           </button>
         </div>
       ) : null}
-      <BottomBar onBack={back ?? undefined} continueLabel="Pay" priceCents={pays ? quote?.dueNowCents : undefined} priceLabel="Due now" />
+      <BottomBar onBack={back ?? undefined} onContinue={paying ? undefined : () => document.getElementById("bk-finish")?.scrollIntoView({ block: "start" })} continueLabel={pays ? "Go to payment" : request ? "Go to send request" : "Go to confirm"} priceCents={pays && view.payment.state !== "succeeded" ? quote?.grandTotalCents : undefined} priceNote={dueWords(view.outcome)} />
     </div>
   );
+}
+
+/** Whether that part of the page can be seen now: with the payment on screen, a button leading to it is one too many. */
+function useOnScreen(id: string): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const part = document.getElementById(id);
+    if (!part || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry!.isIntersecting), { rootMargin: "0px 0px -140px 0px" });
+    watch.observe(part);
+    return () => watch.disconnect();
+  }, [id]);
+  return seen;
 }
 
 function useHoldLeft(expiresAt: number | null): string | null {
@@ -657,15 +872,8 @@ function useHoldLeft(expiresAt: number | null): string | null {
 
 // ── Confirmation ─────────────────────────────────────────────────────────────────────────────────
 
-function ics(view: NonNullable<ReturnType<typeof useBooking>["view"]>, company: string): string {
-  const start = view.schedule!.startsAt;
-  const end = start + ((view.quote?.elapsedMinutes ?? 120) + (view.schedule!.windowMinutes ?? 0)) * 60_000;
-  const fmt = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Selestial//Booking//EN", "BEGIN:VEVENT", `UID:${view.confirmation.reference}@selestial`, `DTSTAMP:${fmt(Date.now())}`, `DTSTART:${fmt(start)}`, `DTEND:${fmt(end)}`, `SUMMARY:${company} cleaning`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-}
-
 export function ConfirmationStep() {
-  const { def, view, company, actions } = useBooking();
+  const { def, view, company, actions, startOver } = useBooking();
   const copy = copyOf(def, "confirmation").copy;
   const [access, setAccess] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
@@ -677,10 +885,48 @@ export function ConfirmationStep() {
   const confirmed = status === "confirmed";
   const requested = status === "requested";
   const attention = status === "needs_attention";
-  const paidWaiting = !confirmed && view.payment.state === "succeeded" && !attention;
-  const tone = confirmed ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Confirmed" } : requested ? { pill: "brand" as const, label: "Request received" } : attention ? { pill: "warn" as const, label: "Payment received" } : paidWaiting ? { pill: "warn" as const, label: "Payment received" } : { pill: "muted" as const, label: "In progress" };
-  const title = confirmed ? copy.title : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your time." : paidWaiting ? "Your payment is received." : "Almost there.";
-  const body = confirmed ? copy.subtitle : requested ? def.content.requestBody : attention ? `${company.name} will contact you shortly to confirm a time. Nothing else is charged.` : paidWaiting ? "Finishing your booking — add any missing details." : "";
+  // The company gave the money back before there was a visit. Nothing is left to wait for or to finish.
+  const refunded = status === "cancelled";
+  const paidWaiting = !confirmed && !refunded && view.payment.state === "succeeded" && !attention;
+  const processing = !confirmed && view.payment.state === "processing";
+  // A question about an area the company doesn't serve is neither a booking nor a request for one.
+  const inquiry = requested && view.outOfArea;
+  const summary = view.summary;
+  const paidCents = view.test ? (view.payment.state === "simulated" ? (view.quote?.dueNowCents ?? 0) : 0) : view.payment.paidCents;
+  const total = view.quote?.grandTotalCents ?? null;
+  // Once there is an invoice, it says what was paid and what is left.
+  const money = refunded || requested ? null : view.confirmation.money;
+  const tone = confirmed
+    ? { pill: "good" as const, label: view.test ? "Test confirmed" : "Booking confirmed" }
+    : refunded
+      ? { pill: "muted" as const, label: "Payment refunded" }
+    : inquiry
+      ? { pill: "brand" as const, label: "Question sent" }
+      : requested
+        ? { pill: "brand" as const, label: "Request received" }
+        : attention
+          ? { pill: "warn" as const, label: "Needs attention" }
+          : paidWaiting
+            ? { pill: "warn" as const, label: "Payment received — details needed" }
+            : processing
+              ? { pill: "muted" as const, label: "Payment processing" }
+              : { pill: "muted" as const, label: "In progress" };
+  const title = confirmed ? copy.title : refunded ? "This booking was closed." : inquiry ? "Thanks. We've got your question." : requested ? def.content.requestTitle : attention ? "Your payment is received. We're confirming your booking." : paidWaiting ? "Your payment is received." : processing ? "Your payment is processing." : "Almost there.";
+  const body = confirmed
+    ? copy.subtitle
+    : refunded
+      ? `${company.name} refunded your payment, and no visit is booked. It can take your bank several days to show the refund.`
+    : inquiry
+      ? `This isn't a booking: nothing is reserved and nothing is charged. ${company.name} will contact you if they can serve ${view.postalCode}.`
+      : requested
+        ? `${def.content.requestBody} No time is reserved until ${company.name} confirms it with you.`
+        : attention
+          ? `Something needs a person before your visit is set. ${company.name} has your payment and will contact you. Please don't pay or book again.`
+          : paidWaiting
+            ? "Add the missing details to finish your booking. You won't be asked to pay again."
+            : processing
+              ? "This page updates when it clears. Please don't pay again."
+              : "";
   return (
     <div className="px-2 py-4 @3xl:px-4 @3xl:py-12">
       <div className="mx-auto max-w-3xl">
@@ -701,28 +947,40 @@ export function ConfirmationStep() {
           <div className="space-y-4 px-4 pb-6 @3xl:space-y-8 @3xl:px-6">
             <div className="rounded-[var(--bk-radius)] border border-[rgb(var(--bk-brand-rgb)/0.2)] bg-[rgb(var(--bk-brand-rgb)/0.05)] p-4 text-left @3xl:p-6">
               <p className="mb-3 flex items-center gap-2 text-base font-semibold @3xl:text-xl">
-                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Your booking details
+                <CalendarCheck className="h-5 w-5 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> {inquiry ? "Your question" : requested || refunded ? "What you asked for" : "Your booking details"}
               </p>
               <div className="grid gap-3">
-                {view.schedule ? (
-                  <>
-                    <Row icon={<CalendarBlank className="h-4 w-4" aria-hidden />} label="Date" value={view.schedule.label} />
-                    <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="Arrival" value={view.schedule.windowLabel} />
-                  </>
-                ) : null}
-                <Row icon={<House className="h-4 w-4" aria-hidden />} label="Service" value={view.offers.find((o) => o.serviceKey === view.quote?.serviceKey)?.name ?? "—"} />
+                {refunded ? null : <Times />}
+                {summary ? <Row icon={<House className="h-4 w-4" aria-hidden />} label="Service" value={summary.name} /> : null}
+                {summary && !inquiry ? <HowOften /> : null}
+                {summary && view.quote && !view.pair && !inquiry ? <Row icon={<Clock className="h-4 w-4" aria-hidden />} label="About" value={lengthWords(view.quote.elapsedMinutes)} /> : null}
+                {inquiry ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="ZIP code" value={view.postalCode ?? "—"} /> : null}
                 {view.address ? <Row icon={<MapPin className="h-4 w-4" aria-hidden />} label="Location" value={`${view.address.line1}, ${view.address.city}, ${view.address.region}`} /> : null}
-                {view.payment.state === "succeeded" || view.payment.state === "simulated" ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Paid" value={moneyExact(view.quote?.dueNowCents ?? 0)} /> : null}
-                {view.quote && view.quote.balanceCents > 0 && (view.payment.state === "succeeded" || view.payment.state === "simulated") ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(view.quote.balanceCents)} /> : null}
+                {total !== null && !inquiry && !money ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={requested ? (view.quote?.outcome === "firm" ? "Price" : "Estimate") : "Total"} value={moneyExact(total)} /> : null}
+                {paidCents > 0 && !money ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label={view.test ? "Paid (test)" : refunded ? "Refunded" : "Paid"} value={moneyExact(paidCents)} /> : null}
+                {total !== null && !requested && !refunded && !money && total > paidCents ? <Row icon={<Receipt className="h-4 w-4" aria-hidden />} label="Due later" value={moneyExact(total - paidCents)} /> : null}
                 <Row icon={<Envelope className="h-4 w-4" aria-hidden />} label="Reference" value={view.confirmation.reference} />
               </div>
-              {confirmed && view.schedule && !view.test ? (
-                <a href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics(view, company.name))}`} download="booking.ics" className="bk-btn-outline mt-4 h-11 w-full text-sm">
-                  <CalendarBlank className="h-4 w-4" aria-hidden /> Add to calendar
-                </a>
-              ) : null}
+              {confirmed && !view.test ? <CalendarLinks /> : null}
             </div>
-            {sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
+            {!inquiry && !requested ? <MoneyBox /> : null}
+            {confirmed && !view.test ? <ShareBox /> : null}
+            {!inquiry ? <SignedAgreement /> : null}
+            {view.plan && !inquiry && !refunded && !requested ? <PlanTerms /> : null}
+            {summary && !inquiry ? (
+              <div className="bk-card p-5">
+                <SummaryDetails summary={summary} showIncluded={sectionOn(def, "checkout", "included")} />
+              </div>
+            ) : null}
+            {!inquiry && !refunded && sectionOn(def, "confirmation", "next_steps") && def.content.nextSteps.length ? <NextSteps title="What happens next" /> : null}
+            {confirmed && view.prep ? (
+              <section aria-labelledby="bk-prep-title" className="bk-card p-5 text-left @2xl:p-6">
+                <h2 id="bk-prep-title" className="flex items-center gap-2 font-semibold">
+                  <House className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Before we arrive
+                </h2>
+                <p className="mt-2 text-[14px] leading-relaxed whitespace-pre-line text-[color:var(--bk-muted-text)]">{view.prep}</p>
+              </section>
+            ) : null}
             {sectionOn(def, "confirmation", "trust") ? <TrustRow /> : null}
             {confirmed && !view.test ? (
               <div className="bk-card space-y-4 p-5 text-left">
@@ -730,13 +988,13 @@ export function ConfirmationStep() {
                   <PencilSimple className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" /> Manage your booking
                 </p>
                 <Field id="bk-access-update" label="Update how the team gets in" help="Only your assigned team sees this.">
-                  <textarea id="bk-access-update" className="bk-input resize-none" maxLength={1000} value={access} onChange={(e) => setAccess(e.target.value)} />
+                  <textarea id="bk-access-update" className="bk-input resize-none" maxLength={600} value={access} onChange={(e) => setAccess(e.target.value)} />
                 </Field>
                 <button type="button" disabled={!access.trim()} onClick={async () => { const r = await actions.updateAccess(access); setSaved(r.ok ? "Access details saved." : r.why); }} className="bk-btn-outline h-10 w-full text-sm">
                   Save access details
                 </button>
                 <Field id="bk-change" label="Need to change or cancel?" help={`${company.name} will reply. Nothing changes until they confirm.`}>
-                  <textarea id="bk-change" className="bk-input resize-none" maxLength={1000} value={change} onChange={(e) => setChange(e.target.value)} />
+                  <textarea id="bk-change" className="bk-input resize-none" maxLength={500} value={change} onChange={(e) => setChange(e.target.value)} />
                 </Field>
                 <button type="button" disabled={!change.trim()} onClick={async () => { const r = await actions.requestChange("other", change); setSaved(r.ok ? "Your request was sent." : r.why); }} className="bk-btn-outline h-10 w-full text-sm">
                   Send request
@@ -744,7 +1002,12 @@ export function ConfirmationStep() {
                 {saved ? <p role="status" className="text-sm text-[color:var(--bk-muted-text)]">{saved}</p> : null}
               </div>
             ) : null}
-            <p className="text-center text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{company.email ? `Questions? Email ${company.email}` : company.phone ? `Questions? Call ${company.phone}` : null}</p>
+            {startOver && (confirmed || requested || refunded) && !view.test ? (
+              <button type="button" onClick={startOver} className="mx-auto block min-h-11 text-sm font-medium text-[color:var(--bk-brand-text)] underline underline-offset-2">
+                {inquiry ? "Try another ZIP code" : "Book another visit"}
+              </button>
+            ) : null}
+            <p className="text-center text-xs text-[color:var(--bk-muted-text)] @3xl:text-sm">{company.email ? `Questions? Email ${company.email}` : company.phone ? `Questions? Call ${phoneWords(company.phone)}` : null}</p>
           </div>
         </div>
       </div>

@@ -47,6 +47,7 @@ export const mine = companyQuery({
 });
 
 export const save = companyMutation({
+  anyArea: true,
   args: { scope, recordKey: v.string(), base: v.number(), patch: v.string() },
   handler: async (ctx, args) => {
     const key = recordKey(args.recordKey);
@@ -72,6 +73,7 @@ export const save = companyMutation({
 });
 
 export const clear = companyMutation({
+  anyArea: true,
   args: { scope, recordKey: v.string() },
   handler: async (ctx, args) => {
     const rows = await ctx.db

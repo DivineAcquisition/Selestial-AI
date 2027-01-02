@@ -19,7 +19,7 @@ export const envValidator = v.union(v.literal("sandbox"), v.literal("production"
 export const planValidator = literals(PLAN_IDS);
 
 /** Why something cannot run, kept apart so each can be explained and fixed in its own way. */
-export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization"] as const;
+export const BLOCKS = ["not_connected", "not_approved", "not_released", "plan", "permission", "credits", "integration", "billing_unavailable", "budget", "needs_authorization", /** The company's AI work for the month is used, or stopped (lib/aiBudget). No credits are held. */ "ai_limit"] as const;
 export type Block = (typeof BLOCKS)[number];
 export const blockValidator = literals(BLOCKS);
 
@@ -81,6 +81,8 @@ export const messagingControlsValidator = v.object({
     wording: v.optional(v.string()),
     /** The Owner turned it off and Autumn has not confirmed that yet. It stays shown as on until Autumn does. */
     turningOffAt: v.optional(v.number()),
+    /** The Owner turned it on and Autumn has not answered yet. */
+    turningOnAt: v.optional(v.number()),
   }),
 });
 
@@ -109,7 +111,7 @@ export const billingTables = {
     customerId: v.string(),
     /** The verified plan: an active Operate or Expand subscription in Autumn. Null: none. */
     plan: v.union(planValidator, v.null()),
-    /** Autumn's own id for that plan: "operate_early" is the early-user price of Operate. Missing on older rows. */
+    /** Autumn's own id for that plan: "operate_early_249" is the early-user price of Operate ("operate_early" before December 30, 2026). Missing on older rows. */
     autumnPlanId: v.optional(v.union(v.string(), v.null())),
     subscription: v.object({
       pastDue: v.boolean(),
@@ -155,6 +157,10 @@ export const billingTables = {
     /** Recent invoices as Autumn lists them. Amounts in cents. */
     invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())), /** Stripe's invoice id, which the invoice center opens by. */ stripeId: v.optional(v.string()) })),
     syncedAt: v.number(),
+    /** When the read of Autumn's record kept here was started: a read started earlier that finishes later never replaces it. */
+    readAt: v.optional(v.number()),
+    /** Autumn is read again at this moment, because such a late read was put aside. */
+    rereadAt: v.optional(v.number()),
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
     stripeCustomerId: v.optional(v.string()),
@@ -166,7 +172,9 @@ export const billingTables = {
   })
     .index("by_company_env", ["companyId", "env"])
     .index("by_env_customer", ["env", "customerId"])
-    .index("by_env_autumn_plan", ["env", "autumnPlanId"]),
+    .index("by_env_autumn_plan", ["env", "autumnPlanId"])
+    .index("by_turning_off", ["messagingControls.autoTopUp.turningOffAt"])
+    .index("by_turning_on", ["messagingControls.autoTopUp.turningOnAt"]),
 
   /** One row per piece of AI work: what it was, what it was priced at, and how its charge was settled. */
   aiExecutions: defineTable({
@@ -207,7 +215,9 @@ export const billingTables = {
     /** Where the work's output can be opened, subject to the viewer's permissions. */
     link: v.optional(v.object({ label: v.string(), path: v.string() })),
     /** The media setup it was priced for. */
-    variant: v.optional(v.object({ size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) })),
+    variant: v.optional(v.object({ size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()), ad: v.optional(v.object({ seconds: v.number(), shots: v.number(), newImages: v.number(), newClips: v.number(), clipSeconds: v.number(), narration: v.number(), ratios: v.array(v.string()) })) })),
+    /** The approved quote this charge is one line of (convex/creativeSets.ts). */
+    quoteId: v.optional(v.id("creativeQuotes")),
     /**
      * Work that a narrowly scoped, audited allowance paid for instead of the company's credits (lib/billing/allowance.ts).
      * No credits are held or charged for it; `credits` keeps what it would have cost, for the record.
@@ -257,8 +267,10 @@ export const billingTables = {
     priorPausedAgents: v.optional(v.array(v.string())),
     /** Older rows only: the reminder before an automatic cancellation, which no longer happens. */
     reminderSentAt: v.optional(v.number()),
-    /** Older rows only: when canceling the plan was last asked of Autumn. Selestial no longer cancels unpaid plans. */
+    /** When staff last asked for the plan to be canceled for non-payment. Selestial never does it by itself. */
     cancelTriedAt: v.optional(v.number()),
+    /** Why that cancellation didn't happen, for staff. Cleared when they ask again. */
+    cancelProblem: v.optional(v.string()),
     /**
      * A payment for this invoice is processing (a bank debit Stripe is still settling). While it is, the lock is
      * lifted provisionally (the Owner's decision of December 12, 2026) and the countdowns wait. A failure ends it
@@ -368,10 +380,12 @@ export const billingTables = {
     dismissedAt: v.optional(v.number()),
     /**
      * A first Operate purchase at the early-user price (convex/earlyOffer.ts): previewed and attached as
-     * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
+     * Autumn's early-user plan (offerPlanId). Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"), v.literal("founding_partner"))),
+    /** The Autumn plan an early-user purchase was priced from (lib/billing/catalog.ts earlyPlanOf). Unset before December 30, 2026: the $199 plan. */
+    offerPlanId: v.optional(v.string()),
     /** Days of the Operate trial sent with this purchase. The trial was retired on December 18, 2026: kept for older purchases. */
     trialDays: v.optional(v.number()),
     /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */
@@ -386,6 +400,8 @@ export const billingTables = {
     grantBaseline: v.optional(v.number()),
     /** When Autumn's own paid invoice for this purchase was found (lib/billing/checkout.ts matchInvoices). */
     paidAt: v.optional(v.number()),
+    /** An automatic top-up that couldn't be charged: when its invoice was first seen paid or voided (lib/billing/autoTopUp.ts). */
+    settledAt: v.optional(v.number()),
     /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
     fulfilledAt: v.optional(v.number()),
     /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */
@@ -437,7 +453,8 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_reconcile", ["reconcile", "updatedAt"]),
+    .index("by_reconcile", ["reconcile", "updatedAt"])
+    .index("by_env_stage", ["env", "stage", "updatedAt"]),
 
   /**
    * The Owner changing the card on file in Selestial's own page (convex/billingCardUpdate.ts): a SetupIntent on
@@ -647,7 +664,7 @@ export const billingTables = {
     reservedAt: v.number(),
     /** A reservation lasts as long as its payment page can still be paid. */
     reservedUntil: v.number(),
-    /** When Autumn's record first showed the plan active at $199: the first plan payment succeeded. */
+    /** When Autumn's record first showed the early-user plan active: the first plan payment succeeded. */
     claimedAt: v.optional(v.number()),
     /** The subscription's start, as Autumn reported it; the 12 months count from here. */
     startedAt: v.optional(v.number()),

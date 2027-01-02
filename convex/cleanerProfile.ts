@@ -17,13 +17,14 @@ import { changeRoutineStatus } from "./lib/cleaners/status";
 import { onJobNow, STANDING_WORDS, standingOf } from "./lib/cleaners/teams";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { actorWords, eventText, MESSAGE_STATE_WORDS, PURPOSE_WORDS, type TimelineEntry } from "./lib/cleaners/words";
+import { cleanerNumberChanged } from "./lib/dispatch/numberChange";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload } from "./lib/uploads";
 
 export const profile = companyQuery({
   args: { cleanerId: v.id("cleaners"), asOf: v.number() },
@@ -278,6 +279,7 @@ export const updateDetails = managerMutation({
       ...(args.maxTravelMinutes !== undefined ? { maxTravelMinutes: args.maxTravelMinutes ?? undefined } : {}),
       updatedAt: Date.now(),
     });
+    if (args.phone !== undefined) await cleanerNumberChanged(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, name: cleaner.name, before: cleaner.phone, after: optionalText(args.phone, "Phone", 40), actor: byMember(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.updated", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return null;
   },
@@ -359,7 +361,7 @@ export const setPhoto = managerMutation({
     }
     const old = cleaner.photoStorageId;
     await ctx.db.patch(cleaner._id, { photoStorageId: args.storageId ?? undefined, updatedAt: Date.now() });
-    if (old && old !== args.storageId) await ctx.storage.delete(old);
+    if (old && old !== args.storageId) await deleteStored(ctx, old);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.photo_set", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return null;
   },

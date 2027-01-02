@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
+import { addMember, company, drainScheduled, loseJob, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { conversionEligibility, parseLeadForm } from "./googleAds";
@@ -113,10 +113,10 @@ describe("connecting Google", () => {
       const response = await t.fetch(`/oauth/google/callback?state=${encodeURIComponent(state)}&error=access_denied`, { method: "GET" });
       return response.headers.get("location");
     };
-    expect(await started("https://selestial.io")).toBe("https://selestial.io/app/settings/integrations?tool=drive&result=declined");
-    expect(await started("https://selestial-ai-git-x-divine-acquisition.vercel.app")).toMatch(/^https:\/\/selestial-ai-git-x-divine-acquisition\.vercel\.app\/app\/settings\/integrations/);
-    expect(await started("https://evil.example.test")).toBe("/app/settings/integrations?tool=drive&result=declined");
-    expect(await started("http://selestial.io")).toBe("/app/settings/integrations?tool=drive&result=declined");
+    expect(await started("https://selestial.io")).toBe("https://selestial.io/app/settings/connected-apps?tool=drive&result=declined");
+    expect(await started("https://selestial-ai-git-x-divine-acquisition.vercel.app")).toMatch(/^https:\/\/selestial-ai-git-x-divine-acquisition\.vercel\.app\/app\/settings\/connected-apps/);
+    expect(await started("https://evil.example.test")).toBe("/app/settings/connected-apps?tool=drive&result=declined");
+    expect(await started("http://selestial.io")).toBe("/app/settings/connected-apps?tool=drive&result=declined");
   });
 
   it("keeps partial consent as partial, seals the token, and uses each state once", async () => {
@@ -124,7 +124,7 @@ describe("connecting Google", () => {
     // Calendar needs three scopes; Google granted one.
     const first = await connect(t, as, companyId, { feature: "calendar", grant: [SCOPE.calendarEvents] });
     expect(first.response.status).toBe(302);
-    expect(first.location).toBe("https://app.selestial.test/app/settings/integrations?tool=calendar&result=partial%3Acalendar");
+    expect(first.location).toBe("https://app.selestial.test/app/settings/connected-apps?tool=calendar&result=partial%3Acalendar");
     const calendar = (await as.query(api.google.status, { companyId })).tools.find((tool) => tool.feature === "calendar")!;
     expect(calendar.granted).toBe(false);
     expect(calendar.missing).toEqual(expect.arrayContaining([SCOPE.calendarList, SCOPE.calendarFreeBusy]));
@@ -176,6 +176,43 @@ describe("connecting Google", () => {
     expect(await as.mutation(api.google.disconnect, { companyId, feature: "drive" })).toMatchObject({ revokedAtGoogle: false });
     expect((await as.query(api.google.status, { companyId })).tools.find((tool) => tool.feature === "business_profile")?.granted).toBe(true);
     expect(await as.mutation(api.google.disconnect, { companyId, feature: "business_profile" })).toMatchObject({ revokedAtGoogle: true });
+  });
+
+  it("asks Google again to end access while Google is down, and never once the account is connected here again", async () => {
+    vi.useFakeTimers();
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    const settled = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+    const failures = () => t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type === "google.revoke_failed").length);
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    let down = 2;
+    let google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => (down-- > 0 ? { status: 503, body: { error: "unavailable" } } : { body: {} }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(3);
+    expect(await failures()).toBe(0);
+
+    // Down for good: about a day of tries, then the record says the access may still be open.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(5);
+    expect(await failures()).toBe(1);
+
+    // Connected again before the next try: ending the old grant would end the new one.
+    await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
+    google = fakeGoogleApi({ "oauth2.googleapis.com/revoke": () => ({ status: 503, body: { error: "unavailable" } }) });
+    await as.mutation(api.google.disconnect, { companyId, feature: "drive" });
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("googleConnections").collect()) await ctx.db.patch(row._id, { status: "connected" });
+    });
+    await settled();
+    expect(google.calls.filter((call) => call.url.includes("/revoke"))).toHaveLength(1);
+    expect(await failures()).toBe(1);
+    vi.useRealTimers();
   });
 
   it("refuses a resource for a feature that was not granted, and checks access with Google before calling it verified", async () => {
@@ -283,6 +320,59 @@ describe("leads from Google", () => {
     // The stored key is a hash; the key itself is nowhere.
     const keys = await t.run((ctx) => ctx.db.query("googleLeadKeys").collect());
     expect(keys[0].keyHash).toBe(await hashToken(key));
+  });
+
+  // On a real backend 2 of 20 leads sent at once were answered with an error. A lead is now written down first, sharing nothing
+  // with the others, and filed by a job. If that job is lost, convex/stuckWork.ts files it.
+  it.each([[25 * 60_000, 1], [3 * 24 * 60 * 60_000, 0]] as const)("a lead whose job was lost is still filed once, %i ms on, and Sales writes first %i time(s)", async (wait, runs) => {
+    vi.useFakeTimers();
+    try {
+      const { as, companyId } = await company(t, "owner", "Alpha");
+      const { key } = await as.mutation(api.googleAds.rotateLeadKey, { companyId });
+      expect((await t.fetch("/webhooks/google/leads", { method: "POST", body: body(key, "L1") })).status).toBe(200);
+      await loseJob(t, "googleAds:fileKept");
+      const lead = async () => (await as.query(api.googleAds.leads, { companyId })).leads;
+      expect((await lead())[0].customerId).toBeNull();
+      vi.setSystemTime(Date.now() + wait);
+      const before = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).length);
+      await t.mutation(internal.stuckWork.one, { pass: "leads", id: (await t.run(async (ctx) => (await ctx.db.query("googleLeads").first())!._id)) });
+      expect(await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).length)).toBe(before + 1);
+      const leadId = await t.run(async (ctx) => (await ctx.db.query("googleLeads").first())!._id);
+      await t.mutation(internal.googleAds.fileKept, { leadId, late: runs === 0 });
+      expect(await lead()).toEqual([expect.objectContaining({ customerId: expect.any(String) })]);
+      expect(await t.run(async (ctx) => (await ctx.db.query("salesRuns").collect()).length)).toBe(runs);
+      // The same lead again, and the job it left behind: nothing new.
+      expect((await t.fetch("/webhooks/google/leads", { method: "POST", body: body(key, "L1") })).status).toBe(200);
+      await t.mutation(internal.googleAds.fileKept, { leadId });
+      expect(await t.run(async (ctx) => (await ctx.db.query("customers").collect()).length)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a lead that can't be filed is tried a few times, then a person gets it with how to reach them", async () => {
+    vi.useFakeTimers();
+    try {
+      const { as, companyId } = await company(t, "owner", "Alpha");
+      const { key } = await as.mutation(api.googleAds.rotateLeadKey, { companyId });
+      expect((await t.fetch("/webhooks/google/leads", { method: "POST", body: body(key, "L1") })).status).toBe(200);
+      const lead = (await t.run(async (ctx) => ctx.db.query("googleLeads").first()))!;
+      for (const minutes of [21, 10, 10, 10]) {
+        await loseJob(t, "googleAds:fileKept");
+        vi.setSystemTime(Date.now() + minutes * 60_000);
+        await t.mutation(internal.stuckWork.one, { pass: "leads", id: lead._id });
+      }
+      await loseJob(t, "googleAds:leadUnfiled");
+      await t.mutation(internal.googleAds.leadUnfiled, { leadId: lead._id });
+      await t.mutation(internal.googleAds.leadUnfiled, { leadId: lead._id });
+      // The one task, and nothing still waiting for a job.
+      const tasks = await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((task) => task.title.startsWith("New Google lead from")));
+      expect(tasks).toEqual([expect.objectContaining({ companyId, status: "needs_decision", openQuestion: expect.stringContaining("contact them yourself") })]);
+      expect(tasks[0].openQuestion).toContain(lead.phone ?? lead.email);
+      expect((await t.run(async (ctx) => ctx.db.get(lead._id)))!.filing).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Google's test data is kept to show the connection works, but never becomes a customer", async () => {
@@ -440,6 +530,49 @@ describe("Chat's Google tools", () => {
       expect(status).toMatchObject({ status: "done", data: { connected: false } });
       expect(tool("publish_google_review_reply")).toMatchObject({ confirm: true, minimumRole: "manager" });
     });
+  });
+});
+
+describe("Gmail, in Chat and to every agent", () => {
+  it("is reported when it is connected, and the Owner opens it to more agents with one approval", async () => {
+    const { GOOGLE_TOOLS } = await import("./lib/chat/googleTools");
+    const { agentContext } = await import("./intelligence/context");
+    const { businessContext } = await import("./lib/chat/business");
+    const t = start();
+    const { companyId } = await company(t, "owner", "Alpha");
+    const chat = (name: string, args: Record<string, unknown> = {}, step: "preview" | "run" = "run") =>
+      t.run(async (ctx) => {
+        const row = (await ctx.db.get(companyId))!;
+        const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!;
+        const tool = GOOGLE_TOOLS.find((candidate) => candidate.name === name)!;
+        const toolCtx = { ...ctx, company: row, member, role: "owner" as const, conversationId: "c" as never, runId: "r" as never, idempotencyKey: "k" };
+        return step === "preview" ? tool.preview!(toolCtx, args) : tool.run(toolCtx, args);
+      });
+    const facts = () => t.run(async (ctx) => ({ agent: await agentContext(ctx, companyId, "prospector"), chat: await businessContext(ctx, (await ctx.db.get(companyId))!, "owner") }));
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/No Gmail is connected/) });
+    expect((await facts()).chat).toContain("no Gmail is connected");
+
+    const id = await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!;
+      return ctx.db.insert("mailboxConnections", { companyId, provider: "gmail", address: "hello@alpha.example", sources: [], processFrom: 0, status: "connected", failures: 0, canSend: true, purposes: ["sales"], createdBy: member._id, createdAt: 0 });
+    });
+    expect(await chat("google_status")).toMatchObject({ summary: "Google tools connected: Gmail (hello@alpha.example)", data: { connected: true, gmail: [{ address: "hello@alpha.example", maySend: true, usedFor: ["Sales"], notUsedFor: expect.arrayContaining(["Outreach"]) }] } });
+    for (const text of Object.values(await facts())) expect(text).toContain("Gmail hello@alpha.example is connected for Sales and may send.");
+
+    const preview = await chat("share_gmail_with_agents", {}, "preview");
+    expect(preview).toMatchObject({ status: "needs_approval", preview: { summary: "Let Recruiter, Retention, Dispatch, Prospector use hello@alpha.example", lines: expect.arrayContaining([expect.stringMatching(/^Outreach: /)]) } });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.purposes).toEqual(["sales"]);
+    await chat("share_gmail_with_agents");
+    expect((await t.run((ctx) => ctx.db.get(id)))!.purposes).toEqual(["sales", "hiring", "care", "operations", "outreach"]);
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/already used for/) });
+    // A second Gmail: it asks which, and never guesses.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(id))!;
+      void [_id, _creationTime];
+      await ctx.db.insert("mailboxConnections", { ...row, address: "jobs@alpha.example", purposes: ["hiring"] });
+    });
+    expect(await chat("share_gmail_with_agents", {}, "preview")).toMatchObject({ status: "refused", why: expect.stringMatching(/Ask which one/) });
+    expect(await chat("share_gmail_with_agents", { address: "jobs@alpha.example", purposes: ["outreach"] }, "preview")).toMatchObject({ status: "needs_approval", preview: { summary: "Let Prospector use jobs@alpha.example" } });
   });
 });
 

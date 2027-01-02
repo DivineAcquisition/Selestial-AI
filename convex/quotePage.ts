@@ -17,15 +17,17 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
+import { publicName } from "./lib/messaging/identity";
 import { allow } from "./lib/rateLimit";
 import { quiet } from "./lib/sales/quiet";
 import { agentStage, bump, load, setNext, setStage, SYSTEM } from "./lib/sales/agentOpportunity";
-import { dateIn, openTimes, pageState, quoteView } from "./lib/sales/agentQuotes";
+import { dateIn, openTimes, pageState, quoteTax, quoteView } from "./lib/sales/agentQuotes";
 import { withFact } from "./lib/sales/facts";
 import { lostReasonFrom } from "./lib/sales/interpret";
 import { enqueueRun } from "./lib/sales/runs";
-import { openTask } from "./lib/taskState";
+import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
+import { clock, dayName } from "./lib/time";
 
 const HOUR = 60 * 60_000;
 
@@ -60,9 +62,9 @@ export const view = salesLinkQuery({
     const times = choosing ? await openTimes(ctx, company, quote) : [];
     return {
       state,
-      company: { name: profile.messaging.senderName ?? company.name, timezone: company.timezone, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null },
+      company: { name: await publicName(ctx, company), timezone: company.timezone, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null },
       customerName: customer?.name ?? "",
-      quote: quoteView(quote),
+      quote: { ...quoteView(quote), tax: await quoteTax(ctx, quote) },
       booking: booking ? { status: booking.status, startsAt: booking.slot.startsAt } : null,
       chosen: opportunity?.timing?.slot ?? null,
       needsAddress: !property,
@@ -115,7 +117,21 @@ async function chooseTime(ctx: MutationCtx, company: Doc<"companies">, quote: Do
   return true;
 }
 
-export type AcceptResult = { status: "accepted"; time: "chosen" | "not_open" | "none" } | { status: "changed" | "expired" | "withdrawn" | "already" | "invalid"; message: string };
+export type AcceptResult = { status: "accepted"; time: "chosen" | "not_open" | "none" } | { status: "changed" | "expired" | "withdrawn" | "already" | "closed" | "invalid"; message: string };
+
+/**
+ * The customer wants to go ahead, but the deal is over: closed by the office, or booked and then cancelled. Sales doesn't work
+ * it any more, so a person is asked to answer them. One task for each quote, however often they press.
+ */
+async function askPerson(ctx: MutationCtx, quote: Doc<"salesQuotes">, row: Doc<"salesOpportunities">, did: string): Promise<void> {
+  const nextAction = `${did} The deal is ${row.stage === "won" ? "marked won and its booking was cancelled" : `closed${row.closedReason ? ` ("${row.closedReason.slice(0, 120)}")` : ""}`}, so the Sales agent won't act on it. Contact them, and book the visit if you want the work.`;
+  const key = `quote-go-ahead:${quote._id}`;
+  const live = await liveTaskByKey(ctx, quote.companyId, key);
+  // Pressed again, or another time chosen: the same task, with the latest of it.
+  if (live) return void (await setTaskState(ctx, live, live.status, { nextAction, waitingOn: live.waitingOn, followUpAt: live.followUpAt, openQuestion: live.openQuestion }, SYSTEM, { sameStatus: true }));
+  const customer = await ctx.db.get(quote.customerId);
+  await openTask(ctx, { companyId: quote.companyId, agent: "sales", title: `${customer?.name ?? "A customer"} wants to go ahead with their quote`, nextAction, dueAt: Date.now() + 4 * HOUR, completionCondition: "A person answered the customer", about: { table: "salesOpportunities", id: row._id }, key, actor: SYSTEM });
+}
 
 export const accept = salesLinkMutation({
   kind: "quote",
@@ -134,7 +150,11 @@ export const accept = salesLinkMutation({
     const name = args.name.trim().replace(/\s+/g, " ");
     if (name.length < 2 || name.length > 120) return { status: "invalid", message: "Type your full name to accept." };
     const row = quote.opportunityId ? await ctx.db.get(quote.opportunityId) : null;
-    if (!row || row.stage === "won" || row.stage === "lost") return { status: "invalid", message: "This quote cannot be accepted." };
+    if (row?.stage === "lost") {
+      await askPerson(ctx, quote, row, `${name} pressed Accept on the quote page.`);
+      return { status: "closed", message: "This request was closed, so the quote can't be accepted here. We've let the company know you'd like to go ahead, and they'll contact you." };
+    }
+    if (!row || row.stage === "won") return { status: "invalid", message: "This quote cannot be accepted." };
 
     await ctx.db.patch(quote._id, { status: "accepted", acceptance: { name, at: now } });
     await recordEvent(ctx, { companyId: company._id, type: "sales_quote.accepted", actor: SYSTEM, subject: { table: "salesQuotes", id: quote._id }, data: { via: "quote_link" } });
@@ -169,7 +189,10 @@ export const finish = salesLinkMutation({
     if (args.startsAt !== undefined) chosen = await chooseTime(ctx, company, (await ctx.db.get(quote._id))!, args.startsAt);
     const opportunity = await load(ctx, row._id);
     await ctx.db.patch(opportunity._id, { lastInboundAt: Math.max(opportunity.lastInboundAt ?? 0, Date.now()) });
-    if (!opportunity.agent.takeover && agentStage(row) === "booking_pending") await enqueueRun(ctx, opportunity, { trigger: "booking_change", key: `quote-page:${quote._id}:${opportunity.agent.revision}` });
+    if (row.stage === "won" || row.stage === "lost") {
+      await askPerson(ctx, quote, row, args.startsAt !== undefined && chosen ? `They accepted it, and now chose ${dayName(args.startsAt, company.timezone)} at ${clock(args.startsAt, company.timezone)} on the quote page.` : "They accepted it, and now sent their details on the quote page.");
+      if (chosen) return { ok: true as const, message: "Thanks. We'll contact you to confirm it." };
+    } else if (!opportunity.agent.takeover && agentStage(row) === "booking_pending") await enqueueRun(ctx, opportunity, { trigger: "booking_change", key: `quote-page:${quote._id}:${opportunity.agent.revision}` });
     return chosen ? { ok: true as const, message: "Thanks. We'll confirm your booking shortly." } : { ok: false as const, message: "That time was just taken. Choose another." };
   },
 });

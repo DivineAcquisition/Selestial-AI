@@ -16,6 +16,7 @@ import { entitledBuilders } from "./lib/builders";
 import { applyPolicy, LEVEL_WORDS, policyOf } from "./lib/controls/policy";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { purposesOf } from "./lib/inbox/mailboxes";
 import { linkToken, linkUrl } from "./lib/sales/links";
 import { scheduleReadiness } from "./lib/sales/walkthroughs";
 import { requireWorkspace, workspaceState } from "./lib/prospector/access";
@@ -49,20 +50,23 @@ import {
 } from "./lib/prospector/campaigns";
 import { currentVerification, eligibility } from "./lib/prospector/contacts";
 import { spendOf } from "./lib/prospector/credits";
-import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
+import { mailboxView, offeredMailboxOf } from "./lib/prospector/mailbox";
 import { offerOf } from "./lib/prospector/outreach";
 import { optOutUrl } from "./lib/prospector/optout";
 import { readinessOf, type Readiness } from "./lib/prospector/readiness";
 import { enqueueRun, wakeBlocked } from "./lib/prospector/runs";
-import { cleanLimits, cleanTargets, draftRow, settingsOf, strategyHash, strategySentence, targetLabel, type Scope } from "./lib/prospector/settings";
+import { cleanLimits, cleanTargets, draftRow, NO_SERVICE, servicesToOffer, settingsOf, strategyHash, strategySentence, targetLabel, type Scope } from "./lib/prospector/settings";
 import { CAMPAIGN_ASKS, CEILINGS, GENERAL_RELEASE_AT, ROLE_WORDS, ROLES, roleValidator, SEGMENT_DEFS, SEGMENTS, type Role } from "./lib/prospector/spec";
 import { OUTREACH_ACTIONS, serviceNames } from "./lib/prospector/strategy";
 import { renderEmail, validateParts, wordCount } from "./lib/prospector/write";
+import { setPurposesAs } from "./inboxes";
 
 const { companyQuery, managerMutation, ownerMutation } = entitledBuilders({ agent: "prospector" });
 
 type Ctx = QueryCtx | MutationCtx;
 type Campaign = Doc<"prospectorCampaigns">;
+/** The member acting: on a campaign's screens, or approving the same step in Chat (lib/chat/prospectorTools.ts). */
+type Acting = MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> };
 const DAY = 24 * 60 * 60 * 1000;
 const PAGE = 25;
 
@@ -70,7 +74,7 @@ const line = (value: string, max: number) => value.replace(/\s+/g, " ").trim().s
 const list = (values: readonly string[], max: number, each = 80) => [...new Set(values.map((value) => line(value, each)).filter(Boolean))].slice(0, max);
 
 /** The credits a search would use per business found through to a verified address, at the active card's prices. Null: not priced yet. */
-function perBusiness(): number | null {
+export function perBusiness(): number | null {
   const card = activeRateCard();
   if (!card) return null;
   let sum = 0;
@@ -174,7 +178,7 @@ export const campaign = companyQuery({
     const path = campaignPath(row._id);
     const readiness = await readinessOf(ctx, { company: ctx.company, settings, campaign: row, back: `${path}?step=${row.step}`, now });
     const review = await reviewOf(ctx, ctx.company, settings, row);
-    const mailbox = await outreachMailboxOf(ctx, ctx.companyId);
+    const { connection: mailbox } = await offeredMailboxOf(ctx, ctx.companyId);
     const walk = await scheduleReadiness(ctx, ctx.company);
     const spend = settings ? await spendOf(ctx, ctx.company, settings.limits.monthlyCreditCap, now) : null;
     const live = await liveCampaign(ctx, ctx.companyId);
@@ -294,7 +298,7 @@ export const drafts = companyQuery({
     const order = [review.firstOrganizationId, ...chosen.map((c) => c.organizationId)].filter((id, i, all): id is Id<"prospectorOrganizations"> => id !== null && all.indexOf(id) === i);
     const preview = await previewLinks(ctx, row);
     const { claims } = await offerOfQuery(ctx, settings);
-    const mailbox = await outreachMailboxOf(ctx, ctx.companyId);
+    const { connection: mailbox } = await offeredMailboxOf(ctx, ctx.companyId);
     const emails = [];
     for (const orgId of order.slice(0, 3)) {
       const draft = await latestDraft(ctx, row._id, orgId);
@@ -330,6 +334,17 @@ export const drafts = companyQuery({
     return { emails, preview: preview ? { walkthrough: preview.walkthrough ?? null, quote: preview.quote ?? null } : null };
   },
 });
+
+/** The campaign's first email exactly as the Owner approves it, for Chat's preview. Null until it is written. */
+export async function firstEmailOf(ctx: Ctx, campaign: Campaign, settings: Doc<"prospectorSettings">, organizationId: Id<"prospectorOrganizations"> | null): Promise<{ business: string; to: string; subject: string; body: string } | null> {
+  const draft = organizationId ? await latestDraft(ctx, campaign._id, organizationId) : null;
+  const org = draft ? await ctx.db.get(draft.organizationId) : null;
+  const contact = draft ? await ctx.db.get(draft.contactId) : null;
+  if (!draft || !org || !contact?.email) return null;
+  const unsubscribe = optOutUrl("0".repeat(32));
+  const { subject, body } = renderEmail({ parts: partsOf(draft), firstName: contact.name, ask: campaign.ask, links: (await previewLinks(ctx, campaign)) ?? {}, sender: senderOf(settings), ...(unsubscribe ? { unsubscribeUrl: unsubscribe } : {}) });
+  return { business: org.name, to: contact.email, subject, body };
+}
 
 async function offerOfQuery(ctx: Ctx, settings: Doc<"prospectorSettings">) {
   return offerOf(ctx as MutationCtx, settings);
@@ -429,14 +444,20 @@ async function resultsOf(ctx: Ctx, campaign: Campaign): Promise<Metric[]> {
 
 async function ensureSettings(ctx: MutationCtx & { company: Doc<"companies"> }, now: number): Promise<Doc<"prospectorSettings">> {
   const existing = await settingsOf(ctx, ctx.company._id);
-  if (existing) return existing;
+  if (existing) {
+    // A commercial service published since these were set is offered, rather than nothing.
+    const serviceIds = await servicesToOffer(ctx, ctx.company._id, existing);
+    if (!serviceIds.length || serviceIds.some((id) => existing.serviceIds.includes(id))) return existing;
+    await ctx.db.patch(existing._id, { serviceIds, updatedAt: now });
+    return { ...existing, serviceIds, updatedAt: now };
+  }
   const id = await ctx.db.insert("prospectorSettings", await draftRow(ctx, ctx.company, now));
   return (await ctx.db.get(id))!;
 }
 
 /** A new draft campaign, filled in from the company's records. Authorizes nothing. */
 export async function createCampaignAs(
-  ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> },
+  ctx: Acting,
   input: { name?: string; source?: "find" | "upload"; targets?: string[]; places?: string[]; ask?: Campaign["ask"]; guidance?: string; total?: number },
 ): Promise<Id<"prospectorCampaigns">> {
   requireWorkspace(ctx.company);
@@ -523,107 +544,117 @@ export const goTo = managerMutation({
   },
 });
 
+/** What a search would do, or a refusal that says why it can't: every check "Find businesses" makes. Starts and authorizes nothing. */
+export async function searchPlan(ctx: Acting, args: { id: Id<"prospectorCampaigns">; count: number; creditCeiling?: number }) {
+  requireWorkspace(ctx.company);
+  const now = Date.now();
+  const row = await campaignFor(ctx, ctx.companyId, args.id);
+  if (row.status === "archived") throw userError("This campaign is archived.");
+  const settings = await ensureSettings(ctx, now);
+  const readiness = await readinessOf(ctx, { company: ctx.company, settings, campaign: row, now });
+  // An uploaded list needs no search, only research and verification; a search needs a working data source.
+  const listOnly = row.source === "upload";
+  if (listOnly ? !readiness.can.verify : !readiness.can.find) {
+    const check = readiness.checks.find((c) => c.area === (listOnly ? "verification" : "discovery"));
+    throw userError(`${check?.reason ?? "This isn't available."}${listOnly ? "" : " You can import your own list meanwhile."}`, "not_allowed");
+  }
+  const per = perBusiness();
+  if (per === null) throw userError("Searching uses paid steps whose price Selestial hasn't published yet, so it can't be authorized. You can import your own list meanwhile.", "not_allowed");
+  const count = Math.max(5, Math.min(CEILINGS.firstBatch, Math.floor(args.count)));
+  const spend = await spendOf(ctx, ctx.company, Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap), now);
+  // Left out: what finding this many through to a verified address is expected to use, within what is left.
+  const ceiling = Math.floor(args.creditCeiling ?? Math.min(per * count, spend.remaining));
+  if (ceiling < per) throw userError(`Authorize at least ${per} credits: one business found through to a verified address uses about that.`);
+  if (ceiling > spend.remaining) throw userError(`That is more than the ${spend.remaining} credits left in this month's limit.`);
+  if (!row.targets.length) throw userError("Choose at least one kind of business first.");
+
+  const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
+  const roles = row.roles.length ? [...new Set([...settings.roles, ...row.roles])].slice(0, 6) : settings.roles;
+  const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
+  if (!names.length) throw userError(NO_SERVICE, "not_allowed");
+  if (!settings.senderName || (settings.postalAddress?.length ?? 0) < 10) throw userError("Add your business name and postal address in Prospector's strategy first.", "not_allowed");
+  const limits = cleanLimits({ ...settings.limits, monthlyCreditCap: Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap) });
+  const scope: Scope = { mode: settings.mode, targets, limits, excludedPostalCodes: settings.excludedPostalCodes, serviceIds: settings.serviceIds, claims: settings.claims, minEmployees: settings.minEmployees, maxEmployees: settings.maxEmployees };
+  const level = (await policyOf(ctx, ctx.company)).permissions.find((p) => p.action === "prospector.send_outreach")?.level;
+  return { now, row, settings, count, ceiling, per, remaining: spend.remaining, targets, roles, names, limits, scope, level };
+}
+
 /**
  * "Find businesses": one bounded search for this campaign, paid within the ceiling the Owner sets here. Puts the
  * campaign's business types into the strategy (added to, never removed from) and starts research only: nothing is
  * written to anyone until the Owner launches the campaign with businesses chosen.
  */
+export async function findBusinessesAs(ctx: Acting, args: { id: Id<"prospectorCampaigns">; count: number; creditCeiling?: number }) {
+  const { now, row, settings, count, ceiling, targets, roles, names, limits, scope, level } = await searchPlan(ctx, args);
+  await ctx.db.patch(settings._id, {
+    targets,
+    roles,
+    limits,
+    // Research only: a company that wasn't running Prospector starts in campaign mode, where nothing is written to
+    // anyone who isn't enrolled in an approved campaign. Agent Controls are not touched here.
+    ...(settings.status !== "active"
+      ? {
+          status: "active" as const,
+          campaignsAt: now,
+          confirmedAt: now,
+          confirmedBy: ctx.member._id,
+          confirmation: { summary: strategySentence({ targets, customSegments: settings.customSegments, mode: settings.mode, serviceNames: names }), outreachLevel: level === "propose" ? ("propose" as const) : ("execute_and_report" as const), monthlyCreditCap: limits.monthlyCreditCap, strategyHash: strategyHash(scope) },
+        }
+      : {}),
+    updatedAt: now,
+  });
+  const { runId, created } = await enqueueRun(ctx, { companyId: ctx.companyId, kind: "research_batch", key: `campaign:${row._id}:${row.runIds.length}`, startedBy: { kind: "member", memberId: ctx.member._id }, limit: count });
+  if (created) {
+    await ctx.db.patch(runId, { campaignId: row._id, creditCeiling: ceiling });
+    await ctx.db.patch(row._id, { runIds: [...row.runIds, runId].slice(-10), step: "which", updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.campaign_search_started", actor: byMember(ctx), subject: { table: "prospectorCampaigns", id: row._id }, data: { count, creditCeiling: ceiling } });
+  }
+  return { runId, created };
+}
+
 export const findBusinesses = ownerMutation({
   args: { id: v.id("prospectorCampaigns"), count: v.number(), creditCeiling: v.number(), acknowledged: v.literal(true) },
-  handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
-    const now = Date.now();
-    const row = await campaignFor(ctx, ctx.companyId, args.id);
-    if (row.status === "archived") throw userError("This campaign is archived.");
-    let settings = await ensureSettings(ctx, now);
-    const readiness = await readinessOf(ctx, { company: ctx.company, settings, campaign: row, now });
-    // An uploaded list needs no search, only research and verification; a search needs a working data source.
-    const listOnly = row.source === "upload";
-    if (listOnly ? !readiness.can.verify : !readiness.can.find) {
-      const check = readiness.checks.find((c) => c.area === (listOnly ? "verification" : "discovery"));
-      throw userError(`${check?.reason ?? "This isn't available."}${listOnly ? "" : " You can import your own list meanwhile."}`, "not_allowed");
-    }
-    const per = perBusiness();
-    if (per === null) throw userError("Searching uses paid steps whose price Selestial hasn't published yet, so it can't be authorized. You can import your own list meanwhile.", "not_allowed");
-    const count = Math.max(5, Math.min(CEILINGS.firstBatch, Math.floor(args.count)));
-    const spend = await spendOf(ctx, ctx.company, Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap), now);
-    const ceiling = Math.floor(args.creditCeiling);
-    if (ceiling < per) throw userError(`Authorize at least ${per} credits: one business found through to a verified address uses about that.`);
-    if (ceiling > spend.remaining) throw userError(`That is more than the ${spend.remaining} credits left in this month's limit.`);
-    if (!row.targets.length) throw userError("Choose at least one kind of business first.");
-
-    const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
-    const roles = row.roles.length ? [...new Set([...settings.roles, ...row.roles])].slice(0, 6) : settings.roles;
-    const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
-    if (!names.length) throw userError("Publish at least one commercial service first; Prospector only offers your published services.", "not_allowed");
-    if (!settings.senderName || (settings.postalAddress?.length ?? 0) < 10) throw userError("Add your business name and postal address in Prospector's strategy first.", "not_allowed");
-    const limits = cleanLimits({ ...settings.limits, monthlyCreditCap: Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap) });
-    const scope: Scope = { mode: settings.mode, targets, limits, excludedPostalCodes: settings.excludedPostalCodes, serviceIds: settings.serviceIds, claims: settings.claims, minEmployees: settings.minEmployees, maxEmployees: settings.maxEmployees };
-    const level = (await policyOf(ctx, ctx.company)).permissions.find((p) => p.action === "prospector.send_outreach")?.level;
-    await ctx.db.patch(settings._id, {
-      targets,
-      roles,
-      limits,
-      // Research only: a company that wasn't running Prospector starts in campaign mode, where nothing is written to
-      // anyone who isn't enrolled in an approved campaign. Agent Controls are not touched here.
-      ...(settings.status !== "active"
-        ? {
-            status: "active" as const,
-            campaignsAt: now,
-            confirmedAt: now,
-            confirmedBy: ctx.member._id,
-            confirmation: { summary: strategySentence({ targets, customSegments: settings.customSegments, mode: settings.mode, serviceNames: names }), outreachLevel: level === "propose" ? ("propose" as const) : ("execute_and_report" as const), monthlyCreditCap: limits.monthlyCreditCap, strategyHash: strategyHash(scope) },
-          }
-        : {}),
-      updatedAt: now,
-    });
-    settings = (await settingsOf(ctx, ctx.companyId))!;
-    const { runId, created } = await enqueueRun(ctx, { companyId: ctx.companyId, kind: "research_batch", key: `campaign:${row._id}:${row.runIds.length}`, startedBy: { kind: "member", memberId: ctx.member._id }, limit: count });
-    if (created) {
-      await ctx.db.patch(runId, { campaignId: row._id, creditCeiling: ceiling });
-      await ctx.db.patch(row._id, { runIds: [...row.runIds, runId].slice(-10), step: "which", updatedAt: now });
-      await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.campaign_search_started", actor: byMember(ctx), subject: { table: "prospectorCampaigns", id: row._id }, data: { count, creditCeiling: ceiling } });
-    }
-    return { runId, created };
-  },
+  handler: async (ctx, args) => findBusinessesAs(ctx, args),
 });
 
 /** Choose businesses for the campaign: only those ready to email now, from the page the person is looking at. */
+export async function chooseAs(ctx: Acting, args: { id: Id<"prospectorCampaigns">; organizationIds: Id<"prospectorOrganizations">[] }) {
+  const now = Date.now();
+  const row = await campaignFor(ctx, ctx.companyId, args.id);
+  if (args.organizationIds.length > PAGE * 2) throw userError(`Choose up to ${PAGE * 2} businesses at a time.`);
+  const chosen = await chosenOf(ctx, row._id);
+  let room = row.schedule.total - chosen.length;
+  let added = 0;
+  const skipped: string[] = [];
+  for (const orgId of [...new Set(args.organizationIds)]) {
+    const org = await ctx.db.get(orgId);
+    if (!org || org.companyId !== ctx.companyId) continue;
+    const existing = await ctx.db
+      .query("prospectorEnrollments")
+      .withIndex("by_campaign_org", (q) => q.eq("campaignId", row._id).eq("organizationId", orgId))
+      .first();
+    if (existing?.state === "selected" || existing?.state === "enrolled") continue;
+    const verdict = await judge(ctx, row, org, null, now);
+    if (verdict.bucket !== "ready") {
+      skipped.push(`${org.name}: ${verdict.why}`);
+      continue;
+    }
+    if (room <= 0) {
+      skipped.push(`${org.name}: the campaign's total of ${row.schedule.total} is reached.`);
+      continue;
+    }
+    if (existing) await ctx.db.patch(existing._id, { state: "selected", reason: undefined, by: ctx.member._id, updatedAt: now });
+    else await ctx.db.insert("prospectorEnrollments", { companyId: ctx.companyId, campaignId: row._id, organizationId: orgId, state: "selected", by: ctx.member._id, createdAt: now, updatedAt: now });
+    room -= 1;
+    added += 1;
+  }
+  if (added) await changeCampaign(ctx, (await ctx.db.get(row._id))!, {}, now);
+  return { added, skipped: skipped.slice(0, 10), skippedCount: skipped.length };
+}
+
 export const choose = managerMutation({
   args: { id: v.id("prospectorCampaigns"), organizationIds: v.array(v.id("prospectorOrganizations")) },
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    const row = await campaignFor(ctx, ctx.companyId, args.id);
-    if (args.organizationIds.length > PAGE * 2) throw userError(`Choose up to ${PAGE * 2} businesses at a time.`);
-    const chosen = await chosenOf(ctx, row._id);
-    let room = row.schedule.total - chosen.length;
-    let added = 0;
-    const skipped: string[] = [];
-    for (const orgId of [...new Set(args.organizationIds)]) {
-      const org = await ctx.db.get(orgId);
-      if (!org || org.companyId !== ctx.companyId) continue;
-      const existing = await ctx.db
-        .query("prospectorEnrollments")
-        .withIndex("by_campaign_org", (q) => q.eq("campaignId", row._id).eq("organizationId", orgId))
-        .first();
-      if (existing?.state === "selected" || existing?.state === "enrolled") continue;
-      const verdict = await judge(ctx, row, org, null, now);
-      if (verdict.bucket !== "ready") {
-        skipped.push(`${org.name}: ${verdict.why}`);
-        continue;
-      }
-      if (room <= 0) {
-        skipped.push(`${org.name}: the campaign's total of ${row.schedule.total} is reached.`);
-        continue;
-      }
-      if (existing) await ctx.db.patch(existing._id, { state: "selected", reason: undefined, by: ctx.member._id, updatedAt: now });
-      else await ctx.db.insert("prospectorEnrollments", { companyId: ctx.companyId, campaignId: row._id, organizationId: orgId, state: "selected", by: ctx.member._id, createdAt: now, updatedAt: now });
-      room -= 1;
-      added += 1;
-    }
-    if (added) await changeCampaign(ctx, (await ctx.db.get(row._id))!, {}, now);
-    return { added, skipped: skipped.slice(0, 10), skippedCount: skipped.length };
-  },
+  handler: async (ctx, args) => chooseAs(ctx, args),
 });
 
 /** Leave businesses out (or take them back out of the chosen ones). Narrowing: an active campaign keeps its approval. */
@@ -718,38 +749,40 @@ export const saveWhen = managerMutation({
 });
 
 /** Writes the first emails for up to three chosen businesses, with preview links that file nothing. */
+export async function prepareDraftsAs(ctx: Acting, args: { id: Id<"prospectorCampaigns">; organizationId?: Id<"prospectorOrganizations">; regenerate?: boolean }) {
+  const now = Date.now();
+  const row = await campaignFor(ctx, ctx.companyId, args.id);
+  const settings = await ensureSettings(ctx, now);
+  const chosen = await chosenOf(ctx, row._id);
+  if (!chosen.length) throw userError("Choose at least one business that is ready to email first.");
+  const ids = args.organizationId ? [args.organizationId] : [row.firstOrganizationId, ...chosen.map((c) => c.organizationId)].filter((id, i, all): id is Id<"prospectorOrganizations"> => id !== undefined && all.indexOf(id) === i).slice(0, 3);
+  let made = 0;
+  const problems: string[] = [];
+  for (const orgId of ids) {
+    if (!chosen.some((c) => c.organizationId === orgId)) continue;
+    const org = await ctx.db.get(orgId);
+    if (!org) continue;
+    const verdict = await judge(ctx, row, org, null, now);
+    if (verdict.bucket !== "ready" || !verdict.contact) {
+      problems.push(`${org.name}: ${verdict.why}`);
+      continue;
+    }
+    const before = await latestDraft(ctx, row._id, orgId);
+    const draft = await ensureDraft(ctx, { settings, campaign: row, org, contact: verdict.contact, now, regenerate: args.regenerate === true });
+    if ("error" in draft) problems.push(`${org.name}: ${draft.error}`);
+    else if (!before || before.updatedAt !== draft.updatedAt) made += 1;
+  }
+  await linksFor(ctx, { company: ctx.company, campaign: row, preview: true, now });
+  const first = row.firstOrganizationId && chosen.some((c) => c.organizationId === row.firstOrganizationId) ? row.firstOrganizationId : ids[0];
+  // A rewritten email is a new version to approve.
+  if (made && row.approval) await changeCampaign(ctx, (await ctx.db.get(row._id))!, { firstOrganizationId: first }, now);
+  else await ctx.db.patch(row._id, { firstOrganizationId: first, updatedAt: now });
+  return { made, problems };
+}
+
 export const prepareDrafts = managerMutation({
   args: { id: v.id("prospectorCampaigns"), organizationId: v.optional(v.id("prospectorOrganizations")), regenerate: v.optional(v.boolean()) },
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    const row = await campaignFor(ctx, ctx.companyId, args.id);
-    const settings = await ensureSettings(ctx, now);
-    const chosen = await chosenOf(ctx, row._id);
-    if (!chosen.length) throw userError("Choose at least one business that is ready to email first.");
-    const ids = args.organizationId ? [args.organizationId] : [row.firstOrganizationId, ...chosen.map((c) => c.organizationId)].filter((id, i, all): id is Id<"prospectorOrganizations"> => id !== undefined && all.indexOf(id) === i).slice(0, 3);
-    let made = 0;
-    const problems: string[] = [];
-    for (const orgId of ids) {
-      if (!chosen.some((c) => c.organizationId === orgId)) continue;
-      const org = await ctx.db.get(orgId);
-      if (!org) continue;
-      const verdict = await judge(ctx, row, org, null, now);
-      if (verdict.bucket !== "ready" || !verdict.contact) {
-        problems.push(`${org.name}: ${verdict.why}`);
-        continue;
-      }
-      const before = await latestDraft(ctx, row._id, orgId);
-      const draft = await ensureDraft(ctx, { settings, campaign: row, org, contact: verdict.contact, now, regenerate: args.regenerate === true });
-      if ("error" in draft) problems.push(`${org.name}: ${draft.error}`);
-      else if (!before || before.updatedAt !== draft.updatedAt) made += 1;
-    }
-    await linksFor(ctx, { company: ctx.company, campaign: row, preview: true, now });
-    const first = row.firstOrganizationId && chosen.some((c) => c.organizationId === row.firstOrganizationId) ? row.firstOrganizationId : ids[0];
-    // A rewritten email is a new version to approve.
-    if (made && row.approval) await changeCampaign(ctx, (await ctx.db.get(row._id))!, { firstOrganizationId: first }, now);
-    else await ctx.db.patch(row._id, { firstOrganizationId: first, updatedAt: now });
-    return { made, problems };
-  },
+  handler: async (ctx, args) => prepareDraftsAs(ctx, args),
 });
 
 /** The Owner's or a manager's edit to the written parts. Held to the same checks as Prospector's own writing. */
@@ -790,69 +823,74 @@ export const chooseFirst = managerMutation({
 /**
  * "Approve & start outreach". The Owner's approval of exactly what they reviewed: recomputed here and compared with
  * the fingerprint they saw. Applies the schedule to the company's limits, sets the permission to write as the review
- * mode says, counts as the first-email review, enrolls the chosen businesses and prepares their first emails.
+ * mode says, counts as the first-email review, enrolls the chosen businesses and prepares their first emails. When the
+ * sender is a Gmail connected for other agents, the approval, which names it, also gives it the Outreach purpose.
  */
+export async function launchAs(ctx: Acting, args: { id: Id<"prospectorCampaigns">; hash: string }) {
+  requireWorkspace(ctx.company);
+  const now = Date.now();
+  const row = await campaignFor(ctx, ctx.companyId, args.id);
+  if (row.status === "archived") throw userError("This campaign is archived.");
+  if (row.status === "active" && approvalCurrent(row)) return { already: true };
+  const live = await liveCampaign(ctx, ctx.companyId);
+  if (live && live._id !== row._id) throw userError(`Only one campaign sends at a time. Pause and archive “${live.name}” first, or choose these businesses in it.`, "conflict");
+  const settings = await ensureSettings(ctx, now);
+  const readiness = await readinessOf(ctx, { company: ctx.company, settings, campaign: row, now });
+  const sending = readiness.checks.find((c) => c.area === "sending")!;
+  if (!readiness.can.send) throw userError(`${sending.reason} Nothing was approved.`, "not_allowed");
+  const destination = readiness.checks.find((c) => c.area === "destination")!;
+  if (destination.status !== "ready" && destination.status !== "limited") throw userError(`${destination.reason} Nothing was approved.`, "not_allowed");
+  const review = await reviewOf(ctx, ctx.company, settings, row);
+  if (review.hash !== args.hash) throw userError("Something changed since you opened this review. Read it again before approving.", "conflict");
+  if (review.blockers.length) throw userError(review.blockers.join(" "));
+  const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
+  if (!names.length) throw userError(NO_SERVICE, "not_allowed");
+
+  const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
+  const limits = cleanLimits({ ...settings.limits, dailyNew: row.schedule.dailyNew, dailyNewAfterRamp: row.schedule.dailyNew, followUps: row.schedule.followUps, followUpDays: row.schedule.followUpDays, sendStartHour: row.schedule.sendStartHour, sendEndHour: row.schedule.sendEndHour, monthlyCreditCap: row.schedule.monthlyCreditCap });
+  const level = row.reviewMode === "every_email" ? ("propose" as const) : ("execute_and_report" as const);
+  const scope: Scope = { mode: settings.mode, targets, limits, excludedPostalCodes: settings.excludedPostalCodes, serviceIds: settings.serviceIds, claims: settings.claims, minEmployees: settings.minEmployees, maxEmployees: settings.maxEmployees };
+  const reviewedBefore = settings.firstEmailApprovedAt !== undefined && settings.firstEmailApprovedAt >= GENERAL_RELEASE_AT;
+  await ctx.db.patch(settings._id, {
+    targets,
+    roles: row.roles.length ? [...new Set([...settings.roles, ...row.roles])].slice(0, 6) : settings.roles,
+    limits,
+    status: "active",
+    campaignsAt: settings.campaignsAt ?? now,
+    confirmedAt: now,
+    confirmedBy: ctx.member._id,
+    confirmation: { summary: strategySentence({ targets, customSegments: settings.customSegments, mode: settings.mode, serviceNames: names }), outreachLevel: level, monthlyCreditCap: limits.monthlyCreditCap, strategyHash: strategyHash(scope) },
+    // Approving this campaign's first email is the first-email review (decision 7).
+    ...(reviewedBefore ? {} : { firstEmailApprovedAt: now, firstEmailApprovedBy: ctx.member._id }),
+    updatedAt: now,
+  });
+  const policy = await policyOf(ctx, ctx.company);
+  const offered = await offeredMailboxOf(ctx, ctx.companyId);
+  if (offered.shared && offered.connection) await setPurposesAs(ctx, offered.connection, [...purposesOf(offered.connection), "outreach"], "campaign");
+  const permissions = OUTREACH_ACTIONS.map((key) => ({ ...policy.permissions.find((p) => p.action === key)!, level, until: undefined }));
+  await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `Prospector campaign “${row.name}” approved: first emails, follow-ups and answers set to ${LEVEL_WORDS[level]}`, permissions, by: ctx.member._id, actor: byMember(ctx) });
+  if (!reviewedBefore) await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.first_email_reviewed", actor: byMember(ctx), subject: { table: "prospectorSettings", id: settings._id } });
+
+  await ctx.db.patch(row._id, {
+    status: "active",
+    step: "when",
+    firstOrganizationId: review.firstOrganizationId ?? undefined,
+    approval: { version: row.version, hash: review.hash, by: ctx.member._id, at: now, recipients: review.recipients, dailyNew: row.schedule.dailyNew, sender: review.sender ?? "", words: review.words },
+    launchedAt: row.launchedAt ?? now,
+    pausedAt: undefined,
+    pausedReason: undefined,
+    updatedAt: now,
+  });
+  for (const enrollment of await chosenOf(ctx, row._id)) if (enrollment.state === "selected") await ctx.db.patch(enrollment._id, { state: "enrolled", updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.prospectorCampaigns.enrollChunk, { campaignId: row._id, version: row.version });
+  await releaseCampaign(ctx, row._id, now);
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.campaign_launched", actor: byMember(ctx), subject: { table: "prospectorCampaigns", id: row._id }, data: { recipients: review.recipients, dailyNew: row.schedule.dailyNew, reviewMode: row.reviewMode } });
+  return { already: false };
+}
+
 export const launch = ownerMutation({
   args: { id: v.id("prospectorCampaigns"), hash: v.string() },
-  handler: async (ctx, args) => {
-    requireWorkspace(ctx.company);
-    const now = Date.now();
-    const row = await campaignFor(ctx, ctx.companyId, args.id);
-    if (row.status === "archived") throw userError("This campaign is archived.");
-    if (row.status === "active" && approvalCurrent(row)) return { already: true };
-    const live = await liveCampaign(ctx, ctx.companyId);
-    if (live && live._id !== row._id) throw userError(`Only one campaign sends at a time. Pause and archive “${live.name}” first, or choose these businesses in it.`, "conflict");
-    const settings = await ensureSettings(ctx, now);
-    const readiness = await readinessOf(ctx, { company: ctx.company, settings, campaign: row, now });
-    const sending = readiness.checks.find((c) => c.area === "sending")!;
-    if (!readiness.can.send) throw userError(`${sending.reason} Nothing was approved.`, "not_allowed");
-    const destination = readiness.checks.find((c) => c.area === "destination")!;
-    if (destination.status !== "ready" && destination.status !== "limited") throw userError(`${destination.reason} Nothing was approved.`, "not_allowed");
-    const review = await reviewOf(ctx, ctx.company, settings, row);
-    if (review.hash !== args.hash) throw userError("Something changed since you opened this review. Read it again before approving.", "conflict");
-    if (review.blockers.length) throw userError(review.blockers.join(" "));
-    const names = await serviceNames(ctx, ctx.companyId, settings.serviceIds);
-    if (!names.length) throw userError("Publish at least one commercial service first; Prospector only offers your published services.", "not_allowed");
-
-    const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);
-    const limits = cleanLimits({ ...settings.limits, dailyNew: row.schedule.dailyNew, dailyNewAfterRamp: row.schedule.dailyNew, followUps: row.schedule.followUps, followUpDays: row.schedule.followUpDays, sendStartHour: row.schedule.sendStartHour, sendEndHour: row.schedule.sendEndHour, monthlyCreditCap: row.schedule.monthlyCreditCap });
-    const level = row.reviewMode === "every_email" ? ("propose" as const) : ("execute_and_report" as const);
-    const scope: Scope = { mode: settings.mode, targets, limits, excludedPostalCodes: settings.excludedPostalCodes, serviceIds: settings.serviceIds, claims: settings.claims, minEmployees: settings.minEmployees, maxEmployees: settings.maxEmployees };
-    const reviewedBefore = settings.firstEmailApprovedAt !== undefined && settings.firstEmailApprovedAt >= GENERAL_RELEASE_AT;
-    await ctx.db.patch(settings._id, {
-      targets,
-      roles: row.roles.length ? [...new Set([...settings.roles, ...row.roles])].slice(0, 6) : settings.roles,
-      limits,
-      status: "active",
-      campaignsAt: settings.campaignsAt ?? now,
-      confirmedAt: now,
-      confirmedBy: ctx.member._id,
-      confirmation: { summary: strategySentence({ targets, customSegments: settings.customSegments, mode: settings.mode, serviceNames: names }), outreachLevel: level, monthlyCreditCap: limits.monthlyCreditCap, strategyHash: strategyHash(scope) },
-      // Approving this campaign's first email is the first-email review (decision 7).
-      ...(reviewedBefore ? {} : { firstEmailApprovedAt: now, firstEmailApprovedBy: ctx.member._id }),
-      updatedAt: now,
-    });
-    const policy = await policyOf(ctx, ctx.company);
-    const permissions = OUTREACH_ACTIONS.map((key) => ({ ...policy.permissions.find((p) => p.action === key)!, level, until: undefined }));
-    await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `Prospector campaign “${row.name}” approved: first emails, follow-ups and answers set to ${LEVEL_WORDS[level]}`, permissions, by: ctx.member._id, actor: byMember(ctx) });
-    if (!reviewedBefore) await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.first_email_reviewed", actor: byMember(ctx), subject: { table: "prospectorSettings", id: settings._id } });
-
-    await ctx.db.patch(row._id, {
-      status: "active",
-      step: "when",
-      firstOrganizationId: review.firstOrganizationId ?? undefined,
-      approval: { version: row.version, hash: review.hash, by: ctx.member._id, at: now, recipients: review.recipients, dailyNew: row.schedule.dailyNew, sender: review.sender ?? "", words: review.words },
-      launchedAt: row.launchedAt ?? now,
-      pausedAt: undefined,
-      pausedReason: undefined,
-      updatedAt: now,
-    });
-    for (const enrollment of await chosenOf(ctx, row._id)) if (enrollment.state === "selected") await ctx.db.patch(enrollment._id, { state: "enrolled", updatedAt: now });
-    await ctx.scheduler.runAfter(0, internal.prospectorCampaigns.enrollChunk, { campaignId: row._id, version: row.version });
-    await releaseCampaign(ctx, row._id, now);
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.campaign_launched", actor: byMember(ctx), subject: { table: "prospectorCampaigns", id: row._id }, data: { recipients: review.recipients, dailyNew: row.schedule.dailyNew, reviewMode: row.reviewMode } });
-    return { already: false };
-  },
+  handler: async (ctx, args) => launchAs(ctx, args),
 });
 
 /** Prepares first emails for enrolled businesses, a chunk at a time, while the approval still covers the campaign. Idempotent. */
@@ -971,16 +1009,18 @@ export const archive = managerMutation({
  * weekly target and the campaign's monthly limit. Its ready matches are enrolled within the approval (prospectorWork).
  */
 export const keepFinding = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // Every active campaign, a page at a time. Starting a search moves its campaign to the end of the list, so a later page may
+  // meet it again: one search a week each, by its key.
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<number> => {
     const now = Date.now();
     const week = Math.floor(now / (7 * DAY));
-    const rows = (
-      await ctx.db
-        .query("prospectorCampaigns")
-        .withIndex("by_status", (q) => q.eq("status", "active"))
-        .take(500)
-    ).filter((row) => row.keepFinding.on && approvalCurrent(row));
+    const page = await ctx.db
+      .query("prospectorCampaigns")
+      .withIndex("by_status", (q) => q.eq("status", "active"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.prospectorCampaigns.keepFinding, { cursor: page.continueCursor });
+    const rows = page.page.filter((row) => row.keepFinding.on && approvalCurrent(row));
     let queued = 0;
     for (const row of rows) {
       const company = await ctx.db.get(row.companyId);

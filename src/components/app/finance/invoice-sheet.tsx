@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useMemo, useState } from "react";
 
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
-import { useCompany } from "@/components/app/company";
+import { mayMoney, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { InputNotice } from "@/lib/app/request-error";
 import { Check, Copy, ExternalLink, FileText, HistoryIcon, MapPin, Minus, Plus, Trash2 } from "@/components/icons";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CardLink, HoldPanel } from "@/components/app/finance/hold-panel";
 import { calendarDate, moment, moneyInput, parseMoney, usd, type InvoiceStateId } from "@/lib/app/finance";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +96,10 @@ function Header({ detail, onOpenStatement }: { detail: Detail; onOpenStatement: 
 // ── An issued invoice ────────────────────────────────────────────────────────────────────────────
 
 function Issued({ detail }: { detail: Detail }) {
-  const { timezone } = useCompany();
+  const company = useCompany();
+  const { timezone } = company;
+  // Whoever keeps the books records what arrived. What a customer is sent, charged, given back or credited is the Owner's.
+  const owner = mayMoney(company, "send");
   const [dialog, setDialog] = useState<null | "record" | "credit" | "void" | "balance" | { refund: Id<"payments">; cents: number } | { voidPayment: Id<"payments"> }>(null);
   const close = () => setDialog(null);
   const t = detail.totals;
@@ -109,37 +113,104 @@ function Issued({ detail }: { detail: Detail }) {
           {detail.voided.reason}
         </Notice>
       ) : null}
-      {open ? <PayLink detail={detail} /> : null}
-      {detail.status !== "draft" ? <InvoiceMessages invoiceId={detail.id} /> : null}
+      {detail.visits.length ? <BoughtVisits detail={detail} /> : null}
+      {owner && detail.savedCard && (open || detail.savedCard.tried) ? <SavedCard detail={detail} /> : null}
+      {owner && detail.hold && (open || detail.hold.state === "captured") ? <HoldPanel detail={detail} hold={detail.hold} /> : null}
+      {owner && open && !detail.hold && detail.canProtect ? (
+        <section aria-label="Payment Protection" className="grid gap-2 rounded-2xl border border-border p-4 text-sm">
+          <h3 className="font-medium text-strong">Payment Protection</h3>
+          <p className="text-muted-foreground">Send this customer a private page to put a card on hold for the visit. They read the terms and decide there. You can&apos;t agree for them.</p>
+          <div className="flex flex-wrap gap-2"><CardLink detail={detail} label="Ask for a card hold" /></div>
+        </section>
+      ) : null}
+      {owner && open ? <PayLink detail={detail} /> : null}
+      {owner && detail.status !== "draft" ? <InvoiceMessages invoiceId={detail.id} /> : null}
       {open ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="default" onClick={() => setDialog("record")} disabled={owed <= 0}>
             <Plus aria-hidden />
             Record payment
           </Button>
-          {detail.state === "deposit_paid" ? (
+          {owner && detail.state === "deposit_paid" ? (
             <Button variant="outline" onClick={() => setDialog("balance")}>
               Request balance
             </Button>
           ) : null}
-          <Button variant="outline" onClick={() => setDialog("credit")} disabled={owed <= 0}>
-            <Minus aria-hidden />
-            Add credit
-          </Button>
-          <Button variant="ghost" className="sm:ml-auto" onClick={() => setDialog("void")}>
-            Void
-          </Button>
+          {owner ? (
+            <>
+              <Button variant="outline" onClick={() => setDialog("credit")} disabled={owed <= 0}>
+                <Minus aria-hidden />
+                Add credit
+              </Button>
+              <Button variant="ghost" className="sm:ml-auto" onClick={() => setDialog("void")}>
+                Void
+              </Button>
+            </>
+          ) : null}
         </div>
       ) : null}
       <Lines detail={detail} />
-      <Payments detail={detail} onRefund={(id, cents) => setDialog({ refund: id, cents })} onVoid={(id) => setDialog({ voidPayment: id })} />
-      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} open={dialog === "record"} onClose={close} />
+      <Payments detail={detail} owner={owner} onRefund={(id, cents) => setDialog({ refund: id, cents })} onVoid={(id) => setDialog({ voidPayment: id })} />
+      <RecordPaymentDialog invoiceId={detail.id} number={detail.number ?? "this invoice"} owedCents={owed} booking={detail.unfinishedBooking} open={dialog === "record"} onClose={close} />
       <CreditDialog invoiceId={detail.id} open={dialog === "credit"} onClose={close} />
       <VoidInvoiceDialog invoiceId={detail.id} draft={false} open={dialog === "void"} onClose={close} />
       <RequestBalanceDialog invoiceId={detail.id} balanceCents={t.balanceCents} customer={detail.customer.name} termsDueDate={detail.termsDueDate} open={dialog === "balance"} onClose={close} />
       {dialog && typeof dialog === "object" && "refund" in dialog ? <RefundDialog paymentId={dialog.refund} refundableCents={dialog.cents} open onClose={close} /> : null}
       {dialog && typeof dialog === "object" && "voidPayment" in dialog ? <VoidPaymentDialog paymentId={dialog.voidPayment} open onClose={close} /> : null}
     </>
+  );
+}
+
+/** Several visits bought together: each one's share of this one invoice. */
+function BoughtVisits({ detail }: { detail: Detail }) {
+  return (
+    <section aria-label="Visits on this invoice" className="rounded-2xl border border-border p-4">
+      <p className={eyebrow}>Visits on this invoice</p>
+      <ul className="mt-2 grid gap-1.5 text-sm">
+        {detail.visits.map((visit) => (
+          <li key={visit.id} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {visit.label}
+              {visit.status === "cancelled" ? <span className="text-muted-foreground"> · Cancelled</span> : visit.status === "completed" ? <span className="text-muted-foreground"> · Finished</span> : null}
+            </span>
+            <span className="shrink-0 tabular-nums">{usd(visit.totalCents)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The customer agreed to have the rest charged to the card they paid with: what for, how it went, and stopping it. */
+function SavedCard({ detail }: { detail: Detail }) {
+  const { companyId, timezone } = useCompany();
+  const charge = useMutation(api.financeAutopay.chargeNow);
+  const stop = useMutation(api.financeAutopay.stopForInvoice);
+  const { busy, error, run } = useRun();
+  const [said, setSaid] = useState<string | null>(null);
+  const card = detail.savedCard!;
+  const owed = Math.max(0, detail.totals.balanceCents - detail.totals.processingCents);
+  return (
+    <section aria-label="Saved card" className="grid gap-2 rounded-2xl border border-border p-4 text-sm">
+      <p className={eyebrow}>Saved card</p>
+      <p className="text-strong">
+        {card.method}
+        {card.tried ? (card.tried.status === "succeeded" ? " was charged for the rest." : card.tried.status === "processing" ? " is being charged." : " wasn't charged.") : owed > 0 ? ` is charged ${usd(Math.min(owed, card.maxCents))} once the work is finished and reviewed.` : ". Nothing is left to charge."}
+      </p>
+      {card.tried?.problem ? <p className="text-muted-foreground">{card.tried.problem} The customer pays the rest with the link below.</p> : null}
+      <details className="text-muted-foreground">
+        <summary className="cursor-pointer">What the customer agreed to, {moment(card.grantedAt, timezone)}</summary>
+        <p className="mt-1">{card.words}</p>
+      </details>
+      {!card.tried && detail.status === "open" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy || owed <= 0} onClick={() => void run(async () => setSaid((await charge({ companyId, invoiceId: detail.id })).words))}>Charge it now</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(async () => { await stop({ companyId, invoiceId: detail.id }); })}>Don&apos;t charge it</Button>
+        </div>
+      ) : null}
+      {said ? <p role="status">{said}</p> : null}
+      <FormError message={error} />
+    </section>
   );
 }
 
@@ -218,12 +289,15 @@ function Summary({ detail }: { detail: Detail }) {
 function PayLink({ detail }: { detail: Detail }) {
   const { companyId, timezone } = useCompany();
   const share = useMutation(api.finance.markShared);
+  // The link goes out inside the messages below, so one that went is said here too, not only what was copied by hand.
+  const sent = useQuery(api.financeMessages.forInvoice, { companyId, invoiceId: detail.id })?.history.filter((row) => row.status === "approved" && row.approvedAt && row.delivery?.state !== "needs_attention") ?? [];
+  const sentAt = sent.length ? Math.max(...sent.map((row) => row.approvedAt!)) : null;
   const [copied, setCopied] = useState(false);
   const { error, run } = useRun();
   if (!detail.payLink) {
     return (
       <Notice tone="warning" title="No pay link yet">
-        {detail.payLinksConfigured ? "This invoice has no link." : "Pay links aren't switched on for this deployment yet. You can still record payments you receive."}
+        {detail.payLinksConfigured ? "This invoice has no link." : "Pay links aren't switched on yet. You can still record payments you receive."}
       </Notice>
     );
   }
@@ -234,7 +308,7 @@ function PayLink({ detail }: { detail: Detail }) {
         <div>
           <p className="text-sm font-medium text-strong">Pay link</p>
           <p className="text-xs text-muted-foreground">
-            {detail.shared ? (detail.shared.how === "marked_sent" ? `You sent it ${moment(detail.shared.at, timezone)}` : `Copied ${moment(detail.shared.at, timezone)}, not marked sent`) : "Not shared yet. Send it below, or copy the link."}
+            {detail.shared && !(sentAt && sentAt > detail.shared.at) ? (detail.shared.how === "marked_sent" ? `You sent it ${moment(detail.shared.at, timezone)}` : `Copied ${moment(detail.shared.at, timezone)}, not marked sent`) : sentAt ? `Sent to the customer ${moment(sentAt, timezone)}` : "Not shared yet. Send it below, or copy the link."}
             {detail.cardPayments ? (detail.online.provider === "square" ? ` · Paid through Square${detail.online.where ? ` at ${detail.online.where}` : ""}` : " · Card and bank payments on") : ` · Online payments off until ${detail.online.name} is ready`}
           </p>
         </div>
@@ -327,7 +401,7 @@ function Lines({ detail }: { detail: Detail }) {
 
 const PAYMENT_TONE: Record<string, "success" | "progress" | "danger" | "muted" | "warning"> = { succeeded: "success", processing: "progress", failed: "danger", checking: "warning", voided: "muted", canceled: "muted", awaiting_customer: "muted" };
 
-function Payments({ detail, onRefund, onVoid }: { detail: Detail; onRefund: (id: Id<"payments">, cents: number) => void; onVoid: (id: Id<"payments">) => void }) {
+function Payments({ detail, owner, onRefund, onVoid }: { detail: Detail; owner: boolean; onRefund: (id: Id<"payments">, cents: number) => void; onVoid: (id: Id<"payments">) => void }) {
   const { timezone } = useCompany();
   if (!detail.payments.length && !detail.refunds.length && !detail.credits.length) return null;
   return (
@@ -341,7 +415,7 @@ function Payments({ detail, onRefund, onVoid }: { detail: Detail; onRefund: (id:
                 <span className="font-medium tabular-nums">{usd(p.amountCents)}</span>
                 <span className="text-muted-foreground">{p.methodWords}</span>
                 <Chip tone={PAYMENT_TONE[p.status] ?? "muted"}>{p.statusWords}</Chip>
-                {p.dispute ? <Chip tone="danger">Disputed</Chip> : null}
+                {p.disputeState === "open" ? <Chip tone="danger">Disputed</Chip> : p.disputeState === "lost" ? <Chip tone="danger">Dispute lost</Chip> : p.disputeState === "kept" ? <Chip tone="muted">Dispute closed</Chip> : p.disputeState === "prevented" ? <Chip tone="muted">Dispute prevented: check Stripe</Chip> : null}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {p.receivedOn ? `Received ${calendarDate(p.receivedOn)}` : `Started ${moment(p.createdAt, timezone, true)}`}
@@ -372,12 +446,12 @@ function Payments({ detail, onRefund, onVoid }: { detail: Detail; onRefund: (id:
               ) : null}
             </div>
             <div className="flex gap-1.5">
-              {p.refundableCents > 0 && !p.dispute ? (
+              {owner && p.refundableCents > 0 && (p.disputeState === "none" || p.disputeState === "kept") ? (
                 <Button size="xs" variant="outline" onClick={() => onRefund(p.id, p.refundableCents)}>
                   Refund
                 </Button>
               ) : null}
-              {p.source === "manual" && p.status === "succeeded" && p.refundedCents === 0 ? (
+              {owner && p.source === "manual" && p.status === "succeeded" && p.refundedCents === 0 ? (
                 <Button size="xs" variant="ghost" onClick={() => onVoid(p.id)}>
                   Void
                 </Button>
@@ -464,7 +538,9 @@ function computeLine(line: DraftLine): number | null {
 }
 
 function DraftEditor({ detail }: { detail: Detail }) {
-  const { companyId } = useCompany();
+  const company = useCompany();
+  const { companyId } = company;
+  const owner = mayMoney(company, "send");
   const save = useMutation(api.finance.saveDraft);
   const { busy, error, run } = useRun();
   const toDraft = (line: Detail["lines"][number]): DraftLine => ({ ...line, priceText: moneyInput(Math.abs(line.unitCents)), qtyText: String(line.quantity) });
@@ -520,7 +596,7 @@ function DraftEditor({ detail }: { detail: Detail }) {
   return (
     <>
       <Notice tone="info" title="Draft — the customer hasn't seen this">
-        Change anything you like. Issuing it gives it a number and a pay link.
+        Change anything you like. {owner ? "Issuing it gives it a number and a pay link." : "The Owner checks it and issues it."}
       </Notice>
       <section aria-label="Lines" className="grid gap-2">
         <h3 className="text-sm font-semibold text-strong">Lines</h3>
@@ -536,11 +612,11 @@ function DraftEditor({ detail }: { detail: Detail }) {
                 <div className="grid grid-cols-3 gap-2 sm:contents">
                   <label className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">Qty</span>
-                    <NumberField value={line.qtyText} onChange={(text) => update(line.id, { qtyText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+                    <NumberField value={line.qtyText} onChange={(text) => update(line.id, { qtyText: text })} className="w-full min-w-0 [&_input]:text-right" precision={2} />
                   </label>
                   <label className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">{line.kind === "discount" ? "Amount off" : "Price"}</span>
-                    <NumberField value={line.priceText} placeholder="0.00" onChange={(text) => update(line.id, { priceText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+                    <NumberField value={line.priceText} placeholder="0.00" onChange={(text) => update(line.id, { priceText: text })} className="w-full min-w-0 [&_input]:text-right" precision={2} />
                   </label>
                   <span className="grid gap-1">
                     <span className="text-2xs text-muted-foreground sm:sr-only">Amount</span>
@@ -605,7 +681,7 @@ function DraftEditor({ detail }: { detail: Detail }) {
         {depositOn ? (
           <label className="grid max-w-48 gap-1 text-sm">
             <span className="font-medium text-strong">Deposit</span>
-            <NumberField value={deposit} placeholder="50.00" onChange={(text) => (setDeposit(text), touch())} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
+            <NumberField value={deposit} placeholder="50.00" onChange={(text) => (setDeposit(text), touch())} precision={2} />
           </label>
         ) : null}
         <label className="grid gap-1 text-sm">
@@ -622,10 +698,10 @@ function DraftEditor({ detail }: { detail: Detail }) {
         <Button variant="ghost" className="ml-auto" onClick={() => setDialog("discard")}>
           Discard
         </Button>
-        <Button variant="outline" disabled={busy || !dirty || totals.invalid} onClick={() => run(persist)}>
+        <Button variant={owner ? "outline" : "default"} disabled={busy || !dirty || totals.invalid} onClick={() => run(persist)}>
           Save draft
         </Button>
-        <Button
+        {owner ? <Button
           variant="default"
           disabled={busy || totals.invalid || lines.length === 0 || totals.total <= 0 || (depositOn && (depositCents === null || depositCents <= 0 || depositCents >= totals.total))}
           onClick={() =>
@@ -636,7 +712,7 @@ function DraftEditor({ detail }: { detail: Detail }) {
           }
         >
           Review and issue
-        </Button>
+        </Button> : null}
       </div>
       <IssueDialog invoiceId={detail.id} revision={revision} totalCents={totals.total} depositCents={depositOn ? depositCents : null} customer={detail.customer.name} termsDueDate={detail.termsDueDate} open={dialog === "issue"} onClose={() => setDialog(null)} onIssued={() => undefined} />
       <VoidInvoiceDialog invoiceId={detail.id} draft open={dialog === "discard"} onClose={() => setDialog(null)} />

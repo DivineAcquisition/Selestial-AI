@@ -78,7 +78,7 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
 
   if (status.state === "confirmed")
     return (
-      <section role="status" aria-live="polite" className="rounded-2xl border border-success/40 bg-success/10 px-4 py-3 sm:px-5">
+      <section role="status" aria-live="polite" className="rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 sm:px-5">
         <p className="text-sm font-semibold text-strong">Payment confirmed</p>
         <p className="mt-0.5 text-sm text-muted-foreground">{confirmedText ?? `Billing confirmed ${what}. Your receipt and invoice are on the Billing tab.`}</p>
         <Button className="mt-2" size="sm" variant="ghost" onClick={() => setHidden(true)}>

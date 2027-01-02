@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { WATCHED_KINDS } from "../../../../convex/lib/failures";
 import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import { STAGES, type StageId } from "../../../../convex/lib/setup/path";
@@ -233,6 +234,8 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
   }, []);
   const conflictRows = useMemo(() => (autosave.status === "conflict" ? compareRows(autosave.pending, fromServer(view, setup)) : []), [autosave.status, autosave.pending, view, setup]);
   const [error, setError] = useState<string | null>(null);
+  /** What failed, done once more: Retry beside `error`. */
+  const [again, setAgain] = useState<(() => void) | null>(null);
   // Whether that was Selestial's failure, which the Owner can report, or a refusal that says what to change.
   const [fault, setFault] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -389,6 +392,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     } catch (caught) {
       setError(messageOf(caught));
       setFault(WATCHED_KINDS.has(failureKind(caught)));
+      setAgain(() => () => void act(run));
       // Only a fault of Selestial's is sent; a refusal the Owner can act on is not (lib/failures.ts WATCHED_KINDS).
       report(caught, "setup.action");
     } finally {
@@ -422,13 +426,28 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
     const safe = safeSetupPath(href);
     if (!safe) {
       setFault(false);
+      setAgain(null);
       setError("That page opens from your workspace. Press “Save and exit” to go there; your setup stays as it is.");
       return;
     }
     if (!(await autosave.flush())) return;
+    // eslint-disable-next-line selestial/no-silent-failure -- the press is the page, which opens either way; this only records it for the funnel
     if (key) quietly(opened({ companyId, key }), "setup.opened");
     await handoff({ companyId, href: safe, phase: "started" }).catch((caught: unknown) => report(caught, "setup.handoff"));
     router.push(safe);
+  }
+
+  /** Puts a purchase away at once. If that isn't kept, it comes back with what went wrong, and Retry. */
+  function putAway(intentId: Id<"billingIntents">, hide: (id: Id<"billingIntents"> | null) => void) {
+    setError(null);
+    hide(intentId);
+    cancelPlan({ companyId, intentId }).catch((caught: unknown) => {
+      hide(null);
+      setError(messageOf(caught));
+      setFault(WATCHED_KINDS.has(failureKind(caught)));
+      setAgain(() => () => putAway(intentId, hide));
+      report(caught, "setup.cancelPlan");
+    });
   }
 
   const leaveWith = (run: () => Promise<unknown>) =>
@@ -526,8 +545,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         }}
         onReview={() => void go("build").then(() => (option ? choosePlan(option) : undefined))}
         onDismiss={() => {
-          setDismissed(purchase.intentId);
-          quietly(cancelPlan({ companyId, intentId: purchase.intentId }), "setup.cancelPlan");
+          putAway(purchase.intentId, setDismissed);
         }}
       />
     ) : null;
@@ -613,7 +631,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
         </div>
       ) : null}
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 content-start gap-8 px-4 pt-8 pb-40 sm:px-6 sm:pt-14" aria-labelledby="step-heading">
+      <main className="mx-auto grid w-full max-w-5xl flex-1 content-start gap-8 px-4 pt-8 pb-[max(16rem,calc(12rem+env(safe-area-inset-bottom)))] scroll-pb-64 sm:px-6 sm:pt-14" aria-labelledby="step-heading">
         {/* On the review stage it is where the plan is, so it changes where the Owner pressed; elsewhere it leads. */}
         {stepId !== "build" ? purchaseStatus : null}
         <div key={screenKey} className="setup-screen grid gap-8">
@@ -635,8 +653,7 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
                         intentId={theirs.intentId}
                         inline
                         onClose={() => {
-                          setFolded(theirs.intentId);
-                          quietly(cancelPlan({ companyId, intentId: theirs.intentId }), "setup.cancelPlan");
+                          putAway(theirs.intentId, setFolded);
                         }}
                       />
                     )}
@@ -687,7 +704,14 @@ function Flow({ view, setup }: { view: View; setup: Setup }) {
 
             {error ? (
               <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm text-strong" role="alert">
-                <p>{error}</p>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <p className="min-w-0">{error}</p>
+                  {again ? (
+                    <Button size="sm" variant="outline" loading={busy} onClick={again}>
+                      Retry
+                    </Button>
+                  ) : null}
+                </div>
                 {fault ? <ReportProblem key={error} companyId={companyId} area="setup.action" subject="A step in setup didn't work" step={stepId} className="mt-2" /> : null}
               </div>
             ) : null}

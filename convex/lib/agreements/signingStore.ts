@@ -12,8 +12,8 @@ import { recordEvent, type Actor } from "../events";
 import { can, mayRead } from "./access";
 import { HOSTED, signingStatus, type ProviderEvent } from "./signing";
 import { isEmailAddress } from "./validators";
-import { readiness, type Ctx, typeOf, versionRow } from "./store";
-import { setTaskState } from "../taskState";
+import { closeRenewalTasks, readiness, type Ctx, typeOf, versionRow } from "./store";
+import { greetingName } from "../greeting";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_EXPIRY_DAYS = 14;
@@ -61,7 +61,8 @@ export async function sendBlockers(ctx: Ctx, agreement: Doc<"agreements">): Prom
   return out;
 }
 
-export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input: { expiresInDays?: number }): Promise<Id<"agreementSignatureRequests">> {
+/** `actor` and `data`: who really sent it, when it goes under an approval the Owner gave ahead (lib/recruiter/match/agreement.ts). */
+export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input: { expiresInDays?: number; actor?: Actor; data?: Record<string, string | number> }): Promise<Id<"agreementSignatureRequests">> {
   const blockers = await sendBlockers(ctx, agreement);
   if (blockers.length) throw userError(blockers.join(" "));
   const days = input.expiresInDays ?? DEFAULT_EXPIRY_DAYS;
@@ -75,7 +76,7 @@ export async function startRequest(ctx: Ctx, agreement: Doc<"agreements">, input
     .sort((a, b) => a.order - b.order);
   const id = await ctx.db.insert("agreementSignatureRequests", { companyId: agreement.companyId, agreementId: agreement._id, version: current.version, hash: current.hash, provider: status.provider!, status: "queued", signers, expiresAt: now + days * DAY, sentBy: ctx.member._id, createdAt: now, reminders: 0 });
   await ctx.db.patch(agreement._id, { workflow: "sent", sentVersion: current.version, updatedAt: now });
-  await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.signature_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "agreementSignatureRequests", id }, data: { version: current.version, signers: signers.length } });
+  await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.signature_requested", actor: input.actor ?? { kind: "member", memberId: ctx.member._id }, subject: { table: "agreementSignatureRequests", id }, data: { version: current.version, signers: signers.length, ...input.data } });
   return id;
 }
 
@@ -87,6 +88,9 @@ export async function markDispatched(ctx: MutationCtx, requestId: Id<"agreementS
   if (request.provider === HOSTED) await deliverHostedLinks(ctx, (await ctx.db.get(request._id))!);
   return true;
 }
+
+/** The company's side of an agreement its Owner approved and signed ahead. */
+const signedAhead = (agreement: Pick<Doc<"agreements">, "standing">, signer: { role: string }) => agreement.standing !== undefined && signer.role === "company";
 
 /**
  * Selestial-hosted signing: one link per signer, sent to the signer's own address. A signer the company
@@ -105,19 +109,38 @@ async function deliverHostedLinks(ctx: MutationCtx, request: Doc<"agreementSigna
   for (const signer of request.signers) {
     const existing = (await ctx.db.query("agreementSigningLinks").withIndex("by_company_request", (q) => q.eq("companyId", request.companyId).eq("requestId", request._id)).take(20)).find((row) => row.signerEmail === signer.email);
     const linkId = existing?._id ?? (await ctx.db.insert("agreementSigningLinks", { companyId: request.companyId, requestId: request._id, agreementId: agreement._id, signerEmail: signer.email, signerName: signer.name, publicId: newLinkId(), createdAt: Date.now() }));
-    await queueSalesMessage(ctx, {
+    // The Owner signed this ahead: there is nothing to ask them for. If that stops holding, the office is told (cleanerOnboarding.ts).
+    if (signedAhead(agreement, signer)) continue;
+    const message = await queueSalesMessage(ctx, {
       company,
       customer,
       purpose: "signature_request",
       channel: "email",
       to: signer.email,
       subject: `Please review and sign: ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
+      body: `Hi ${greetingName(signer.name)},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: linkId }],
       dedupeKey: `sign:${request._id}:${signer.email}`,
       actor: { kind: "system" },
     });
+    if (message.status === "not_sent") await afterSigningEmail(ctx, message, "lost", message.problem);
   }
+}
+
+/**
+ * What became of a signer's own email, on Selestial-hosted signing. The email service's report moves the request along the
+ * way an outside provider's does; until it did, an address that bounced left the agreement saying "sent" and nobody was
+ * told. A signer who has already opened or signed isn't sent back by a later reminder that didn't arrive.
+ */
+export async function afterSigningEmail(ctx: MutationCtx, message: Pick<Doc<"messages">, "_id" | "purpose" | "salesLinks">, outcome: "delivered" | "lost", problem?: string) {
+  if (message.purpose !== "signature_request") return;
+  const linkId = message.salesLinks?.map((link) => (link.kind === "sign" ? ctx.db.normalizeId("agreementSigningLinks", link.id) : null)).find((id) => id !== null);
+  const link = linkId ? await ctx.db.get(linkId) : null;
+  const request = link ? await ctx.db.get(link.requestId) : null;
+  if (!link || !request || request.provider !== HOSTED || !request.providerRequestId) return;
+  const signer = request.signers.find((row) => row.email === link.signerEmail);
+  if (!signer || (signer.status !== "pending" && signer.status !== "delivered")) return;
+  await applyEvent(ctx, HOSTED, { eventId: `mail:${message._id}:${outcome}`, requestId: request.providerRequestId, type: outcome === "lost" ? "bounced" : "delivered", signerEmail: signer.email, at: Date.now(), problem });
 }
 
 /**
@@ -136,7 +159,7 @@ async function remindHosted(ctx: MutationCtx, request: Doc<"agreementSignatureRe
   for (const email of emails) {
     const signer = request.signers.find((row) => row.email === email);
     const link = signing.find((row) => row.signerEmail === email);
-    if (!signer || !link) continue;
+    if (!signer || !link || signedAhead(agreement, signer)) continue;
     await queueSalesMessage(ctx, {
       company,
       customer,
@@ -144,7 +167,7 @@ async function remindHosted(ctx: MutationCtx, request: Doc<"agreementSignatureRe
       channel: "email",
       to: signer.email,
       subject: `Reminder: please review and sign ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
+      body: `Hi ${greetingName(signer.name)},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: link._id }],
       dedupeKey: `sign-reminder:${request._id}:${signer.email}:${round}`,
       actor: { kind: "system" },
@@ -192,9 +215,11 @@ export async function applyEvent(ctx: MutationCtx, provider: string, event: Prov
       }
       break;
     case "viewed":
-      if (target && (target.status === "pending" || target.status === "delivered")) {
+      // Opening it is proof it arrived, whatever an earlier report said about the email.
+      if (target && (target.status === "pending" || target.status === "delivered" || target.status === "bounced")) {
         target.status = "viewed";
         target.viewedAt = now;
+        target.problem = undefined;
       }
       break;
     case "signed":
@@ -244,7 +269,8 @@ export async function applyEvent(ctx: MutationCtx, provider: string, event: Prov
   const problem = event.type === "completed" ? "The provider reported the request complete, but not every signer was reported signed. It is not treated as fully signed." : request.problem;
   await ctx.db.patch(request._id, { signers, status: anySigned ? "partially_signed" : request.status, problem });
   if (anySigned && agreement.workflow === "sent") await ctx.db.patch(agreement._id, { workflow: "partially_signed", updatedAt: Date.now() });
-  if (anySigned) await log("agreement.partially_signed", { signed: signers.filter((s) => s.status === "signed").length, of: signers.length });
+  // Only a signature is written down as one: the next signer opening it is not.
+  if (anySigned && event.type === "signed") await log("agreement.partially_signed", { signed: signers.filter((s) => s.status === "signed").length, of: signers.length });
   return { outcome: "applied", requestId: request._id };
 }
 
@@ -301,7 +327,5 @@ async function supersedeReplaced(ctx: MutationCtx, replacement: Doc<"agreements"
   if (!original || original.companyId !== replacement.companyId || original.lifecycle.supersededBy) return;
   await ctx.db.patch(original._id, { lifecycle: { ...original.lifecycle, supersededBy: replacement._id }, updatedAt: Date.now() });
   await recordEvent(ctx, { companyId: original.companyId, type: "agreement.superseded", actor: { kind: "system" }, subject: { table: "agreements", id: original._id }, data: { by: replacement._id } });
-  for await (const task of ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", original.companyId).gte("key", `agreement-renewal:${original._id}:`).lt("key", `agreement-renewal:${original._id};`))) {
-    if (task.status !== "done" && task.status !== "cancelled") await setTaskState(ctx, task, "done", { outcome: "Replaced by a signed agreement.", closedAt: Date.now(), withPersonSince: null }, { kind: "system" });
-  }
+  await closeRenewalTasks(ctx, original, "Replaced by a signed agreement.", { kind: "system" });
 }

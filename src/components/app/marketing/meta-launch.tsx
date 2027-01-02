@@ -10,6 +10,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { Parts } from "@/components/app/sales/look";
@@ -20,6 +21,9 @@ import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { calendarDate } from "@/lib/app/finance";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -57,10 +61,12 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
   const canMake = owner && (!e || e.state === "failed");
   const v = preview.view;
   return (
-    <section aria-labelledby="run-meta" className="grid min-w-0 gap-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+    <section aria-labelledby="run-meta" className="grid min-w-0 gap-5 rounded-3xl white-box p-4 sm:p-6">
       <div>
-        <p className="text-sm font-medium text-muted-foreground">Meta, through Selestial{preview.simulated ? " (simulated)" : ""}</p>
-        <h2 id="run-meta" className="mt-1 font-heading text-[1.9rem] leading-tight font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.5rem]">
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <IntegrationMark id="meta" size="sm" /> Meta, through Selestial{preview.simulated ? " (simulated)" : ""}
+        </p>
+        <h2 id="run-meta" className={cn(BIG, "mt-1")}>
           {title}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -95,7 +101,7 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
                     ["Aims for", v.objective],
                     ["Who sees it", v.audience],
                     ["Daily budget", `${dollars(v.dailyCents)} ${v.currency}`],
-                    ["Dates", `${v.startsOn ?? "When you turn it on"} to ${v.endsOn ?? "the end of your spending limit"}`],
+                    ["Dates", `${v.startsOn ? calendarDate(v.startsOn) : "When you turn it on"} to ${v.endsOn ? calendarDate(v.endsOn) : "the end of your spending limit"}`],
                     ["Text", v.message],
                     ["Headline", v.headline],
                     ["Leads to", v.destination],
@@ -151,8 +157,8 @@ export function RunInMeta({ campaignId, approved, lead, onLimit }: { campaignId:
       {data.findings.length ? (
         <ul className="grid gap-1.5">
           {data.findings.map((f) => (
-            <li key={f.key} className="flex items-start gap-2 rounded-xl bg-warning/10 px-3.5 py-2.5 text-sm text-strong">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden /> {f.says}
+            <li key={f.key} className="flex items-start gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-2.5 text-sm text-strong">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> {f.says}
             </li>
           ))}
         </ul>

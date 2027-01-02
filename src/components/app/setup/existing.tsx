@@ -16,6 +16,7 @@ import { ArrowUpRight, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LANDING_PATH } from "@/lib/app/navigation";
+import { BIG } from "@/components/app/white-glass";
 
 import { OUTCOMES } from "../../../../convex/lib/setup/outcomes";
 import type { Overview } from "./status-parts";
@@ -27,7 +28,7 @@ export function AccessLine({ access, compact = false }: { access: Overview["acce
   const { companyId } = useCompany();
   const { ask, checking, problem } = useBillingRefresh(companyId);
   return (
-    <div className="grid gap-2 rounded-xl border border-border bg-card px-3.5 py-3 text-sm" data-access={access.state}>
+    <div className="grid gap-2 rounded-xl white-box px-3.5 py-3 text-sm" data-access={access.state}>
       <p className="text-strong">
         <span className="font-medium">{access.words}</span>
         {access.trialEndsAt ? ` The trial ends ${day(access.trialEndsAt)}.` : ""}
@@ -71,7 +72,7 @@ export function ExistingCompany({ status, onBegin, busy, error }: { status: Over
     <main className="glass-canvas [--glass-left:0px] grid min-h-dvh content-start justify-items-center px-4 py-10 sm:py-16">
       <div className="grid w-full max-w-2xl gap-5 glass-card rounded-2xl p-5 sm:p-8">
         <header className="grid gap-1.5">
-          <h1 className="font-display text-2xl font-semibold text-balance text-strong sm:text-3xl">Review your company setup</h1>
+          <h1 className={`${BIG} sm:text-[2rem]`}>Review your company setup</h1>
           <p className="text-sm text-muted-foreground">{status.company.name} hasn’t been through setup. Here’s what’s on record today, and what your agents can do now.</p>
         </header>
         <AccessLine access={status.access} />

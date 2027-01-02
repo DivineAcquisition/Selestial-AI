@@ -12,7 +12,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { FOUNDING_MONTHS, FOUNDING_PRICE, OFFER, RENEWAL_PRICE, SUPPORT_EMAIL } from "@/lib/founding/content";
+import { FOUNDING_MONTHS, FOUNDING_PRICE, OFFER, RENEWAL_PRICE, SUPPORT_EMAIL, whole } from "@/lib/founding/content";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -32,7 +32,7 @@ const NOT_ELIGIBLE: Record<Extract<FoundingStep, { kind: "not_eligible" }>["reas
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-brand-500/30 bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : tone === "wait" ? "border-brand-500/30 bg-brand-subtle" : tone === "warn" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
@@ -149,7 +149,7 @@ export function FoundingClaim() {
             <p>Ask your company&apos;s Owner to claim founding access from this page.</p>
           </Card>
         ) : status === undefined ? (
-          <p className="text-sm text-muted-foreground">Checking your founding status…</p>
+          <p data-loading className="text-sm text-muted-foreground">Checking your founding status…</p>
         ) : (
           <>
             {!status.answers && step?.kind !== "claimed" ? <Answers companyId={companyId} /> : null}
@@ -157,7 +157,7 @@ export function FoundingClaim() {
             {step?.kind === "claimed" ? (
               <Card tone="good" title="Founding access claimed">
                 <p>
-                  Your first payment went through. Your founding price of {FOUNDING_PRICE}/month applies until {day(step.endsAt)}, then {RENEWAL_PRICE}/month. Quality is on your plan alongside Sales, Dispatch, Recruiter and Retention.
+                  Your first payment went through. Your founding price of {whole(step.monthlyCents)}/month applies until {day(step.endsAt)}, then {RENEWAL_PRICE}/month. Quality is on your plan alongside Sales, Dispatch, Recruiter and Retention.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <Button variant="primary" render={<Link href={setupRequired ? "/app/setup" : "/app/migration"} />}>
@@ -172,7 +172,7 @@ export function FoundingClaim() {
             ) : step?.kind === "trial" ? (
               <Card tone="wait" title="Your free trial is running">
                 <p>
-                  Your founding place is held. The first {FOUNDING_PRICE} payment is taken on {day(step.startsAt)}, and your first {FOUNDING_MONTHS} months start then. Cancel before that day in Plan &amp; Usage and you aren&apos;t charged.
+                  Your founding place is held. The first {whole(step.monthlyCents)} payment is taken on {day(step.startsAt)}, and your first {FOUNDING_MONTHS} months start then. Cancel before that day in Plan &amp; Usage and you aren&apos;t charged.
                 </p>
               </Card>
             ) : step?.kind === "processing" ? (

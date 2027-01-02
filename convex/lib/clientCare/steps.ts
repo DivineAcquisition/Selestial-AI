@@ -20,6 +20,7 @@ import { commitMove, planMove } from "../dispatch/reschedule";
 import { recordEvent, type Actor } from "../events";
 import { rememberCancelledDay } from "../clients/plans";
 import { cancelVisit } from "../jobs/visits";
+import { tellCancelled, tellMoved } from "../notices/visitChange";
 import { actionDef, type Level } from "../permissionCatalog";
 import { unseal } from "../recruiter/secrets";
 import { afterCareMessage } from "../retention/actions";
@@ -256,6 +257,8 @@ async function doChange(ctx: MutationCtx, company: Doc<"companies">, request: Re
       if (plan.plan.problems.length) return { ok: false, detail: plan.plan.problems[0] };
       if (plan.plan.version !== p.moveVersion) return { ok: false, detail: "The visit changed since the time was offered (its crew or its time), so it was not moved." };
       const done = await commitMove(ctx, company, job, move, p.moveVersion, by);
+      // Care's own confirmation is the client's notice of this move, so no second one goes. If that reply fails, this hears it.
+      await tellMoved(ctx, company, (await ctx.db.get(job._id))!, job.startsAt, { actor: by }, { name: "Care", id: request._id });
       await recordEvent(ctx, { companyId: company._id, type: "job.moved_by_care", actor: by, subject: { table: "jobs", id: job._id }, data: { from: job.startsAt, to: move.startsAt, askedAgain: done.crew.filter((c) => c.outcome === "asked_again").length } });
       return { ok: true, detail: `Moved the visit from ${whenOf(job.startsAt, tz)} to ${whenOf(move.startsAt, tz)}. Dispatch asks the crew again for the new time.`, evidence: { table: "jobs", id: job._id, label: "The visit" } };
     }
@@ -271,6 +274,7 @@ async function doChange(ctx: MutationCtx, company: Doc<"companies">, request: Re
       if (job.status !== "scheduled") return { ok: false, detail: "Only a visit that hasn't started can be cancelled." };
       await cancelVisit({ ...ctx, companyId: company._id }, job, `Cancelled at the client's request (${request.authority.name}, by ${request.conversation.channel === "sms" ? "text" : "email"}).`, by);
       await rememberCancelledDay(ctx, job);
+      await tellCancelled(ctx, company, (await ctx.db.get(job._id))!, { actor: by }, { name: "Care", id: request._id });
       // Money already paid for it is Finance's: a person is told, and nothing is refunded or changed here.
       const invoice = await ctx.db.query("invoices").withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id)).first();
       if (invoice && invoice.totals.paidCents > 0) await openTask(ctx, { companyId: company._id, agent: "customer-care", title: `Payment on a cancelled visit for ${request.authority.name}`, nextAction: "Decide in Revenue what happens to the payment already made for this visit.", dueAt: Date.now() + DAY, completionCondition: "A person decided what happens to the payment", about: { table: "careRequests", id: request._id }, key: `care.paid_cancelled:${job._id}`, actor: by });
@@ -348,7 +352,10 @@ function dayOf(at: number, tz: string) {
  */
 export async function afterCareReply(ctx: MutationCtx, message: Doc<"messages">): Promise<void> {
   const step = message.careStepId ? await ctx.db.get(message.careStepId) : null;
-  if (!step || step.messageId !== message._id) return;
+  if (!step) return;
+  // The second half of a split reply counts only when it didn't go: the first half already told the request it was answered.
+  const half = message.continues !== undefined && step.messageId === message.continues;
+  if (step.messageId !== message._id && !(half && (message.status === "failed" || message.status === "not_sent" || message.status === "unconfirmed"))) return;
   const state: Part["state"] = message.status === "sent" || message.status === "delivered" ? "done" : message.status === "failed" || message.status === "not_sent" ? "failed" : message.status === "unconfirmed" ? "uncertain" : "pending";
   const words = message.status === "delivered" ? "Delivery confirmed" : message.status === "sent" ? "Accepted by the provider" : message.status === "unconfirmed" ? "Not known whether it went" : (message.problem ?? message.status.replace(/_/g, " "));
   let fresh = await patchStep(ctx, step, { parts: setPart(step.parts, "notify", state, words) });
@@ -375,6 +382,7 @@ export async function afterCareReply(ctx: MutationCtx, message: Doc<"messages">)
 }
 
 const HELD = "Care's message is ready but held: ";
+const NOT_KNOWN = "It is not known whether Care's message went.";
 const BEFORE = " Before that: ";
 
 /** What a finished (or stuck) step means for its request. */
@@ -389,7 +397,8 @@ async function settled(ctx: MutationCtx, step: Step, message?: Doc<"messages">) 
     if (message) await noteResponse(ctx, request._id, { at: Date.now(), words: "A message went to the client", automatic: step.createdBy.kind !== "member" && !step.approvalId });
     let now = (await ctx.db.get(request._id))!;
     // A message that was held went once the funds, limit or pause were fixed: what it was waiting on is over.
-    if (isOpen(now) && now.blocker?.startsWith(HELD)) {
+    // Likewise one nobody knew the fate of, once the provider said it went.
+    if (isOpen(now) && (now.blocker?.startsWith(HELD) || now.blocker?.startsWith(NOT_KNOWN))) {
       const earlier = now.blocker.includes(BEFORE) ? now.blocker.slice(now.blocker.indexOf(BEFORE) + BEFORE.length) : null;
       now = earlier
         ? await moveRequest(ctx, now, { blocker: earlier, waiting: { on: "owner", reason: earlier, since: Date.now() } })
@@ -408,7 +417,7 @@ async function settled(ctx: MutationCtx, step: Step, message?: Doc<"messages">) 
       ? `${(partsDetail(step, "change") ?? "The change was made").replace(/\.$/, "")}. It is not known whether the message telling the client went; it was not sent again. Check with the client before sending another.`
       : `${(partsDetail(step, "change") ?? "The change was made").replace(/\.$/, "")}. The message telling the client did not go: ${(partsDetail(step, "notify") ?? "it could not be sent").replace(/\.$/, "")}. Retry it or reach them another way.`
     : notify === "uncertain"
-      ? "It is not known whether Care's message went. It was not sent again. Check with the client before sending another."
+      ? `${NOT_KNOWN} It was not sent again. Check with the client before sending another.`
       : `Care's message did not go: ${(partsDetail(step, "notify") ?? "it could not be sent").replace(/\.$/, "")}.`;
   await addEntry(ctx, request, { kind: "problem", text: problem, ...(message ? { source: { table: "messages", id: message._id, label: "Message" } } : {}) });
   // What the request already needed a person for stays in view beside the message problem.

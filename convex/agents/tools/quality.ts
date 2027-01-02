@@ -9,11 +9,12 @@
  * shown the images themselves.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { stableHash } from "../../lib/chat/fields";
 import { openCaseForJob } from "../../lib/quality/cases";
 import { assembleEvidence } from "../../lib/quality/evidence";
 import { jobEvidence } from "../../lib/dispatch/live";
 import { recordSuggestions } from "../../lib/quality/findings";
-import { carryOutRequest, prepareRequest, routeRequest } from "../../lib/quality/requests";
+import { carryOutRequest, prepareRequest, requestStamp, routeRequest } from "../../lib/quality/requests";
 import { passRates } from "../../lib/quality/score";
 import { FINDING_CATEGORIES, type FindingCategory } from "../../lib/quality/schema";
 import { wordingProblem } from "../../lib/quality/requests";
@@ -166,7 +167,8 @@ export const QUALITY_TOOLS: AgentTool[] = [
       }
       const problem = await sendProblem(ctx, { channel: "sms", to: cleaner.phone, recipient: { kind: "cleaner", id: cleaner._id }, category: "operational", words: [...(input.missing as string[]), ...questionsOf(input)] });
       if (problem) return refuse(summary, problem);
-      return { summary, recipient: cleaner.phone ?? undefined, recipientOnRecord: true };
+      // What is missing, as the record stood: photos sent since, or a case that moved on, make it a different ask.
+      return { summary, recipient: cleaner.phone ?? undefined, recipientOnRecord: true, bindsTo: stableHash(await requestStamp(ctx, job, (await openCaseForJob(ctx, ctx.company._id, job._id))?._id)) };
     },
     async execute(ctx, input) {
       const job = (await own(ctx, "jobs", input.jobId))!;
@@ -200,12 +202,13 @@ export const QUALITY_TOOLS: AgentTool[] = [
       const row = await caseOf(ctx, input.caseId);
       if (!row || !row.jobId || !row.customerId) return refuse(summary, "There is no open Quality case on a visit with that id.");
       if (row.serious || row.heldBy) return refuse(summary, "A person is handling this case.");
-      if (!row.retentionCaseId) return refuse(summary, "No Retention case carries this customer's conversation yet.");
+      if (!row.retentionCaseId) return refuse(summary, "No Retention case carries this customer's conversation yet. For the person asking, write to them with use_app_action send_customer_message.");
       for (const q of questionsOf(input)) {
         const problem = wordingProblem(q);
         if (problem) return refuse(summary, problem);
       }
-      return { summary, recipientOnRecord: isRunEntity(ctx.run, "qualityCases", row._id) };
+      const job = await ctx.db.get(row.jobId);
+      return { summary, recipientOnRecord: isRunEntity(ctx.run, "qualityCases", row._id), ...(job ? { bindsTo: stableHash(await requestStamp(ctx, job, row._id)) } : {}) };
     },
     async execute(ctx, input) {
       const row = await caseOf(ctx, input.caseId);

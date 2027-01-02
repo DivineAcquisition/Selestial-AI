@@ -4,10 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ClientNoticeChoice, CrewTold, noticeOutcome, type ClientChoice } from "@/components/app/client-notice";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CalendarIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +24,8 @@ function dayLabel(date: string) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-type OpenPanel = null | "pause" | "change" | "end";
+type OpenPanel = null | "pause" | "change" | "end" | "resume" | { skip: Id<"planVisits">; date: string };
+const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ");
 
 export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
   const { companyId } = useCompany();
@@ -34,7 +35,7 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
   const resume = useMutation(api.plans.resume);
   const changeFuture = useMutation(api.plans.changeFuture);
   const end = useMutation(api.plans.end);
-  const reasons = useReasonPrompt();
+  const [client, setClient] = useState<ClientChoice>("notify");
   const [panel, setPanel] = useState<OpenPanel>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -45,8 +46,22 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
       ? { companyId, planId, effectiveFrom: form.from, quoteInput: { ...data.current.quoteInput, ...(form.bedrooms ? { bedrooms: Number(form.bedrooms) } : {}), ...(form.bathrooms ? { bathrooms: Number(form.bathrooms) } : {}) } }
       : "skip",
   );
+  const skipping = typeof panel === "object" && panel ? panel : null;
+  const from = panel === "resume" ? data?.today : skipping ? skipping.date : form.from;
+  const told = useQuery(
+    api.plans.changeNotice,
+    panel && from && /^\d{4}-\d{2}-\d{2}$/.test(from)
+      ? { companyId, planId, from, ...(skipping ? { kind: "skip" as const, visitId: skipping.skip } : { kind: panel as "pause" | "change" | "end" | "resume", ...(panel === "pause" && form.until ? { until: form.until } : {}) }) }
+      : "skip",
+  );
   if (data === undefined) return <Skeleton className="h-[60vh] rounded-2xl" />;
   const { plan, current } = data;
+  const open = (next: OpenPanel) => {
+    setClient("notify");
+    setPanel(next);
+  };
+  // A change of rooms or price keeps every day and time, so there is nothing about a visit to tell the client here.
+  const retells = panel !== "change";
   const run = (work: () => Promise<string>) => {
     setError(null);
     setDone(null);
@@ -61,7 +76,7 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
   return (
     <div className="mx-auto w-full min-w-0 max-w-(--app-width-detail)">
       <PageHeader
-        title={`${data.customer?.name ?? "Customer"} · recurring plan`}
+        title={`${data.customer?.name ?? "Client"} · recurring plan`}
         lead={`${current?.cadenceWords ?? ""}${current ? ` at ${minutesToTime(current.arrivalMinute)}` : ""} · ${data.property ? `${data.property.label ?? data.property.line1}, ${data.property.city}` : ""}`}
         actions={
           <>
@@ -69,18 +84,18 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
             {plan.status !== "ended" ? (
               <>
                 {plan.status === "paused" || plan.pause ? (
-                  <Button size="sm" variant="outline" onClick={() => run(async () => `Resumed. ${(await resume({ companyId, planId, from: data.today })).made} visits made.`)}>
+                  <Button size="sm" variant="outline" onClick={() => open("resume")}>
                     Resume
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => setPanel("pause")}>
+                  <Button size="sm" variant="outline" onClick={() => open("pause")}>
                     Pause
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => setPanel("change")}>
+                <Button size="sm" variant="outline" onClick={() => open("change")}>
                   Change from a date
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setPanel("end")}>
+                <Button size="sm" variant="ghost" onClick={() => open("end")}>
                   End plan
                 </Button>
               </>
@@ -88,24 +103,23 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
           </>
         }
       />
-      {reasons.element}
       {done ? (
-        <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="mb-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {done}
         </p>
       ) : null}
       <FormError message={error} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Each visit</p>
           <p className="font-heading text-2xl text-strong tabular-nums">{current ? money(current.visitPriceCents) : "—"}</p>
           <p className="text-xs text-muted-foreground">{current?.rate}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Billing</p>
           <p className="text-sm text-strong">{data.billingWords}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl white-box p-4">
           <p className="text-xs text-muted-foreground">Agreement</p>
           {data.agreement ? (
             <Link href={`/app/agreements/${data.agreement.id}`} className="text-sm font-medium text-brand-600 hover:underline">
@@ -117,18 +131,22 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
         </div>
       </div>
       {data.pendingVersions.length ? (
-        <p className="mb-3 rounded-lg border border-warning/30 bg-warning/8 px-3 py-2 text-sm">
+        <p className="mb-3 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm">
           Waiting for the Owner: {data.pendingVersions.map((v) => `${money(v.visitPriceCents)} per visit from ${v.effectiveFrom}`).join("; ")}. Visits keep the current price until it’s approved.
         </p>
       ) : null}
 
       {panel ? (
-        <Panel title={panel === "pause" ? "Pause the plan" : panel === "change" ? "Change this and future visits" : "End the plan"} className="mb-4">
+        <Panel title={skipping ? `Skip ${dayLabel(skipping.date)}` : panel === "resume" ? "Resume the plan" : panel === "pause" ? "Pause the plan" : panel === "change" ? "Change this and future visits" : "End the plan"} className="mb-4">
+          {skipping ? <p className="mb-3 text-sm text-muted-foreground">The plan keeps its other visits. This one is marked skipped, with your reason.</p> : null}
+          {panel === "resume" ? <p className="mb-3 text-sm text-muted-foreground">Visits are made again from today, on the same schedule.</p> : null}
           <div className="grid gap-3 sm:grid-cols-3">
+            {!skipping && panel !== "resume" ? (
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium text-strong">{panel === "end" ? "Last date of service" : panel === "pause" ? "Pause from" : "From"}</span>
               <input type="date" className={fieldClass()} value={form.from} min={data.today} onChange={(e) => setForm({ ...form, from: e.target.value })} />
             </label>
+            ) : null}
             {panel === "pause" ? (
               <label className="grid gap-1.5 text-sm">
                 <span className="font-medium text-strong">Until (optional)</span>
@@ -147,10 +165,12 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
                 </label>
               </>
             ) : null}
-            <label className="grid gap-1.5 text-sm sm:col-span-3">
-              <span className="font-medium text-strong">Reason</span>
-              <input className={fieldClass()} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
-            </label>
+            {panel !== "resume" ? (
+              <label className="grid gap-1.5 text-sm sm:col-span-3">
+                <span className="font-medium text-strong">{skipping ? "Why is this visit skipped?" : "Reason"}</span>
+                <input className={fieldClass()} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+              </label>
+            ) : null}
           </div>
           {panel === "change" && preview ? (
             <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
@@ -165,19 +185,39 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
             </div>
           ) : null}
           {panel === "end" ? <p className="mt-3 text-xs text-muted-foreground">Visits after this date are cancelled. Completed visits, issued invoices, deposits and payments are unchanged.</p> : null}
-          <div className="mt-3 flex gap-2">
+          {from ? (
+            <div className="mt-4 grid gap-4">
+              <CrewTold crew={told?.crew} />
+              {retells ? <ClientNoticeChoice preview={told?.client} value={client} onChange={setClient} /> : <p className="text-sm text-muted-foreground">The days and times stay the same, so the client gets no message about this.</p>}
+            </div>
+          ) : null}
+          <div className="mt-4 flex gap-2">
             <Button
-              disabled={!form.from || !form.reason.trim()}
+              disabled={!from || (panel !== "resume" && !form.reason.trim()) || told === undefined}
               onClick={() =>
                 run(async () => {
-                  if (panel === "pause") return `Paused. ${(await pause({ companyId, planId, from: form.from, until: form.until || undefined, reason: form.reason })).cancelled} visits cancelled.`;
-                  if (panel === "end") return `${(await end({ companyId, planId, lastDate: form.from, reason: form.reason })).cancelled} later visits cancelled.`;
+                  if (skipping) {
+                    const result = await skip({ companyId, visitId: skipping.skip, reason: form.reason, client });
+                    return joined("Skipped.", result.effect, noticeOutcome(result.customerNotice));
+                  }
+                  if (panel === "resume") {
+                    const result = await resume({ companyId, planId, from: data.today, client });
+                    return joined(`Resumed. ${result.made} visits made.`, noticeOutcome(result.customerNotice));
+                  }
+                  if (panel === "pause") {
+                    const result = await pause({ companyId, planId, from: form.from, until: form.until || undefined, reason: form.reason, client });
+                    return joined(`Paused. ${result.cancelled} visits cancelled.`, noticeOutcome(result.customerNotice));
+                  }
+                  if (panel === "end") {
+                    const result = await end({ companyId, planId, lastDate: form.from, reason: form.reason, client });
+                    return joined(`${result.cancelled} later visits cancelled.`, noticeOutcome(result.customerNotice));
+                  }
                   const result = await changeFuture({ companyId, planId, effectiveFrom: form.from, quoteInput: { ...current!.quoteInput, ...(form.bedrooms ? { bedrooms: Number(form.bedrooms) } : {}), ...(form.bathrooms ? { bathrooms: Number(form.bathrooms) } : {}) }, reason: form.reason });
-                  return result.waitingForApproval ? "Sent to the Owner. Visits keep the current price until it's approved." : `Changed. ${result.replaced} visits made again.`;
+                  return result.waitingForApproval ? "Sent to the Owner. Visits keep the current price until it's approved." : joined(`Changed. ${result.replaced} visits made again.`, noticeOutcome(result.customerNotice));
                 })
               }
             >
-              Apply
+              {skipping ? "Skip the visit" : panel === "resume" ? "Resume the plan" : "Apply"}
             </Button>
             <Button variant="ghost" onClick={() => setPanel(null)}>
               Cancel
@@ -213,9 +253,9 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={async () => {
-                        const reason = await reasons.ask({ title: "Why is this visit skipped?", description: "The plan keeps its next visits. This one is marked skipped, with your reason.", confirmLabel: "Skip the visit" });
-                        if (reason) run(async () => (await skip({ companyId, visitId: visit._id, reason })).effect);
+                      onClick={() => {
+                        setForm((now) => ({ ...now, reason: "" }));
+                        open({ skip: visit._id, date: visit.date });
                       }}
                     >
                       Skip

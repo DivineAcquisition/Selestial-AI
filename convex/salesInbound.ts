@@ -26,7 +26,7 @@ import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
-import { receiveSupportEmail } from "./lib/support/inbound";
+import { receiveAtOwnAddress, receiveSupportEmail } from "./lib/support/inbound";
 import { receiveDemoEmail } from "./lib/demo/sequence/inbound";
 import { receiveGrowthEmail } from "./lib/growth/inbound";
 import { receiveProspectorEmail } from "./lib/prospector/inbound";
@@ -102,11 +102,16 @@ export const fetch = internalAction({
       // "fail" from the receiving server means the sender's domain says this mail is not theirs.
       failedAuthentication: authentication.dmarc === "fail" || (authentication.spf === "fail" && authentication.dkim === "fail"),
       receivedAt: Number.isFinite(receivedAt) ? receivedAt : Date.now(),
+      authentication: { ...(typeof authentication.spf === "string" ? { spf: authentication.spf } : {}), ...(typeof authentication.dkim === "string" ? { dkim: authentication.dkim } : {}), ...(typeof authentication.dmarc === "string" ? { dmarc: authentication.dmarc } : {}) },
+      ...(headers["message-id"] ? { messageId: headers["message-id"].slice(0, 300) } : {}),
     });
   },
 });
 
-const receiveArgs = { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number() };
+const receiveArgs = { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number(),
+  /** The provider's own findings, passed on as they are. Absent means nothing is proven. */
+  authentication: v.optional(v.object({ spf: v.optional(v.string()), dkim: v.optional(v.string()), dmarc: v.optional(v.string()) })),
+  messageId: v.optional(v.string()) };
 export type ReceiveArgs = ObjectType<typeof receiveArgs>;
 
 export const receive = internalMutation({
@@ -134,7 +139,7 @@ export async function receiveReply(ctx: MutationCtx, args: ReceiveArgs): Promise
     if (prospector) return prospector;
     const row = await opportunityForReply(ctx, args.recipients);
     const opportunity = row ? view(row) : null;
-    if (!opportunity) return { taken: false, why: "no_conversation" };
+    if (!opportunity) return (await receiveAtOwnAddress(ctx, args)) ?? { taken: false, why: "no_conversation" };
     const customer = await ctx.db.get(opportunity.customerId);
     const sender = bareAddress(args.from);
     if (!customer || !sender) return { taken: false, why: "no_sender" };

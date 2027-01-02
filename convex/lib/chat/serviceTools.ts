@@ -5,9 +5,9 @@
  * "Selestial, asked by <name> in Chat" as its author.
  *
  * Publishing and approving are the Owner's, and happen only when the Owner approves the exact preview
- * (publish_service, approve_service_change in lib/actions/services.ts). Chat never confirms that template
- * amounts suit the market: a draft that still has them is refused. Prices come from the engine; the model passes inputs and amounts the
- * person gave, and never computes a price itself.
+ * (publish_service, approve_service_change in lib/actions/services.ts). A template's example amounts block publishing until
+ * a person says here, or in the workspace, that they are right for the company: chat shows them, asks, and records the
+ * answer. Prices come from the engine; the model passes inputs and amounts the person gave, and never computes a price itself.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MemberAccess } from "../builders";
@@ -17,7 +17,7 @@ import { isManager, isOwner } from "../roles";
 import { checkSpec, priceSummary, quote, type QuoteInput } from "../services/engine";
 import { emptyCosts, profitability } from "../services/profit";
 import { blankSpec, CATEGORIES, defaultPricing, METHOD_LABELS, PRICING_METHODS, SCHEDULES, type Category, type PricingMethod, type Spec } from "../services/spec";
-import { draftOf, normalizeSpec, publishedCatalog, publishedSpec } from "../services/store";
+import { draftOf, keptTemplateAmounts, normalizeSpec, publishedCatalog, publishedSpec } from "../services/store";
 import { BASIS_LABELS } from "../services/research";
 import { startBrief } from "../services/researchStart";
 import { templateById, TEMPLATES } from "../services/templates";
@@ -114,7 +114,7 @@ function describe(spec: Spec) {
 
 const num = (description: string, max = 100_000_00, integer = true): Field => ({ type: "number", optional: true, integer, min: 0, max, description });
 
-const quoteInputField: Field = {
+export const quoteInputField: Extract<Field, { type: "object" }> = {
   type: "object",
   description: "The job's facts, as the person gave them. Leave out anything not given; the result says what is missing.",
   properties: {
@@ -141,7 +141,7 @@ const quoteInputField: Field = {
   },
 };
 
-function toQuoteInput(raw: Record<string, unknown> | undefined): QuoteInput {
+export function toQuoteInput(raw: Record<string, unknown> | undefined): QuoteInput {
   const input = { ...(raw ?? {}) } as Record<string, unknown>;
   const answers = input.answers as { questionId: string; value: string }[] | undefined;
   delete input.answers;
@@ -185,6 +185,7 @@ const pricingField: Field = {
     unitCents: num("Price per unit."),
     minimumUnits: num("Least units charged.", 1000),
     laborMinutesPerUnit: num("Labor-minutes per unit.", 10_000),
+    spaces: { type: "array", optional: true, maxItems: 20, items: { type: "object", properties: { label: { type: "string", max: 40, description: "One space, singular: Kitchen, Bedroom." }, unitCents: num("Price for each one."), laborMinutes: num("Labor-minutes for each one.", 10_000), maxQuantity: num("The most one visit covers.", 50), section: { type: "string", optional: true, max: 60, description: "The scope section whose tasks go with it. Defaults to its name." } } } },
     monthlyCents: num("Price per calendar month."),
     basis: { type: "string", optional: true, enum: ["schedule", "included"] },
     schedule: { type: "string", optional: true, enum: SCHEDULES },
@@ -202,7 +203,10 @@ function mergePricing(current: Spec["pricing"], raw: Record<string, unknown>): S
   for (const [key, value] of Object.entries(raw)) {
     if (key === "method" || !(key in start)) continue;
     if (key === "bands") next.bands = (value as { from: number; to?: number; amountCents: number; laborMinutes: number }[]).map((b) => ({ from: b.from, to: b.to ?? null, amountCents: b.amountCents ?? 0, laborMinutes: b.laborMinutes ?? 0 }));
-    else next[key] = value;
+    else if (key === "spaces") {
+      const taken = new Set<string>();
+      next.spaces = (value as { label: string; unitCents?: number; laborMinutes?: number; maxQuantity?: number; section?: string }[]).map((space) => ({ id: uniqueId(space.label, taken), label: space.label, unitCents: space.unitCents ?? 0, laborMinutes: space.laborMinutes ?? 0, maxQuantity: space.maxQuantity ?? 1, section: space.section ?? space.label, conditionApplies: true }));
+    } else next[key] = value;
   }
   return next as Spec["pricing"];
 }
@@ -214,6 +218,20 @@ const uniqueId = (base: string, taken: Set<string>) => {
   taken.add(id);
   return id;
 };
+
+/** What a person still has to confirm before the Owner can publish, for chat to ask about one at a time. */
+function toConfirm(templateId: string | undefined, spec: Spec): Record<string, unknown> {
+  const template = templateId ? templateById(templateId) : undefined;
+  const amounts = spec.illustrative && template ? keptTemplateAmounts(spec, template.spec).map((row) => `${row.label}: ${row.value}`) : [];
+  const requirements = spec.requirements.filter((row) => !row.confirmed).map((row) => row.label);
+  if (!spec.illustrative && !requirements.length) return {};
+  return {
+    toConfirm: {
+      ...(spec.illustrative ? { templateAmounts: amounts.length ? amounts : [priceSummary(spec)], askAmounts: "These are examples, not this company's prices. Show them and ask whether each is right or what it should be. Save what they say, then amountsConfirmed." } : {}),
+      ...(requirements.length ? { requirements, askRequirements: "Ask whether the company has each one, then confirmRequirements with those it has." } : {}),
+    },
+  };
+}
 
 /** Applies a structured edit from Chat to a spec. Unknown labels are reported, never guessed. */
 function applyEdit(spec: Spec, edit: Record<string, unknown>): { spec: Spec; done: string[]; notFound: string[] } {
@@ -256,6 +274,18 @@ function applyEdit(spec: Spec, edit: Record<string, unknown>): { spec: Spec; don
   if (edit.pricing) {
     next.pricing = mergePricing(next.pricing, edit.pricing as Record<string, unknown>);
     done.push(`pricing (${METHOD_LABELS[next.pricing.method].label})`);
+  }
+  if (edit.amountsConfirmed === true && next.illustrative) {
+    next.illustrative = false;
+    done.push("amounts confirmed as the company's own");
+  }
+  for (const label of (edit.confirmRequirements as string[] | undefined) ?? []) {
+    const requirement = next.requirements.find((r) => r.label.toLowerCase() === label.toLowerCase());
+    if (!requirement) notFound.push(`requirement "${label}"`);
+    else if (!requirement.confirmed) {
+      requirement.confirmed = true;
+      done.push(`confirmed the company has "${requirement.label}"`);
+    }
   }
   if (typeof edit.crewSize === "number") {
     next.team = { ...next.team, crewSize: edit.crewSize, maxCrew: Math.max(next.team.maxCrew, edit.crewSize) };
@@ -420,7 +450,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
   {
     name: "start_service_draft",
     label: "Starting a service draft",
-    description: "Start a new service as a draft in Services, blank or from a structural template (ids from list_services). Owners and Managers. Nothing is live until the Owner publishes it. A template's amounts are illustrative and stay flagged until the Owner confirms them in the workspace.",
+    description: "Start a new service as a draft in Services, blank or from a structural template (ids from list_services). Owners and Managers. Nothing is live until the Owner publishes it. A template's amounts are examples: the result lists them to go through with the person, and edit_service_draft saves what they say.",
     kind: "draft",
     minimumRole: "manager",
     input: { type: "object", properties: { name: { type: "string", max: 80 }, category: { type: "string", enum: CATEGORIES }, templateId: { type: "string", optional: true, max: 40 }, summary: { type: "string", optional: true, max: 1000 } } },
@@ -431,7 +461,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
         const base = template?.spec ?? blankSpec(args.category as Category);
         const spec = normalizeSpec({ ...base, name: String(args.name), ...(args.summary ? { summary: String(args.summary) } : {}), category: (template?.category ?? args.category) as Category });
         const { serviceId, revision } = await createDraft(asMember(ctx), { category: spec.category, spec, origin: template ? "template" : "chat", ...(template ? { templateId: template.id } : {}), via: "chat", actor: CHAT(ctx) });
-        return { status: "done", summary: `Started a draft: ${spec.name}${template ? ` (from the ${template.name} template; amounts are illustrative)` : ""}`, data: { serviceId, revision, problems: checkSpec(spec).map((p) => p.message) }, link: link(serviceId) };
+        return { status: "done", summary: `Started a draft: ${spec.name}${template ? ` (from the ${template.name} template; amounts are illustrative)` : ""}`, data: { serviceId, revision, problems: checkSpec(spec).map((p) => p.message), ...toConfirm(template?.id, spec) }, link: link(serviceId) };
       } catch (error) {
         return refused(say(error, "The draft could not be started."));
       }
@@ -460,6 +490,8 @@ export const SERVICE_TOOLS: ChatTool[] = [
             addExcluded: { type: "array", optional: true, maxItems: 20, items: { type: "string", max: 200 } },
             removeExcluded: { type: "array", optional: true, maxItems: 20, items: { type: "string", max: 200 } },
             pricing: pricingField,
+            amountsConfirmed: { type: "boolean", optional: true, description: "True only after the person was shown the template's amounts still in the draft (templateAmounts) and said they are right for their company. Never on your own." },
+            confirmRequirements: { type: "array", optional: true, maxItems: 20, items: { type: "string", max: 200 }, description: "Requirements the person said the company has, by the label in toConfirm." },
             crewSize: num("Default crew.", 12),
             maxVisitMinutes: num("Longest a visit should run on site.", 1440),
             skills: { type: "array", optional: true, maxItems: 20, items: { type: "string", max: 60 } },
@@ -499,7 +531,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
         return {
           status: "done",
           summary: `Updated the draft of ${spec.name}: ${done.join(", ")}`,
-          data: { revision: saved.revision, editId, price: priceSummary(spec), notFound, returnedReviews: saved.returned, blockers: problems.filter((p) => p.severity === "blocker").map((p) => p.message), warnings: problems.filter((p) => p.severity === "warning").map((p) => p.message) },
+          data: { revision: saved.revision, editId, price: priceSummary(spec), notFound, returnedReviews: saved.returned, blockers: problems.filter((p) => p.severity === "blocker").map((p) => p.message), warnings: problems.filter((p) => p.severity === "warning").map((p) => p.message), ...toConfirm(service.templateId, spec) },
           link: link(service._id),
         };
       } catch (error) {
@@ -724,5 +756,6 @@ export const SERVICE_TOOLS: ChatTool[] = [
     },
   },
   // Publishing and approving are shared actions (lib/actions/services.ts): the Owner approves the exact preview first.
-  ...SERVICE_ACTIONS.map((action) => chatToolFromAction(action)),
+  // The first version of a service is its whole scope and price: read whole wherever it is approved.
+  ...SERVICE_ACTIONS.map((action) => (action.tool === "publish_service" ? { ...chatToolFromAction(action), wholePreview: true as const } : chatToolFromAction(action))),
 ];

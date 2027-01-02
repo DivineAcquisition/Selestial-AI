@@ -202,6 +202,4 @@ Support sessions cannot make any of these changes: a support write is closed unl
      docs/operations/00-decisions.md.
 3. After the plan change, run the real-factor check: a staff member with an authenticator signs in, the
    console opens, and a sensitive write asks for a fresh code.
-4. **SSO for a prospect** needs Clerk enterprise connections, which are also a plan feature. The code needs
-   no change to accept an SSO sign-in: membership is by verified email. Configuring a connection per
-   customer is an operational step, and is deferred until there is a named customer.
+4. **SSO for a customer** is built and off until staff offer it to a company: `docs/foundation/11-single-sign-on.md`.

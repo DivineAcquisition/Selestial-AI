@@ -58,7 +58,7 @@ const SPEC: Record<string, Record<string, string[]>> = {
   Growth: {
     // Marketing, live from December 5, 2026: Creative Studio keeps the content-creative address; the old tabs redirect.
     Marketing: ["Campaigns", "Creative Studio", "Results", "Playbook"],
-    // Prospector, from December 7, 2026: its Overview is the agent's page; the Playbook tab opens "Adjust strategy".
+    // Prospector, from December 7, 2026: its Overview is the agent's page.
     Prospector: ["Accounts", "Conversations", "Playbook"],
     // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
     Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
@@ -80,14 +80,14 @@ const duplicates = (values: string[]) => values.filter((value, index) => values.
 
 describe("the navigation definition", () => {
   const tabs = {
-    marketing: "campaigns content-creative results setup",
-    prospector: "accounts conversations strategy",
-    sales: "pipeline internal-booking quotes-proposals follow-ups calls-messages booking-forms playbook",
+    marketing: "campaigns content-creative results playbook",
+    prospector: "accounts conversations playbook",
+    sales: "pipeline internal-booking quotes-proposals follow-ups conversations booking-forms playbook",
     retention: "needs-attention recovery continuity-renewals re-engagement playbook",
     dispatch: "dispatch-board schedule offers-coverage live-jobs action-links playbook",
     quality: "reviews cases corrections standards insights playbook",
-    "customer-care": "requests follow-ups care-setup",
-    recruiter: "applicants interviews forms hiring-setup",
+    "customer-care": "requests follow-ups playbook",
+    recruiter: "applicants interviews forms playbook",
   };
   it.each(AGENTS)("keeps $label links, active ownership, role visibility and release gates", agent => {
     const root = "/app/agents/" + agent.id;
@@ -120,12 +120,13 @@ describe("the navigation definition", () => {
     expect(SIDEBAR_SECTIONS).toEqual(["business", "persistent", "departments", "agents", "shared", "footer"]);
     // Calendar sits directly under Approvals (November 23, 2026).
     // Chat moved up next to Inbox on December 9, 2026 (the Company consolidation).
-    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Chat", "Search"]);
+    // Search left the sidebar on December 30, 2026, at the owner's request: it is the button in the header, and Cmd/Ctrl+K.
+    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Chat"]);
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
     // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
     // Reports was folded into Home.
     expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Buildings", "Cleaners", "Knowledge", "Agreements", "Revenue", "Workflows"]);
-    // Move to Selestial left Company for Settings › Business › Import & Migration on December 21, 2026, and Workflows took its place.
+    // Move to Selestial left Company for Settings › Import & Migration on December 21, 2026, and Workflows took its place.
     expect(SHARED_ITEMS.filter((item) => item.group === "library").map((item) => item.id)).toEqual(["knowledge", "agreements"]);
     expect(NAV_GROUPS.map((group) => group.label)).toEqual(["Library"]);
     expect(HOME_ITEMS.map((item) => item.id)).toEqual(["reports"]);
@@ -166,9 +167,8 @@ describe("the navigation definition", () => {
 
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
-      // The agent's rules are last and always read "Playbook"; a few keep older addresses so links still work. Conversation with the agent is never a sidebar tab.
-      const setup = { recruiter: { id: "hiring-setup", label: "Playbook" }, "customer-care": { id: "care-setup", label: "Playbook" }, marketing: { id: "setup", label: "Playbook" }, prospector: { id: "strategy", label: "Playbook" } } as Record<string, { id: string; label: string }>;
-      expect(agent.tabs.at(-1), agent.id).toMatchObject(setup[agent.id] ?? { id: "playbook", label: "Playbook" });
+      // The agent's rules are last, always read "Playbook" and are always at /playbook. Conversation with the agent is never a sidebar tab.
+      expect(agent.tabs.at(-1), agent.id).toMatchObject({ id: "playbook", label: "Playbook", path: `/app/agents/${agent.id}/playbook` });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
     }
@@ -268,9 +268,9 @@ describe("what is available today", () => {
       if (agent.workflow === "built") expect(listed, agent.id).toEqual([...agent.tabs]);
       else for (const tab of listed) expect(hrefFor(tab), `${agent.id}.${tab.id}`).not.toBeNull();
     }
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "setup"]);
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "playbook"]);
     // Prospector, released, lists every tab.
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "conversations", "strategy"]);
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "conversations", "playbook"]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });
@@ -309,7 +309,7 @@ describe("navigation behavior", () => {
     expect(folded).toEqual({ department: "growth", expanded: ["sales"], chosen: true, collapsed: true });
     expect(parseSidebarState(serializeSidebarState(folded))).toEqual(folded);
     expect(selectDepartment(folded, "team").collapsed).toBe(true);
-    expect(syncToPath(folded, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true, collapsed: true });
+    expect(syncToPath(folded, "/app/agents/recruiter/playbook")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true, collapsed: true });
     expect(toggleCollapsed(folded)).toEqual({ department: "growth", expanded: ["sales"], chosen: true });
     // Only a clear yes collapses it.
     expect(parseSidebarState('{"department":"growth","expanded":[],"collapsed":"yes"}')).toEqual({ department: "growth", expanded: [] });
@@ -335,8 +335,8 @@ describe("navigation behavior", () => {
 
   it("opens the right department, agent and tab for a deep link", () => {
     const start = { department: "growth" as const, expanded: ["sales" as const] };
-    expect(activeFor("/app/agents/recruiter/hiring-setup")).toEqual({ item: null, agent: "recruiter", tab: "hiring-setup", department: "team" });
-    expect(syncToPath(start, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true });
+    expect(activeFor("/app/agents/recruiter/playbook")).toEqual({ item: null, agent: "recruiter", tab: "playbook", department: "team" });
+    expect(syncToPath(start, "/app/agents/recruiter/playbook")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true });
     // A record beneath a tab still highlights that tab; the overview highlights the agent alone.
     expect(activeFor("/app/agents/dispatch/live-jobs/j123?panel=1")).toMatchObject({ agent: "dispatch", tab: "live-jobs" });
     expect(activeFor("/app/agents/dispatch/")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
@@ -414,6 +414,10 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/approvals")).toMatchObject({ item: "approvals" });
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
+    for (const path of ["/app/clients/all", "/app/clients/new", "/app/clients/abc123def456/details"]) {
+      expect(activeFor(path), path).toMatchObject({ item: "customers" });
+      expect(breadcrumbsFor(path), path).toEqual([{ label: "Clients", href: "/app/clients" }]);
+    }
     expect(activeFor("/app/buildings")).toMatchObject({ item: "buildings" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
     // Performance (the reports destination) is reached from Home, and its trail starts there.

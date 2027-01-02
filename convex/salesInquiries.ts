@@ -24,14 +24,14 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { keepVersion } from "./lib/playbookHistory";
 import { emailProvider } from "./lib/messaging/email";
-import { senderGaps } from "./lib/messaging/policy";
+import { emailGapsOf, senderGaps } from "./lib/messaging/policy";
 import { isManager, isOwner } from "./lib/roles";
 import { ACTION_WORDS } from "./lib/sales/actions";
 import { openActions, quiet } from "./lib/sales/quiet";
 import { bookingReadiness } from "./lib/sales/agentBooking";
 import { openFollowUps, planFollowUp, PURPOSE_WORDS } from "./lib/sales/agentFollowUps";
-import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, view, type Opp } from "./lib/sales/agentOpportunity";
-import { openTimes, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
+import { bump, currentQuote, entryProblem, handBackConversation, isOpen, load, ownedOpportunity, setNext, setStage, STAGE_WORDS, takeOverConversation, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
+import { openTimes, quoteTax, quoteTotal, quoteView } from "./lib/sales/agentQuotes";
 import { agentStageValidator, lostReasonValidator, OPEN_STAGES, salesSettingsValidator, serviceKindValidator } from "./lib/sales/agentSchema";
 import { accessFor, actionView, cardOf, checklistOf, KIND_WORDS, otherFacts, requirementsOf, SOURCE_WORDS, threadOf } from "./lib/sales/agentViews";
 import { FACT_LABELS, withFact } from "./lib/sales/facts";
@@ -69,6 +69,16 @@ async function agentOpportunities(ctx: QueryCtx, companyId: Id<"companies">, ope
   return out;
 }
 
+/** Open leads a person entered and works themselves. They are on the pipeline beside the agent's. */
+async function openByHand(ctx: QueryCtx, companyId: Id<"companies">, limit = 200): Promise<number> {
+  let open = 0;
+  for (const stage of ["new", "qualifying", "quoting"] as const) {
+    const rows = await ctx.db.query("salesOpportunities").withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage)).order("desc").take(limit);
+    open += rows.filter((row) => !row.intake || view(row) === null).length;
+  }
+  return open;
+}
+
 /**
  * Who reads customer messages. An AI reader that is connected but has no approved credit rate on the active
  * rate card cannot be charged for, so it is never called and the company's rules do all the reading. The
@@ -88,7 +98,7 @@ export const readiness = companyQuery({
     const smsGaps = await newConversationGaps(ctx, ctx.companyId, senderGaps(profile.messaging, "sms"));
     const textingConnected = Boolean(await textingProvider(ctx, ctx.companyId, null));
     const emailConnected = Boolean((await ownMailbox(ctx, ctx.companyId)) || emailProvider());
-    const emailGaps = senderGaps(profile.messaging, "email");
+    const emailGaps = await emailGapsOf(ctx, ctx.companyId, profile.messaging);
     const catalog = (await publishedCatalog(ctx, ctx.companyId)).filter((row) => row.service.status === "active");
     const experiences = await ctx.db
       .query("bookingExperiences")
@@ -104,8 +114,8 @@ export const readiness = companyQuery({
       { key: "texting", label: "Text messages", ok: textingConnected && smsGaps.length === 0, detail: !textingConnected ? "Texting isn't connected for Selestial yet." : smsGaps.length > 0 ? smsGaps.map((gap) => gap.words).join(" ") : `Sends from ${profile.messaging.smsNumber}.`, href: "/app/texting", action: "Open texting setup" },
       { key: "email", label: "Email", ok: emailConnected && emailGaps.length === 0, detail: !emailConnected ? "Email isn't connected for Selestial yet." : emailGaps.length > 0 ? emailGaps.map((gap) => gap.words).join(" ") : `Sends as ${profile.messaging.senderName ?? ctx.company.name}.`, href: "/app/settings/messaging#messaging", action: "Open email setup" },
       { key: "replies", label: "Email replies", ok: emailRepliesConfigured(), detail: emailRepliesConfigured() ? "A customer's reply to the agent's email comes back to its conversation." : "Replies to the agent's emails are not routed back to Selestial on this deployment, so they go to your own address and the agent does not see them.", href: null, action: null },
-      { key: "links", label: "Secure quote pages", ok: salesLinksConfigured(), detail: salesLinksConfigured() ? "Customers open their quote from a private link." : "Customer links aren't set up on this deployment, so a quote cannot be sent as a page yet.", href: null, action: null },
-      { key: "forms", label: "Booking pages", ok: experiences.length > 0, detail: experiences.length > 0 ? `${experiences.length} booking ${experiences.length === 1 ? "experience" : "experiences"}. Inquiries can also arrive by text or be added by hand.` : "No booking page yet. Inquiries can still be added by hand or arrive by text.", href: "/app/agents/sales/booking-forms", action: "Open Booking Forms" },
+      { key: "links", label: "Secure quote pages", ok: salesLinksConfigured(), detail: salesLinksConfigured() ? "Customers open their quote from a private link." : "Customer links aren't set up yet, so a quote cannot be sent as a page yet.", href: null, action: null },
+      { key: "forms", label: "Booking forms", ok: experiences.length > 0, detail: experiences.length > 0 ? `${experiences.length} booking ${experiences.length === 1 ? "form" : "forms"}. Inquiries can also arrive by text or be added by hand.` : "No booking form yet. Inquiries can still be added by hand or arrive by text.", href: "/app/agents/sales/booking-forms", action: "Open Booking Forms" },
       { key: "capacity", label: "Bookable capacity", ok: cleaners.length > 0, detail: cleaners.length > 0 ? "Ready cleaners are on record, so the agent can check whether a time is open." : "No cleaner is marked ready for work, so no time can be verified and nothing booked.", href: "/app/cleaners", action: "Open Cleaners" },
       { key: "reader", label: "Message reading", ok: true, detail: reader === "rules" ? "Messages are read by your company's rules. This uses no credits." : rate === null ? "An AI reader is connected, but it has no approved credit rate yet, so your company's rules read messages and nothing is charged." : `An AI reader reads each customer message (${rate} ${rate === 1 ? "credit" : "credits"} each); the rules read when credits cannot be held.`, href: "/app/settings/billing", action: null },
     ];
@@ -208,6 +218,7 @@ export const overview = companyQuery({
         followUpsDue: followUps.length,
         needsYou,
         open: cards.length,
+        byHand: await openByHand(ctx, ctx.companyId),
       },
       attention: attention.slice(0, 12),
       // Reuse the pipeline cards already loaded above. Only the expanded row reads message details.
@@ -292,7 +303,7 @@ export const opportunity = companyQuery({
       match: { state: row.agent.match, candidates },
       reach: reach ? { ok: reach.ok, words: reach.ok ? null : reach.words, code: reach.ok ? null : reach.code, channel: row.agent.channel } : null,
       takeover: row.agent.takeover ? { by: holder?.name ?? "A team member", at: row.agent.takeover.at } : null,
-      quote: quote ? quoteView(quote) : null,
+      quote: quote ? { ...quoteView(quote), tax: await quoteTax(ctx, quote) } : null,
       draftId: row.draftId ?? null,
       thread: await threadOf(ctx, row, 80),
       actions: actions.map((action) => actionView(action, customer?.name ?? "A prospect")),
@@ -331,7 +342,7 @@ export const create = companyMutation({
     if (!args.email?.trim() && !args.phone?.trim() && !args.customerId) throw userError("Add an email address or a phone number so there is a way to reply.");
     if (args.customerId) {
       const customer = await ctx.db.get(args.customerId);
-      if (!customer || customer.companyId !== ctx.companyId) throw userError("That customer isn't on record.");
+      if (!customer || customer.companyId !== ctx.companyId) throw userError("That client isn't on record.");
     }
     const { opportunity, created } = await fileInquiry(ctx, ctx.company, {
       contact: { name, email: args.email, phone: args.phone },
@@ -389,7 +400,11 @@ export const move = companyMutation({
     row = await load(ctx, row._id);
     if (args.to === "closed_lost" || args.to === "deferred") await quiet(ctx, row, args.to === "deferred" ? "The opportunity was deferred." : "The opportunity was closed.", byMember(ctx));
     row = await setStage(ctx, await load(ctx, row._id), args.to, byMember(ctx), { reason: args.reason, note: optionalText(args.note, "The note", 500), deferredUntil: args.deferredUntil });
-    if (args.to === "deferred" && args.deferredUntil) {
+    if (args.to === "deferred" && args.deferredUntil && row.agent.takeover) {
+      // Sales writes nothing while a person has the conversation. Handed back before the date, the check-in is planned then.
+      const customer = await ctx.db.get(row.customerId);
+      await setNext(ctx, row, { what: `Check back with ${customer?.name ?? "the customer"} on the date you chose. You have this conversation, so the agent won't.`, by: "owner", dueAt: args.deferredUntil }, byMember(ctx));
+    } else if (args.to === "deferred" && args.deferredUntil) {
       const customer = await ctx.db.get(row.customerId);
       const planned = await planFollowUp(ctx, ctx.company, row, { purpose: "deferred", attempt: 1, reason: `Deferred by a person until this date${args.note?.trim() ? `: ${args.note.trim().slice(0, 160)}` : "."}`, preview: `The agent will check back with ${customer?.name ?? "the customer"} once, then leave it with you.`, at: args.deferredUntil, actor: byMember(ctx) });
       await setNext(ctx, row, { what: "Check back once on the date chosen", by: "sales", dueAt: planned?.dueAt ?? args.deferredUntil }, byMember(ctx));
@@ -430,10 +445,14 @@ export const work = companyMutation({
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
     if (!row.intake) throw userError("The agent works inquiries. This deal is run by hand.");
     if (row.agent.takeover) throw userError("You are handling this conversation. Hand it back first.");
+    if (row.agent.stage === "deferred") throw userError("This opportunity is set aside until a date. Move it to a stage first.");
     if (!isOpen(row.agent.stage)) throw userError("This opportunity is closed. Reopen it first.");
     if (ctx.company.pausedAgents.includes("sales")) throw userError("Sales is paused. Resume it in Settings, or handle this yourself.");
     const fresh = await bump(ctx, row);
-    await enqueueRun(ctx, fresh, { trigger: "manual", key: `manual:${fresh._id}:${fresh.agent.revision}` });
+    // The customer's last words, if nobody has answered them, are read first, as when a lead is handed back.
+    const unanswered = await unansweredMessage(ctx, fresh);
+    const key = `manual:${fresh._id}:${fresh.agent.revision}`;
+    await enqueueRun(ctx, fresh, unanswered ? { trigger: "reply", key, messageId: unanswered._id } : { trigger: "manual", key });
     return null;
   },
 });

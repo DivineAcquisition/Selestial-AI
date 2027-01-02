@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, loseJob, NOW, refusal, start, type T } from "../tests/harness";
 import { APP_ID, connectMeta, CONSENT, fakeMeta, LEAD_SCOPES, META_ENV, metaCompany, notice, person, post, settle, signed, signedRequest, SIM, soon, VERIFY_TOKEN, withForm, type FakeMeta, type M } from "../tests/metaHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -180,6 +180,36 @@ describe("a lead becomes one inquiry", () => {
     // The form waits for a person, so nothing was started.
     expect(await t.run((ctx) => ctx.db.query("salesRuns").collect())).toEqual([]);
     expect(row.nextBy).toBe("owner");
+  });
+
+  // Before, nothing looked at a lead no reader had taken: it never reached Sales, and the list of leads that need someone left it out.
+  it("is still read when the job that reads it died, once, and never by itself days later", async () => {
+    const s = await metaCompany(t);
+    await withForm(s, meta);
+    for (const id of ["444444444444001", "444444444444002"]) meta.add({ id, answers: person(Number(id.slice(-1))) });
+    const states = async () => Object.fromEntries((await deliveries(s)).map((d) => [d.leadId.slice(-1), d.state]));
+    const look = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      await t.mutation(internal.marketingLeadDelivery.sweep, {});
+      await settle(t);
+    };
+    await post(t, notice({ id: "444444444444001" }));
+    await loseJob(t, "marketingLeadDelivery:retrieve");
+    await look(10 * 60_000);
+    expect(await states()).toEqual({ 1: "queued" });
+    await look(15 * 60_000);
+    expect(await states()).toEqual({ 1: "done" });
+    await post(t, notice({ id: "444444444444002" }));
+    await loseJob(t, "marketingLeadDelivery:retrieve");
+    await look(3 * 24 * 60 * 60_000);
+    expect(await states()).toMatchObject({ 2: "failed" });
+    const stuck = await s.as.query(api.marketingLeadDelivery.deliveries, { companyId: s.companyId, onlyStuck: true });
+    expect(JSON.stringify(stuck)).toContain("Try again to read it now");
+    // A person's to decide: pressed, it is read.
+    const lost = (await deliveries(s)).find((d) => d.leadId.endsWith("2"))!;
+    await s.as.mutation(api.marketingLeadDelivery.retryDelivery, { companyId: s.companyId, deliveryId: lost._id });
+    await settle(t);
+    expect(await states()).toEqual({ 1: "done", 2: "done" });
   });
 
   it("arrives twice, then by file, then from history: still one, with one notice; another request by the same person is another", async () => {
@@ -416,6 +446,26 @@ describe("when something goes wrong", () => {
     expect(await inquiries(s)).toHaveLength(1);
     expect(await t.run((ctx) => ctx.db.query("salesRuns").collect())).toEqual([]);
     expect(await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {})).toMatchObject({ released: 0 });
+  });
+
+  it("lets them go on however many leads other companies still have held", async () => {
+    const s = await metaCompany(t);
+    await withForm(s, meta);
+    vi.stubEnv("META_LEAD_CAPTURE", "off");
+    await arrive("444444444444086");
+    vi.stubEnv("META_LEAD_CAPTURE", "on");
+    // 500 leads of a company whose Page is disconnected, held before this one.
+    const other = await company(t, "owner-other", "Other Cleaning");
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...held } = (await ctx.db.query("marketingLeadDeliveries").first())!;
+      void [_creationTime];
+      await ctx.db.delete(_id);
+      for (let i = 0; i < 500; i += 1) await ctx.db.insert("marketingLeadDeliveries", { ...held, companyId: other.companyId, leadId: `other-${i}`, pageId: "999" });
+      await ctx.db.insert("marketingLeadDeliveries", held);
+    });
+    await t.mutation(internal.marketingLeadDelivery.reconcileSweep, {});
+    await settle(t);
+    expect(await inquiries(s)).toHaveLength(1);
   });
 
   it("stops at once when the Owner disconnects, with history kept and no lead read afterwards", async () => {

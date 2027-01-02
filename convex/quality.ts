@@ -18,6 +18,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { dayName } from "./lib/time";
 import { authorityFor } from "./lib/authority";
+import { areaNames, jobAreas, jobChecklist, jobEvidence } from "./lib/checklist/records";
 import { type MemberAccess, entitledBuilders } from "./lib/builders";
 import { signedPhotoUrl, photoLinksReady, signingTime } from "./lib/dispatch/photoLinks";
 import { userError } from "./lib/errors";
@@ -25,7 +26,7 @@ import { byMember, recordEvent, type Actor } from "./lib/events";
 import { ACTIONS } from "./lib/permissionCatalog";
 import { isOwner } from "./lib/roles";
 import { markChecked } from "./lib/quality/checks";
-import { addEntry, closeCase, entriesOf, markSerious, maySee, maySeeStatements, moveCase, openCase, preserveJobEvidence } from "./lib/quality/cases";
+import { addEntry, closeCase, closeDecision, endUnsent, entriesOf, markSerious, maySee, maySeeStatements, moveCase, openCase, preserveJobEvidence } from "./lib/quality/cases";
 import { communicationSources } from "./lib/quality/comms/capabilities";
 import { correctionsOf, invalidateCorrections, proposeCorrection, syncCorrection, verifyCorrection } from "./lib/quality/corrections";
 import { assembleEvidence, type Viewer } from "./lib/quality/evidence";
@@ -35,7 +36,7 @@ import { submitImprovement, visitsDoneSince } from "./lib/quality/improvements";
 import { highLevelApp } from "./lib/highlevel/client";
 import { quoConnectionOf } from "./lib/quo/route";
 import { PASS_MINIMUM, PASS_WINDOW_DAYS, passRates, passWords } from "./lib/quality/score";
-import { prepareRequest, recipientName, routeRequest, wordingProblem } from "./lib/quality/requests";
+import { prepareRequest, recipientName, resumeRequests, routeRequest, TAKEN_OVER, wordingProblem } from "./lib/quality/requests";
 import { agentState } from "./lib/quality/runs";
 import { CASE_CLOSURES, CASE_STAGES, FINDING_CATEGORIES, qualitySettingsValidator, requirementValidator, remedyPolicyValidator, STANDARD_LEVELS, STANDARD_TEMPLATES, type CaseStage } from "./lib/quality/schema";
 import { checkedQualitySettings, qualitySettings } from "./lib/quality/settings";
@@ -181,9 +182,18 @@ export const reviews = companyQuery({
 
 async function photosOf(ctx: QueryCtx & MemberAccess, job: Doc<"jobs">, asOf: number | undefined) {
   const at = signingTime(asOf);
-  const rows = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(200);
+  // Every photo on the visit: a shorter read would leave out the newest, which are the after photos.
+  const rows = await jobEvidence(ctx, job);
+  const items = rows.some((p) => p.checklistItemId) ? await jobChecklist(ctx, job) : [];
+  const areas = rows.some((p) => p.areaKey) ? await jobAreas(ctx, job) : [];
+  const nameOf = areaNames(items, areas);
+  /** Which task or area the photo is of, in words. */
+  const placeOf = (p: Doc<"evidence">) => {
+    const area = p.areaKey ? areas.find((row) => row.key === p.areaKey) : undefined;
+    return items.find((item) => item._id === p.checklistItemId)?.label ?? (area ? nameOf(area) : null);
+  };
   const out = [];
-  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await fileUrl(ctx, p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null });
+  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await fileUrl(ctx, p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null, of: placeOf(p) });
   return out;
 }
 
@@ -340,6 +350,7 @@ export const withdrawRequest = managerMutation({
     const r = await owned(ctx, args.requestId);
     if (r.status === "answered" || r.status === "cancelled" || r.status === "revoked") return null;
     await ctx.db.patch(r._id, { status: "revoked", revokedAt: Date.now(), revokeReason: args.reason?.slice(0, 200) ?? "Withdrawn by a person.", updatedAt: Date.now() });
+    await closeDecision(ctx, r, "Withdrawn by a person.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_request.withdrawn", actor: member(ctx), subject: { table: "qualityRequests", id: r._id }, data: {} });
     return null;
   },
@@ -478,7 +489,8 @@ export const takeOver = companyMutation({
     if (row.heldBy) return null;
     await moveCase(ctx, row, { heldBy: { memberId: ctx.member._id, since: Date.now() }, ownerId: row.ownerId ?? ctx.member._id, doing: "A person is handling this case. Quality sends nothing until it is handed back." }, member(ctx));
     // The agent's own unsent requests stop: the person decides who is asked what.
-    for (const r of await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40)) if ((r.status === "prepared" || r.status === "awaiting_approval") && r.createdBy.kind === "agent") await ctx.db.patch(r._id, { status: "cancelled", result: "A person took over the case.", updatedAt: Date.now() });
+    const asked = await ctx.db.query("qualityRequests").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).take(40);
+    await endUnsent(ctx, asked.filter((r) => r.createdBy.kind === "agent"), TAKEN_OVER);
     await addEntry(ctx, row, { kind: "note", text: "Taken over by a person. Quality prepares nothing more for anyone outside until it is handed back.", actor: member(ctx) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_case.taken_over", actor: member(ctx), subject: { table: "qualityCases", id: row._id }, data: {} });
     return null;
@@ -494,6 +506,7 @@ export const handBack = companyMutation({
     if (row.serious && !row.serious.decision) throw userError("A serious concern stays with a person until the Owner records a decision.");
     await moveCase(ctx, row, { clearHeld: true, doing: "Handed back to Quality." }, member(ctx));
     await addEntry(ctx, row, { kind: "note", text: "Handed back to Quality.", actor: member(ctx) });
+    await resumeRequests(ctx, ctx.company, row._id);
     return null;
   },
 });
@@ -868,7 +881,7 @@ export const playbook = companyQuery({
       const row = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", provider)).take(5)).find((c) => c.status !== "disconnected");
       return row ? { id: row._id, status: row.status, problem: row.problem ?? null, label: row.label, numbers: row.numbers, capabilities: row.capabilities, lastSuccessAt: row.lastSuccessAt ?? null, lastSyncAt: row.lastSyncAt ?? null, readFrom: row.readFrom, failures: row.failures } : null;
     };
-    // Quo: the company's one Quo connection (Settings › Integrations › Quo), which Quality reads when allowed.
+    // Quo: the company's one Quo connection (Settings › Connected apps › Quo), which Quality reads when allowed.
     const shared = await quoConnectionOf(ctx, ctx.companyId);
     return {
       settings,

@@ -15,7 +15,7 @@ import { api } from "../../../../convex/_generated/api";
 
 const STATE: Record<string, { label: string; className: string }> = {
   ok: { label: "OK", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" },
-  simulated: { label: "Simulated", className: "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-100" },
+  simulated: { label: "Simulated", className: "bg-brand-950 text-brand-300" },
   off: { label: "Off", className: "bg-muted text-strong" },
   live: { label: "Live", className: "bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" },
   on: { label: "On", className: "bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" },

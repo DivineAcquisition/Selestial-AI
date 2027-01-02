@@ -27,7 +27,7 @@ export function OrganizeStep() {
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">
       <StepHeading eyebrow="Step 3 of 6" title="Organize your information" lead="Confirm how Selestial reads your files. Suggestions are marked; each one shows the values it's based on." />
-      {!files.length ? <Note>Add a file with customers, properties, recurring services or bookings first.</Note> : null}
+      {!files.length ? <Note>Add a file with clients, properties, recurring services or bookings first.</Note> : null}
       {files.map((file) => (
         <MappingEditor key={`${file.id}:${file.kind}:${JSON.stringify(file.mapping)}`} file={file} />
       ))}
@@ -38,7 +38,7 @@ export function OrganizeStep() {
 }
 
 function MappingEditor({ file }: { file: FileView }) {
-  const { companyId, act, locked } = useMigration();
+  const { companyId, act, locked, view } = useMigration();
   const setMapping = useMutation(api.migration.setMapping);
   const kind = file.kind as Importable;
   const sample = useQuery(api.migration.rows, { companyId, kind, filter: "all", offset: 0, limit: 100 });
@@ -51,6 +51,9 @@ function MappingEditor({ file }: { file: FileView }) {
   const oneOf = fields.filter((f) => f.required === "one_of");
   const oneOfMissing = oneOf.length > 0 && oneOf.every((f) => mapping[f.key] === undefined);
   const unused = file.header.map((h, i) => ({ h, i })).filter(({ i }) => !Object.values(mapping).includes(i));
+
+  // The other parts of this list (the same column names, read the same way): confirming one confirms them (migration.setMapping).
+  const parts = view.files.filter((f) => f.id !== file.id && f.status === "ready" && f.kind === file.kind && !f.mappingConfirmed && JSON.stringify(f.header) === JSON.stringify(file.header) && JSON.stringify(Object.entries(f.mapping).sort()) === JSON.stringify(Object.entries(file.mapping).sort()));
 
   function choose(key: string, value: string) {
     const next = { ...mapping };
@@ -66,7 +69,7 @@ function MappingEditor({ file }: { file: FileView }) {
   return (
     <Section
       title={`${file.name} · ${KIND_LABELS[kind].label}`}
-      lead={file.mappingConfirmed && !changed ? "Columns confirmed." : "Check each field's column. Values from the first rows of your file are shown so you can see it's right."}
+      lead={file.mappingConfirmed && !changed ? "Columns confirmed." : `Check each field's column. Values from the first rows of your file are shown so you can see it's right.${parts.length ? ` ${parts.length === 1 ? `${parts[0].name} has the same columns and is` : `${parts.length} other files have the same columns and are`} confirmed with it.` : ""}`}
       action={
         file.mappingConfirmed && !changed ? (
           <Badge variant="success">
@@ -119,7 +122,7 @@ function MappingEditor({ file }: { file: FileView }) {
         </table>
       </div>
       {missingRequired.length ? <Note tone="warning">Choose a column for {missingRequired.map((f) => f.label.toLowerCase()).join(", ")}. If your file doesn&apos;t have it, add it to the file and upload again.</Note> : null}
-      {oneOfMissing ? <Note tone="warning">Choose a column for the customer&apos;s name, first name, or company name.</Note> : null}
+      {oneOfMissing ? <Note tone="warning">Choose a column for the client&apos;s name, first name, or company name.</Note> : null}
       {unused.length ? <p className="text-2xs text-muted-foreground">Not used: {unused.map((u) => u.h || `Column ${u.i + 1}`).join(", ")}. These stay in your original file, kept with the migration.</p> : null}
     </Section>
   );

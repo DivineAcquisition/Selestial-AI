@@ -29,11 +29,15 @@ import { keywordJobEnded } from "./marketingResearch";
 import { marketingJobEnded } from "./lib/marketing/execution";
 
 const STUCK_MS = 15 * 60 * 1000;
-const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "applicant_file"];
+const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "marketing_account", "marketing_observe", "applicant_file"];
 /** Writes other people see: a public review reply, an ad going live, a conversion reported. Held while Selestial has suspended the company's outbound activity. */
 // Marketing's campaign changes (marketing_ads) are not held here: a pause must go through even then, and its
 // claim (convex/marketingExecution.ts) refuses anything else for a suspended company at the moment it runs.
 const PUBLIC_WRITES: Doc<"googleJobs">["kind"][] = ["review_reply", "ads_campaign", "ads_activate", "conversion", "marketing_post"];
+/** Due jobs looked at in one turn, how many of them start, and how many of those may be one company's. */
+const TICK_READS = 200;
+const TICK_STARTS = 100;
+const COMPANY_STARTS = 25;
 const HELD = "Held: Selestial suspended this company's outbound activity.";
 /**
  * A public write held through a suspension is only run if it is still this fresh when the suspension ends.
@@ -48,9 +52,11 @@ export const tick = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     let started = 0;
+    const startedFor = new Map<string, number>();
     for (const status of ["queued", "uncertain"] as const) {
-      const due = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", status).lte("nextAt", now)).take(25);
+      const due = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", status).lte("nextAt", now)).take(TICK_READS);
       for (const job of due) {
+        if (started >= TICK_STARTS) break;
         // A suspension stops public writes too, not only texts and emails (docs/operations/05-recovery-runbook.md).
         if (PUBLIC_WRITES.includes(job.kind)) {
           const company = await ctx.db.get(job.companyId);
@@ -66,11 +72,14 @@ export const tick = internalMutation({
             continue;
           }
         }
-        // A company's Google work is paced, so one busy company cannot exhaust the shared quota.
-        if (!(await allow(ctx, `google.jobs:${job.companyId}`, 30, 60_000))) {
+        // A company's Google work is paced, so one busy company cannot exhaust the shared quota, nor fill every minute's
+        // turn: past its share, its other jobs go behind everyone else's instead of standing in front of them.
+        const mine = startedFor.get(job.companyId) ?? 0;
+        if (mine >= COMPANY_STARTS || !(await allow(ctx, `google.jobs:${job.companyId}`, 30, 60_000))) {
           await ctx.db.patch(job._id, { nextAt: now + 60_000 });
           continue;
         }
+        startedFor.set(job.companyId, mine + 1);
         await ctx.db.patch(job._id, { status: "running", attempts: job.attempts + 1, checkpoint: status === "uncertain" ? "reconcile" : job.checkpoint, updatedAt: now });
         await ctx.scheduler.runAfter(0, internal.googleWork.run, { jobId: job._id });
         started += 1;
@@ -184,12 +193,15 @@ export const verifyResource = internalAction({
         } else await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: file.capabilities?.canDownload === false ? "Its owner doesn’t allow downloads, so Selestial can’t read it." : "Ready.", detail: file.mimeType });
         // A knowledge source is read as soon as it is confirmed, not only when the Owner presses Refresh.
         if (resource.kind === "drive_source") await ctx.runMutation(internal.googleDrive.readAfterCheck, { resourceId: args.resourceId });
-      } else if (resource.kind === "calendar_sync" || resource.kind === "calendar_busy") {
+      } else if (resource.kind === "calendar_sync" || resource.kind === "calendar_busy" || resource.kind === "calendar_show") {
         const calendars = await listCalendars(access.token);
         const found = calendars.find((c) => c.id === resource.externalId);
         if (!found) throw new GoogleError("not_found", "This calendar isn’t in your Google account.");
         if (resource.kind === "calendar_sync" && !["owner", "writer"].includes(found.accessRole ?? "")) throw new GoogleError("forbidden", "Your Google account can’t add events to this calendar.");
         await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: "Ready.", detail: found.timeZone });
+        // Seen on Calendar as soon as it is confirmed, not at the next timed read.
+        if (resource.kind === "calendar_show") await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshEvents, { companyId: resource.companyId });
+        if (resource.kind === "calendar_busy") await ctx.scheduler.runAfter(0, internal.googleCalendar.refreshBusy, { companyId: resource.companyId });
       } else if (resource.kind === "business_location") {
         const account = resource.detail ?? "";
         const locations = await businessLocations(access.token, account);
@@ -198,8 +210,8 @@ export const verifyResource = internalAction({
         // Its review page is kept, so Retention's review invitation can point customers to it.
         await ctx.runMutation(internal.google.setResourceAccess, { resourceId: args.resourceId, access: "verified", note: "Ready.", reviewUri: found.metadata?.newReviewUri });
       } else if (resource.kind === "ads_account") {
-        const developer = adsDeveloperToken();
-        if (!developer) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
+        const developer = adsDeveloperToken(resource.companyId);
+        if (developer === null) throw new GoogleError("not_configured", "Google Ads isn’t available yet.");
         const account = adsCustomerId(resource.externalId);
         const manager = resource.detail && /^\d{10}$/.test(resource.detail.replace(/-/g, "")) ? resource.detail.replace(/-/g, "") : null;
         const reachable = await accessibleCustomers(access.token, developer);
@@ -215,10 +227,10 @@ export const verifyResource = internalAction({
         // conversion action is looked up with the Google Ads connection when there is one; otherwise Google's
         // answer to the first report decides (googleExecutors.ts, conversion).
         const [account, login] = (resource.detail ?? "").split(":");
-        const developer = adsDeveloperToken();
+        const developer = adsDeveloperToken(resource.companyId);
         const adsConnection = await ctx.runQuery(internal.googleAds.adsConnectionFor, { companyId: resource.companyId });
-        const ads = adsConnection && developer ? await accessTokenFor(ctx, adsConnection) : null;
-        if (!developer || !ads?.ok || !/^\d{10}$/.test((account ?? "").replace(/-/g, ""))) {
+        const ads = adsConnection && developer !== null ? await accessTokenFor(ctx, adsConnection) : null;
+        if (developer === null || !ads?.ok || !/^\d{10}$/.test((account ?? "").replace(/-/g, ""))) {
           await ctx.runMutation(internal.googleAds.destinationNote, { resourceId: args.resourceId, note: "Selestial can’t look this conversion up without Google Ads connected. It’s confirmed when Google accepts the first booked-visit report." });
           return null;
         }
@@ -302,8 +314,8 @@ export const listChoices = internalAction({
         if (items.length === 0 && refused) throw refused;
         await store(items, items.length ? undefined : "This Google account doesn’t manage any Business Profile locations. Sign in with the Google account that owns or manages your Business Profile.");
       } else if (args.kind === "ads_accounts") {
-        const developer = adsDeveloperToken();
-        if (!developer) return await store([], "Google Ads isn’t available yet."), null;
+        const developer = adsDeveloperToken(companyId);
+        if (developer === null) return await store([], "Google Ads isn’t available yet."), null;
         // Accounts reached directly, and the advertiser accounts under each manager account. One reached through a
         // manager carries the manager's id as its detail: every later call goes through it (login-customer-id).
         const ids = await accessibleCustomers(access.token, developer);
@@ -325,8 +337,8 @@ export const listChoices = internalAction({
         const items = [...direct.values(), ...[...managed.values()].filter((item) => !direct.has(item.id))];
         await store(items, items.length ? undefined : "This Google account doesn’t have any Google Ads accounts.");
       } else if (args.kind === "conversion_actions") {
-        const developer = adsDeveloperToken();
-        if (!developer) return await store([], "Google Ads isn’t available yet."), null;
+        const developer = adsDeveloperToken(companyId);
+        if (developer === null) return await store([], "Google Ads isn’t available yet."), null;
         const items: { id: string; label: string; detail?: string }[] = [];
         for (const account of await ctx.runQuery(internal.googleAds.adsAccountsFor, { companyId })) {
           // Only "Import from clicks" conversions accept booked-visit reports. The detail is "account:manager", as the report needs it.

@@ -35,7 +35,7 @@ export function CareFollowUpsScreen() {
         <ul className="grid gap-3" aria-label="Follow-ups">
           {rows.map((row) => (
             <li key={row.id}>
-              <button type="button" onClick={() => open(row.id)} className={cn("grid w-full gap-3 rounded-2xl border bg-card p-4 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,13rem)] md:items-start", row.overdue ? "border-warning/40" : "border-border")}>
+              <button type="button" onClick={() => open(row.id)} className={cn("grid w-full gap-3 rounded-2xl white-box p-4 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,13rem)] md:items-start", row.overdue ? "border-brand-500/35" : "")}>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-strong">{row.customer.name}</span>
                   <span className="block text-xs text-muted-foreground">

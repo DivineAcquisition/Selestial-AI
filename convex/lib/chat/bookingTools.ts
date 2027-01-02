@@ -13,7 +13,7 @@ import { createExperience, writeDraft } from "../../bookingExperiences";
 import { normalizeDefinition, EXPERIENCE_KINDS, KIND_LABELS, STEP_IDS, STEP_LABELS, type Definition, type ExperienceKind, type StepId } from "../booking/definition";
 import { instantBlocker } from "../booking/logic";
 import { catalogOf, readiness, type Item } from "../booking/readiness";
-import { bookingSettingsOf } from "../booking/settings";
+import { bookingSettingsOf, paymentFor } from "../booking/settings";
 import { chatToolFromAction } from "../actions/chatAdapter";
 import { BOOKING_ACTIONS } from "../actions/services";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
@@ -75,8 +75,8 @@ const HEX = { type: "string" as const, optional: true, max: 7, description: "A c
 export const BOOKING_TOOLS: ChatTool[] = [
   {
     name: "list_booking_experiences",
-    label: "Reading the booking experiences",
-    description: "The company's booking experiences (Sales › Booking Forms): name, kind, status, whether it books instantly or sends a request, how many services it offers, and its address. Read only.",
+    label: "Reading the booking forms",
+    description: "The company's booking forms (Sales › Booking Forms): name, kind, status, whether it books instantly or sends a request, how many services it offers, and its address. Read only.",
     kind: "read",
     minimumRole: "office",
     input: { type: "object", properties: {} },
@@ -89,7 +89,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
       const settings = await bookingSettingsOf(ctx, ctx.company);
       return {
         status: "done",
-        summary: rows.length ? `${rows.length} booking experience${rows.length === 1 ? "" : "s"}.` : "No booking experiences yet.",
+        summary: rows.length ? `${rows.length} booking form${rows.length === 1 ? "" : "s"}.` : "No booking forms yet.",
         data: {
           handle: settings.handle ?? null,
           experiences: rows.map((r) => ({ id: r._id, name: r.name, kind: KIND_LABELS[r.kind].label, status: r.status, mode: r.draft.behavior.mode, services: r.draft.services.offered.filter((o) => !o.hidden).length, publishedVersion: r.publishedVersion ?? null, draftHasChanges: r.draftDiffers })),
@@ -100,18 +100,18 @@ export const BOOKING_TOOLS: ChatTool[] = [
   },
   {
     name: "read_booking_experience",
-    label: "Reading a booking experience",
-    description: "One booking experience's draft: its steps and words, offered services and which is featured, booking behavior (instant or request, payment policy, agreement), what blocks publishing, and for each offered service what stops an instant firm quote (walkthrough answers, size limits, hourly pricing, recurring schedules). Use this to answer 'which questions are preventing instant quotes'. Read only.",
+    label: "Reading a booking form",
+    description: "One booking form's draft: its steps and words, offered services and which is featured, booking behavior (instant or request, payment policy, agreement), what blocks publishing, and for each offered service what stops an instant firm quote (walkthrough answers, size limits, hourly pricing, recurring schedules). Use this to answer 'which questions are preventing instant quotes'. Read only.",
     kind: "read",
     minimumRole: "office",
     input: { type: "object", properties: { experience: { type: "string", max: 120, description: "The experience's name or id." } } },
     run: async (ctx, args) => {
       const experience = await findExperience(ctx, args.experience);
-      if (!experience) return refused("No booking experience by that name. Use list_booking_experiences.");
+      if (!experience) return refused("No booking form by that name. Use list_booking_experiences.");
       const def = experience.draft;
       const settings = await bookingSettingsOf(ctx, ctx.company);
       const items = await readiness(ctx, ctx.company, def, settings, await catalogOf(ctx, ctx.company._id));
-      const policy = settings.paymentPolicies.find((p) => p.id === def.behavior.paymentPolicyId) ?? null;
+      const policy = paymentFor(def.behavior, settings);
       return {
         status: "done",
         summary: `${experience.name}: ${words(items).blockers.length ? `${words(items).blockers.length} thing(s) block publishing` : "ready to publish"}.`,
@@ -119,9 +119,9 @@ export const BOOKING_TOOLS: ChatTool[] = [
           name: experience.name,
           status: experience.status,
           steps: def.steps.map((s) => ({ step: STEP_LABELS[s.id], title: s.copy.title, subtitle: s.copy.subtitle, blocks: s.sections.filter((x) => !x.hidden).map((x) => x.id) })),
-          services: def.services.offered.map((o) => ({ key: o.serviceKey, displayName: o.displayName || null, featured: def.services.featuredKey === o.serviceKey, hidden: o.hidden })),
+          services: def.services.offered.map((o) => ({ key: o.serviceKey, displayName: o.displayName || null, featured: def.services.featuredKey === o.serviceKey, hidden: o.hidden, ...(o.paymentPolicyId === undefined ? {} : { ownPayment: settings.paymentPolicies.find((p) => p.id === o.paymentPolicyId)?.label ?? "No payment online" }) })),
           mode: def.behavior.mode,
-          payment: policy ? `${policy.label} (from the booking rules)` : "No payment online",
+          payment: policy ? `${policy.label} (from the booking rules)` : def.behavior.mode === "instant" ? "The chosen payment policy no longer exists" : "No payment: this form sends a request",
           agreement: settings.agreements.find((a) => a.id === def.behavior.agreementId)?.label ?? null,
           brand: def.theme.useCompanyBrand ? `The company's colors (${settings.profile.brandColor}, ${settings.profile.accentColor})` : `${def.theme.brandColor}, ${def.theme.accentColor}`,
           quoteBlockers: await quoteBlockers(ctx, def),
@@ -133,8 +133,8 @@ export const BOOKING_TOOLS: ChatTool[] = [
   },
   {
     name: "create_booking_experience",
-    label: "Creating a booking experience",
-    description: `Starts a new booking experience as a draft, from the reference booking layout and the company's own published services for that kind: ${EXPERIENCE_KINDS.map((k) => `${k} (${KIND_LABELS[k].label})`).join(", ")}. A commercial one asks for a walkthrough. It is never published here. Owners and Managers.`,
+    label: "Creating a booking form",
+    description: `Starts a new booking form as a draft, from the reference booking layout and the company's own published services for that kind: ${EXPERIENCE_KINDS.map((k) => `${k} (${KIND_LABELS[k].label})`).join(", ")}. A commercial one asks for a walkthrough. It is never published here. Owners and Managers.`,
     kind: "draft",
     minimumRole: "manager",
     input: { type: "object", properties: { kind: { type: "string", enum: EXPERIENCE_KINDS }, name: { type: "string", optional: true, max: 80 } } },
@@ -159,9 +159,9 @@ export const BOOKING_TOOLS: ChatTool[] = [
   },
   {
     name: "edit_booking_experience",
-    label: "Editing a booking experience",
+    label: "Editing a booking form",
     description:
-      "Changes a booking experience's draft, the same draft the builder shows: feature a service, order or hide services, the page's own colors (or the company's), step headlines and text, request instead of instant booking, build a service comparison from the services' real scope, add trust statements (they must be confirmed by a person before publishing). Never changes prices, deposits, agreements or hours, and never publishes. Owners and Managers.",
+      "Changes a booking form's draft, the same draft the builder shows: feature a service, order or hide services, the page's own colors (or the company's), step headlines and text, request instead of instant booking, build a service comparison from the services' real scope, add trust statements (they must be confirmed by a person before publishing). Never changes prices, deposits, agreements or hours, and never publishes. Owners and Managers.",
     kind: "draft",
     minimumRole: "manager",
     input: {
@@ -188,7 +188,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
     },
     run: async (ctx, args) => {
       const experience = await findExperience(ctx, args.experience);
-      if (!experience) return refused("No booking experience by that name. Use list_booking_experiences.");
+      if (!experience) return refused("No booking form by that name. Use list_booking_experiences.");
       const c = args.changes as Record<string, unknown>;
       const def = structuredClone(experience.draft);
       const catalog = await catalogOf(ctx, ctx.company._id);
@@ -283,7 +283,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
           uses: ["Prices, scope and questions from Services (unchanged)", "Payment and agreement rules from the booking rules (unchanged)"],
           effects: {
             price: "None: display words never change a price.",
-            payment: fresh.draft.behavior.mode === "instant" ? (settings.paymentPolicies.find((p) => p.id === fresh.draft.behavior.paymentPolicyId)?.label ?? "No payment online") : "No payment: requests never charge.",
+            payment: fresh.draft.behavior.mode === "instant" ? (paymentFor(fresh.draft.behavior, settings)?.label ?? "The chosen payment policy no longer exists") : "No payment: requests never charge.",
             booking: fresh.draft.behavior.mode === "instant" ? "Customers can book instantly where the price is firm." : "Customers send a request; nothing is reserved or charged.",
           },
           publishReady: words(items).blockers.length === 0,

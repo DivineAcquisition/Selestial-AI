@@ -170,6 +170,18 @@ export async function setConsent(ctx: MutationCtx, prospectId: Id<"prospects">, 
   }
 }
 
+/**
+ * A yes was given for one number or email. When the record's changes, it isn't a yes for the new one: consent goes back
+ * to "unknown" until they agree again. An opt-out stays, whatever the address. `before` is the record as it was.
+ */
+export async function consentFollowsAddress(ctx: MutationCtx, before: Doc<"prospects">, staffId?: Id<"staff">): Promise<void> {
+  for (const channel of ["sms", "email"] as const) {
+    const now = await ctx.db.get(before._id);
+    if (!now || now.consent[channel] !== "granted" || before.consent[channel] !== "granted" || addressOf(before, channel) === null || addressOf(now, channel) === addressOf(before, channel)) continue;
+    await setConsent(ctx, before._id, channel, "unknown", { source: "staff", ...(staffId ? { staffId } : {}), note: `The ${channel === "sms" ? "number" : "email address"} on the record changed, and consent was for the old one` });
+  }
+}
+
 export async function openTask(ctx: MutationCtx, prospectId: Id<"prospects">, title: string, origin: "ai_escalation" | "reply" | "journey" | "system" | "staff", extra: { detail?: string; messageId?: Id<"growthMessages">; dueAt?: number; assignee?: Id<"staff">; createdBy?: Id<"staff"> } = {}) {
   const prospect = await ctx.db.get(prospectId);
   const assignee = extra.assignee ?? prospect?.ownerStaffId;

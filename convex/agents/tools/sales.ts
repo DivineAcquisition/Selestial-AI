@@ -7,18 +7,23 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { threadOfRun } from "../chat/feed";
-import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, sendAction } from "../../lib/sales/actions";
+import { CONFIRM_BOOKING, conversationState, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, sendAction } from "../../lib/sales/actions";
 import { bookingReadiness, whenWords } from "../../lib/sales/agentBooking";
 import { planFollowUp } from "../../lib/sales/agentFollowUps";
 import { load, SALES, view, type Opp } from "../../lib/sales/agentOpportunity";
 import { LIVE_QUOTES, openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
-import { salesSettings } from "../../lib/sales/settings";
+import { stableHash } from "../../lib/chat/fields";
+import { knownFirstName } from "../../lib/greeting";
+import { asksIfAutomated, threadState } from "../../lib/messaging/smsVoice";
+import { conversationAt } from "../../lib/quo/route";
+import { LIMITS, salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { claimedBy } from "../../lib/workflows/custom/claims";
 import { quoteOwnedBy, type Owned } from "../../lib/workflows/ownership";
-import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
+import { forPerson } from "../runtime/settings";
+import { idField, isRunEntity, own, refuse, sendProblem, workflowHas, type Voice } from "./common";
 
 /** What the runtime is told when a published workflow follows up on the quote. */
 const QUOTE_FOLLOW_UPS = "follows up here on its own schedule";
@@ -77,18 +82,47 @@ export function quotedAmounts(quote: Doc<"salesQuotes">): number[] {
   return [quoteTotal(quote), quote.visit.totalCents, quote.first?.totalCents, quote.depositCents].filter((cents): cents is number => typeof cents === "number");
 }
 
+/** Where the conversation stands, for what a message may say about who is writing. An email greets each time. */
+async function threadOf(ctx: ToolCtx, opportunity: Opp): Promise<Voice> {
+  const { firstContact, active } = conversationState(opportunity, ctx.now);
+  const last = await ctx.db
+    .query("salesMessages")
+    .withIndex("by_company_opportunity", (q) => q.eq("companyId", ctx.run.companyId).eq("opportunityId", opportunity._id))
+    .order("desc")
+    .take(5);
+  const said = last.find((row) => row.direction === "in");
+  return {
+    ...(firstContact ? { thread: "first" as const } : active && opportunity.agent.channel === "sms" ? { thread: "active" as const } : {}),
+    askedIfAutomated: said !== undefined && asksIfAutomated(said.body),
+    signedAs: salesSettings(ctx.company).voice.signature,
+  };
+}
+
+/** Follow-ups that went since they last wrote, the reminders' and an agent's own alike. */
+async function followUpsSince(ctx: ToolCtx, opportunity: Opp): Promise<number> {
+  const rows = await ctx.db
+    .query("salesActions")
+    .withIndex("by_company_opportunity", (q) => q.eq("companyId", ctx.run.companyId).eq("opportunityId", opportunity._id))
+    .order("desc")
+    .take(60);
+  return rows.filter((row) => row.kind === "follow_up" && row.status === "sent" && row.createdAt > (opportunity.lastInboundAt ?? 0)).length;
+}
+
 /** The review every customer message shares: the customer on record, consent, the hard rules, and prices. */
 async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string[], summary: (first: string) => string): Promise<Review> {
   if (!opportunity) return refuse("Customer message", "There is no such opportunity.");
   if (opportunity.agent.takeover) return refuse("Customer message", "A person has taken over this conversation.");
   const customer = await ctx.db.get(opportunity.customerId);
-  if (!customer) return refuse("Customer message", "The customer record no longer exists.");
+  if (!customer) return refuse("Customer message", "The client record no longer exists.");
   const channel = opportunity.agent.channel;
   const to = channel === "sms" ? customer.phone : customer.email;
-  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", words });
+  const voice = await threadOf(ctx, opportunity);
+  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", conversation: true, words, voice });
   if (problem) return refuse("Customer message", problem);
-  const first = customer.name.split(/\s+/)[0] || "the customer";
-  const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id) };
+  // As on the templates' path (lib/sales/words.ts closer): the first text says how to stop them.
+  if (voice.thread === "first" && channel === "sms" && ctx.approvedBy === undefined && !/\breply stop\b/i.test(words.join(" "))) return refuse("Customer message", 'This is the first text to them. End it with "Reply STOP to opt out."');
+  const first = knownFirstName(customer.name) ?? "the customer";
+  const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id), bindsTo: await answeredOn(ctx, opportunity, customer) };
   // Before the Owner has seen any of Sales's work, every message waits for them, whatever the level (lib/sales/actions.ts routeAction).
   if (salesSettings(ctx.company).firstBatchDecidedAt === null) {
     review.propose = "The Owner reviews Sales's first messages before any goes out on its own.";
@@ -106,6 +140,17 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
     }
   }
   return review;
+}
+
+/**
+ * What a message to this customer rests on, as Sales's own drafts are held to it (lib/sales/actions.ts staleReason):
+ * what they last wrote, what someone at the company answered since, and the quote at its price. A quote saved, then
+ * sent, is the same quote; one replaced, accepted or closed is not.
+ */
+async function answeredOn(ctx: ToolCtx, opportunity: Opp, customer: Doc<"customers">): Promise<string> {
+  const quote = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
+  const texts = opportunity.agent.channel === "sms" && customer.phone ? await conversationAt(ctx, ctx.run.companyId, customer.phone) : null;
+  return stableHash([opportunity.lastInboundAt ?? 0, texts?.lastExternalAt ?? 0, quote ? [quote._id, quoteTotal(quote), LIVE_QUOTES.includes(quote.status) ? "open" : quote.status] : null]);
 }
 
 async function writeAndSend(ctx: ToolCtx, opportunity: Opp, input: { kind: ActionKind; subject?: string; body?: string; quoteId?: Doc<"salesQuotes">["_id"]; permission: string; summary: string; reason: string }) {
@@ -168,6 +213,9 @@ export const SALES_TOOLS: AgentTool[] = [
         result: {
           stage: opportunity.agent.stage,
           channel: opportunity.agent.channel,
+          /** first: say it is the company's assistant, and on a text end with "Reply STOP to opt out." active: no introduction. */
+          conversationIs: threadState({ first: opportunity.firstResponseAt === undefined, active: conversationState(opportunity, ctx.now).active }),
+          customerFirstName: knownFirstName((await ctx.db.get(opportunity.customerId))?.name),
           takenOverByPerson: opportunity.agent.takeover !== null,
           facts: opportunity.agent.facts,
           next: opportunity.agent.next,
@@ -210,7 +258,7 @@ export const SALES_TOOLS: AgentTool[] = [
         return { ok: true, summary: `Kept the quote a person saved at ${formatCents(quoteTotal(current))}.`, result: { quoteId: current._id, totalCents: quoteTotal(current), savedByPerson: true } };
       }
       const priced = await priceOpportunity(ctx, ctx.company, opportunity);
-      if (priced.kind !== "priced") return { ok: false, why: priced.kind === "incomplete" ? `Still missing: ${priced.missing.join(", ")}.` : priced.kind === "walkthrough" ? `Needs a walkthrough: ${priced.reasons.join(" ")}` : "No published service prices this request." };
+      if (priced.kind !== "priced") return { ok: false, why: priced.kind === "incomplete" ? `Still missing: ${priced.missing.join(", ")}. Ask for them, and save what a person here tells you with use_app_action update_lead.` : priced.kind === "walkthrough" ? `Needs a walkthrough: ${priced.reasons.join(" ")}` : "No published service prices this request." };
       const saved = await saveAgentQuote(ctx, ctx.company, opportunity, priced, SALES);
       await bindSalesThread(ctx, opportunity._id);
       const why = reviewReason(ctx.company, await load(ctx, opportunity._id), saved.quote);
@@ -315,7 +363,8 @@ export const SALES_TOOLS: AgentTool[] = [
       if (readiness.booking) return refuse("Booking", `There is already a booking (${readiness.booking.status}).`);
       if (!readiness.ready || !readiness.slot || !readiness.quote) return refuse("Booking", `Not ready to book: ${readiness.blockers[0] ?? "something is missing"}.`);
       const when = whenWords(readiness.slot, ctx.company.timezone);
-      return customerSend(ctx, opportunity, [String(input.body)], (first) => `Book ${first} for ${when} and send the confirmation`);
+      const review = await customerSend(ctx, opportunity, [String(input.body)], (first) => `Book ${first} for ${when} and send the confirmation`);
+      return review.bindsTo ? { ...review, bindsTo: stableHash([review.bindsTo, readiness.slot.startsAt, readiness.slot.endsAt]) } : review;
     },
     async execute(ctx, input) {
       const opportunity = (await opportunityOf(ctx, input.opportunityId))!;
@@ -336,6 +385,7 @@ export const SALES_TOOLS: AgentTool[] = [
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       const owned = opportunity ? workflowHas(ctx, await followUpsOwnedBy(ctx, opportunity), QUOTE_FOLLOW_UPS) : null;
       if (owned) return refuse("Follow up", owned);
+      if (opportunity && ctx.approvedBy === undefined && !forPerson(ctx.run) && (await followUpsSince(ctx, opportunity)) >= LIMITS.reminders) return refuse("Follow up", `They haven't answered ${LIMITS.reminders} follow-ups, so no more are sent. Tell the owner, who can close it or call them.`);
       return customerSend(ctx, opportunity, [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
     },
     async execute(ctx, input) {

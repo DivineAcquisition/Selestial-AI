@@ -17,11 +17,11 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
-import { basisOf, defaultChannel, invoiceDrafts, LAST_STEP_AFTER_DAYS, noLongerNeeded, prepareDraft, refreshDraft, sameBasis, SCHEDULE, stageDue } from "./lib/finance/collections";
+import { basisOf, defaultChannel, invoiceDrafts, LAST_STEP_AFTER_DAYS, noLongerNeeded, prepareDraft, refreshDraft, sameBasis, SCHEDULE, stageDue, stepOfNow } from "./lib/finance/collections";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { amountRequested, STATE_WORDS, invoiceState } from "./lib/finance/invoiceState";
 import { dollars } from "./lib/finance/money";
-import { addressFor, canSend, invoiceMessages, queueCustomerMessage, type Channel } from "./lib/finance/outbox";
+import { addressFor, canSend, FINANCE_DRAFT, invoiceMessages, queueCustomerMessage, type Channel } from "./lib/finance/outbox";
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 import { STAGE_WORDS } from "./lib/finance/templates";
 import { isEmail } from "./lib/text";
@@ -55,7 +55,8 @@ export function deliveryState(message: Doc<"messages"> | null): { state: "schedu
   }
 }
 
-async function factsFor(draft: Doc<"financeMessages">, invoice: Doc<"invoices">, customer: Doc<"customers">, now: number) {
+/** What approving a draft is bound to. Chat approves the words it showed the same way (convex/chatScreens.ts). */
+export async function factsFor(draft: Doc<"financeMessages">, invoice: Doc<"invoices">, customer: Doc<"customers">, now: number) {
   const basis = basisOf(invoice, now);
   return {
     draft: draft._id,
@@ -166,7 +167,7 @@ export const forInvoice = ownerQuery({
       defaultChannel: defaultChannel(customer),
       invoiceDelivered: sent.some((view) => view.kind === "invoice" && view.delivery?.state === "completed"),
       reminderSteps,
-      scheduleDone: reminderSteps > 0 && sent.some((view) => view.stage === "overdue_14"),
+      scheduleDone: reminderSteps > 0 && drafts.some((row) => row.status === "approved" && row.stage === "overdue_14" && stepOfNow(row, invoice)),
       canPrepareInvoice: invoice.status === "open",
       canPrepareReminder: invoice.status === "open" && amountRequested(invoice) > 0,
     };
@@ -284,7 +285,7 @@ async function approveOne(ctx: MutationCtx & MemberAccess, draftId: Id<"financeM
     subject: draft.subject,
     body: draft.body,
     replyTo,
-    dedupeKey: `finance:${draft._id}`,
+    dedupeKey: `${FINANCE_DRAFT}${draft._id}`,
     actor: byMember(ctx),
   });
   await ctx.db.patch(draft._id, { status: "approved", approvedBy: ctx.member._id, approvedAt: now, messageId: message._id, updatedAt: now });
@@ -327,7 +328,7 @@ export const approveAll = ownerMutation({
 // meant invoices and drafts past them were never looked at, so each is read to the end in steps.
 export const sweep = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ prepared: number; setAside: number }> => {
     const now = args.now ?? Date.now();
     const page = await ctx.db
       .query("invoices")
@@ -336,7 +337,7 @@ export const sweep = internalMutation({
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.financeMessages.sweep, { cursor: page.continueCursor, now });
     const due = page.page;
     const settingsCache = new Map<string, boolean>();
-    let prepared = 0;
+    const invoiceIds: Id<"invoices">[] = [];
     for (const invoice of due) {
       let on = settingsCache.get(invoice.companyId);
       if (on === undefined) {
@@ -344,18 +345,39 @@ export const sweep = internalMutation({
         settingsCache.set(invoice.companyId, on);
       }
       if (!on) continue;
+      // An online booking with no visit is not a debt: nobody finished paying for it, or its time still has to be settled.
+      if (invoice.bookingSessionId && !invoice.jobId) continue;
       const stage = stageDue(invoice, now);
       if (!stage) continue;
       const drafts = await invoiceDrafts(ctx, invoice);
       // A later step already prepared (or skipped) makes this one unnecessary.
-      const reached = drafts.some((row) => row.stage !== "invoice" && row.stage !== "manual" && SCHEDULE.indexOf(row.stage) >= SCHEDULE.indexOf(stage));
-      if (reached) continue;
-      const result = await prepareDraft(ctx, { invoice, stage, preparedBy: { kind: "selestial" }, actor: { kind: "system" } });
-      if (result.created) prepared += 1;
+      const reached = drafts.some((row) => stepOfNow(row, invoice) && SCHEDULE.indexOf(row.stage) >= SCHEDULE.indexOf(stage));
+      if (!reached) invoiceIds.push(invoice._id);
+    }
+    let prepared = 0;
+    try {
+      if (invoiceIds.length) prepared = await ctx.runMutation(internal.financeMessages.prepareReminders, { invoiceIds, now });
+    } catch {
+      // One invoice's trouble stays its own: each is tried again in a step of its own, where its error is seen.
+      for (const invoiceId of invoiceIds) await ctx.scheduler.runAfter(0, internal.financeMessages.prepareReminders, { invoiceIds: [invoiceId], now });
     }
     // Drafts waiting for the Owner are checked once per sweep, from its first step.
     const setAside = args.cursor ? 0 : await setAsideDrafts(ctx, now, null);
     return { prepared, setAside };
+  },
+});
+
+/** Prepares the reminder each of these invoices is due for, for the Owner to send. Returns how many were made. */
+export const prepareReminders = internalMutation({
+  args: { invoiceIds: v.array(v.id("invoices")), now: v.number() },
+  handler: async (ctx, args): Promise<number> => {
+    let prepared = 0;
+    for (const invoiceId of args.invoiceIds) {
+      const invoice = await ctx.db.get(invoiceId);
+      const stage = invoice?.status === "open" ? stageDue(invoice, args.now) : null;
+      if (invoice && stage && (await prepareDraft(ctx, { invoice, stage, preparedBy: { kind: "selestial" }, actor: { kind: "system" } })).created) prepared += 1;
+    }
+    return prepared;
   },
 });
 
@@ -384,21 +406,21 @@ async function setAsideDrafts(ctx: MutationCtx, now: number, after: number | nul
   return setAside;
 }
 
-/** Turns Selestial's reminder drafting on or off, and where customers' email replies go. */
+/** Turns Selestial's reminder drafting on or off, whether closing a visit asks for the rest, and where customers' email replies go. */
 export const saveReminders = ownerMutation({
   fullPlan: true,
-  args: { remindersOn: v.boolean(), replyTo: v.union(v.string(), v.null()) },
+  args: { remindersOn: v.boolean(), replyTo: v.union(v.string(), v.null()), requestBalance: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
     const replyTo = args.replyTo?.trim().toLowerCase() || undefined;
     if (replyTo && !isEmail(replyTo)) throw userError("Enter a valid email address for replies, or leave it empty.");
     const row = await settingsRow(ctx, ctx.companyId);
     const current = settingsOf(row);
-    const fields = { remindersOn: args.remindersOn, replyTo, revision: current.revision + 1, updatedBy: ctx.member._id, updatedAt: Date.now() };
+    const fields = { remindersOn: args.remindersOn, ...(args.requestBalance !== undefined ? { requestBalance: args.requestBalance } : {}), replyTo, revision: current.revision + 1, updatedBy: ctx.member._id, updatedAt: Date.now() };
     const id = row
       ? (await ctx.db.patch(row._id, fields), row._id)
       : await ctx.db.insert("financeSettings", { companyId: ctx.companyId, taxableServiceIds: [], paymentTermsDays: current.paymentTermsDays, allowPartialPayments: current.allowPartialPayments, nextInvoiceNumber: current.nextInvoiceNumber, invoicePrefix: current.invoicePrefix, ...fields });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "finance_settings.saved", actor: byMember(ctx), subject: { table: "financeSettings", id }, data: { remindersOn: args.remindersOn } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "finance_settings.saved", actor: byMember(ctx), subject: { table: "financeSettings", id }, data: { remindersOn: args.remindersOn, ...(args.requestBalance !== undefined ? { requestBalance: args.requestBalance } : {}) } });
     return { revision: fields.revision };
   },
 });

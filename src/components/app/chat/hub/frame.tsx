@@ -17,8 +17,8 @@ import { ConversationMenu, usePin, type Subject } from "@/components/app/chat/hu
 import { History } from "@/components/app/chat/hub/history";
 import { Face, nameOf, useRecipients, type Who } from "@/components/app/chat/hub/recipients";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
-import { useCompany } from "@/components/app/company";
-import { useRun } from "@/components/app/form";
+import { mayUse, useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { useSidebarCollapse } from "@/components/app/sidebar-state";
 import { ArrowLeft, HistoryIcon, Lock, PinIcon, Plus, Users, X } from "@/components/icons";
@@ -29,6 +29,8 @@ import { chatLink, CHAT_ROOT, isChatPath, isRecipient, returnPath, type Recipien
 import { breadcrumbsFor } from "@/lib/app/navigation-helpers";
 import { workspaceHref } from "@/lib/app/sales-workspace";
 import { cn } from "@/lib/utils";
+
+import { outsideAreaWords } from "../../../../../convex/lib/areas";
 
 const Application = lazy(() => import("@/components/app/agent-workspace/application"));
 const Estimate = lazy(() => import("@/components/app/agent-workspace/estimate"));
@@ -90,7 +92,8 @@ function SideColumn({ inline, title, onClose, children }: { inline: boolean; tit
 }
 
 export function ChatFrame({ children }: { children: React.ReactNode }) {
-  const { companyId, userId } = useCompany();
+  const company = useCompany();
+  const { companyId, userId } = company;
   const { support, drafts, artifactId, openArtifact, planId, openPlan } = useChat();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -130,6 +133,9 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
   // Room for the list beside a full reading column, and never beside the app's own open sidebar.
   const fits = width >= (side ? 1380 : 880) && folding?.collapsed !== false;
   const inline = fits && !closed;
+  // Beside the conversation the list is already open, so a link that asked for it is answered: nothing is left to open over
+  // the page later, when the list is hidden or the sidebar is unfolded.
+  if (inline && drawer) setDrawer(false);
   const toggle = () => {
     if (!fits) return setDrawer((before) => !before);
     setClosed((before) => {
@@ -197,23 +203,29 @@ export function ChatFrame({ children }: { children: React.ReactNode }) {
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]">
-              <Suspense fallback={<Skeleton className="h-32" />}>{preview.kind === "application" ? <Application reference={preview.reference} ask={askInThread} /> : <Estimate key={preview.draftId} draftId={preview.draftId} ask={askInThread} />}</Suspense>
+              <Suspense fallback={<Skeleton className="h-32" />}>{preview.kind === "application" ? mayUse(company, "recruiting") ? <Application reference={preview.reference} ask={askInThread} /> : <p className="text-sm text-muted-foreground">{outsideAreaWords("recruiting")}</p> : <Estimate key={preview.draftId} draftId={preview.draftId} ask={askInThread} />}</Suspense>
             </div>
           </SideColumn>
         ) : null}
-        <Sheet open={drawer && !inline} onOpenChange={setDrawer}>
-          <SheetPopup side="left" showCloseButton={false} className="chat-rail max-w-[min(21rem,calc(100vw-2.5rem))] pt-[env(safe-area-inset-top)]">
-            <SheetTitle className="sr-only">Conversations</SheetTitle>
-            {drawer
-              ? list(
-                  () => setDrawer(false),
-                  <button type="button" onClick={() => setDrawer(false)} aria-label="Close conversations" className={ICON}>
-                    <X className="size-4" aria-hidden />
-                  </button>,
-                )
-              : null}
-          </SheetPopup>
-        </Sheet>
+        {/*
+          Not before Chat's width is known, and not at all while the list is beside the conversation. A sheet that opens and
+          is closed again before it is painted never finishes closing, and its backdrop then covers the whole app.
+        */}
+        {width > 0 && !inline ? (
+          <Sheet open={drawer} onOpenChange={setDrawer}>
+            <SheetPopup side="left" showCloseButton={false} className="chat-rail max-w-[min(21rem,calc(100vw-2.5rem))] pt-[env(safe-area-inset-top)]">
+              <SheetTitle className="sr-only">Conversations</SheetTitle>
+              {drawer
+                ? list(
+                    () => setDrawer(false),
+                    <button type="button" onClick={() => setDrawer(false)} aria-label="Close conversations" className={ICON}>
+                      <X className="size-4" aria-hidden />
+                    </button>,
+                  )
+                : null}
+            </SheetPopup>
+          </Sheet>
+        ) : null}
       </div>
     </FrameContext.Provider>
   );
@@ -238,9 +250,10 @@ export function TopBar({ title, who, face, privacy, subject, back, actions }: { 
   const { history } = useFrame();
   const router = useRouter();
   const pin = usePin(subject ?? null);
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const Privacy = privacy?.shared ? Users : Lock;
   return (
+    <>
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-(--glass-line) bg-card/70 px-2 sm:px-3">
       <button type="button" onClick={history.toggle} aria-expanded={history.shown} aria-label={history.shown && history.inline ? "Hide conversations" : "Show conversations"} title="Conversations" data-history-toggle className={ICON}>
         <HistoryIcon className="size-[18px]" aria-hidden />
@@ -275,5 +288,7 @@ export function TopBar({ title, who, face, privacy, subject, back, actions }: { 
         </Link>
       ) : null}
     </header>
+    {error ? <FormError message={error} onRetry={again} busy={busy} className="mx-3 mt-2" /> : null}
+    </>
   );
 }

@@ -166,7 +166,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
 
   const booking = summary?.mode === "booking" ? summary : null;
   const sectionDone = (section: string) => Boolean(summary && !summary.needs.some((n) => n.section === section && n.blocking));
-  const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New customer");
+  const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New client");
   const back = workspaceReturn({ mode: working.mode, from, entry: data.draft.entry ?? null, customerId: working.customerId ?? null });
   const property = data.properties.find((row) => row._id === working.propertyId);
   const schedule = working.body.schedule;
@@ -288,7 +288,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             <BookingActions n={5} data={data} working={working} setBody={setBody} summary={summary} flush={flush} revision={revision} saving={state.kind !== "saved"} />
           </div>
           <aside className="hidden @4xl/main:block" aria-label="Live summary">
-            <div className="sticky top-app-sticky max-h-app-sticky overflow-y-auto">
+            <div className="sticky top-app-sticky -mx-5 max-h-app-sticky overflow-y-auto px-5 pt-1 pb-8">
               <BookingSummary data={data} working={working} summary={summary} saving={state.kind === "saving" || state.kind === "dirty"} />
             </div>
           </aside>

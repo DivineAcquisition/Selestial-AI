@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { EmptyState } from "@/components/app/agentic";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
@@ -57,9 +58,10 @@ function Connected({ data, dataset }: { data: Status; dataset: { id: string; nam
   const [agreed, setAgreed] = useState(false);
   return (
     <div className="grid min-w-0 gap-5">
-      <section aria-label="Your dataset" className="rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+      <section aria-label="Your dataset" className="rounded-3xl white-box p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <IntegrationMark id="meta" />
+          <div className="min-w-0 flex-1">
             <p className="text-base font-semibold text-strong [overflow-wrap:anywhere]">{dataset.name || "Your dataset"}</p>
             <p className="text-sm text-muted-foreground">…{dataset.id.slice(-4)}{data.testedAt && now ? `. Tested ${whenLabel(data.testedAt, now, timezone)}` : ". Not tested yet"}</p>
           </div>
@@ -67,7 +69,7 @@ function Connected({ data, dataset }: { data: Status; dataset: { id: string; nam
         </div>
         {data.problem ? <p className="mt-2 text-sm font-medium text-strong">{data.problem}</p> : null}
       </section>
-      <section aria-labelledby="feedback-test" className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+      <section aria-labelledby="feedback-test" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
         <div>
           <h3 id="feedback-test" className="text-base font-semibold text-strong">1. Send a test event</h3>
           <p className="text-sm text-muted-foreground">In Meta Events Manager open your dataset, then Test events. Copy the code there. The test names nobody.</p>
@@ -85,7 +87,7 @@ function Connected({ data, dataset }: { data: Status; dataset: { id: string; nam
         ) : null}
         {asked ? <p role="status" className="text-sm text-muted-foreground">Sent. It should show in Meta&apos;s Test events within a minute, and here as tested.</p> : null}
       </section>
-      <section aria-labelledby="feedback-on" className="grid gap-4 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+      <section aria-labelledby="feedback-on" className="grid gap-4 rounded-3xl white-box p-4 sm:p-5">
         <div>
           <h3 id="feedback-on" className="text-base font-semibold text-strong">2. {on ? "What is sent" : "Turn it on"}</h3>
           <p className="text-sm text-muted-foreground">Only for people who came through your Meta forms, and only what happens from now on. Website bookings are not sent.</p>
@@ -125,7 +127,7 @@ function Connected({ data, dataset }: { data: Status; dataset: { id: string; nam
         <FormError message={error} />
       </section>
       {data.events.length ? (
-        <section aria-labelledby="feedback-log" className="min-w-0 rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs)">
+        <section aria-labelledby="feedback-log" className="min-w-0 rounded-3xl white-box">
           <h3 id="feedback-log" className="p-4 text-base font-semibold text-strong sm:px-5">The last {plural(data.events.length, "event")}</h3>
           <ul className="divide-y divide-line-subtle border-t border-line-subtle">
             {data.events.map((e) => (

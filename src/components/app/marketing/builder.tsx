@@ -11,11 +11,12 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { Door, Doors, Headline, onViolet, onVioletQuiet, VioletPanel } from "@/components/app/one-answer";
+import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, ArrowLeft, BarChart3, ChatIcon, Check, CheckCircle2, CircleDashed, Hand, HistoryIcon, MapPin, Megaphone, MessagesSquare, Palette, PenLine, Rocket, RotateCcw, ShieldCheck, Sparkles, PriceTagIcon, Users, Wallet, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, Glass, IconTile } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -104,6 +106,7 @@ function Workspace({ detail, campaignId, tab, setTab }: { detail: CampaignDetail
         <div className="min-w-0 flex-1 basis-44">
           <h1 className="truncate text-xl leading-tight font-semibold tracking-[-0.03em] text-strong">{c.name}</h1>
           <p className="line-clamp-2 text-sm text-muted-foreground">
+            <BrandMark words={c.channelWords} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
             {c.channelWords}. Tracking code <code className="font-mono text-strong">{c.trackingCode}</code>
           </p>
         </div>
@@ -123,10 +126,10 @@ function Workspace({ detail, campaignId, tab, setTab }: { detail: CampaignDetail
         </div>
       </header>
       <div className="grid min-w-0 gap-5">
-        {!detail.access.workspace.ok ? <p className="rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">{detail.access.workspace.reason}</p> : null}
+        {!detail.access.workspace.ok ? <p className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{detail.access.workspace.reason}</p> : null}
         {current?.note && current.state === "draft" ? (
-          <p className="flex items-start gap-2.5 rounded-2xl bg-warning/10 px-4 py-3 text-sm text-strong">
-            <Hand className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+          <p className="flex items-start gap-2.5 rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
+            <Hand className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
             <span>
               <b className="font-semibold">Sent back to change:</b> {current.note}
             </span>
@@ -296,7 +299,7 @@ function Steps({ detail, campaignId, canEdit, go, tab }: ViewProps & { tab: Stag
               aria-current={on ? "step" : undefined}
               className={cn(
                 "min-w-0 rounded-2xl px-2 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @2xl/main:px-4 @2xl/main:py-3 @2xl/main:text-left",
-                on ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white" : done ? "bg-success/12 text-success-foreground hover:bg-success/18" : "bg-brand-500/8 text-muted-foreground hover:bg-brand-500/14 hover:text-strong",
+                on ? "bg-brand-500 text-white" : done ? "bg-brand-500/8 text-strong hover:bg-brand-500/14" : "bg-brand-500/8 text-muted-foreground hover:bg-brand-500/14 hover:text-strong",
               )}
             >
               <span className="flex items-center justify-center gap-1 text-sm font-semibold @2xl/main:justify-start @2xl/main:text-base">
@@ -311,7 +314,7 @@ function Steps({ detail, campaignId, canEdit, go, tab }: ViewProps & { tab: Stag
       </nav>
       <div className="grid items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] @4xl/main:gap-8">
         <section aria-labelledby="stage-title" className="min-w-0">
-          <h2 id="stage-title" className="font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance text-strong @2xl/main:text-[2.75rem]">
+          <h2 id="stage-title" className={BIG}>
             {stage.question}
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -327,7 +330,7 @@ function Steps({ detail, campaignId, canEdit, go, tab }: ViewProps & { tab: Stag
               ))}
             </nav>
           ) : null}
-          <div className="mt-5 rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-6">
+          <div className="mt-5 rounded-3xl white-box p-4 sm:p-6">
             <LiveAd.Provider value={{ typed: (more) => setTyping((before) => ({ on: version, change: { ...(before.on === version ? before.change : {}), ...more } })), next: { label: next === "review" ? NEXT_WORDS.review : NEXT_WORDS[next], go: () => go(next) } }}>
               <StageEditor key={`${version}:${tab}`} tab={tab} detail={detail} campaignId={campaignId} canEdit={canEdit} locked={locked} />
             </LiveAd.Provider>
@@ -382,7 +385,7 @@ function DraftButton({ detail, campaignId }: { detail: CampaignDetail; campaignI
       <Button variant="outline" size="lg" className="max-sm:flex-1" disabled={live || Boolean(agentBlock) || !detail.drafterReady || detail.current?.state === "in_review"} onClick={() => setOpen(true)}>
         <Sparkles className="size-4" aria-hidden /> {live ? "Marketing is drafting…" : "Draft with Marketing"}
       </Button>
-      <p className="basis-full text-sm text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected on this deployment. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
+      <p className="basis-full text-sm text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected right now. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
       {message ? (
         <p role="status" className="basis-full text-sm text-strong">
           {message}
@@ -477,14 +480,14 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
   });
   return (
     <div className="grid gap-5">
-      <VioletPanel label="Approve this ad" className="grid items-center gap-8 p-5 @md/main:p-8 @4xl/main:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @4xl/main:gap-14 @4xl/main:p-11">
+      <Glass trace label="Approve this ad" className="grid items-center gap-7 p-5 sm:p-6 @4xl/main:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @4xl/main:gap-10">
         <AdPreview channel={current.stages.channel.channel} ad={detail.ad ?? EMPTY} room={room} />
         <div className="min-w-0">
-          <h2 className="font-heading text-[2.3rem] leading-[1.03] font-semibold tracking-[-0.05em] text-balance @3xl/main:text-[3.4rem]">{!open ? "You said yes." : blocks.length ? "Almost ready." : "Happy with this ad?"}</h2>
-          <ul aria-label="Checked for you" className="mt-6 grid gap-3">
+          <h2 className={BIG}>{!open ? "You said yes." : blocks.length ? "Almost ready." : "Happy with this ad?"}</h2>
+          <ul aria-label="Checked for you" className="mt-5 grid gap-3">
             {checkedForYou(detail).map((row) => (
-              <li key={row.stage} className="flex items-center gap-3.5 text-base font-medium @3xl/main:text-lg">
-                <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-2xl", row.ok ? "bg-white/16 ring-1 ring-white/25 ring-inset" : "bg-[#ffd666] text-[#5d3f00]")}>{row.ok ? <row.icon className="size-5" /> : <AlertTriangle className="size-5" />}</span>
+              <li key={row.stage} className="flex items-center gap-3.5 text-base font-medium text-strong">
+                <IconTile icon={row.ok ? row.icon : AlertTriangle} className={row.ok ? undefined : "bg-brand-500 text-white dark:bg-brand-500"} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {row.words}
                   {row.ok ? null : (
@@ -500,16 +503,16 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
             ))}
           </ul>
           {canEdit && open ? (
-            <div className="mt-7 flex flex-wrap gap-2.5">
-              <button type="button" disabled={blocks.length > 0 || dirty || busy} onClick={() => void yes()} className={cn(onViolet, "min-h-13 px-7 text-base max-sm:flex-1")}>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <Button size="lg" variant="primary" disabled={blocks.length > 0 || dirty || busy} onClick={() => void yes()} className="px-6 max-sm:flex-1">
                 Yes, it&apos;s good
-              </button>
-              <button type="button" onClick={() => (current.state === "in_review" ? setSending(true) : go(blocks[0] ? (blocks[0].stage as Stage) : "start"))} className={cn(onVioletQuiet, "min-h-13 px-6 text-base")}>
+              </Button>
+              <Button size="lg" variant="outline" onClick={() => (current.state === "in_review" ? setSending(true) : go(blocks[0] ? (blocks[0].stage as Stage) : "start"))}>
                 Change it
-              </button>
+              </Button>
             </div>
           ) : null}
-          <p className="mt-3.5 text-sm text-white/88">
+          <p className="mt-3.5 text-sm text-muted-foreground">
             {!open
               ? `Version ${current.number} is approved${detail.approved?.approvedBy ? ` by ${detail.approved.approvedBy}` : ""}. Its launch package is ready.`
               : dirty
@@ -518,17 +521,17 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
             {current.state === "in_review" && current.submittedAt ? ` Waiting since ${longDay(current.submittedAt, timezone)}.` : ""}
           </p>
           {!open ? (
-            <button type="button" onClick={() => go("launch")} className={cn(onViolet, "mt-5")}>
+            <Button size="lg" variant="primary" onClick={() => go("launch")} className="mt-5">
               Launch it
-            </button>
+            </Button>
           ) : null}
         </div>
-      </VioletPanel>
+      </Glass>
       <FormError message={error} />
 
       {current.state === "in_review" && canEdit && sending ? (
         <form
-          className="grid gap-3 rounded-[1.75rem] border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5"
+          className="grid gap-3 rounded-3xl white-box p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             void run(() => sendBack({ companyId, campaignId, versionId: current.id, note: back }));
@@ -544,15 +547,15 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
       ) : null}
 
       {blocks.length || warns.length ? (
-        <section aria-labelledby="review-left" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <section aria-labelledby="review-left" className="rounded-3xl white-box p-4 sm:p-5">
           <h2 id="review-left" className="font-heading type-section text-strong">
             {blocks.length ? `${plural(blocks.length, "thing")} to fix before approval` : "Worth checking"}
           </h2>
           <ul className="mt-3 grid gap-1.5">
             {[...blocks, ...warns].map((p) => (
               <li key={`${p.stage}:${p.words}`}>
-                <Link href={`${campaignPath(campaignId)}?stage=${p.stage}`} className={cn("flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm hover:brightness-97 focus-visible:outline-2 focus-visible:outline-brand-500", p.level === "block" ? "bg-warning/10" : "bg-muted/60")}>
-                  {p.level === "block" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                <Link href={`${campaignPath(campaignId)}?stage=${p.stage}`} className={cn("flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm hover:brightness-97 focus-visible:outline-2 focus-visible:outline-brand-500", p.level === "block" ? "bg-brand-500/[.06] dark:bg-brand-500/15" : "bg-muted/60")}>
+                  {p.level === "block" ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
                   <span className="min-w-0">
                     <span className="font-semibold text-strong">{detail.stageWords[p.stage].label}: </span>
                     <span className={p.level === "block" ? "text-strong" : "text-muted-foreground"}>{p.words}</span>
@@ -564,7 +567,7 @@ function Review({ detail, campaignId, canEdit, room, go }: ViewProps) {
         </section>
       ) : null}
 
-      <section aria-labelledby="own-check" className="rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+      <section aria-labelledby="own-check" className="rounded-3xl white-box p-4 sm:p-5">
         <h2 id="own-check" className="font-heading type-section text-strong">
           Your own check
         </h2>
@@ -648,7 +651,7 @@ function Launch({ detail, campaignId, room, timezone, go }: ViewProps & { timezo
       />
       {c.state !== "ended" && c.state !== "archived" ? <RecordLaunch campaignId={campaignId} pkg={pkg} launch={c.launch} canEdit={canEdit} timezone={timezone} /> : null}
       {c.state === "launched" && canEdit ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] border border-border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl white-box p-4 sm:p-5">
           <p className="min-w-0 flex-1 basis-64 text-sm text-strong">Stopped it in the ad platform? Mark it ended here. Results stay; nothing is changed on the platform.</p>
           <Button variant="outline" className="max-sm:h-11 max-sm:w-full" loading={busy} onClick={() => void run(() => end({ companyId, campaignId }))}>
             Mark ended
@@ -671,7 +674,7 @@ function VersionsTab({ detail, campaignId, canEdit, now }: { detail: CampaignDet
   const STATE: Record<string, string> = { draft: "Draft", in_review: "Waiting for approval", approved: "Approved", superseded: "Kept for the record" };
   return (
     <div className="grid gap-3">
-      <h2 className="font-heading text-[2rem] leading-tight font-semibold tracking-[-0.045em] text-strong @2xl/main:text-[2.75rem]">{plural(detail.versions.length, "version")} kept.</h2>
+      <h2 className={BIG}>{plural(detail.versions.length, "version")} kept.</h2>
       <p className="text-sm text-muted-foreground">An approved version never changes: editing it starts a new draft. Restoring an earlier version starts a new draft from it; nothing in between is lost.</p>
       <FormError message={error} />
       <ol className="grid gap-2">
@@ -679,7 +682,7 @@ function VersionsTab({ detail, campaignId, canEdit, now }: { detail: CampaignDet
           const isCurrent = ver.id === detail.current?.id;
           const isApproved = ver.id === detail.approved?.id;
           return (
-            <li key={ver.id} className={cn("grid gap-1 rounded-[1.35rem] border bg-card px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "border-border")}>
+            <li key={ver.id} className={cn("grid gap-1 rounded-2xl white-box px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", isCurrent ? "border-brand-500/40" : "")}>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-strong">
                   Version {ver.number} · {STATE[ver.state] ?? ver.state}

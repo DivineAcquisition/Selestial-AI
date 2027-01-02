@@ -68,7 +68,6 @@ export function ProspectorOverviewScreen({ before }: { before?: React.ReactNode 
         agent="prospector"
         name="Prospector"
         lead={PROSPECTOR_LEAD}
-        briefing={false}
       activity={<ProspectorActivity />}
       performance={<ProspectorPerformance />}
         overview={
@@ -104,7 +103,6 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
       agent="prospector"
       name="Prospector"
       lead={PROSPECTOR_LEAD}
-      briefing={false}
       activity={<ProspectorActivity />}
       performance={<ProspectorPerformance />}
       status={{ label: h.state, tone: toneOfBadge(h.tone) }}
@@ -173,7 +171,7 @@ function Started({ overview: o, before }: { overview: StartedOverview; before?: 
                     {!o.sending.mailbox.ok && canManage ? (
                       <>
                         {" "}
-                        <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/integrations">
+                        <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/connected-apps">
                           {o.sending.mailbox.state === "none" ? "Connect a mailbox" : "Reconnect it"}
                         </Link>
                       </>

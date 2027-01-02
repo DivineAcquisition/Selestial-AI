@@ -9,8 +9,10 @@
  * A delivered text is not a business outcome: the thread shows "delivered" on the text and the record's own state
  * (an offer accepted, a booking made) separately.
  */
+import { wholeBody } from "./lib/messaging/splitReply";
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
@@ -19,7 +21,7 @@ import { recipientsAt } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { queueMemberReply } from "./lib/messaging/outbox";
-import { quoConnectionOf } from "./lib/quo/route";
+import { quoConnectionOf, salesStepsBack } from "./lib/quo/route";
 import { messageState } from "./lib/messaging/lifecycle";
 import { meteringOn } from "./lib/messagingBilling/ledger";
 import { rateCardAt } from "./lib/messagingBilling/rates";
@@ -34,7 +36,7 @@ function ownerWords(owner: Doc<"smsConversations">["owner"], names: Map<string, 
     case "member":
       return names.get(owner.memberId) ?? "A team member";
     case "external":
-      return "Someone in the Quo app";
+      return "Someone outside Selestial";
     case "review":
       return "Review queue";
   }
@@ -103,7 +105,7 @@ export const thread = companyQuery({
         id: m._id as string,
         direction: "outgoing" as const,
         at: m.attemptedAt ?? m.queuedAt,
-        body: m.body ?? "",
+        body: wholeBody(m),
         provider: m.provider ?? null,
         by: m.agent ? `${m.agent[0].toUpperCase()}${m.agent.slice(1)} agent` : m.authorId ? (names.get(m.authorId) ?? "A team member") : "Selestial",
         status: m.status,
@@ -158,6 +160,8 @@ async function conversationOf(ctx: Parameters<typeof owned>[0], id: Id<"smsConve
  * never answer in one place while a person has it in another.
  */
 async function holdClients(ctx: MutationCtx & { member: Doc<"members">; companyId: Id<"companies"> }, address: string, held: boolean) {
+  if (held) await salesStepsBack(ctx, ctx.companyId, address);
+  else await ctx.scheduler.runAfter(0, internal.salesConversations.pickUp, { companyId: ctx.companyId, address });
   for (const row of await recipientsAt(ctx, ctx.companyId, "sms", address)) {
     if (row.kind !== "customer") continue;
     const customer = await ctx.db.get(row.id as Id<"customers">);
@@ -225,6 +229,8 @@ export const pauseAgents = companyMutation({
   handler: async (ctx, args) => {
     const row = await conversationOf(ctx, args.conversationId);
     await ctx.db.patch(row._id, { agentsPausedAt: args.paused ? Date.now() : undefined, ownerChangedBy: ctx.member._id });
+    if (args.paused) await salesStepsBack(ctx, ctx.companyId, row.address);
+    else await ctx.scheduler.runAfter(0, internal.salesConversations.pickUp, { companyId: ctx.companyId, address: row.address });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.paused ? "conversation.agents_paused" : "conversation.agents_resumed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId } });
     return null;
   },
@@ -237,6 +243,7 @@ export const assign = managerMutation({
     const member = await ctx.db.get(args.memberId);
     if (!member || member.companyId !== ctx.companyId || member.status !== "active") throw userError("Choose an active member of your team.");
     await ctx.db.patch(row._id, { owner: { kind: "member", memberId: member._id }, ownerReason: `${ctx.member.name} assigned it to ${member.name}.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
+    await salesStepsBack(ctx, ctx.companyId, row.address);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "conversation.assigned", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId } });
     return null;
   },

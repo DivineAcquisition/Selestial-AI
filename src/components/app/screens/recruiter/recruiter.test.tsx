@@ -2,18 +2,29 @@ import { writeFileSync } from "node:fs";
 
 import { getFunctionName } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
+import { AgentFrame } from "@/components/app/agent-home/frame";
 import { CompanyProvider } from "@/components/app/company";
 
 const data: Record<string, unknown> = {};
 let search = "";
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
+  // Each of several reads at once, answered as one read would be.
+  useQueries: (asked: Record<string, { query: Parameters<typeof getFunctionName>[0] }>) => Object.fromEntries(Object.entries(asked).map(([key, { query }]) => [key, data[getFunctionName(query)]])),
   useMutation: () => async () => undefined,
   useConvex: () => ({ query: async () => null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/recruiter", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+
+// A side panel is drawn in place when it is open, so what it says can be read here; its opening and closing is a browser's.
+vi.mock("@/components/ui/sheet", async (real) => ({
+  ...(await real<object>()),
+  Sheet: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? <aside data-side>{children}</aside> : null),
+  SheetPopup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SheetTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+}));
 
 const { RecruiterOverviewScreen } = await import("./overview");
 const { ApplicantsScreen } = await import("./applicants");
@@ -23,6 +34,10 @@ const { OffersScreen } = await import("./offers");
 const { OnboardingScreen } = await import("./onboarding");
 const { HiringNeedsScreen } = await import("./hiring-needs");
 const { HiringSetupScreen } = await import("./hiring-setup");
+const { HoldForm } = await import("./hold");
+const { RolePage } = await import("./role");
+const { Conversation } = await import("./record");
+const { RecruiterHome } = await import("./home");
 const { FormsHome } = await import("../../recruiter-forms/home");
 const { FormBuilder } = await import("../../recruiter-forms/builder");
 const { ApplicationForm } = await import("../../../applicant/form/application-form");
@@ -100,6 +115,8 @@ function fill() {
     gmailAvailable: true,
   };
   data["applications:list"] = rows;
+  // Screening by rules is off: the page lists the newest of each stage, as it always did.
+  data["applicantSearch:state"] = { offered: false, ready: false, built: 0 };
   const finding = (id: string, applicationId: string, name: string, kind: string, status: string, extra: Record<string, unknown> = {}) => ({
     findingId: id,
     applicationId,
@@ -134,6 +151,8 @@ function fill() {
     outcomes: [finding("f5", "a5", "Ava Chen", "new_application", "sent", { outcome: "Accepted by the email service. Delivery is not confirmed yet.", delivery: { status: "sent", deliveredAt: null, bouncedAt: null } })],
   };
   data["recruiterFindings:forApplication"] = [finding("f9", "a2", "Dana Cole", "decision_needed", "needs_attention", { headline: "Dana Cole finished the House Cleaner application", next: "Review it and decide: interview, hold, offer or decline.", prepared: null })];
+  data["hiringOffers:forApplicant"] = { mark: "m1", role: "House Cleaner", engagement: "contractor", pay: "$22.00 an hour", startConditions: "After onboarding.", expectations: "Weekdays, 8am to 4pm.", to: "dana@example.test", answerWithinDays: 7, openingsLeft: 2, status: null, sends: true };
+  data["recruiterDrafts:forApplication"] = [];
   data["recruiter:inboxRuns"] = [{ connectionId: "m1", address: "hiring@alpha-cleaning.test", status: "connected", problem: null, lastSyncAt: T - 600_000, runs: [{ startedAt: T - 600_000, finishedAt: T - 590_000, outcome: "read", filed: 4, opened: 2, possible: 1, problem: null }] }];
   data["recruiterPossible:list"] = [{ sourceMessageId: "sm1", from: "pat@example.test", subject: "Quick question about a job", why: "The subject might be about work.", receivedAt: T - 7_200_000, expiresAt: T + 13 * DAY, mailbox: "hiring@alpha-cleaning.test", openUrl: "https://mail.google.com/mail/u/?authuser=hiring%40alpha-cleaning.test#all/abc" }];
   data["recruiterAutomation:list"] = {
@@ -335,38 +354,151 @@ describe("Recruiter's screens", () => {
     for (const text of ["Waiting on a decision", "Reader:", "resend", "claude"]) expect(page, text).not.toContain(text);
   });
 
-  it("leads with whoever needs the owner, and the panel stays when nobody does", () => {
+  it("lists everyone under a sentence of what is being shown, and says so when nobody is there", () => {
     fill();
     search = "";
     const page = html(<ApplicantsScreen />);
-    expect(page).toContain('data-agent-panel="recruiter"');
-    expect(page).toMatch(/fits what you asked for\.|waiting on you\./);
+    keep("everyone", page);
+    for (const text of ["6 are open.", "any role", "any step", "anywhere", "anyone", "Maria Lopez", "Dana Cole", "Add applicants", "Show as a board", "Decisions", "Offers", "New cleaners"]) expect(page, text).toContain(text);
     const kept = data["applications:list"];
     data["applications:list"] = [];
-    expect(html(<ApplicantsScreen />)).toContain("Nobody’s applied yet.");
-    data["applications:list"] = (kept as { nextAction: unknown }[]).map((row) => ({ ...row, withPerson: false, nextAction: { by: "recruiter", what: "Send a reminder" } }));
-    expect(html(<ApplicantsScreen />)).toContain("Nobody’s waiting on you.");
+    const none = html(<ApplicantsScreen />);
+    expect(none).toContain("Nobody yet.");
+    expect(none).toContain("No applications yet.");
     data["applications:list"] = kept;
-    // The filters are one press away, and open when a link arrives already narrowed.
-    expect(page).not.toContain("Any role");
+    // A link that arrives already narrowed shows only them, and the sentence says how.
     search = "who=you";
-    expect(html(<ApplicantsScreen />)).toContain("Any role");
+    const yours = html(<ApplicantsScreen />);
     search = "";
+    expect(yours).toMatch(/\d of 6 fits?\./);
+    expect(yours).toContain("Dana Cole");
+    expect(yours).not.toContain("Sam Ortiz");
   });
 
-  it("an applicant opens with the journey and how Recruiter read them, with sources", () => {
+  it("the front page counts everyone once, leads with who waits, and says when messages are ready to send or mail can't be read", () => {
+    fill();
+    const frame = { agent: "recruiter", name: "Recruiter", root: "/app/agents/recruiter", state: null, responsibility: "", tools: [], composer: null, ask: () => undefined, operations: "/app/agents/recruiter?view=operations" };
+    const home = () => html(<AgentFrame.Provider value={frame}><RecruiterHome create={() => undefined} /></AgentFrame.Provider>);
+    const page = home();
+    keep("front", page);
+    for (const text of ["waiting on you.", "Applied", "Your call", "Offered", "Getting ready", "Working", "Dana", "2 messages are ready to send", 'href="/app/agents/recruiter?view=operations#findings-ready"', "Two cleaners needed for Saturday", "How it works"]) expect(page, text).toContain(text);
+    expect(page).not.toContain("can’t be read");
+    // Nobody to decide on, and messages still waiting for a press: never "nobody is waiting".
+    data["applications:list"] = (data["applications:list"] as { nextAction: unknown }[]).map((entry) => ({ ...entry, withPerson: false, nextAction: { by: "recruiter", what: "Send a reminder" } }));
+    expect(home()).toContain("2 messages are ready to send.");
+    data["recruiterFindings:list"] = { open: [], outcomes: [] };
+    expect(home()).toContain("Nobody is waiting on you.");
+    const overview = data["recruiter:overview"] as { inbox: object[] };
+    data["recruiter:overview"] = { ...overview, inbox: [{ ...overview.inbox[0], status: "expired" }] };
+    expect(home()).toContain("A hiring inbox can’t be read, so new mail may be missing.");
+    data["applications:list"] = [];
+    data["hiringNeeds:list"] = (data["hiringNeeds:list"] as object[]).map((need) => ({ ...need, hired: 0 }));
+    expect(home()).toContain("Who are you hiring next?");
+    fill();
+  });
+
+  it("everything about applicants that isn't the list itself stays a press away, and hidden from who can't use it", () => {
+    fill();
+    search = "";
+    const office = renderToStaticMarkup(<CompanyProvider company={{ companyId: "c" as never, name: "Alpha Cleaning", timezone: "America/Chicago", role: "office" }}><ApplicantsScreen /></CompanyProvider>);
+    expect(office).toContain("Dana Cole");
+    expect(office).not.toContain("Add applicants");
+  });
+
+  it("an applicant opens with where they are and what they need from you, and a person decides", () => {
     fill();
     search = "open=a2";
     const page = html(<ApplicantsScreen />);
     keep("applicants", page);
     search = "";
-    for (const text of ["Dana Cole", "Dana Cole finished the House Cleaner application", "Overview", "Documents", "Activity", "Applicant brief", "Add files", "Dana-Cole-resume.pdf", "not verified", "Hand back to Recruiter", "A person decides every decline.", "Needs a decision", "Filters"]) expect(page, text).toContain(text);
+    for (const text of ["Dana Cole", "Applied", "Checked", "Getting ready", "Working", "Recruiter suggests an interview", "Your turn", "Offer Dana the role?", "Hold to offer", "Interview", "Hold", "Not a fit", "Answers", "Messages", "Files", "History"]) expect(page, text).toContain(text);
     for (const text of ["Read by the AI reader", "by rule", "application_invitation"]) expect(page, text).not.toContain(text);
-    // How Recruiter got here and the messages are under Activity, with the brief's history.
+    // Nothing about the offer is hidden behind the press that sends it.
+    expect(page).toContain("A yes means:");
+    expect(page).toContain("$22.00 an hour");
+    expect(page).toContain("7 days to answer");
+    // How Recruiter got here is under History, with the brief's own changes.
     search = "open=a2&tab=activity";
     const activity = html(<ApplicantsScreen />);
     search = "";
-    for (const text of ["How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Application link · delivered", "Changes to the brief", "Phone: “(512) 555-0142” → “512.555.0177”", "Owner A · on screen"]) expect(activity, text).toContain(text);
+    for (const text of ["How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Changes to the brief", "Phone: “(512) 555-0142” → “512.555.0177”", "Owner A · on screen"]) expect(activity, text).toContain(text);
+    // What was said, each with whether it arrived, is under Messages.
+    const said = html(<Conversation detail={data["applications:get"] as never} now={T} timezone="America/Chicago" />);
+    for (const text of ["Application link · delivered", "Next step for your House Cleaner application", "Dana Cole applied to House Cleaner."]) expect(said, text).toContain(text);
+    // The brief and the files keep a page of their own.
+    search = "open=a2&tab=documents";
+    const documents = html(<ApplicantsScreen />);
+    search = "";
+    for (const text of ["Applicant brief", "Next actions", "Dana-Cole-resume.pdf"]) expect(documents, text).toContain(text);
+  });
+
+  it("once somebody decides to interview them, booking it leads, and what was booked is said", () => {
+    fill();
+    const turn = (interview: Record<string, unknown>) => {
+      data["applications:get"] = { ...(data["applications:get"] as object), stage: "interview", interviews: [{ _id: "i2", ...interview }] };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      return page;
+    };
+    const asked = />\s*Interview\s*<\/button>/;
+    const toBook = turn({ status: "awaiting_slots" });
+    for (const text of ["Book Dana’s interview.", "Book the interview", "Offer the role anyway", "Recruiter suggested an interview"]) expect(toBook, text).toContain(text);
+    expect(toBook).not.toMatch(asked);
+    expect(toBook).not.toContain("Offer Dana the role?");
+    const choosing = turn({ status: "proposed" });
+    for (const text of ["Dana is choosing a time.", "Set a time yourself"]) expect(choosing, text).toContain(text);
+    expect(choosing).not.toMatch(asked);
+    const booked = turn({ status: "confirmed", startsAt: Date.UTC(2030, 0, 7, 16) });
+    for (const text of ["Offer Dana the role?", "Hold to offer", "Mon, Jan 7"]) expect(booked, text).toContain(text);
+    expect(booked).toMatch(/Interview (?:<!-- -->)*[^<]*(?:<!-- -->)*[^<]*at 10:00/);
+    expect(booked).not.toMatch(asked);
+    // One that fell through can be asked for again.
+    expect(turn({ status: "cancelled" })).toMatch(asked);
+  });
+
+  it("an offer can't be made without approved pay, a way to reach them and the words that go in it", () => {
+    fill();
+    const press = (terms: Record<string, unknown>) => {
+      data["hiringOffers:forApplicant"] = { ...(data["hiringOffers:forApplicant"] as object), ...terms };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      const at = page.indexOf("Hold to offer");
+      return page.slice(page.lastIndexOf("<button", at), at);
+    };
+    expect(press({})).not.toMatch(/\sdisabled=""/);
+    for (const missing of [{ pay: null }, { pay: "$22.00 an hour", to: null }, { to: "dana@example.test", startConditions: "" }, { startConditions: "After onboarding.", expectations: " " }, { expectations: "Weekdays.", status: "awaiting_approval", sends: false }]) expect(press(missing), JSON.stringify(missing)).toMatch(/\sdisabled=""/);
+  });
+
+  it("is what it was for a company that doesn't screen by rules: no guided call, no hold with a day, no shortcuts or role sections", () => {
+    fill();
+    const opened = (byRules: boolean) => {
+      data["applications:get"] = { ...(data["applications:get"] as object), byRules };
+      search = "open=a2";
+      const page = html(<ApplicantsScreen />);
+      search = "";
+      return page;
+    };
+    expect(opened(false)).not.toContain("Call with a guide");
+    expect(opened(true)).toContain("Call with a guide");
+    // Hold asks for a reason either way. A day, what is missing and the waitlist come with the rules.
+    const hold = (plain: boolean) => html(<HoldForm applicationId={"a2" as never} onDone={() => undefined} plain={plain} />);
+    expect(hold(true)).toContain("Reason");
+    for (const text of ["Waitlist", "Look again on", "What&#x27;s missing"]) {
+      expect(hold(true), text).not.toContain(text);
+      expect(hold(false), text).toContain(text);
+    }
+    const need = (data["hiringNeeds:list"] as never[])[0];
+    const role = (available: boolean) => {
+      data["hiringPath:forRole"] = { companyOn: false, available, screeningOn: false, path: "interview_review", pathName: "Interview and review", paths: {}, policy: null, history: [], openings: { openings: 2, left: 1 }, canApprove: true, canPause: true };
+      data["applicationForms:overview"] = { forms: [], roles: [] };
+      data["screeningRules:forRole"] = { companyOn: false, available, rubric: null, canDraft: true };
+      data["hiringAgreement:forRole"] = { available: false, asked: false, standing: null, canApprove: true };
+      return html(<RolePage need={need} section={null} />);
+    };
+    expect(role(false)).not.toMatch(/Say what it requires|Interview first/);
+    expect(role(true)).toMatch(/Say what it requires[\s\S]*Interview first/);
   });
 
   it("an applicant's documents: the brief with its sources and bases, the role without a score, and next steps a person takes", () => {
@@ -547,22 +679,18 @@ describe("Recruiter's application forms and board", () => {
     const page = html(<ApplicantsScreen />);
     keep("applicants-board", page);
     search = "";
-    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search by name or role"]) expect(page, text).toContain(text);
+    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search by name", "Show as a list"]) expect(page, text).toContain(text);
   });
 
-  it("on the board, an opened applicant sits beside the board on a wide screen, and below it on the Documents tab", () => {
+  it("from the board, an applicant opens on a page of their own, and the way back is the board", () => {
     fill();
     search = "layout=board&open=a2";
     const page = html(<ApplicantsScreen />);
     keep("applicants-board-open", page);
-    search = "layout=board&open=a2&tab=documents";
-    const documents = html(<ApplicantsScreen />);
     search = "";
-    expect(page).toContain('aria-label="Applicant"');
-    expect(page).toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
-    expect(page.indexOf('data-testid="board"')).toBeLessThan(page.indexOf('aria-label="Applicant"'));
+    expect(page).toContain('data-testid="applicant-record"');
     expect(page).toContain("Dana Cole");
-    expect(documents).not.toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
+    expect(page).toContain('href="/app/agents/recruiter/applicants?layout=board"');
   });
 
   it("application forms list the forms, which role uses which, and the public links", () => {
@@ -603,4 +731,42 @@ describe("Applicant search across views", () => {
     expect(matchesSearch("clean", null, "House Cleaner")).toBe(true);
     expect(matchesSearch("dana", "Maria Lopez", "Cleaner")).toBe(false);
   });
+});
+
+describe("applicants over everyone, once the searchable list is whole", () => {
+  const found = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ applicationId: id, rev: 1, name, detailsRemoved: false, needId: "n1", role: "House Cleaner", roleSeen: null, stage: "screening", next: "you", source: "website", appliedAt: T - DAY, submittedAt: T - DAY, requirement: "none", standing: "not_scored", standingWords: "Not screened by rules", match: null, stale: false, rubricVersion: null, pending: [], nextAction: { by: "owner", what: "Decide the next step", dueAt: T + DAY }, hold: null, route: null, closure: null, contactStatus: "direct", bounced: false, withPerson: false, waitingOnReply: false, ...extra });
+  const show = (rows: unknown[], count = { matched: rows.length, unresolved: 0 }) => {
+    data["applicantSearch:state"] = { offered: true, ready: true };
+    data["applicantSearch:page"] = { rows, next: null, done: true, looked: rows.length, unresolved: 0, search: { ready: true } };
+    data["applicantSearch:count"] = { ...count, looked: rows.length, next: null, done: true, stages: { screening: rows.length }, standings: {}, search: { ready: true } };
+    data["applicantSearch:views"] = { screening: true, presets: [{ key: "all", name: "All", words: "", filter: { open: true }, sort: "newest", count: rows.length }], next: null, done: true, ready: null, saved: [], canShare: true, search: { ready: true } };
+  };
+  afterAll(() => {
+    data["applicantSearch:state"] = { offered: false, ready: false, built: 0 };
+  });
+
+  it("shows where each person stands and their points or range, and nothing like a score for a role without approved rules", () => {
+    search = "";
+    show([
+      found("a1", "Dana Reyes", { requirement: "met", standing: "needs_information", match: { low: 80, high: 100, complete: false, words: "" }, musts: [{ key: "days", label: "Works weekends", state: "met" }, { key: "area", label: "Works in East", state: "unknown" }] }),
+      found("a2", "Sam Lee", { requirement: "unmet", standing: "mismatch", match: { low: 79.6, high: 79.6, complete: true, words: "" }, musts: [{ key: "days", label: "Works weekends", state: "unmet" }] }),
+      found("a3", "Nia Cole"),
+    ]);
+    const page = html(<ApplicantsScreen />);
+    for (const words of ["Dana Reyes", "80% to 100%", "79.6%", "3 are open.", "Works in East"]) expect(page, words).toContain(words);
+    const nia = page.slice(page.lastIndexOf('data-testid="found-row"'));
+    expect(nia).toContain("Nia Cole");
+    expect(nia).not.toMatch(/\d%|Not screened|role match/);
+  });
+
+  it("says who can't be told, and names a part of a link it couldn't read instead of ignoring it", () => {
+    search = "days=Saturday,Sunday&daymatch=all&hours=600-900&jobs=3&stage=nonsense";
+    show([], { matched: 0, unresolved: 4 });
+    const page = html(<ApplicantsScreen />);
+    expect(page).toContain("4 more can’t be told");
+    expect(page.replace(/<[^>]+>/g, "")).toMatch(/who can work Sat and Sun, 10.*3.*and wants 3 or more/i);
+    expect(page).toContain("couldn’t be read (stage)");
+    search = "";
+  });
+
 });

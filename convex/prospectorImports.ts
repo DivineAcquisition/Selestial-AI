@@ -6,6 +6,7 @@
  *  - Committing the same file twice (the same key) is one import.
  *  - A row gains no consent from being on a list: whatever the list says about permission is not stored, and every
  *    business still goes through the fit checks, verification and the Owner's permission to write.
+ *    What it says about being left alone is kept to: a row marked unsubscribed or do-not-contact is skipped.
  *  - The company's customers, its open opportunities and its do-not-contact list are never imported as prospects.
  *  - A business listed twice (by its website or its name) is kept once. An address that another business already has,
  *    or that is on the company's suppression list for marketing email, is left off: the business is kept without it.
@@ -16,10 +17,12 @@ import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { aboutNumber } from "./lib/aboutNumber";
 import { entitledBuilders } from "./lib/builders";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { isOptOut } from "./lib/migration/rules";
 import { requireWorkspace } from "./lib/prospector/access";
 import { roleFromTitle, splitName } from "./lib/prospector/contacts";
 import { domainOf, knownRecords, nameKeyOf, WEBMAIL } from "./lib/prospector/fit";
@@ -45,6 +48,8 @@ const rowValidator = v.object({
   state: v.optional(v.string()),
   postalCode: v.optional(v.string()),
   employees: v.optional(v.string()),
+  /** The list's own "unsubscribed" or "do not contact" column. */
+  optedOut: v.optional(v.string()),
 });
 
 const clean = (value: string | undefined, max: number) => value?.replace(/\s+/g, " ").trim().slice(0, max) || undefined;
@@ -97,6 +102,10 @@ export const importRows = managerMutation({
         skipped.push({ row: number, reason: "No business name." });
         continue;
       }
+      if (isOptOut(row.optedOut)) {
+        skipped.push({ row: number, reason: "Your list says not to contact them." });
+        continue;
+      }
       const nameKey = nameKeyOf(name);
       const email = clean(row.email, 200)?.toLowerCase() ?? null;
       if (email && !EMAIL.test(email)) {
@@ -147,7 +156,7 @@ export const importRows = managerMutation({
       if (state) address.state = state;
       if (postalCode) address.postalCode = postalCode.slice(0, 10);
       if (Object.keys(address).length) address.country = "US";
-      const employees = Number((row.employees ?? "").replace(/[^0-9]/g, ""));
+      const employees = aboutNumber(row.employees) ?? 0;
       // The business is kept either way; only the address is left off it. An address another business here already
       // has (in this file or before) would be verified, charged and written to twice; one on the company's suppression
       // list for marketing email is never written to, so it isn't imported and no credits are spent verifying it.

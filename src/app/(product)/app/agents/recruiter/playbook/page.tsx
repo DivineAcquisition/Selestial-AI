@@ -1,6 +1,9 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 
-/** The Playbook is Recruiter's Playbook now (Recruiter's four tabs, November 23, 2026). Old links land there. */
+import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
+
+export const metadata: Metadata = { title: "Playbook · Recruiter" };
+
 export default function Page() {
-  redirect("/app/agents/recruiter/hiring-setup");
+  return <HiringSetupScreen />;
 }

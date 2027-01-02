@@ -65,7 +65,7 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
             <ul className="grid gap-1.5">
               {matches.map((tutorial) => (
                 <li key={tutorial.id}>
-                  <button type="button" onClick={() => tutorials?.open(tutorial.id, "help")} className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <button type="button" onClick={() => tutorials?.open(tutorial.id, "help")} className="flex w-full items-start gap-2.5 rounded-xl white-box p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
                     {tutorial.media ? <PlayCircle className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden /> : <BookOpen className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />}
                     <span className="grid gap-0.5">
                       <span className="text-sm font-medium text-strong">{tutorial.title}</span>

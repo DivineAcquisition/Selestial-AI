@@ -89,7 +89,7 @@ export function WeekBoard({ view, only, onOpenPerson }: { view: ReturnType<typeo
         </span>
       </div>
 
-      {rows.length === 0 ? <p className="rounded-[1.35rem] border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">Nobody active to show here.</p> : null}
+      {rows.length === 0 ? <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">Nobody active to show here.</p> : null}
 
       {rows.length > 0 ? (
         <>
@@ -121,7 +121,7 @@ function spoken(row: WeekRow, day: Day, at: number, timezone: string): string {
 function Board({ week, rows, day, cell, onDay, onCell, onOpenPerson }: { week: Week; rows: WeekRow[]; day: number; cell: { cleanerId: string; day: number } | null; onDay: (day: number) => void; onCell: (cell: { cleanerId: string; day: number }) => void; onOpenPerson: (cleanerId: string) => void }) {
   const { timezone } = useCompany();
   return (
-    <div className="hidden overflow-x-auto rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:block">
+    <div className="hidden overflow-x-auto rounded-3xl white-box p-4 @3xl/main:block">
       <table className="w-full table-fixed border-separate border-spacing-1.5 text-sm">
         <caption className="sr-only">Who is working, asked, free or away on each of seven days</caption>
         <colgroup>
@@ -204,7 +204,7 @@ function OneDay({ week, rows, day, onDay, onOpenPerson }: { week: Week; rows: We
         return (
           <section key={group.title} aria-label={group.title} className="grid gap-2">
             <h3 className="font-heading text-base font-semibold tracking-[-0.025em] text-strong">{group.title}</h3>
-            <ul className="divide-y divide-border rounded-[1.35rem] border border-border bg-card px-3.5">
+            <ul className="divide-y divide-border rounded-2xl white-box px-3.5">
               {people.map((row) => {
                 const answer = row.days[day];
                 const said = answer.clash ? answer.clash.reason : answer.state === "free" ? answer.open.map((span) => spanWords(span, timezone)).join(", ") : answer.state === "away" || answer.state === "off" ? WORDS[answer.state] : answer.visits.map((visit) => spanWords(visit, timezone)).join(", ");
@@ -241,7 +241,7 @@ function CellDetail({ row, at, day, onOpenPerson }: { row: WeekRow; at: number; 
   const { timezone } = useCompany();
   const openJob = useDetail();
   return (
-    <section aria-live="polite" aria-label={`${row.name}, ${weekday(at, timezone, "long")}`} className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.35rem] border border-brand-500/40 bg-card p-4 @3xl/main:flex">
+    <section aria-live="polite" aria-label={`${row.name}, ${weekday(at, timezone, "long")}`} className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl white-box border-brand-500/40 p-4 @3xl/main:flex">
       <Avatar name={row.name} initials={row.initials} photoUrl={row.photoUrl} />
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold text-strong">
@@ -282,7 +282,7 @@ function ClashHelp({ week, rows }: { week: Week; rows: WeekRow[] }) {
     .map((answer) => firstName(week.rows.find((row) => row.cleanerId === answer.cleanerId)?.name ?? ""));
   const { jobId } = first.clash;
   return (
-    <section aria-label="Dispatch" className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.35rem] border border-border bg-card p-4 shadow-(--elevation-xs) @3xl/main:flex">
+    <section aria-label="Dispatch" className="hidden flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl white-box p-4 @3xl/main:flex">
       <AgentAvatar agent="dispatch" className="size-11" />
       <div className="min-w-0 flex-1 basis-56">
         <p className="font-semibold text-strong">

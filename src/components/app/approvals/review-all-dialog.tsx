@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
+import { WHITE } from "@/components/app/glass";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { Badge } from "@/components/ui/badge";
@@ -180,7 +181,7 @@ export function ReviewAllView({
         {groups.length === 0 && handed.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : null}
         {handed.length > 0 ? (
           <section aria-label="Handed to you" className="grid gap-2">
-            <h3 className="text-xs font-semibold text-muted-foreground">Handed to you</h3>
+            <h3 className="text-sm font-semibold text-strong">Handed to you</h3>
             {handed.map((group) => (
               <GroupRow key={group.key} group={{ ...group, actionLabel: group.label }} now={now} timezone={timezone}>
                 <Button variant="outline" size="sm" onClick={() => onReviewGroup(group)}>
@@ -200,12 +201,12 @@ export function ReviewAllView({
         ) : null}
         {departments.map((department) => (
           <section key={department} aria-label={department} className="grid gap-2">
-            <h3 className="text-xs font-semibold text-muted-foreground">{department}</h3>
+            <h3 className="text-sm font-semibold text-strong">{department}</h3>
             {routine
               .filter((group) => group.department === department)
               .map((group) => (
-                <GroupRow key={group.key} group={group} now={now} timezone={timezone} selected={picked.has(group.key)} onSelect={(on) => setPicked((before) => toggled(before, group.key, on))}>
-                  <HoldButton label={`Hold to approve ${group.count}`} holdingLabel="Keep holding" onConfirm={() => void start([group], "approved")} />
+                <GroupRow key={group.key} group={group} now={now} timezone={timezone} grouped selected={picked.has(group.key)} onSelect={(on) => setPicked((before) => toggled(before, group.key, on))}>
+                  <HoldButton quiet label={`Hold to approve ${group.count}`} holdingLabel="Keep holding" onConfirm={() => void start([group], "approved")} />
                   <SkipGroup groups={[group]} onSkip={(reason) => start([group], "skipped", reason)} />
                 </GroupRow>
               ))}
@@ -213,7 +214,7 @@ export function ReviewAllView({
         ))}
         {oneByOne.length > 0 ? (
           <section aria-label="Review one by one" className="grid gap-2">
-            <h3 className="text-xs font-semibold text-muted-foreground">Review one by one</h3>
+            <h3 className="text-sm font-semibold text-strong">Review one by one</h3>
             {oneByOne.map((group) => (
               <GroupRow key={group.key} group={group} now={now} timezone={timezone} note={group.notYours ?? "Prices, money above the limit and hiring outcomes are read one at a time."}>
                 <Button variant="outline" size="sm" onClick={() => onReviewGroup(group)}>
@@ -262,20 +263,21 @@ function SkipGroup({ groups, onSkip }: { groups: QueueGroup[]; onSkip: (reason: 
   return <ReasonPicker label={`Skip ${count}`} question={`Why skip these ${count}? The same reason is recorded on each.`} reasons={groups[0]?.skipReasons ?? []} confirm={`Skip ${count}`} required={false} variant="ghost" onSubmit={onSkip} />;
 }
 
-function GroupRow({ group, now, timezone, selected, onSelect, note, children }: { group: Pick<QueueGroup, "key" | "department" | "actionLabel" | "count" | "earliestDeadline" | "overdue" | "samples">; now: number; timezone: string; selected?: boolean; onSelect?: (on: boolean) => void; note?: string; children: React.ReactNode }) {
+function GroupRow({ group, now, timezone, selected, onSelect, grouped, note, children }: { group: Pick<QueueGroup, "key" | "department" | "actionLabel" | "count" | "earliestDeadline" | "overdue" | "samples">; now: number; timezone: string; selected?: boolean; onSelect?: (on: boolean) => void; /** Under its department's heading, which has already said the name. */ grouped?: boolean; note?: string; children: React.ReactNode }) {
   const [more, setMore] = useState(false);
   const late = group.earliestDeadline <= now;
   return (
-    <div className={cn("grid gap-2 rounded-xl border bg-background px-3.5 py-3", selected ? "border-brand-500/60 bg-brand-500/[0.04]" : "border-border")}>
+    <div className={cn("grid gap-2 rounded-2xl px-4 py-3", WHITE)}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <span className="flex min-w-0 items-start gap-2.5">
           {onSelect ? <Checkbox checked={Boolean(selected)} onCheckedChange={onSelect} aria-label={`Select ${group.actionLabel}`} className="mt-0.5" /> : null}
           <span className="min-w-0">
             <span className="block text-sm font-medium text-strong">{group.actionLabel}</span>
-            <span className="block text-xs text-muted-foreground">
-              {group.department} · {late ? "Deadline passed" : `First deadline ${whenLabel(group.earliestDeadline, now, timezone)}`}
+            <span className="block text-sm text-muted-foreground">
+              {grouped ? null : `${group.department} · `}
+              {late ? "First deadline passed" : `First deadline ${whenLabel(group.earliestDeadline, now, timezone)}`}
             </span>
-            {note ? <span className="mt-0.5 block text-xs text-warning-foreground">{note}</span> : null}
+            {note ? <span className="mt-0.5 block text-sm text-muted-foreground">{note}</span> : null}
           </span>
         </span>
         <span className="flex items-center gap-1.5">

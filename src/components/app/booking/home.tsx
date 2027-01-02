@@ -12,20 +12,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
+import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/ui/fields/confirm";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { copiedLabel, copyText } from "@/lib/app/clipboard";
 import { openInNewTab } from "@/lib/app/new-tab";
 import { EmptyState } from "@/components/app/agentic";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
-import { ClipboardList, Settings2 } from "@/components/icons";
+import { ArchiveIcon, ClipboardList, Settings2 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { EXPERIENCE_KINDS, KIND_LABELS, type ExperienceKind } from "../../../../convex/lib/booking/definition";
 import { BookingRules } from "./rules";
 import { StepPhone } from "./step-phone";
@@ -52,8 +54,10 @@ export function BookingFormsHome() {
   const panel = params.get("panel");
   // Open by itself while a paid booking needs a person, until someone closes it.
   const [sessions, setSessions] = useState<boolean | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const canDraft = role === "owner" || role === "manager";
 
+  const archived = overview?.archived ?? [];
   const experiences = overview?.experiences ?? [];
   const live = experiences.filter((x) => x.status === "published").length;
   const booked = experiences.reduce((sum, x) => sum + x.confirmed, 0);
@@ -100,7 +104,7 @@ export function BookingFormsHome() {
               .
             </Notice>
           ) : null}
-          {!overview.plan ? <Notice tone="warning" title="Publishing needs an active plan">Booking pages come with your Selestial plan. Choose a plan in Settings to publish.</Notice> : null}
+          {!overview.plan ? <Notice tone="warning" title="Publishing needs an active plan">Booking forms come with your Selestial plan. Choose a plan in Settings to publish.</Notice> : null}
           {experiences.length === 0 ? (
             <EmptyState title="No booking forms yet" action={canDraft ? <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}><Plus aria-hidden /> Create your first</button> : undefined} detail="Start from a residential booking, a commercial walkthrough request, a short-term rental turnover, recurring enrollment or a campaign page. Each starts from the services you have published." />
           ) : (
@@ -113,8 +117,11 @@ export function BookingFormsHome() {
           <Doors label="More for booking forms" className="@2xl/main:grid-cols-2">
             <Door icon={ClipboardList} title="Recent bookings" detail="From your forms, and where each stands" flag={overview.needsAttention > 0 ? `${overview.needsAttention} need a person` : null} onPress={() => setSessions(!showSessions)} expanded={showSessions} current={showSessions} />
             <Door icon={Settings2} title="Booking rules" detail="For every form: address, times, deposits, agreements" href={panel === "rules" ? ROOT : `${ROOT}?panel=rules`} current={panel === "rules"} />
+            {archived.length ? <Door icon={ArchiveIcon} title="Archived forms" detail={`${archived.length} taken out of this list, and restorable`} onPress={() => setShowArchived(!showArchived)} expanded={showArchived} current={showArchived} /> : null}
           </Doors>
           {showSessions ? <Sessions /> : null}
+          {showArchived && archived.length ? <ArchivedForms rows={archived} /> : null}
+          <WaitlistCard />
         </>
       )}
       <NewExperience open={creating} onClose={() => setCreating(false)} />
@@ -122,11 +129,14 @@ export function BookingFormsHome() {
   );
 }
 
-type Experience = FunctionReturnType<typeof api.bookingExperiences.overview>["experiences"][number];
+type Overview = FunctionReturnType<typeof api.bookingExperiences.overview>;
+type Experience = Overview["experiences"][number];
 
 function ExperienceCard({ x, company, canDraft }: { x: Experience; company: string; canDraft: boolean }) {
   const { companyId } = useCompany();
   const duplicate = useMutation(api.bookingExperiences.duplicate);
+  const archive = useMutation(api.bookingExperiences.archive);
+  const { ask, element: confirmDialog } = useConfirm();
   const copying = useRun();
   const router = useRouter();
   const status = STATUS[x.status] ?? STATUS.draft;
@@ -148,9 +158,27 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
           },
         ]
       : []),
+    // A form customers have used is archived from its Publish dialog, by the Owner.
+    ...(canDraft && x.status === "draft"
+      ? [
+          {
+            label: "Remove draft",
+            danger: true,
+            onSelect: () =>
+              void ask({
+                title: `Remove “${x.name}”?`,
+                body: "It leaves this list and moves to Archived forms, where you can restore it. It was never published, so no customer is affected.",
+                confirmLabel: "Remove draft",
+                cancelLabel: "Keep it",
+                tone: "danger",
+                action: () => archive({ companyId, experienceId: x.id, archived: true }),
+              }),
+          },
+        ]
+      : []),
   ];
   return (
-    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-border bg-card shadow-(--elevation-xs) transition-shadow hover:shadow-[0_18px_32px_-22px_rgb(43_24_102/.6)] motion-reduce:transition-none">
+    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-3xl white-box transition-shadow hover:shadow-[0_18px_32px_-22px_rgb(43_24_102/.6)] motion-reduce:transition-none">
       <div className="flex h-60 justify-center overflow-hidden pt-7" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${x.brandColor} 16%, white), color-mix(in srgb, ${x.brandColor} 42%, white))` }}>
         <StepPhone step="location" title={x.first?.title ?? x.name} subtitle={x.first?.subtitle} button={x.first?.button} company={company} color={x.brandColor} width={208} />
       </div>
@@ -195,7 +223,78 @@ function ExperienceCard({ x, company, canDraft }: { x: Experience; company: stri
         </div>
         {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
       </div>
+      {confirmDialog}
     </li>
+  );
+}
+
+/** Forms taken out of the list. A draft is anyone's who can draft; one that was published is the Owner's to bring back. */
+/** People who asked to hear when their ZIP code is served, by ZIP code. Nothing is sent from here: it shows where to grow. */
+function WaitlistCard() {
+  const { companyId, role } = useCompany();
+  const waiting = useQuery(api.bookingExperiences.waitlist, { companyId });
+  const leave = useMutation(api.bookingExperiences.leaveWaitlist);
+  const { busy, error, run } = useRun();
+  if (!waiting?.total) return null;
+  return (
+    <section className="rounded-2xl white-box p-4">
+      <h2 className="font-heading text-base tracking-tight text-strong">Waitlist outside your area</h2>
+      <p className="text-sm text-muted-foreground">
+        {waiting.total} {waiting.total === 1 ? "person" : "people"} asked to hear if you serve their ZIP code: {waiting.areas.slice(0, 6).map((a) => `${a.postalCode} (${a.count})`).join(", ")}
+        {waiting.areas.length > 6 ? ` and ${waiting.areas.length - 6} more` : ""}. They aren&apos;t customers, and this isn&apos;t permission for marketing.
+      </p>
+      <FormError message={error} />
+      {waiting.people.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-medium text-brand-300">See their addresses</summary>
+          <ul className="mt-2 divide-y divide-border">
+            {waiting.people.map((person) => (
+              <li key={person.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate text-strong">{person.email}</span>
+                  <span className="text-muted-foreground">{person.postalCode}</span>
+                </span>
+                {role === "owner" || role === "manager" ? (
+                  <button type="button" disabled={busy} onClick={() => void run(() => leave({ companyId, id: person.id }))} className={buttonVariants({ variant: "ghost", size: "xs" })}>
+                    Remove
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+function ArchivedForms({ rows }: { rows: Overview["archived"] }) {
+  const { companyId, role } = useCompany();
+  const archive = useMutation(api.bookingExperiences.archive);
+  const { busy, error, run } = useRun();
+  return (
+    <section className="rounded-2xl white-box p-4">
+      <h2 className="font-heading text-base tracking-tight text-strong">Archived forms</h2>
+      <p className="text-sm text-muted-foreground">Customers can&apos;t open these. A restored form comes back unpublished.</p>
+      <FormError message={error} />
+      <ul className="mt-3 divide-y divide-border">
+        {rows.map((row) => (
+          <li key={row.id} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-strong">{row.name}</span>
+              <span className="block text-sm text-muted-foreground">
+                {row.kindLabel} · {row.everPublished ? "was published" : "draft"} · archived {new Date(row.archivedAt).toLocaleDateString([], { month: "short", day: "numeric" })}
+              </span>
+            </span>
+            {role === "owner" || (role === "manager" && !row.everPublished) ? (
+              <button type="button" disabled={busy} onClick={() => void run(() => archive({ companyId, experienceId: row.id, archived: false }))} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Restore<span className="sr-only"> {row.name}</span>
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -218,7 +317,7 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
                 router.push(`${ROOT}/${id}`);
               })
             }
-            className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-brand-500/50 hover:bg-brand-500/[0.04] disabled:opacity-60"
+            className="flex items-start gap-3 rounded-xl white-box p-3 text-left transition-colors hover:border-brand-500/50 hover:bg-brand-500/[0.04] disabled:opacity-60"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-500/10 text-brand-300">{KIND_ICONS[kind]}</span>
             <span>
@@ -233,19 +332,64 @@ function NewExperience({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
+type Confirming = { id: Id<"bookingSessions">; name: string; asked: string; date: string; minute: number; /** The second of two visits sold together. */ followUp?: { date: string; minute: number } };
+const clockValue = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Settles the time of a booking that is already paid: the one the customer asked for, or another they agreed to. */
+function ConfirmTime({ row, onDone }: { row: Confirming; onDone: () => void }) {
+  const { companyId } = useCompany();
+  const confirm = useMutation(api.bookingExperiences.confirmTime);
+  const { busy, error, run } = useRun();
+  const [date, setDate] = useState(row.date);
+  const [time, setTime] = useState(clockValue(row.minute));
+  const [secondDate, setSecondDate] = useState(row.followUp?.date ?? "");
+  const [secondTime, setSecondTime] = useState(row.followUp ? clockValue(row.followUp.minute) : "");
+  const moved = date !== row.date || time !== clockValue(row.minute) || (row.followUp !== undefined && (secondDate !== row.followUp.date || secondTime !== clockValue(row.followUp.minute)));
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const [hours, minutes] = time.split(":").map(Number);
+        void run(async () => {
+          const [secondHours, secondMinutes] = secondTime.split(":").map(Number);
+          await confirm({ companyId, sessionId: row.id, date, minute: hours! * 60 + minutes!, ...(row.followUp ? { followUp: { date: secondDate, minute: secondHours! * 60 + secondMinutes! } } : {}) });
+          onDone();
+        });
+      }}
+    >
+      <p className="text-sm text-muted-foreground">{row.name} asked for {row.asked} and already paid, but that time couldn&apos;t be kept. This makes the visit, sends them the confirmation, and passes it to Dispatch to find a cleaner.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={row.followUp ? "First visit" : "Date"}><TextInput type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label="Start time" hint="On your company's clock."><TextInput type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></Field>
+        {row.followUp ? (
+          <>
+            <Field label="Second visit"><TextInput type="date" required value={secondDate} onChange={(event) => setSecondDate(event.target.value)} /></Field>
+            <Field label="Start time" hint="Both visits are made together."><TextInput type="time" required value={secondTime} onChange={(event) => setSecondTime(event.target.value)} /></Field>
+          </>
+        ) : null}
+      </div>
+      {moved ? <Notice tone="warning" title="Agree this with the customer first">It isn&apos;t the time they asked for.</Notice> : null}
+      <FormError message={error} />
+      <button type="submit" disabled={busy || !date || !time} className={buttonVariants({ size: "sm" })}>{busy ? "Confirming…" : "Confirm time"}</button>
+    </form>
+  );
+}
+
 function Sessions() {
   const { companyId, role } = useCompany();
   const rows = useQuery(api.bookingExperiences.sessions, { companyId });
   const recover = useMutation(api.bookingExperiences.sendRecovery);
   const revoke = useMutation(api.bookingExperiences.revokeLink);
   const [showTests, setShowTests] = useState(false);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { error, run } = useRun();
   const canAct = role === "owner" || role === "manager";
   if (rows === undefined) return <div className="h-40 animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />;
   const shown = rows.filter((r) => r.test === showTests);
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
+    <section className="rounded-2xl white-box p-4">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-heading text-base tracking-tight text-strong">Recent bookings</h2>
@@ -257,6 +401,9 @@ function Sessions() {
       </header>
       {notice ? <Notice tone="info" title={notice} className="mb-3">{" "}</Notice> : null}
       <FormError message={error} />
+      <Modal open={confirming !== null} onClose={() => setConfirming(null)} title="Confirm the time">
+        {confirming ? <ConfirmTime key={confirming.id} row={confirming} onDone={() => { setConfirming(null); setNotice("The time is confirmed and the visit is made."); }} /> : null}
+      </Modal>
       {shown.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No {showTests ? "test " : ""}bookings yet.</p>
       ) : (
@@ -264,7 +411,7 @@ function Sessions() {
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Customer</th>
+                <th className="py-2 pr-3 font-medium">Client</th>
                 <th className="py-2 pr-3 font-medium">Where it stands</th>
                 <th className="py-2 pr-3 font-medium">Time</th>
                 <th className="py-2 pr-3 font-medium">Payment</th>
@@ -280,18 +427,23 @@ function Sessions() {
                     {r.totalCents ? <span className="text-xs text-muted-foreground">${(r.totalCents / 100).toFixed(2)}</span> : null}
                   </td>
                   <td className="py-2 pr-3">
-                    <span className={cn("inline-flex items-center gap-1 text-strong", r.status === "needs_attention" && "text-warning-foreground")}>
-                      {r.status === "needs_attention" ? <Warning aria-hidden className="size-4" /> : null}
-                      {SESSION_WORDS[r.status] ?? r.status}
+                    <span className={cn("inline-flex items-center gap-1 text-strong", (r.status === "needs_attention" || r.confirmTime) && "text-warning-foreground")}>
+                      {r.status === "needs_attention" || r.confirmTime ? <Warning aria-hidden className="size-4" /> : null}
+                      {r.status === "active" && r.states.payment === "succeeded" ? "Payment received, details needed" : r.status === "active" && r.states.payment === "processing" ? "Payment processing" : r.confirmTime ? "Paid. Needs a time" : (SESSION_WORDS[r.status] ?? r.status)}
                     </span>
                     {r.status === "active" ? <span className="block text-xs text-muted-foreground">Reached {STEP_WORDS[r.step] ?? r.step}</span> : null}
                     {r.blockers.length && r.status !== "confirmed" ? <span className="block max-w-[260px] text-xs text-muted-foreground">{r.blockers[0]}</span> : null}
                   </td>
-                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
+                  <td className="py-2 pr-3 text-muted-foreground">{r.when ?? "—"}{r.pair ? <span className="block">{r.pair.when ? `Then ${r.pair.when}` : "Second visit not chosen"}</span> : null}<span className="block text-xs">{r.states.capacity === "held" ? "Held" : r.states.capacity === "committed" ? "Reserved" : r.states.capacity === "requested" ? "Preferred only" : r.states.capacity === "expired" ? "Hold ended" : ""}</span></td>
                   <td className="py-2 pr-3 text-muted-foreground">{{ not_required: "None now", pending: "Not started", started: "Started", processing: "Processing", succeeded: "Received", failed: "Didn't go through", simulated: "Simulated" }[r.states.payment] ?? r.states.payment}</td>
                   <td className="py-2 pr-3 text-muted-foreground">{r.campaign ? `${r.source ?? ""} · ${r.campaign}` : (r.source ?? "Direct")}</td>
                   <td className="py-2 text-right">
                     <span className="flex flex-wrap justify-end gap-1">
+                      {canAct && r.confirmTime ? (
+                        <button type="button" onClick={() => setConfirming({ id: r.id, name: r.name ?? "this customer", asked: [r.when, r.pair?.when].filter(Boolean).join(" and "), ...r.confirmTime! })} className={buttonVariants({ size: "xs" })}>
+                          Confirm time
+                        </button>
+                      ) : null}
                       {r.jobId ? (
                         <Link href={`/app/agents/dispatch/dispatch-board?open=${r.jobId}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
                           Visit

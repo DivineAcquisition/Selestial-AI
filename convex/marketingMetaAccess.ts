@@ -33,6 +33,7 @@ import { grantAssetValidator } from "./lib/marketing/schema";
 import { hashToken, randomToken, seal, secretsConfigured } from "./lib/recruiter/secrets";
 import { isManager, isOwner } from "./lib/roles";
 import { afterMeta } from "./marketingMeta";
+import { noticeInApp } from "./lib/activation/notices";
 import { systemPause } from "./marketingExecution";
 
 const { companyQuery, ownerMutation } = entitledBuilders({ agent: "marketing" });
@@ -49,7 +50,7 @@ const siteNow = () => process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ??
 
 /** Whether this deployment can offer a capability now, and what is missing when it can't. In words for the Owner; never a setting's value. */
 export function offeredHere(capability: GrantCapability): { ok: true } | { ok: false; why: string } {
-  if (!metaApp() || !metaRedirectUri()) return { ok: false, why: "Selestial's Meta app isn't set up on this deployment yet." };
+  if (!metaApp() || !metaRedirectUri()) return { ok: false, why: "Selestial's Meta app isn't set up yet." };
   if (!switchedOnHere(capability)) return { ok: false, why: capability === "ads" ? "Selestial doesn't run Meta campaigns yet. Set them up yourself from the campaign's launch package." : capability === "leads" ? "Automatic lead delivery isn't switched on yet. Import the leads file from Meta until it is." : "Conversion feedback isn't switched on yet." };
   if (capability === "leads" && !process.env[WEBHOOK_TOKEN]?.trim()) return { ok: false, why: "Automatic lead delivery isn't finished on Selestial's side yet. Import the leads file from Meta until it is." };
   return { ok: true };
@@ -67,7 +68,7 @@ export const startConnect = ownerMutation({
     if (!offered.ok) throw userError(offered.why);
     const app = metaApp();
     const redirectUri = metaRedirectUri();
-    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available on this deployment yet.");
+    if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available yet.");
     const state = await randomToken();
     const now = Date.now();
     const origin = returnOrigin(args.returnTo);
@@ -279,7 +280,11 @@ export async function noteGrant(ctx: MutationCtx, grantId: Id<"marketingMetaGran
 export const note = internalMutation({
   args: { grantId: v.id("marketingMetaGrants"), problem: v.union(v.string(), v.null()), lost: v.boolean() },
   handler: async (ctx, args) => {
+    const before = await ctx.db.get(args.grantId);
     await noteGrant(ctx, args.grantId, args.problem === null ? { ok: true } : { ok: false, lost: args.lost, problem: args.problem });
+    // Ads that are on can't be seen or paused from here any more: the Owner hears it once, with the way in.
+    const on = args.lost && args.problem !== null && before?.capability === "ads" && before.status === "connected" ? await runningManaged(ctx, before.companyId) : [];
+    if (on.length) await noticeInApp(ctx, { companyId: before!.companyId, kind: "needs_connection", agent: "marketing", headline: "Connect Meta again", summary: `Selestial lost access to your Meta ad account. ${on.length} ad${on.length === 1 ? "" : "s"} may still be showing and spending. Connect again, or pause ${on.length === 1 ? "it" : "them"} in Ads Manager.`, target: { table: "companies", id: before!.companyId, label: "Open Ad accounts", href: "/app/agents/marketing/results?view=connections" }, key: `meta-ads-lost:${args.grantId}:${before!.updatedAt}` });
     return null;
   },
 });
@@ -354,7 +359,7 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
       asset: reporting?.accountId ? { name: account?.name || "Ad account", id: partialId(reporting.accountId) } : null,
       checkedAt: max(reporting?.syncedAt, reporting?.lastReadAt),
       dataAt: max(reporting?.syncedAt, reporting?.lastReadAt),
-      blocker: reportingState === "unavailable" ? "Selestial's Meta app isn't set up on this deployment. Enter results by hand or import a file." : reportingState === "active" || reportingState === "configured" ? null : (reporting?.problem ?? reporting?.syncProblem ?? (reportingState === "awaiting_test" ? "The first read is still running." : reportingState === "delayed" ? "The last two reads didn't finish. What you see is the last good one." : null)),
+      blocker: reportingState === "unavailable" ? "Selestial's Meta app isn't set up yet. Enter results by hand or import a file." : reportingState === "active" || reportingState === "configured" ? null : (reporting?.problem ?? reporting?.syncProblem ?? (reportingState === "awaiting_test" ? "The first read is still running." : reportingState === "delayed" ? "The last two reads didn't finish. What you see is the last good one." : null)),
       next: reportingState === "configured" || reportingState === "disconnected" ? { label: "Connect an ad account", action: "connect" } : reportingState === "revoked" ? { label: "Reconnect", action: "reconnect" } : reportingState === "active" ? { label: "Open campaigns", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" } : { label: "Read now", action: "open", href: RESULTS },
       person: reporting?.metaUser?.name ?? null,
       simulated: pretend,
@@ -402,8 +407,8 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
     asset: page ? { name: new URL(page).pathname, id: null } : null,
     checkedAt: null,
     dataAt: lastVisit,
-    blocker: !page ? "You have no published booking page yet." : !followed.length ? "No campaign that goes to your booking page is followed yet." : lastVisit === null ? "Nobody has arrived through a tracked link yet. Open the link once yourself to check it." : null,
-    next: !page ? { label: "Publish a booking page", action: "open", href: "/app/agents/sales/booking-forms" } : { label: followed.length ? "Get the tracked link" : "Choose a campaign", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" },
+    blocker: !page ? "You have no published booking form yet." : !followed.length ? "No campaign that goes to your booking page is followed yet." : lastVisit === null ? "Nobody has arrived through a tracked link yet. Open the link once yourself to check it." : null,
+    next: !page ? { label: "Publish a booking form", action: "open", href: "/app/agents/sales/booking-forms" } : { label: followed.length ? "Get the tracked link" : "Choose a campaign", action: "open", href: "/app/agents/marketing/results?view=campaigns-meta" },
     person: null,
     simulated: false,
   });
@@ -459,7 +464,7 @@ export async function capabilityViews(ctx: QueryCtx | MutationCtx, company: Doc<
     asset: organicPage ? { name: organicPage.name, id: partialId(organicPage.id) } : null,
     checkedAt: posted,
     dataAt: posted,
-    blocker: organicState === "unavailable" ? "Selestial's Meta app isn't set up on this deployment." : (organic?.status === "connected" || organic?.status === "needs_attention" ? (organic.problem ?? null) : null),
+    blocker: organicState === "unavailable" ? "Selestial's Meta app isn't set up yet." : (organic?.status === "connected" || organic?.status === "needs_attention" ? (organic.problem ?? null) : null),
     next: { label: organicPage ? "Open posts" : "Connect in Creative Studio", action: "open", href: "/app/agents/marketing/content-creative?view=publishing" },
     person: organicPage ? (organic?.metaUser?.name ?? null) : null,
     simulated: false,

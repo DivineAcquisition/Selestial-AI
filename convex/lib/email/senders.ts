@@ -8,6 +8,7 @@
  *   COMPANY_EMAIL_FROM    mail sent for a company, via Selestial e.g. messages@mail.selestial.io
  *   EMAIL_FROM            the original sender; the fallback for both
  *   RECRUITER_EMAIL_FROM  the hiring sender; a fallback for company mail
+ *   RELEASE_EMAIL_FROM    Selestial's product news, opt-in only   e.g. Selestial <news@updates.selestial.io>. No fallback.
  *   PLATFORM_REPLY_TO     where replies to Selestial's notices go; support@selestial.io when it isn't set
  *   MANAGED_EMAIL_DOMAIN  the domain of each company's own managed address, e.g. mail.selestial.io
  *
@@ -45,18 +46,20 @@ const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock" || isPresente
 /** Nothing really leaves this deployment (tests, the presenter demo): its senders are the mock ones. */
 export const mockSending = mock;
 
+/** Every address Selestial itself is set up to send from. One of these is never a company's own. */
+export function ownAddresses(): string[] {
+  const names = ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM", "GROWTH_EMAIL_FROM", "DEMO_FOUNDER_EMAIL_FROM", "RELEASE_EMAIL_FROM"];
+  const set = names.map((name) => addressOf(env(name))).filter((address): address is string => address !== null);
+  return [...new Set([...set, ...(mock() ? [MOCK_ADDRESS] : [])])];
+}
+
 /** The domains this deployment sends from: the domains of its own configured sender addresses. */
 export function verifiedDomains(): string[] {
-  const domains = new Set<string>();
-  for (const name of ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM", "GROWTH_EMAIL_FROM", "DEMO_FOUNDER_EMAIL_FROM"]) {
-    const address = addressOf(env(name));
-    if (address) domains.add(domainOf(address));
-  }
+  const domains = new Set<string>(ownAddresses().map(domainOf));
   // The domain each company's own managed address is on (convex/lib/email/managed.ts). Set only to a domain
   // verified for sending with the email provider.
   const managed = env("MANAGED_EMAIL_DOMAIN")?.toLowerCase();
   if (managed && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(managed)) domains.add(managed);
-  if (mock()) domains.add(domainOf(MOCK_ADDRESS));
   return [...domains];
 }
 
@@ -81,11 +84,21 @@ export type Sender = { ok: true; from: string; replyTo?: string } | { ok: false;
 const NOT_SET = "Selestial's sending address for this kind of email isn't set up yet, so it's waiting.";
 
 /** Selestial writing to the people who use it. Always from an address with somewhere for a reply to go. */
-export function platformSender(): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
+export function platformSender(name = "Selestial"): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
   const address = addressOf(env("NOTIFY_EMAIL_FROM")) ?? addressOf(env("EMAIL_FROM")) ?? (mock() ? MOCK_ADDRESS : null);
   if (!address) return { ok: false, words: NOT_SET };
   // Nobody reads the notice address itself. A reply goes to people, at the address every footer gives: that is better for
   // the person writing, and mail providers trust a sender that can be answered.
+  return { ok: true, from: header(name, address), replyTo: addressOf(env("PLATFORM_REPLY_TO")) ?? PLATFORM.supportEmail };
+}
+
+/**
+ * Selestial's product news (lib/releases). Its own address or none: news never borrows the address notices go from, a
+ * person's own, or a company's, so what people think of news can't touch the mail they need.
+ */
+export function newsSender(): (Extract<Sender, { ok: true }> & { replyTo: string }) | Extract<Sender, { ok: false }> {
+  const address = addressOf(env("RELEASE_EMAIL_FROM")) ?? (mock() ? MOCK_ADDRESS : null);
+  if (!address) return { ok: false, words: "Product news has no sending address yet (RELEASE_EMAIL_FROM), and it never goes from another one." };
   return { ok: true, from: header("Selestial", address), replyTo: addressOf(env("PLATFORM_REPLY_TO")) ?? PLATFORM.supportEmail };
 }
 

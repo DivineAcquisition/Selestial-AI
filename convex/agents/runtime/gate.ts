@@ -3,7 +3,9 @@
  * execution, and nothing else in the runtime can execute a tool. In order:
  *
  *   1. Lane: the tool belongs to this run's agent (or is a shared internal tool).
- *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent.
+ *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent, shared work called off.
+ *   2b. Ceiling: a run answering another agent's question only looks things up and replies, and what the person said not
+ *      to do ("don't contact them, don't book") is refused, whatever tool it is tried with (collab/restrictions.ts).
  *   3. Input: checked against the tool's own schema, whatever the model was told, with each record id on its own.
  *   4. Once: a call already carried out under the same idempotency key answers with its first result.
  *   5. Authority: the owner's level for the tool's catalog action (lib/authority.ts): person-only, unknown,
@@ -22,8 +24,12 @@ import { requestApproval } from "../../lib/approvalQueue";
 import { authorityFor } from "../../lib/authority";
 import { grantFor } from "../../lib/controls/grants";
 import { check, InputError } from "../../lib/chat/fields";
+import { fitJson, roomFor } from "../../lib/chat/fit";
+import { innerCall } from "./stepWords";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
+import { aboveCeiling, collabStop } from "../collab/guard";
+import { collaborationOff, collaborationOn } from "../collab/settings";
 import { bareIds } from "../tools/common";
 import { redact, redactText } from "./redact";
 import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
@@ -32,7 +38,7 @@ import type { Agent } from "../../lib/statuses";
 import { personStopReason } from "./person";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
-import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
+import { authorizesFor, MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
 /** How long a proposal waits for a decision. Urgent ones are for work happening soon. */
@@ -99,8 +105,8 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
   });
 }
 
-function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[]): CallAnswer {
-  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
+function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[], room?: number): CallAnswer {
+  return { content: fitJson(body, room), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
 }
 
 
@@ -242,7 +248,7 @@ async function lenderStop(ctx: MutationCtx, company: Doc<"companies">, owner: Ag
 }
 
 /** Why a tool can't be used for this run now: the stops for the run's agent, the person, the objective and the tool's owner. */
-export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, tool: Pick<AgentTool, "agent">): Promise<string | null> {
+export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, tool: Pick<AgentTool, "agent">, options: { decided?: boolean } = {}): Promise<string | null> {
   const owner = ownerOf(run, tool);
   return (
     (await stopReason(ctx, company, run.agent, forPerson(run))) ??
@@ -250,7 +256,8 @@ export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: 
     // taking events on its own is no denial: that is the rollout default, not the Owner's choice.)
     (owner !== run.agent ? await lenderStop(ctx, company, owner) : null) ??
     (await personStopReason(ctx, run, owner === run.agent ? [run.agent] : [run.agent, owner])) ??
-    (await objectiveStopReason(ctx, run))
+    (await objectiveStopReason(ctx, run)) ??
+    ((await collabStop(ctx, run, options))?.words ?? null)
   );
 }
 
@@ -292,6 +299,13 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     return answer({ status: "blocked", why: stop }, true);
   }
 
+  // 2b. The run's ceiling, for the tool that would really run: its own, a borrowed one or an app action alike.
+  const ceiling = await aboveCeiling(ctx, run, tool, rawInput);
+  if (ceiling) {
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "refused", why: ceiling, input: rawInput });
+    return answer({ status: "refused", why: ceiling }, true);
+  }
+
   // 3. Input.
   let input: Record<string, unknown>;
   try {
@@ -318,6 +332,11 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     .first();
   if (earlier && earlier.decision !== "invalid") return answer({ status: "already_done", decision: earlier.decision, result: earlier.output ?? null });
 
+  if (tool.together && !(await collaborationOn(ctx, run.companyId))) {
+    const why = (await collaborationOff(ctx, run.companyId)) ?? "This isn't on.";
+    await logStep(ctx, run, { ...base, decision: "blocked", why, input });
+    return answer({ status: "blocked", why }, true);
+  }
   if (tool.available && !(await tool.available(ctx, company))) {
     await logStep(ctx, run, { ...base, decision: "blocked", why: "What this tool needs is not connected.", input });
     return answer({ status: "blocked", why: "What this tool needs is not connected or not switched on." }, true);
@@ -328,7 +347,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   if (tool.risk === "read") {
     const done = await tool.execute(tctx, input);
     await logStep(ctx, run, { ...base, decision: "read", input, output: outputOf(done), ...(done.ok ? { display: done.display } : {}) });
-    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images) : answer({ status: "not_found", why: done.why }, true);
+    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images, roomFor(innerCall(tool.name, input).name)) : answer({ status: "not_found", why: done.why }, true);
   }
 
   // 4b. A run started under a contract (a handoff) takes only the actions the contract lists. Internal writes that
@@ -404,13 +423,13 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   }
   if (level === "propose" || hold) {
     const why = hold ?? "The owner asked to approve this first.";
-    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), bindsTo: review.bindsTo, amountCents: review.amountCents, recipientKey: recipientKey(review.recipient) });
+    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(review.frozen ?? input), bindsTo: review.bindsTo, amountCents: review.amountCents, recipientKey: recipientKey(review.recipient) });
     const approvalId = await requestApproval(ctx, {
       companyId: run.companyId,
       action: tool.action!,
       summary: review.summary.slice(0, 1000),
       reason: `${why} ${lastReasoning(run)}`.trim().slice(0, 2000),
-      authorizes: `Exactly this, once: ${review.summary}`.slice(0, 2000),
+      authorizes: authorizesFor(review),
       ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
       decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
       proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}), ...(review.ownerOnly || tool.risk === "money" ? { ownerOnly: true } : {}) },

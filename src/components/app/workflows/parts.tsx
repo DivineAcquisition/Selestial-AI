@@ -199,7 +199,7 @@ export function RunningControls({ agent, liveRevision, paused, inFlight, enabled
   const stop = () => void ask({ title: "Stop and end active work?", body: `${some ? `${some} would end now and won't start again. What still needs doing comes to you. ` : "Nothing is under way now. "}${playbook} What was already sent can't be taken back.`, confirmLabel: some ? "Stop and end active work" : "Stop it", cancelLabel: "Keep it", tone: "danger", action: async () => onStop() });
   const remove = () => void ask({ title: "Delete this workflow?", body: `${playbook} Work already started finishes on its revision. Every revision stays in the history, so you can restore one later.`, confirmLabel: "Delete workflow", cancelLabel: "Keep it", tone: "danger", action: async () => onDelete() });
   return (
-    <section aria-label="Running" className="grid gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+    <section aria-label="Running" className="grid gap-2 rounded-xl white-box px-4 py-3 text-sm">
       <p role="status" className="text-strong">
         {paused ? stateWords(agent, paused, timezone) : `Revision ${liveRevision} ${enabled ? "is running" : "is published"}.`}
       </p>

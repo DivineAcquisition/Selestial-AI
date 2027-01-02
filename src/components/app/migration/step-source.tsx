@@ -84,7 +84,7 @@ export function SourceStep() {
                 {card.verifiedFrom ? (
                   <Badge variant="success">
                     <ShieldCheck className="size-3" aria-hidden />
-                    Steps checked {reviewedOn(card.verifiedFrom.checkedOn)}
+                    Steps checked
                   </Badge>
                 ) : card.reviewed ? (
                   <Badge variant="secondary">General steps</Badge>
@@ -193,7 +193,7 @@ function DatasetGuide({ source, dataset }: { source: Source; dataset: Dataset })
   const exportWords =
     guide.status === "verified" ? `Yes, documented by ${card.name}` : guide.status === "none" ? `${card.name} documents no export for this` : source === "other" ? "Usually, as CSV" : "Steps awaiting verification";
   return (
-    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+    <li className="grid gap-3 rounded-2xl white-box p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold text-strong">{info.label}</p>
         <Badge variant={LEVEL_VARIANT[info.level]}>{IMPORT_LABEL[info.level]}</Badge>
@@ -220,7 +220,7 @@ function DatasetGuide({ source, dataset }: { source: Source; dataset: Dataset })
       ) : (
         <>
           {guide.generic && source !== "other" ? (
-            <p className="flex gap-1.5 rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+            <p className="flex gap-1.5 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
                 <span className="font-medium">Steps awaiting verification.</span> {guide.note ?? `Selestial hasn't confirmed ${card.name}'s menus for this yet.`} These are the general steps.

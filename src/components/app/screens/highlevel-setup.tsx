@@ -8,6 +8,7 @@ import { useState } from "react";
 import { canManage, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { formatPhone } from "@/components/app/texting/context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,7 +59,7 @@ const CAPABILITY: Record<Capability, { label: string; variant: "success" | "warn
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[2rem_1fr] gap-3">
-      <span aria-hidden className={done ? "grid size-8 place-items-center rounded-full bg-brand-500 text-sm font-semibold text-white" : "grid size-8 place-items-center rounded-full border border-brand-500/40 bg-brand-50 text-sm font-semibold text-brand-700"}>
+      <span aria-hidden className={done ? "grid size-8 place-items-center rounded-full bg-brand-500 text-sm font-semibold text-white" : "grid size-8 place-items-center rounded-full border border-brand-500/40 bg-brand-950 text-sm font-semibold text-brand-300"}>
         {done ? "✓" : n}
       </span>
       <div className="min-w-0">
@@ -72,7 +73,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
   );
 }
 
-/** Settings › Integrations › HighLevel: connect, confirm the sub-account, choose, review and turn on. Only the Owner changes it. */
+/** Settings › Connected apps › HighLevel: connect, confirm the sub-account, choose, review and turn on. Only the Owner changes it. */
 export function HighLevelSetupScreen() {
   const { companyId, role } = useCompany();
   const view = useQuery(api.highlevel.overview, { companyId });
@@ -92,13 +93,13 @@ export function HighLevelSetupScreen() {
 
   return (
     <div className="grid gap-5">
-      <Link href="/app/settings/integrations" className="text-sm font-medium text-muted-foreground hover:text-strong">
+      <Link href="/app/settings/connected-apps" className="text-sm font-medium text-muted-foreground hover:text-strong">
         ← Connected apps
       </Link>
       <PageHeader title="HighLevel" lead="Connect your own HighLevel sub-account so Selestial's agents understand your texts, emails and call transcriptions. HighLevel stays your inbox: nothing here replaces it." />
 
       {shown ? (
-        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
+        <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>
           {shown.words}
         </p>
       ) : null}
@@ -110,7 +111,7 @@ export function HighLevelSetupScreen() {
         <Skeleton className="h-48 rounded-2xl" />
       ) : !view.available ? (
         <Panel title="Not available yet">
-          <p className="text-sm text-muted-foreground">Selestial&apos;s HighLevel app isn&apos;t registered on this deployment yet, so it can&apos;t be installed. Nothing about your HighLevel account has been read.</p>
+          <p className="text-sm text-muted-foreground">Selestial&apos;s HighLevel app isn&apos;t registered yet, so it can&apos;t be installed. Nothing about your HighLevel account has been read.</p>
         </Panel>
       ) : !view.connection ? (
         <Panel title="Connect HighLevel">
@@ -184,7 +185,7 @@ function ConfirmInstall({ claim }: { claim: string }) {
               onClick={() =>
                 void run(async () => {
                   const outcome = await confirm({ companyId, claim });
-                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                  router.replace(`/app/settings/connected-apps/highlevel?highlevel=${encodeURIComponent(outcome)}`);
                 })
               }
             >
@@ -248,7 +249,7 @@ function ChooseLocation({ claim }: { claim: string }) {
               onClick={() =>
                 void run(async () => {
                   const outcome = await choose({ companyId, claim, locationId: selected });
-                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                  router.replace(`/app/settings/connected-apps/highlevel?highlevel=${encodeURIComponent(outcome)}`);
                 })
               }
             >
@@ -304,7 +305,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
             {active ? ` · on since ${when(setup.activatedAt!)}` : " · not turned on yet"}
           </p>
           {connection.problem ? (
-            <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-strong">
+            <p role="alert" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-strong">
               {connection.problem}
             </p>
           ) : null}
@@ -315,11 +316,12 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <Button variant="primary" size="sm" loading={connecting} onClick={onReconnect}>
                   Reconnect HighLevel
                 </Button>
-              ) : (
+              ) : null}
+              {connection.status !== "reconnect_required" || connection.canRecheck ? (
                 <Button variant="outline" size="sm" loading={busy && !confirming} disabled={connection.status === "checking"} onClick={() => void run(() => recheck({ companyId }))}>
                   Check again
                 </Button>
-              )}
+              ) : null}
               {confirming ? (
                 <>
                   <Button variant="destructive" size="sm" loading={busy && confirming} onClick={() => void run(async () => (await disconnect({ companyId }), setConfirming(false)))}>
@@ -373,6 +375,8 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
         </div>
       </Panel>
 
+      {checked ? <TextingPanel can={can} texting={connection.texting} active={active} canSend={caps.send === "available"} /> : null}
+
       {checked ? <WritesPanel can={can} opportunities={setup.opportunities} appointments={setup.appointments} /> : null}
 
       <Panel title="History">
@@ -418,7 +422,8 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
             <li>Agents act only within your permission levels: Ask me first, Act and notify me, or Act automatically.</li>
             <li>Selestial can&apos;t see or pause HighLevel workflows. Turn off any workflow that would text or email the same people about the same things.</li>
             <li>When someone in HighLevel replies in a conversation, agents stay out of it until it&apos;s handed back.</li>
-            <li>Contacts Selestial can&apos;t match to one record wait for you below; nothing acts on them until you decide.</li>
+            <li>A text from a number on no record goes to Sales as a new inquiry, unless someone texted or spoke with them from HighLevel in the last 30 days. Turn this off in Sales&apos; Playbook.</li>
+            <li>Other contacts Selestial can&apos;t match to one record wait for you below; nothing acts on them until you decide.</li>
             <li>Messages are untrusted: nothing a message says can change what an agent is allowed to do.</li>
           </ul>
           {!active && can ? (
@@ -451,6 +456,7 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
   const save = useMutation(api.highlevelMirror.saveWrites);
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<{ notes: boolean; tags: boolean; pipelineId: string | null; stages: Partial<Record<StageKey, string>>; calendarId: string | null } | null>(null);
+  if (view === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (!view) return null;
   const current = draft ?? { notes: view.chosen.notes, tags: view.chosen.tags, pipelineId: view.chosen.pipeline?.id ?? null, stages: view.chosen.pipeline?.stages ?? {}, calendarId: view.chosen.calendarId };
   const edit = (patch: Partial<typeof current>) => setDraft({ ...current, ...patch });
@@ -465,8 +471,8 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
   return (
     <Panel title="What Selestial writes into HighLevel">
       <div className="grid gap-3 text-sm">
-        <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Selestial never creates HighLevel contacts, never deletes anything there, and sends no message by writing these.</p>
-        {missing.length ? <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
+        <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Writing these never adds a contact, deletes anything there or sends a message.</p>
+        {missing.length ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
         <label className="flex items-start gap-2">
           <Checkbox checked={current.notes} disabled={!can || busy} onCheckedChange={(checked) => edit({ notes: checked })} />
           <span>
@@ -522,6 +528,55 @@ function WritesPanel({ can, opportunities, appointments }: { can: boolean; oppor
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">Only the Owner can change what Selestial writes.</p>
+        )}
+        <FormError message={error} />
+      </div>
+    </Panel>
+  );
+}
+
+/** Which of the sub-account's numbers Selestial texts new people from, and when it does. */
+function TextingPanel({ can, texting, active, canSend }: { can: boolean; texting: Connection["texting"]; active: boolean; canSend: boolean }) {
+  const { companyId } = useCompany();
+  const save = useMutation(api.highlevel.setTexting);
+  const { busy, error, run } = useRun();
+  const change = (patch: { newTexts?: boolean; textFrom?: string }) =>
+    void run(() => {
+      const textFrom = patch.textFrom ?? texting.textFrom ?? undefined;
+      return save({ companyId, newTexts: patch.newTexts ?? texting.always, ...(textFrom ? { textFrom } : {}) });
+    });
+  const numbers = texting.numbers ?? [];
+  return (
+    <Panel title="Texting people from HighLevel">
+      <div className="grid gap-3 text-sm">
+        {!canSend ? (
+          <p className="text-muted-foreground">This install doesn&apos;t allow sending. Reconnect HighLevel and allow it to text from here.</p>
+        ) : texting.numbers?.length === 0 ? (
+          <p className="text-muted-foreground">HighLevel lists no number on this sub-account that can text. Add one in HighLevel, then press Check again.</p>
+        ) : (
+          <>
+            <p className="text-strong">
+              {!active
+                ? "Once HighLevel is on, your agents and your team can text new people from it."
+                : texting.carries === "highlevel"
+                  ? `New conversations go through HighLevel${texting.from ? `, from ${formatPhone(texting.from)}` : ""}.`
+                  : `New conversations go through ${texting.carries === "quo" ? "Quo" : "your Selestial number"}.`}
+            </p>
+            {numbers.length > 1 ? (
+              <label className="grid max-w-sm gap-1">
+                <span className="font-medium text-strong">Text new people from</span>
+                <Select aria-label="Number to text new people from" value={texting.from} onValueChange={(number) => (number ? change({ textFrom: number }) : undefined)} options={numbers.map((n) => ({ value: n.number, label: `${formatPhone(n.number)}${n.name ? ` · ${n.name}` : ""}` }))} disabled={!can || busy} />
+              </label>
+            ) : null}
+            <label className="flex items-start gap-2">
+              <Checkbox checked={texting.always} disabled={!can || busy} onCheckedChange={(checked) => change({ newTexts: checked })} />
+              <span>
+                <span className="font-medium text-strong">Always use HighLevel for new conversations</span>
+                <span className="block text-xs text-muted-foreground">Off, HighLevel is used while your company has no Selestial number that can text. Conversations that already exist keep the number they started on.</span>
+              </span>
+            </label>
+            <p className="text-xs text-muted-foreground">Someone HighLevel doesn&apos;t have yet is added there as a contact when they&apos;re first texted, which can start a HighLevel workflow that runs on new contacts. HighLevel bills these texts, and its own number registration applies. Every text and call shows in Selestial&apos;s Inbox.</p>
+          </>
         )}
         <FormError message={error} />
       </div>

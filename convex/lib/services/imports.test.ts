@@ -41,6 +41,12 @@ describe("reading existing pricing", () => {
     expect(flagged[3].flags).toContain("matches_existing");
   });
 
+  it("takes several priced services on one line apart, and leaves what one price includes together", () => {
+    const rows = rowsFromText("Standard clean $150, deep clean $280 and move out clean $350; window cleaning $8 per window\nOffice clean $1,200 per month, kitchen, restrooms and floors");
+    expect(rows.map((row) => [row.name, row.priceCents, row.sourceRef])).toEqual([["Standard clean", 15_000, "Line 1"], ["deep clean", 28_000, "Line 1"], ["move out clean", 35_000, "Line 1"], ["window cleaning", 800, "Line 1"], ["Office clean", 120_000, "Line 2"]]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+  });
+
   it("reads one service per line of pasted text", () => {
     const rows = rowsFromText("Our prices:\n- Standard clean — $150 per visit — kitchen, baths, floors\n- Carpet: $45 per room\n- Office cleaning $0.10 per sq ft");
     expect(rows.map((r) => [r.sourceRef, r.name, r.method, r.priceCents])).toEqual([

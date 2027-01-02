@@ -17,10 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { dayName, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG, Glass, PRESS, TRACE, WHITE } from "@/components/app/white-glass";
+import { Button } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button-variants";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Building, BuildingThumb, onWay, Through, WAY, WayPanel, wayPaint, wayPress } from "./look";
+import { Building, BuildingThumb, Through, WayPanel } from "./look";
 import { HowItWent, WithSales } from "./outcome";
 import { ACCOUNTS_PATH, callHref, CALLS_PATH, plural, PROSPECTOR_PATH, safeLink, type Brief, type StartedCalls } from "./shared";
 
@@ -29,24 +32,24 @@ type Row = StartedCalls["today"][number];
 function CallCard({ row, first }: { row: Row; first: boolean }) {
   return (
     <li className="min-w-0">
-      <Link href={callHref(row.id)} aria-label={`Call ${row.name}`} className={cn("group flex h-full min-w-0 items-center gap-4 rounded-[1.5rem] border bg-card p-3.5 shadow-(--elevation-xs) transition-[border-color,transform] hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none @2xl/main:flex-col @2xl/main:items-stretch @2xl/main:gap-0 @2xl/main:overflow-hidden @2xl/main:p-0", first ? "border-[#147d5e] ring-2 ring-[#147d5e]" : "border-border")}>
+      <Link href={callHref(row.id)} aria-label={`Call ${row.name}`} className={cn("group flex h-full min-w-0 items-center gap-4 rounded-3xl p-3.5 @2xl/main:flex-col @2xl/main:items-stretch @2xl/main:gap-0 @2xl/main:overflow-hidden @2xl/main:p-0", PRESS, first && TRACE)}>
         <span className="flex items-center justify-between gap-3 @2xl/main:w-full @2xl/main:p-4.5 @2xl/main:pb-0">
           <BuildingThumb target={row.target} size="lg" />
-          <span className={cn("hidden rounded-full px-2.5 py-1 text-sm font-semibold @2xl/main:inline", row.when.now ? "bg-[#d3f3e6] text-[#0c6049] dark:bg-[#12392f] dark:text-[#6fdcb8]" : "bg-muted text-muted-foreground")}>{row.when.words}</span>
+          <span className={cn("hidden rounded-full px-2.5 py-1 text-sm font-semibold @2xl/main:inline", row.when.now ? "bg-brand-soft text-state-selected-ink" : "bg-muted text-muted-foreground")}>{row.when.words}</span>
         </span>
         <span className="min-w-0 flex-1 @2xl/main:flex @2xl/main:flex-col @2xl/main:p-4.5">
           <span className="block truncate text-lg leading-tight font-semibold tracking-[-0.025em] text-strong">{row.name}</span>
           <span className="mt-1 hidden truncate text-sm text-foreground @2xl/main:block">{row.person ? `Ask for ${row.person}` : (row.place ?? "No name yet")}</span>
           <span className="mt-1 block text-sm leading-snug text-muted-foreground">{row.why}</span>
-          <span className={cn("mt-1 block text-sm font-semibold @2xl/main:hidden", row.when.now ? "text-[#0f7356] dark:text-[#6fdcb8]" : "text-muted-foreground")}>{row.when.words}</span>
+          <span className={cn("mt-1 block text-sm font-semibold @2xl/main:hidden", row.when.now ? "text-brand-300" : "text-muted-foreground")}>{row.when.words}</span>
           <span className={cn("mt-auto hidden pt-4 @2xl/main:block")}>
-            <span className={cn("flex min-h-12 items-center justify-center gap-2 rounded-2xl text-base font-semibold", first ? "text-white" : WAY.call.soft)} style={first ? wayPaint("call") : undefined}>
+            <span className={buttonClasses({ variant: "outline", size: "lg", className: "w-full" })}>
               <Phone className="size-5" aria-hidden /> Call
             </span>
           </span>
         </span>
-        <span aria-hidden className="grid size-13 shrink-0 place-items-center rounded-full text-white @2xl/main:hidden" style={wayPaint("call")}>
-          <Phone className="size-6" />
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-500/[.07] text-brand-300 @2xl/main:hidden dark:bg-brand-500/20">
+          <Phone className="size-5" />
         </span>
       </Link>
     </li>
@@ -81,9 +84,9 @@ export function CallList() {
           title={count ? `${plural(count, "person", "people")} to call.` : calls.done ? "That's everyone for today." : "Nobody to call yet."}
           actions={
             count ? (
-              <Link href={callHref(calls.today[0]!.id)} className={wayPress} style={wayPaint("call")}>
-                <Phone className="size-5" aria-hidden /> {calls.done ? "Keep calling" : "Start calling"}
-              </Link>
+              <Button size="lg" variant="primary" render={<Link href={callHref(calls.today[0]!.id)} />}>
+                <Phone aria-hidden /> {calls.done ? "Keep calling" : "Start calling"}
+              </Button>
             ) : null
           }
         />
@@ -152,24 +155,24 @@ export function CallList() {
 /** What the page says when there is nobody on the list, and the two things that put someone there. */
 export function NobodyYet({ way, done, missing, next }: { way: "call" | "visit"; done: number; missing: string | null; next?: string | null }) {
   return (
-    <WayPanel way={way} className="grid min-h-60 content-between gap-5 p-6 sm:p-8">
+    <WayPanel way={way} className="grid min-h-48 content-between gap-5 p-5 sm:p-6">
       <Building target={way === "call" ? "dental" : "fitness"} className="absolute right-4 bottom-0 -z-10 h-24 opacity-90 max-sm:h-20 sm:right-10 sm:h-32" />
       <div className="max-w-sm text-base leading-relaxed">
         <p>{done ? `${plural(done, way === "call" ? "business" : "door", way === "call" ? "businesses" : "doors")} done.${next ? "" : " Tomorrow's list is ready in the morning."}` : way === "call" ? "Prospector lists a business here when it fits and has a phone number." : "Prospector lists a business here when it fits and has a street address."}</p>
         {next ? <p className="mt-2">{next}</p> : null}
-        {missing ? <p className="mt-2 text-white/90">{missing}</p> : null}
+        {missing ? <p className="mt-2 text-muted-foreground">{missing}</p> : null}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href={`${PROSPECTOR_PATH}?add=list`} className={onWay(way)}>
+        <Button size="lg" variant="primary" render={<Link href={`${PROSPECTOR_PATH}?add=list`} />}>
           Add your own list
-        </Link>
+        </Button>
       </div>
     </WayPanel>
   );
 }
 
 /** Three things worth knowing, each with where it came from. Nothing found is said, not filled in. */
-export function GoodToKnow({ brief, way }: { brief: Brief; way: "call" | "visit" }) {
+export function GoodToKnow({ brief }: { brief: Brief }) {
   const { timezone } = useCompany();
   const now = useNow();
   const items: { key: string; icon: ReactNode; words: string; from: string | null }[] = [
@@ -186,7 +189,7 @@ export function GoodToKnow({ brief, way }: { brief: Brief; way: "call" | "visit"
         <ul className="mt-3 grid gap-3">
           {items.map((item) => (
             <li key={item.key} className="flex min-w-0 items-center gap-3">
-              <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", WAY[way].soft)}>{item.icon}</span>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-500/[.07] text-brand-300 dark:bg-brand-500/20">{item.icon}</span>
               <span className="min-w-0 text-base leading-snug text-strong [overflow-wrap:anywhere]">
                 {item.words}
                 {item.from ? <span className="block text-sm text-muted-foreground">{item.from}</span> : null}
@@ -213,7 +216,7 @@ export function GoodToKnow({ brief, way }: { brief: Brief; way: "call" | "visit"
 
 export function Missing({ kind, back }: { kind: "call" | "visit"; back: string }) {
   return (
-    <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+    <p className={cn("rounded-2xl px-5 py-8 text-center text-sm text-muted-foreground", WHITE)}>
       This business isn&apos;t in Prospector.{" "}
       <Link className="font-medium text-brand-300 hover:underline" href={back}>
         {kind === "call" ? "See who to call" : "See today's trip"}
@@ -225,7 +228,7 @@ export function Missing({ kind, back }: { kind: "call" | "visit"; back: string }
 /** Why it can't be called or visited now, in place of the number or the outcomes. */
 export function Blocked({ brief, back, label }: { brief: Brief; back: string; label: string }) {
   return (
-    <section className="grid justify-items-start gap-4 rounded-[1.75rem] border border-border bg-card p-6">
+    <Glass className="grid justify-items-start gap-4 p-5 sm:p-6">
       <div className="flex items-center gap-4">
         <BuildingThumb target={brief.target} size="lg" />
         <div>
@@ -246,7 +249,7 @@ export function Blocked({ brief, back, label }: { brief: Brief; back: string; la
           </Link>
         ) : null}
       </div>
-    </section>
+    </Glass>
   );
 }
 
@@ -268,14 +271,14 @@ export function CallOne({ id }: { id: string }) {
         <ChevronLeft className="size-5 text-muted-foreground" aria-hidden />
         {onList >= 0 ? `Call ${done + 1} of ${done + today.length}` : "Calls"}
       </Link>
-      {onList >= 0 ? <Through at={done + 1} of={done + today.length} way="call" /> : null}
+      {onList >= 0 ? <Through at={done + 1} of={done + today.length} /> : null}
     </div>
   );
   if (sold)
     return (
       <div className="grid min-w-0 gap-5">
         {head}
-        <WithSales name={sold.name} opportunityId={sold.opportunityId} next={nextPress} way="call" />
+        <WithSales name={sold.name} opportunityId={sold.opportunityId} next={nextPress} />
       </div>
     );
   if (brief === undefined)
@@ -297,26 +300,26 @@ export function CallOne({ id }: { id: string }) {
     <div className="grid min-w-0 gap-6">
       {head}
       <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @3xl/main:gap-5">
-        <WayPanel way="call" label={`Call ${brief.name}`} className="flex min-h-72 flex-col p-6 @3xl/main:min-h-[22rem] @3xl/main:p-8">
+        <WayPanel trace way="call" label={`Call ${brief.name}`} className="flex min-h-72 flex-col p-5 sm:p-6">
           <Building target={brief.target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-7 @3xl/main:h-36" />
-          <p className="text-base font-medium text-white/90">Ask for</p>
-          <h1 className="mt-1 font-heading text-[2.4rem] leading-[1.02] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[3.2rem]">{brief.askFor.name}</h1>
-          <p className="mt-2 text-base text-white/95">{[brief.askFor.title, brief.name].filter(Boolean).join(", ")}</p>
-          <a href={`tel:${brief.phone.dial}`} className={cn(onWay("call"), "mt-6 self-start text-lg tabular-nums")}>
+          <p className="text-sm font-medium text-muted-foreground">Ask for</p>
+          <h1 className={cn("mt-1", BIG)}>{brief.askFor.name}</h1>
+          <p className="mt-1.5 text-base text-muted-foreground">{[brief.askFor.title, brief.name].filter(Boolean).join(", ")}</p>
+          <a href={`tel:${brief.phone.dial}`} className={buttonClasses({ variant: "primary", size: "xl", className: "mt-5 self-start tabular-nums" })}>
             <Phone className="size-5" aria-hidden /> <span className="sr-only">Call </span>
             {brief.phone.shown}
           </a>
-          <p className="mt-auto flex max-w-[11rem] items-center gap-2 pt-8 text-base font-medium">
-            <Clock className="size-5 shrink-0" aria-hidden /> {brief.when.now ? "A good time to call" : `Better ${brief.when.words.charAt(0).toLowerCase()}${brief.when.words.slice(1)}`}
+          <p className="mt-auto flex max-w-[11rem] items-center gap-2 pt-8 text-base font-medium text-strong">
+            <Clock className="size-5 shrink-0 text-brand-300" aria-hidden /> {brief.when.now ? "A good time to call" : `Better ${brief.when.words.charAt(0).toLowerCase()}${brief.when.words.slice(1)}`}
           </p>
         </WayPanel>
-        <section className="flex min-w-0 flex-col gap-7 rounded-[1.75rem] border border-border bg-card p-6 shadow-(--elevation-xs) @3xl/main:p-8">
+        <Glass className="flex min-w-0 flex-col gap-6 p-5 sm:p-6">
           <div>
             <p className="text-sm font-medium text-muted-foreground">Say this</p>
-            <p className="mt-2 font-heading text-[1.45rem] leading-[1.28] font-semibold tracking-[-0.03em] text-strong @3xl/main:text-[1.7rem]">“{brief.say}”</p>
+            <p className="mt-2 font-heading text-xl leading-snug font-semibold tracking-[-0.03em] text-strong">“{brief.say}”</p>
           </div>
-          <GoodToKnow brief={brief} way="call" />
-        </section>
+          <GoodToKnow brief={brief} />
+        </Glass>
       </div>
       <HowItWent
         key={brief.id}

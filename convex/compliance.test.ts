@@ -133,6 +133,8 @@ describe("Messaging consent and the sending policy", () => {
     expect(await inbound(s, "Start")).toEqual({ kind: "ignored", replied: false });
 
     await inbound(s, "STOP");
+    await flush(s.t);
+    vi.setSystemTime(Date.now() + 1_000);
     await inbound(s, "START");
     await flush(s.t);
     const view = await s.as.query(api.consent.forRecipient, { companyId: s.companyId, recipient: lena(s) });
@@ -334,6 +336,10 @@ describe("Messaging consent and the sending policy", () => {
     const profile = await s.as.query(api.compliance.profile, { companyId: s.companyId });
     expect(profile.suspendedAt).toBeGreaterThanOrEqual(NOW);
     expect(profile.readiness.operations.find((row) => row.key === "sms")).toMatchObject({ state: "blocked", label: "Texting is suspended" });
+    // Not while the company is being deleted: its customers must hear nothing more.
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { closingAt: NOW }));
+    expect(await refusal(s.t.withIdentity(STAFF).mutation(api.compliance.setSuspended, { companyId: s.companyId, suspended: false, note: "Resolved with the carrier." }))).toContain("being deleted");
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { closingAt: undefined }));
     await s.t.withIdentity(STAFF).mutation(api.compliance.setSuspended, { companyId: s.companyId, suspended: false, note: "Resolved with the carrier." });
     expect(await check(s)).toEqual({ ok: true });
     expect(mockOutbox).toEqual([]);
@@ -392,7 +398,7 @@ describe("Messaging consent and the sending policy", () => {
       representative: { name: "Ann Owner", title: "Owner", email: "Ann@Alpha.example" },
       supportEmail: "help@alpha.example",
     });
-    expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportPhone: "512 555" }))).toBe("The support phone must be in international form, for example +15125550100.");
+    expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportPhone: "512 555" }))).toBe("The support phone needs its area code and full number, for example (512) 555-0100.");
     expect(await refusal(s.as.mutation(api.compliance.updateIdentity, { companyId: s.companyId, supportEmail: "nope" }))).toBe("The support email is not a valid email address.");
     const identity = (await s.as.query(api.compliance.profile, { companyId: s.companyId })).readiness.operations.find((row) => row.key === "identity");
     expect(identity).toMatchObject({ state: "ready", label: "Business details complete" });

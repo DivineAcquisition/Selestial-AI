@@ -420,3 +420,192 @@ export const PRIVACY_2026_12_27: DocumentText = {
     return [section];
   }),
 };
+
+/** What the 2026-12-27 text said that is no longer so, and what replaces it. Each must be found exactly once (below). */
+const CORRECTED_2026_12_28: readonly (readonly [old: string, now: string])[] = [
+  [
+    `The service does not ask for payment card or bank details. Notes fields accept free text, so we ask companies not to put sensitive information in them, such as health details or government identity numbers, unless the work needs it.`,
+    `We do not keep full payment card or bank account numbers: Payments, below, explains. Notes fields accept free text, so we ask companies not to put sensitive information in them, such as health details or government identity numbers, unless the work needs it.`,
+  ],
+  [
+    `We use a cleaning company's records only to provide the service to that company, on its instructions, and as this notice describes. No AI model provider is connected to ${FACTS.product} today, and no company's records are used to train any model.`,
+    `We use a cleaning company's records only to provide the service to that company, on its instructions, and as this notice describes. Some of that work is done with AI models, as AI and automated decisions explains. We do not use any company's records to train AI models.`,
+  ],
+  [
+    NEW_PROVIDERS_LINE,
+    `Service providers that run parts of ${FACTS.product} for us: Clerk (sign-in), Convex (database and file storage), Vercel (website hosting), Resend (email), Telnyx (text messages), Stripe and Autumn (plans and payments), the AI companies named under AI and automated decisions, Google (address search, maps and drive times), the US Census Bureau (finding an address on a map), Hunter (work contact details of businesses), Cloudflare (telling people from bots on our website forms), Wistia (videos on our website), and Cal.com and HighLevel (booking and following up calls with people interested in ${FACTS.product}). The [Subprocessors](/security/subprocessors) page says more about them.`,
+  ],
+  [
+    `${FACTS.product} does not take payments through the service today, so no payment provider receives your information.`,
+    "Payment companies receive what they need to take a payment, as Payments explains.",
+  ],
+];
+
+/** The makers of the AI models that work on a company's records, and what each does (convex/lib/ai/registry.ts, chatModels.ts). */
+const AI_SECTION: DocumentText["sections"][number] = {
+  id: "ai-and-automated-decisions",
+  heading: "AI and automated decisions",
+  blocks: [
+    {
+      p: `${FACTS.product}'s agents use rules written in code and AI models run by other companies. The models read and draft messages, answer questions from a company's own records, read documents such as job applications, contracts and policies, look over job photos and videos, and prepare marketing words and pictures.`,
+    },
+    {
+      p: "For each task we send the model what the task needs. Depending on the task, that can include names, contact details, messages, call transcripts, job details, application documents and photos. These companies run the models:",
+    },
+    {
+      list: [
+        "Anthropic does most of this work.",
+        "OpenRouter passes requests on to AI models: when Anthropic cannot answer, and when someone in a company chooses a model made by OpenAI, Google, xAI, DeepSeek or Moonshot in Chat. We ask it to use only model hosts that do not collect the data.",
+        "OpenAI makes a company's documents and notes searchable, and makes and edits marketing pictures.",
+        "Google reviews job videos and makes marketing videos.",
+        "ElevenLabs writes out the words of audio recordings a company adds, where that feature is on.",
+      ],
+    },
+    {
+      p: "Agents act only within the permissions each company's Owner sets for each action. In a new workspace, most actions a customer, cleaner or applicant would see start on Propose, which means a person approves them. The agent that looks after clients starts out able to do four things without approval: answer a client's question from their own records, acknowledge a request, acknowledge a complaint, and send the payment link for an existing invoice. The Owner can change any of these.",
+    },
+    {
+      p: "Prices and pay are computed by code from the company's own settings, never by an AI model. Agents do not decide who is hired. There is one hiring step the Owner can hand over: letting an agent decline an applicant whose answers do not meet a fixed requirement published with the job. Characteristics protected by law are not used in hiring decisions.",
+    },
+  ],
+};
+
+const PAYMENTS_SECTION: DocumentText["sections"][number] = {
+  id: "payments",
+  heading: "Payments",
+  blocks: [
+    { p: "Payment companies take the payments. Full card and bank account numbers go straight to them and never reach our servers." },
+    {
+      list: [
+        `When a company buys a ${FACTS.product} plan or credits: Stripe takes the payment, and Autumn keeps track of the company's plan, credits and purchases. We keep the card's brand, last four digits and expiry date.`,
+        "When a customer pays a cleaning company online: the payment goes to that company's own Stripe or Square account, whichever it connected. We keep the amount, date, status and kind of payment, and the card's brand and last four digits when the payment company gives them.",
+        `How cleaners are paid: ${FACTS.product} does not move cleaners' pay. We keep how each cleaner asked to be paid, such as a Zelle email or phone number, a Venmo name, or an address for a check.`,
+        "Tax numbers: a company that registers for business texting gives us its legal details and tax ID. We store the tax ID encrypted, and send these details to Telnyx and the mobile carriers to register the company. Collecting cleaners' taxpayer numbers is built but not in use yet.",
+      ],
+    },
+  ],
+};
+
+const CONNECTED_SECTION: DocumentText["sections"][number] = {
+  id: "connected-accounts",
+  heading: "Other accounts a company connects",
+  blocks: [
+    { p: "A company's Owner can connect other accounts the company uses. We receive what each account shares, and use it for the jobs the company connected it for:" },
+    {
+      list: [
+        "Google: Gmail (reading and sending email in the inboxes the company connects), Calendar (adding visits and interviews to the chosen calendar, and seeing when chosen calendars are busy), Drive and Sheets (only the files and folders someone picks), Business Profile (reviews, replies and posts) and Google Ads (leads, results and campaigns, and, if the Owner turns it on, telling Google Ads which leads became booked visits).",
+        "HighLevel and Quo: contacts, texts, emails and calls, including call transcripts where the company has them.",
+        "QuickBooks Online: which company is connected. We do not read or write its books yet.",
+      ],
+    },
+    { p: "A company that moves to us from other software or a spreadsheet can also bring in its own records, such as clients, properties, visits and cleaners." },
+    { p: "We store the access keys for these accounts encrypted, and an Owner can disconnect an account at any time. When an agent works on what an account shares, such as an application that arrives in a hiring inbox, AI and automated decisions applies." },
+    { p: `${FACTS.product}'s use and transfer of information received from Google APIs follows the Google API Services User Data Policy, including its Limited Use requirements.` },
+  ],
+};
+
+const BUSINESS_CONTACTS = "People at businesses a company may want to work for: name, job title, work email address and phone number, found on public websites, in lists the company adds, or through Hunter, which finds and checks work email addresses.";
+const AFTER_APPLICANTS = "Jobs, assignments and offers, and when each happened.";
+
+/**
+ * Version of December 28, 2026: corrects what the notice said about AI, payments and providers, from the code that
+ * uses them. It names the AI companies and what they do, says how payments work, names the accounts a company can connect, and lists
+ * every provider. Every other word is the 2026-12-27 text, which stays published as it was.
+ */
+export const PRIVACY_2026_12_28: DocumentText = {
+  ...PRIVACY_2026_12_27,
+  versionId: "privacy-2026-12-28",
+  sections: PRIVACY_2026_12_27.sections.flatMap((section) => {
+    if (section.id === "ai-and-automated-decisions") return [AI_SECTION, PAYMENTS_SECTION];
+    const now = (words: string) => CORRECTED_2026_12_28.find(([old]) => old === words)?.[1] ?? words;
+    const corrected = {
+      ...section,
+      blocks: section.blocks.map((block) => {
+        if ("p" in block && block.p !== undefined) return { ...block, p: now(block.p) };
+        if ("list" in block && block.list) return { ...block, list: block.list.flatMap((item) => (item === AFTER_APPLICANTS ? [BUSINESS_CONTACTS, item] : [now(item)])) };
+        return block;
+      }),
+    };
+    return section.id === "facebook-and-instagram" ? [corrected, CONNECTED_SECTION] : [corrected];
+  }),
+};
+
+/** What Prospector's searches send and keep (docs/prospector/07-watches.md), as the owner approved the words on 2026-12-28. */
+const ELEVENLABS_LINE = "ElevenLabs writes out the words of audio recordings a company adds, where that feature is on.";
+const XAI_LINE = "xAI searches the public web and X for a company's agents, for example to find businesses that have just opened or cleaning contracts out for bid. We send it the question, the area to search and the kinds of business the company wants to work for. We tell our agents not to put anyone's personal details in a question, and we block questions that contain an email address or phone number.";
+const X_POSTS_LINE = "Public posts on X that ask for a cleaner, when a company's Owner turns that search on: what the post asked for, the general area, the date if there is one, and a link to the post. We do not keep the name or username of the person who posted. The link still leads to their public post.";
+const AI_COMPANIES = "the AI companies named under AI and automated decisions";
+
+/**
+ * Second version of December 28, 2026: says that xAI searches the web and X for a company's agents, and what is kept from public
+ * posts on X. Every other word is the first 2026-12-28 text, which stays published as it was.
+ */
+export const PRIVACY_2026_12_28_B: DocumentText = {
+  ...PRIVACY_2026_12_28,
+  versionId: "privacy-2026-12-28b",
+  sections: PRIVACY_2026_12_28.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.map((block) => {
+      if (!("list" in block) || !block.list) return block;
+      return {
+        ...block,
+        list: block.list.flatMap((item) => {
+          if (item === ELEVENLABS_LINE) return [item, XAI_LINE];
+          if (item === BUSINESS_CONTACTS) return [item, X_POSTS_LINE];
+          return [section.id === "sharing" ? item.replace(AI_COMPANIES, `${AI_COMPANIES} (including xAI, which also searches the public web and X for us)`) : item];
+        }),
+      };
+    }),
+  })),
+};
+
+const APPLICANTS_LINE = `Job applicants, if the company uses ${FACTS.product} for hiring: the details the company records or the applicant gives when applying.`;
+const HIRING_BEFORE = "Prices and pay are computed by code from the company's own settings, never by an AI model. Agents do not decide who is hired. There is one hiring step the Owner can hand over: letting an agent decline an applicant whose answers do not meet a fixed requirement published with the job. Characteristics protected by law are not used in hiring decisions.";
+
+/**
+ * Version of December 29, 2026: says which hiring steps a company's Owner can hand over, how each works and how an applicant
+ * gets a person (docs/recruiter/15-screening-and-hiring-path.md). Every other word is the 2026-12-28b text, which stays
+ * published as it was.
+ */
+export const PRIVACY_2026_12_29: DocumentText = {
+  ...PRIVACY_2026_12_28_B,
+  versionId: "privacy-2026-12-29",
+  sections: PRIVACY_2026_12_28_B.sections.map((section) => ({
+    ...section,
+    blocks: section.blocks.flatMap((block) => {
+      if ("list" in block && block.list) return [{ ...block, list: block.list.map((item) => (item === APPLICANTS_LINE ? `${APPLICANTS_LINE.slice(0, -1)}, and what follows from them: the result of checking their answers, notes from calls, offers, and the name typed to sign an agreement.` : item)) }];
+      if (!("p" in block) || block.p !== HIRING_BEFORE) return [block];
+      return [
+        { p: "Prices and pay are computed by code from the company's own settings, never by an AI model." },
+        {
+          p: "The cleaning company decides who it hires, and no AI model makes that decision. In a new workspace a person at the company makes each hiring decision. Where these are offered, the company's Owner can hand over some hiring steps, each by its own approval, and can take them back at any time:",
+        },
+        {
+          list: [
+            "Checking answers. Software compares an applicant's answers to the application's set questions with requirements the Owner approved for the role, and can show how much of what the role prefers they meet. It does not use names, contact details, addresses, files or answers written in the applicant's own words.",
+            "Sending an offer without an interview. The Owner approves one offer for a role. Software sends it to applicants who meet every requirement, up to the number of openings. Anyone who does not clearly meet them goes to a person. This step turns nobody down.",
+            "Signing for the company. The Owner reads a role's working agreement and signs it ahead. The Owner's signature is added only after the new worker has read and signed their own copy, and the signed copy says so.",
+            "Starting work. A new cleaner is made active once every check the company requires before work is recorded.",
+            "Turning someone down. An agent can decline an applicant whose answers do not meet a fixed requirement published with the job.",
+          ],
+        },
+        {
+          p: "When a role's answers are checked this way, its application says so before the applicant sends it, and says whether an offer may follow automatically. An applicant can ask for a person to look at their application, or correct an answer, by replying to an email from the company. Characteristics protected by law are not used in hiring decisions.",
+        },
+      ];
+    }),
+  })),
+};
+
+const CALENDAR_BEFORE = "Calendar (adding visits and interviews to the chosen calendar, and seeing when chosen calendars are busy)";
+const CALENDAR_AFTER = "Calendar (adding visits and interviews to the chosen calendar, showing the events on the calendars the Owner chooses to the company's Owners and Managers, and seeing when chosen calendars are busy; we keep an event's title, place, times and link, never its description or guests, and only that the time is busy when it is marked private)";
+
+/** Says that events on the Google calendars an Owner chooses are shown on the company's Calendar, and what is kept of them (convex/lib/google/calendar.ts, shownEvent). */
+export const PRIVACY_2026_12_30: DocumentText = {
+  ...PRIVACY_2026_12_29,
+  versionId: "privacy-2026-12-30",
+  sections: PRIVACY_2026_12_29.sections.map((section) => ({
+    ...section,
+    blocks: section.id !== "connected-accounts" ? section.blocks : section.blocks.map((block) => ("list" in block && block.list ? { ...block, list: block.list.map((line) => line.replace(CALENDAR_BEFORE, CALENDAR_AFTER)) } : block)),
+  })),
+};

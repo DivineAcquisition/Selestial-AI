@@ -31,6 +31,8 @@ const TIMEOUT_MS = 15_000;
 export const SQUARE_CALLBACK_PATH = "/oauth/square/callback";
 export const SQUARE_WEBHOOK_PATH = "/webhooks/square";
 
+/** Keeping a customer's card for a hold they agreed to (docs/finance/payment-protection.md). A company that connected before this was asked for connects again once. */
+export const SQUARE_CARD_SCOPES = ["CUSTOMERS_READ", "CUSTOMERS_WRITE"] as const;
 /** Only what the built features use: read the business and its locations, make checkout links, read and refund payments. */
 export const SQUARE_SCOPES = ["MERCHANT_PROFILE_READ", "ORDERS_READ", "ORDERS_WRITE", "PAYMENTS_READ", "PAYMENTS_WRITE"] as const;
 
@@ -113,7 +115,7 @@ export function squareBlockers(config: SquareConfig | null, sealingReady: boolea
     out.push(
       environmentOf(id) === "production"
         ? { words: "This is a test backend, so it never uses Selestial's live Square app.", settings: ["SQUARE_APPLICATION_ID (a Sandbox ID here)"] }
-        : { words: "Selestial's Square app isn't set up on this backend.", settings: ["SQUARE_APPLICATION_ID"] },
+        : { words: "Selestial's Square app isn't set up yet.", settings: ["SQUARE_APPLICATION_ID"] },
     );
     return out;
   }
@@ -131,10 +133,11 @@ export function webhookReady(config: SquareConfig | null): boolean {
 /**
  * Square's authorization page. `session=false` is required in Production and ignored in Sandbox. The
  * redirect is the one registered for the application in Square's Developer Console (the code flow takes
- * no redirect_uri), which is why its exact value is shown to Selestial's team in setup.
+ * no redirect_uri), which is why its exact value is shown to Selestial's team in setup. `keepsCards`: also asks for what keeping a
+ * customer's card needs, only where this deployment places card holds at all.
  */
-export function authorizeUrl(config: SquareConfig, state: string): string {
-  const params = new URLSearchParams({ client_id: config.applicationId, scope: SQUARE_SCOPES.join(" "), state, response_type: "code" });
+export function authorizeUrl(config: SquareConfig, state: string, keepsCards = false): string {
+  const params = new URLSearchParams({ client_id: config.applicationId, scope: [...SQUARE_SCOPES, ...(keepsCards ? SQUARE_CARD_SCOPES : [])].join(" "), state, response_type: "code" });
   if (config.environment === "production") params.set("session", "false");
   return `${config.apiBase}/oauth2/authorize?${params.toString()}`;
 }
@@ -154,7 +157,7 @@ export type Answer<T> =
 
 type Auth = { bearer: string } | { client: string } | null;
 
-async function call<T>(config: SquareConfig, method: "GET" | "POST" | "DELETE", path: string, auth: Auth, body?: unknown): Promise<Answer<T>> {
+async function call<T>(config: SquareConfig, method: "GET" | "POST" | "PUT" | "DELETE", path: string, auth: Auth, body?: unknown): Promise<Answer<T>> {
   let response: Response;
   try {
     response = await (transport ?? fetch)(`${config.apiBase}${path}`, {
@@ -227,6 +230,11 @@ export function refreshToken(config: SquareConfig, refresh: string) {
 /** Ends Selestial's access to one merchant's account. */
 export function revokeToken(config: SquareConfig, merchantId: string) {
   return call<{ success?: boolean }>(config, "POST", "/oauth2/revoke", { client: config.secret ?? "" }, { client_id: config.applicationId, merchant_id: merchantId });
+}
+
+/** What the company really granted, as Square says now. Asking for a scope isn't having it. */
+export function tokenStatus(config: SquareConfig, token: string) {
+  return call<{ scopes?: string[]; merchant_id?: string; client_id?: string }>(config, "POST", "/oauth2/token/status", { bearer: token });
 }
 
 // ── Merchant and locations ───────────────────────────────────────────────────────────────────────
@@ -332,6 +340,14 @@ export type RawPayment = {
   card_details?: { card?: { card_brand?: string; last_4?: string }; status?: string; errors?: { code?: string; detail?: string }[] };
   wallet_details?: { brand?: string };
   refund_ids?: string[];
+  reference_id?: string;
+  created_at?: string;
+  /** Until when an approved payment can be completed. After that Square cancels it. */
+  delayed_until?: string;
+  approved_money?: { amount?: number; currency?: string };
+  capabilities?: string[];
+  version_token?: string;
+  customer_id?: string;
 };
 
 export type RawRefund = { id?: string; status?: string; payment_id?: string; location_id?: string; amount_money?: { amount?: number; currency?: string }; reason?: string };
@@ -343,6 +359,83 @@ export function retrieveOrder(config: SquareConfig, token: string, orderId: stri
 export function getPayment(config: SquareConfig, token: string, paymentId: string) {
   return call<{ payment?: RawPayment }>(config, "GET", `/v2/payments/${encodeURIComponent(paymentId)}`, { bearer: token });
 }
+
+// ── Cards kept for holds, and payments that wait to be completed ─────────────────────────────────
+
+/** Square's limits: 45 characters for a request key, 40 for a reference. */
+const key45 = (key: string) => key.slice(0, 45);
+
+/** The customer a card is kept for, in the business's own directory. Asked again with the same key, Square answers with the same one. */
+export function createCustomer(config: SquareConfig, token: string, input: { key: string; reference: string; name: string; email?: string }) {
+  return call<{ customer?: { id?: string } }>(config, "POST", "/v2/customers", { bearer: token }, { idempotency_key: key45(input.key), given_name: input.name.slice(0, 300), reference_id: input.reference.slice(0, 100), ...(input.email ? { email_address: input.email } : {}) });
+}
+
+export type RawCard = { id?: string; card_brand?: string; last_4?: string; customer_id?: string; enabled?: boolean };
+
+/** Keeps a card. `source`: the form's one-time token, or a payment the same customer just made with it. */
+export function createCard(config: SquareConfig, token: string, input: { key: string; source: string; customerId: string; reference: string }) {
+  return call<{ card?: RawCard }>(config, "POST", "/v2/cards", { bearer: token }, { idempotency_key: key45(input.key), source_id: input.source, card: { customer_id: input.customerId, reference_id: input.reference.slice(0, 128) } });
+}
+
+/** Forgets a kept card at Square: one nobody agreed to anything with. */
+export function disableCard(config: SquareConfig, token: string, cardId: string) {
+  return call<{ card?: RawCard }>(config, "POST", `/v2/cards/${encodeURIComponent(cardId)}/disable`, { bearer: token }, {});
+}
+
+/** Takes a payment now, or (`hold`) only approves it: the money is reserved until it is completed or cancelled. Square cancels it by itself at the end. */
+export function createPayment(config: SquareConfig, token: string, input: { key: string; source: string; customerId: string; locationId: string; amountCents: number; reference: string; note: string; hold: boolean; byCustomer: boolean }) {
+  return call<{ payment?: RawPayment }>(config, "POST", "/v2/payments", { bearer: token }, {
+    idempotency_key: key45(input.key),
+    source_id: input.source,
+    customer_id: input.customerId,
+    location_id: input.locationId,
+    amount_money: { amount: input.amountCents, currency: "USD" },
+    autocomplete: !input.hold,
+    ...(input.hold ? { delay_action: "CANCEL" } : {}),
+    accept_partial_authorization: false,
+    reference_id: input.reference.slice(0, 40),
+    note: input.note.slice(0, 500),
+    customer_details: { customer_initiated: input.byCustomer, seller_keyed_in: false },
+  });
+}
+
+/** Lowers an approved payment before it is completed: completing one takes no amount. */
+export function lowerPayment(config: SquareConfig, token: string, input: { key: string; paymentId: string; amountCents: number; version?: string }) {
+  return call<{ payment?: RawPayment }>(config, "PUT", `/v2/payments/${encodeURIComponent(input.paymentId)}`, { bearer: token }, { idempotency_key: key45(input.key), payment: { amount_money: { amount: input.amountCents, currency: "USD" }, ...(input.version ? { version_token: input.version } : {}) } });
+}
+
+/** `version`: refused when the payment changed since it was read, so an amount nobody looked at is never collected. */
+export function completePayment(config: SquareConfig, token: string, paymentId: string, version?: string) {
+  return call<{ payment?: RawPayment }>(config, "POST", `/v2/payments/${encodeURIComponent(paymentId)}/complete`, { bearer: token }, version ? { version_token: version } : {});
+}
+
+export function cancelPayment(config: SquareConfig, token: string, paymentId: string) {
+  return call<{ payment?: RawPayment }>(config, "POST", `/v2/payments/${encodeURIComponent(paymentId)}/cancel`, { bearer: token }, {});
+}
+
+/**
+ * Finds a payment by the reference Selestial gave it, for an answer that was lost. Null: Square lists none. New payments can take
+ * some seconds to be listed, so null is never proof, only a reason to ask again with the same key.
+ */
+export async function findPayment(config: SquareConfig, token: string, input: { reference: string; locationId: string; since: number }): Promise<RawPayment | null | "unknown"> {
+  let cursor: string | undefined;
+  // A card that was declined leaves a failed payment under the same reference. One that went through is the answer, whichever came first.
+  let failed: RawPayment | null = null;
+  for (let page = 0; page < 10; page += 1) {
+    const params = new URLSearchParams({ location_id: input.locationId, begin_time: new Date(input.since).toISOString(), sort_order: "ASC", limit: "100", ...(cursor ? { cursor } : {}) });
+    const answer = await call<{ payments?: RawPayment[]; cursor?: string }>(config, "GET", `/v2/payments?${params.toString()}`, { bearer: token });
+    if (answer.kind !== "ok") return "unknown";
+    const own = answer.data.payments?.filter((row) => row.reference_id === input.reference.slice(0, 40)) ?? [];
+    const made = own.find((row) => row.status !== "FAILED");
+    if (made) return made;
+    failed ??= own[0] ?? null;
+    cursor = answer.data.cursor;
+    if (!cursor) return failed;
+  }
+  return "unknown";
+}
+
+export const squareCardLabel = (card: { card_brand?: string; last_4?: string } | undefined) => (card?.last_4 ? `${BRAND[card.card_brand ?? ""] ?? "Card"} ending ${card.last_4.slice(-4)}` : undefined);
 
 /** A refund under the refund record's own key (Square allows 1 to 45 characters), on every try. */
 export function refundPayment(config: SquareConfig, token: string, input: { refundId: string; squarePaymentId: string; amountCents: number; reason: string }) {
@@ -375,6 +468,8 @@ export type SquarePaymentFacts = {
   problem: string | null;
   /** Payments on this order other than the one counted: a second buyer on the same link, which Square shouldn't allow. */
   extraPaymentIds: string[];
+  /** Square already has a refund on the payment that settled it, wherever it was made. */
+  hasRefunds?: boolean;
 };
 
 const BRAND: Record<string, string> = { VISA: "Visa", MASTERCARD: "Mastercard", AMERICAN_EXPRESS: "American Express", DISCOVER: "Discover", DISCOVER_DINERS: "Diners Club", JCB: "JCB", CHINA_UNIONPAY: "UnionPay", SQUARE_GIFT_CARD: "Square gift card", INTERAC: "Interac", EFTPOS: "EFTPOS", FELICA: "FeliCa" };
@@ -417,7 +512,7 @@ export function orderOutcome(order: RawOrder | null, payments: RawPayment[]): Sq
   if (done[0]) {
     const received = cents(done[0].amount_money);
     if (received === null) return { ...base, status: "processing", problem: "Square reported this payment in a currency Selestial doesn't take. It needs checking in Square." };
-    return { ...base, status: "succeeded", receivedCents: received, feeCents: feeOf(done[0]), receiptUrl: typeof done[0].receipt_url === "string" && done[0].receipt_url.startsWith("https://") ? done[0].receipt_url.slice(0, 500) : null };
+    return { ...base, status: "succeeded", receivedCents: received, feeCents: feeOf(done[0]), receiptUrl: typeof done[0].receipt_url === "string" && done[0].receipt_url.startsWith("https://") ? done[0].receipt_url.slice(0, 500) : null, ...(done[0].refund_ids?.length ? { hasRefunds: true } : {}) };
   }
   if (flying[0]) return { ...base, status: "processing" };
   if (order?.state === "CANCELED") return { ...base, status: "canceled" };

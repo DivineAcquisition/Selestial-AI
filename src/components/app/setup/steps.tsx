@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { forgetCleanKind, suggestedCleanKind, type CleanKind } from "@/lib/app/clean-suggestion";
 import { cn } from "@/lib/utils";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
+import { BIG } from "@/components/app/white-glass";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -49,7 +50,7 @@ const asOptions = (choices: Choice[]) => choices.map((choice) => ({ value: choic
 export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
   return (
     <header className="mx-auto grid max-w-2xl gap-3 text-center">
-      <h1 id={id} tabIndex={-1} className="font-display text-[1.9rem] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-strong outline-none sm:text-[2.75rem]">
+      <h1 id={id} tabIndex={-1} className={cn(BIG, "outline-none sm:text-[2rem]")}>
         <span className="sr-only">{eyebrow}. </span>
         {title}
       </h1>
@@ -97,7 +98,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
   };
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="Who’s on your team?" lead="Pick what you want help with." />
+      <StepHeading id="step-heading" eyebrow="Step 1 · What you want help with" title="What should your team help with first?" lead="Choose every job you want covered." />
       <TeamThreads agents={main.map((row) => ({ agent: OUTCOME_AGENT[row.id], on: chosen.includes(row.id) }))} company={form.name.trim() || undefined}>
         <SelectionCards
           type="multiple"
@@ -116,7 +117,7 @@ export function OutcomeStep({ form, update, access, proposal, onLater }: { form:
           })}
         />
       </TeamThreads>
-      <details className="group rounded-2xl border border-border bg-card" open={Boolean(form.firstRequest.trim()) || undefined}>
+      <details className="group rounded-2xl white-box" open={Boolean(form.firstRequest.trim()) || undefined}>
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
           <PenLine className="size-4 text-brand-600" aria-hidden />
           Or tell us in your own words
@@ -230,7 +231,7 @@ function RequestBox({ form, update, proposal }: { form: Form; update: (patch: Pa
           {outcomes.length ? (
             <ul className="grid gap-2">
               {outcomes.map((row) => (
-                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+                <li key={row.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl white-box px-3 py-2.5 text-sm">
                   <AgentAvatar agent={OUTCOME_AGENT[row.id]} size="sm" />
                   <div className="min-w-0 flex-1 basis-52">
                     <p className="font-medium text-strong">
@@ -402,7 +403,7 @@ function KindsScreen({ form, onFact, fromSite }: { form: Form; onFact: (key: Fac
           );
         })}
       </ul>
-      <div className="mx-auto grid w-full max-w-4xl gap-3">
+      <div className="mx-auto grid w-full max-w-4xl gap-3 pb-8">
         {chosen.includes("commercial") ? <CommercialWork form={form} onFact={onFact} /> : null}
         <HowYouWork form={form} onFact={onFact} />
       </div>
@@ -416,7 +417,7 @@ function CommercialWork({ form, onFact }: { form: Form; onFact: (key: FactKey, v
   const known = COMMERCIAL_QUESTIONS.filter(({ key }) => (Array.isArray(form.facts[key]) ? form.facts[key].length : form.facts[key])).length;
   const join = (rows: string[]) => rows.join(", ").replace(/, ([^,]*)$/, " and $1");
   return (
-    <details className="group rounded-2xl border border-border bg-card">
+    <details className="group rounded-2xl white-box">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         Your commercial work <span className="text-xs font-normal text-muted-foreground">{known ? `${known} of ${COMMERCIAL_QUESTIONS.length} answered` : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -449,7 +450,7 @@ function CommercialWork({ form, onFact }: { form: Form; onFact: (key: FactKey, v
 function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value: Value) => void }) {
   const known = [one(form.facts["scale.cleaners"]), ...many(form.facts["workforce.arrangement"]), ...many(form.facts["tools.current"])].filter(Boolean).length;
   return (
-    <details className="group rounded-2xl border border-border bg-card">
+    <details className="group rounded-2xl white-box">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
         How you work today <span className="text-xs font-normal text-muted-foreground">{known ? "Added" : "Optional"}</span>
         <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -475,7 +476,7 @@ function HowYouWork({ form, onFact }: { form: Form; onFact: (key: FactKey, value
 /** A value the company already gave, shown to confirm: the whole row opens it. */
 export function KnownValue({ label, value, onChange }: { label: string; value: string; onChange: () => void }) {
   return (
-    <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <button type="button" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`} className="flex min-h-16 w-full items-center gap-3 rounded-2xl white-box px-4 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
         <Check className="size-4" />
       </span>
@@ -516,7 +517,7 @@ function QuestionField({ question, form, update }: { question: Question; form: F
       {/* How much, as soon as they say how it's paid. */}
       {typeof value === "string" && value && value !== "later" && value !== UNSURE
         ? askedWith(question.id).map((row) => (
-            <div key={row.id} className="mt-2 grid justify-items-center gap-2 rounded-2xl border border-border bg-card px-4 py-5">
+            <div key={row.id} className="mt-2 grid justify-items-center gap-2 rounded-2xl white-box px-4 py-5">
               <p className="text-base font-semibold text-strong">
                 {row.title} <span className="text-sm font-normal text-muted-foreground">Optional</span>
               </p>
@@ -819,16 +820,16 @@ function Records({ outcome, view, form, records, onLeave }: { outcome: Priority;
     return (
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <Count label="Customers" value={records.customers} />
+          <Count label="Clients" value={records.customers} />
           <Count label="Visits, last 90 days" value={records.completedJobs} />
         </div>
         <p className="text-center text-sm text-muted-foreground">Retention looks through your customers and past visits for real follow-ups. You can also do this later.</p>
         <div className="flex flex-wrap justify-center gap-2">
           <HandoffButton href="/app/migration" onLeave={onLeave} variant="primary">
-            Import customers
+            Import clients
           </HandoffButton>
           <HandoffButton href="/app/clients" onLeave={onLeave}>
-            Add a customer
+            Add a client
           </HandoffButton>
         </div>
         {form.answers["customers.where"] === "software" ? <Switching onLeave={onLeave} /> : null}

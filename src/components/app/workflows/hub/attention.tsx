@@ -27,7 +27,7 @@ export function Attention({ needs }: { needs: Needs | undefined }) {
   return (
     <ul className="grid gap-3" aria-label="What needs a person">
       {needs.map((need) => (
-        <li key={need.key} className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <li key={need.key} className="grid gap-3 rounded-2xl white-box p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="grid min-w-0 gap-1 text-sm">
             <p className="flex flex-wrap items-center gap-2">
               <Badge variant={KIND[need.kind].tone}>{KIND[need.kind].label}</Badge>

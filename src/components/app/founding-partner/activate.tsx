@@ -7,9 +7,11 @@ import { useEffect, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { BIG, TRACE, WHITE } from "@/components/app/glass";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Activation } from "../../../../convex/foundingPartners";
@@ -36,7 +38,7 @@ const REFUSED: Record<Exclude<Activation["status"], "activating" | "active">, { 
 };
 
 function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "wait" | "warn"; title: string; children: React.ReactNode }) {
-  const ring = tone === "good" ? "border-success/40 bg-success/5" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff] dark:bg-brand-subtle" : tone === "warn" ? "border-warning/50 bg-warning/10" : "border-border bg-card";
+  const ring = tone === "good" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : tone === "wait" ? "border-[#6838ef]/30 bg-[#f3efff] dark:bg-brand-subtle" : tone === "warn" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-card";
   return (
     <section role="status" className={`rounded-2xl border p-6 ${ring}`}>
       <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
@@ -47,11 +49,11 @@ function Card({ tone = "plain", title, children }: { tone?: "plain" | "good" | "
 
 function Offer({ months, credits }: { months: number; credits: number }) {
   return (
-    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#5126c7] to-[#6838ef] p-6 text-white shadow-sm">
-      <p className="text-xs font-semibold tracking-[0.12em] text-[#d9ccff] uppercase">Your Founding Partner access</p>
-      <p className="mt-2 font-heading text-3xl tracking-tight">{months} months of Selestial Operate</p>
-      <p className="mt-1 text-[15px] text-[#ede7ff]">Complimentary · Card required to verify</p>
-      <ul className="mt-5 grid gap-2 text-[15px] text-white/95">
+    <div className={`rounded-3xl p-5 sm:p-6 ${WHITE} ${TRACE}`}>
+      <p className="text-sm font-medium text-muted-foreground">Your Founding Partner access</p>
+      <p className={`mt-1 ${BIG}`}>{months} months of Selestial Operate</p>
+      <p className="mt-1 text-[15px] text-muted-foreground">Complimentary · Card required to verify</p>
+      <ul className="mt-5 grid gap-2 text-[15px] text-strong">
         <li>✓ The full Operate plan: every Operate agent and platform feature</li>
         <li>✓ {credits.toLocaleString("en-US")} Selestial Credits included every month</li>
         <li>✓ Your {months} months begin the day you activate</li>
@@ -114,7 +116,7 @@ export function FoundingPartnerActivation() {
       </Card>
     );
   } else if (status === undefined || !ready || (token && preview === undefined)) {
-    body = <p className="text-sm text-muted-foreground">Checking your invitation…</p>;
+    body = <p data-loading className="text-sm text-muted-foreground">Checking your invitation…</p>;
   } else if (status?.state === "active") {
     body = (
       <>
@@ -175,7 +177,7 @@ export function FoundingPartnerActivation() {
             <p>{outcome?.status === "wrong_account" ? `The invitation was sent to ${outcome.emailHint}. ${refused.body}` : refused.body}</p>
           </Card>
         ) : null}
-        <section className="grid gap-3 rounded-2xl border border-border bg-card p-6">
+        <section className="grid gap-3 rounded-3xl white-box p-6">
           <h2 className="font-heading text-xl tracking-tight text-strong">Activate for {name}</h2>
           <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay. A card is required to verify: we place a temporary $1 hold and release it right away.</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -219,7 +221,7 @@ export function FoundingPartnerActivation() {
       <main className="mx-auto grid max-w-3xl gap-6 px-5 py-10 sm:px-8">
         <div>
           <p className="text-sm text-muted-foreground">Selestial Founding Partner</p>
-          <h1 className="font-heading text-3xl tracking-tight text-strong">{preview && preview.state !== "not_found" && status?.state !== "active" ? `Welcome, ${preview.firstName}` : name}</h1>
+          <h1 className={cn(BIG, "sm:text-[2rem]")}>{preview && preview.state !== "not_found" && status?.state !== "active" ? `Welcome, ${preview.firstName}` : name}</h1>
         </div>
         {body}
       </main>

@@ -26,6 +26,7 @@ export type Section = ReviewDetail["evidence"][number];
 export type RequestView = ReviewDetail["requests"][number];
 
 export const QUALITY_PATH = "/app/agents/quality";
+export const PHOTO_KIND_WORDS = { before: "Before", after: "After", item: "Task", issue: "Issue" } as const;
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 type Stage = CaseCard["stage"];
@@ -100,8 +101,8 @@ export function CaseCardView({ card, now, timezone, onOpen, selected = false }: 
   const due = until(card.dueAt, now);
   const urgent = card.serious || card.stage === "needs_decision";
   return (
-    <button type="button" onClick={() => onOpen(card.id)} aria-current={selected || undefined} className={cn("group relative grid w-full grid-cols-1 gap-3 overflow-hidden rounded-2xl border bg-card p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", selected ? "border-brand-500 bg-brand-500/5" : urgent ? "border-warning/40" : "border-border")}>
-      {urgent ? <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", card.serious ? "bg-destructive" : "bg-warning")} /> : null}
+    <button type="button" onClick={() => onOpen(card.id)} aria-current={selected || undefined} className={cn("group relative grid w-full grid-cols-1 gap-3 overflow-hidden rounded-3xl white-box p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", selected ? "border-brand-500 bg-brand-500/5" : urgent ? "border-brand-500/35" : "")}>
+      {urgent ? <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", card.serious ? "bg-destructive" : "bg-brand-500")} /> : null}
       <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <span className="min-w-0">
           <span className="block text-base font-semibold text-strong [overflow-wrap:anywhere]">{card.title}</span>

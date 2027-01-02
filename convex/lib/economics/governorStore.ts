@@ -8,10 +8,13 @@ import { PLANS } from "../billing/catalog";
 import { decide, GOVERNOR_VERSION, governorMode, monthlyBudgetCents, thresholdOf, type Decision, type GovernorMode } from "./governor";
 import { microsToCents, TARGETS } from "./margin";
 import { PAYMENT_FEES } from "./providerPrices";
+import { companyRevenue } from "./revenue";
+
+const REVENUE_CHECK_MS = 60 * 60_000;
 
 export const monthOf = (at: number) => new Date(at).toISOString().slice(0, 7);
 
-/** The plan's list price: the budget's revenue. Discounts and early prices are not visible here, so this is ESTIMATED. */
+/** The plan's list price. Only a fallback, always ESTIMATED: what a company really pays is companyRevenue (./revenue.ts). */
 export function planRevenueCents(company: Pick<Doc<"companies">, "plan"> | null): number | null {
   const plan = company?.plan;
   if (!plan || !(plan in PLANS)) return null;
@@ -23,23 +26,30 @@ async function monthRow(ctx: MutationCtx, companyId: Id<"companies">, month: str
     .query("costGovernorMonths")
     .withIndex("by_company_month", (q) => q.eq("companyId", companyId).eq("month", month))
     .unique();
-  if (row) return row;
-  const company = await ctx.db.get(companyId);
-  const revenueCents = planRevenueCents(company);
+  // This month's budget is read again now and then until an invoice settles it. A month that is over keeps what it had.
+  if (row && (row.revenueLabel === "MEASURED" || now - (row.revenueCheckedAt ?? 0) < REVENUE_CHECK_MS || month !== monthOf(now))) return row;
+  const revenue = await companyRevenue(ctx, companyId, month, now);
+  // Nothing paid is not a budget of nothing: it is tracked as a subsidy, as before.
+  const revenueCents = revenue.cents || null;
   const budgetCents = monthlyBudgetCents(revenueCents, TARGETS.targetLowBps, PAYMENT_FEES);
-  const id = await ctx.db.insert("costGovernorMonths", { companyId, month, knownMicros: 0, unknownCalls: 0, revenueCents, budgetCents, highestThresholdBps: null, updatedAt: now });
+  const facts = { revenueCents, budgetCents, ...(revenue.label === "UNKNOWN" ? {} : { revenueLabel: revenue.label }), revenueBasis: revenue.basis, revenueCheckedAt: now };
+  if (row) {
+    await ctx.db.patch(row._id, facts);
+    return { ...row, ...facts };
+  }
+  const id = await ctx.db.insert("costGovernorMonths", { companyId, month, knownMicros: 0, unknownCalls: 0, ...facts, highestThresholdBps: null, updatedAt: now });
   return (await ctx.db.get(id))!;
 }
 
 /** Adds one call's cost to the company's month and records a newly crossed threshold. Never throws into the caller's work. */
-export async function observeCost(ctx: MutationCtx, companyId: Id<"companies">, estimatedMicros: number | null, now = Date.now(), env: Record<string, string | undefined> = process.env): Promise<void> {
+export async function observeCost(ctx: MutationCtx, companyId: Id<"companies">, estimatedMicros: number | null, now = Date.now(), env: Record<string, string | undefined> = process.env, /** The cost of a call already counted as unknown is now known. */ wasUnknown = false): Promise<void> {
   const mode = governorMode(env);
   if (mode === "off") return;
   try {
     const month = monthOf(now);
     const row = await monthRow(ctx, companyId, month, now);
     const knownMicros = row.knownMicros + (estimatedMicros ?? 0);
-    const unknownCalls = row.unknownCalls + (estimatedMicros === null ? 1 : 0);
+    const unknownCalls = Math.max(0, row.unknownCalls + (estimatedMicros === null ? 1 : 0) - (wasUnknown ? 1 : 0));
     const used = row.budgetCents === null ? null : row.budgetCents > 0 ? Math.floor((microsToCents(knownMicros) * 10_000) / row.budgetCents) : 10_000;
     const threshold = used === null ? null : thresholdOf(used);
     await ctx.db.patch(row._id, { knownMicros, unknownCalls, updatedAt: now, ...(threshold !== null && threshold !== row.highestThresholdBps ? { highestThresholdBps: threshold } : {}) });

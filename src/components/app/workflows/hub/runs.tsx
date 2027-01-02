@@ -142,7 +142,7 @@ function RunsPage({ args, first, last, filtered, onClear, openId, onOpen, onMore
     <>
       {page.rows.map((row) => (
         <li key={row.id}>
-          <button type="button" aria-current={openId === row.id ? "true" : undefined} onClick={() => onOpen(row.id)} className={`grid w-full cursor-pointer gap-1 rounded-xl border bg-card px-4 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-500 ${openId === row.id ? "border-brand-500" : "border-border hover:border-brand-soft"}`}>
+          <button type="button" aria-current={openId === row.id ? "true" : undefined} onClick={() => onOpen(row.id)} className={`grid w-full cursor-pointer gap-1 rounded-xl white-box px-4 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-500 ${openId === row.id ? "border-brand-500" : "hover:border-brand-soft"}`}>
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-medium break-words text-strong">{row.record.label}</span>
               <Badge variant={STATUS[row.status].tone}>{STATUS[row.status].label}</Badge>
@@ -199,7 +199,7 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
             {run.workflow}
           </Link>
           , version {run.revision} · started {stamp(run.startedAt, timezone)}
-          {run.nextAt && !run.endedAt ? ` · looks again ${stamp(run.nextAt, timezone)}` : ""}
+          {run.nextAt && !run.endedAt ? (run.doing === "agent" ? ` · waits for the agent until ${stamp(run.nextAt, timezone)} at the latest` : ` · looks again ${stamp(run.nextAt, timezone)}`) : ""}
         </p>
       </header>
       {can.decide || can.hold || can.resume || can.end ? (
@@ -254,6 +254,11 @@ function RunDetail({ runId, timezone }: { runId: string; timezone: string }) {
                   {step.message.at ? ` at ${stamp(step.message.at, timezone)}` : ""}
                   {step.message.problem ? `. ${step.message.problem}` : ""}
                 </p>
+              ) : null}
+              {step.conversation ? (
+                <Link href={`/app/agents/conversations?open=${step.conversation}`} className="w-fit text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
+                  See what the agents asked each other
+                </Link>
               ) : null}
               {step.approval ? (
                 <Link href={`/app/approvals?open=approval:${step.approval.id}`} className="w-fit text-xs font-medium text-brand-300 underline-offset-2 hover:underline">

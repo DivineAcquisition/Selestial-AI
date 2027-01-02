@@ -49,6 +49,8 @@ export function ReturnToSetup() {
     told.current = `${pathname}:${result}`;
     if (FAILED.has(result)) quietly(record({ companyId, href: pathname, phase: "failed" }), "setup.return");
   }, [result, pathname, record, companyId, quietly]);
+  // eslint-disable-next-line selestial/no-silent-failure -- the press is the link back, which works either way; this only records it for the funnel
+  const noteReturn = () => quietly(record({ companyId, href: pathname, phase: "returned" }), "setup.return");
   if (!view?.setup || view.setup.status !== "in_progress") return null;
   const kind = setupDestination(pathname);
   const step = view.setup.handoff?.step ?? view.setup.step;
@@ -62,7 +64,7 @@ export function ReturnToSetup() {
           variant="primary"
           size="sm"
           render={<Link href={`/app/setup?step=${encodeURIComponent(step)}&from=handoff`} />}
-          onClick={() => quietly(record({ companyId, href: pathname, phase: "returned" }), "setup.return")}
+          onClick={noteReturn}
         >
           <ArrowLeft aria-hidden />
           Return to setup

@@ -10,6 +10,7 @@ import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL, MAKER_NAMES } from "../../convex/lib/ai/chatModels";
 import { healthOf, noticeOf } from "../../convex/lib/integrationHealth";
+import { standing, type DealFacts } from "../../convex/lib/sales/board";
 import type { IntegrationId } from "../../convex/lib/integrations";
 
 export const NOW = Date.UTC(2026, 11, 14, 15, 0); // Monday 9:00 in Chicago
@@ -93,7 +94,10 @@ export function teamState(name: string, answers: Record<string, unknown>) {
     each((agent) => agent.lines.forEach((line) => (line.title = "Reschedule Maximiliana-Konstantina Papadopoulou-Featherstonehaugh’s post-construction clean at 1184 Northwest Winnetka Boulevard")));
     answers["overview:decisions"] = (answers["overview:decisions"] as (typeof decisions)[number][]).map((row) => ({ ...row, title: `${row.title} for Maximiliana-Konstantina Papadopoulou-Featherstonehaugh at 1184 Northwest Winnetka Boulevard` }));
   }
-  if (name === "desk") answers["overview:decisions"] = desk;
+  if (name === "desk") {
+    answers["overview:decisions"] = desk;
+    answers["approvals:trusted"] = [{ action: "sales.reply_and_quote", agent: "sales", agentName: "Sales", label: "Reply, collect details and send a quote from the rules", approvedInARow: 9 }];
+  }
   if (name === "many") {
     const [first] = answers["overview:decisions"] as (typeof decisions)[number][];
     answers["overview:decisions"] = Array.from({ length: 14 }, (_, n) => ({ ...first!, ref: { kind: "approval", id: id("decision", 20 + n) }, title: `Offer visit ${n + 1} to Grace Kim`, deadline: NOW + (n - 1) * HOUR }));
@@ -209,7 +213,7 @@ const clients = [
 
 const company = { plan: undefined } as unknown as Parameters<typeof entitlementsOf>[0];
 
-// Settings › Integrations (convex/integrations.ts overview): a mix of every card state, with health and notices worked
+// Settings › Connected apps (convex/integrations.ts overview): a mix of every card state, with health and notices worked
 // out by the same helpers the query uses. Invented accounts only.
 const cards: Record<string, { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null }> = {
   stripe: { state: "connected", detail: "Harbor Clean Co." },
@@ -238,20 +242,29 @@ const integrationsOverview = {
 };
 
 // Sales › Pipeline (convex/pipeline.ts list): invented deals across every stage. Estimates are in cents.
-const deal = (n: number, title: string, segment: string, stage: string, extra: Record<string, unknown> = {}) => ({
+// Each deal stands where the server's own rule puts it (convex/lib/sales/board.ts): `facts` is what happened to it.
+const deal = (n: number, title: string, segment: DealFacts["segment"], stage: DealFacts["stage"], extra: Record<string, unknown> = {}, facts: Partial<DealFacts> = {}) => ({
   _id: id("opp", n), title, segment, stage, milestone: null, milestoneWords: null, customer: title.split(",")[0], owner: "Rae Owner",
-  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR, ...extra,
+  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR,
+  ...standing({ segment, stage, milestone: extra.milestone as DealFacts["milestone"], ...facts }), walkthroughAt: null, stillNeeded: [], ...extra,
 });
+const byPerson = { agent: false, owner: "Jo Park" };
 const pipelineList = {
   opportunities: [
     deal(1, "Priya Shah, biweekly home clean", "residential", "quoting", { milestone: "quote_sent", milestoneWords: "Quote sent", estimateCents: 16400, nextAction: "Follow up if no reply", nextActionAt: NOW + 20 * HOUR, nextBy: "Sales" }),
-    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 4 * 24 * HOUR, agent: false, owner: "Jo Park" }),
+    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 96 * HOUR, ...byPerson }, { offer: "sent" }),
     deal(3, "Dana Reed, move-out clean", "residential", "qualifying", { nextAction: "Ask for square footage", nextActionAt: NOW + 2 * HOUR, nextBy: "Sales" }),
     deal(4, "Lakeview Dental Group, weekly", "commercial", "new", { source: "Phone", nextAction: "Call to qualify", nextActionAt: NOW - 3 * HOUR, agent: false }),
     deal(5, "Harbor Lofts unit 4B, turnovers", "str", "new", { source: "Referral", nextAction: "Reply with turnover checklist", nextActionAt: NOW + 6 * HOUR }),
     deal(6, "Marcus Reed, standard clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 14000 }),
     deal(7, "Okafor household, deep clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 26000 }),
     deal(8, "Elm Street duplex", "residential", "lost", { estimateCents: 18000, followUps: "paused" }),
+    deal(9, "Riverside Church, hall and offices", "commercial", "qualifying", { walkthroughAt: NOW + 48 * HOUR, nextAction: "Bring the floor plan", ...byPerson }, { walkthrough: "open" }),
+    deal(10, "Bluebird Daycare, nightly", "commercial", "quoting", { milestone: "pricing_pending", milestoneWords: "Pricing pending", estimateCents: 240000, nextAction: "Choose the price", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { walkthrough: "done" }),
+    deal(11, "Atlas Fitness, 5 nights", "commercial", "quoting", { milestone: "changes_requested", milestoneWords: "Changes requested", estimateCents: 310000, followUps: "paused", nextAction: "Send a version with 3 nights", nextActionAt: NOW + 24 * HOUR, ...byPerson }, { offer: "changes" }),
+    deal(12, "Summit Law, 2 floors", "office", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement pending", estimateCents: 285000, nextAction: "Wait for their signature", ...byPerson }, { offer: "accepted" }),
+    deal(13, "Harbor View HOA, lobby and gym", "commercial", "quoting", { milestone: "agreement_pending", milestoneWords: "Agreement signed", estimateCents: 190000, stillNeeded: ["access", "a first day"], nextAction: "Collect the fob", ...byPerson }, { offer: "accepted", signed: true }),
+    deal(14, "Pine Street Clinic, weeknights", "commercial", "won", { milestoneWords: "Service started", estimateCents: 260000, ...byPerson }),
   ],
   last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
 };
@@ -296,7 +309,7 @@ const dispatchSchedule = {
   timezone: "America/Chicago", travelBufferMinutes: 30, jobs: scheduleJobs, truncated: false, cleanersTruncated: false, total: { total: scheduleJobs.length, atLeast: false },
   cleaners: [
     laneOf("cleaner_ana", "Ana Silva", everyDay(8 * 60, 18 * 60)),
-    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 17 * 60)),
+    laneOf("cleaner_grace", "Grace Kim", everyDay(10 * 60, 15 * 60)),
     laneOf("cleaner_jo", "Jo Park", everyDay(8 * 60, 16 * 60)),
     laneOf("cleaner_maria", "Maria Lopez", everyDay(8 * 60, 18 * 60), [{ startsAt: NOW + 5 * HOUR, endsAt: NOW + 9 * HOUR }]),
     laneOf("cleaner_theo", "Theodora Papadimitriou-Castellanos", []),
@@ -504,6 +517,13 @@ const calendarItems = [
   calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
   calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
   { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+  // The Owner's own Google calendars, shown beside the work (convex/calendar.ts external).
+  ...([
+    ["g1", "Supplier call: Eco Clean", "Harbor Clean", at(10) + 3 * 24 * HOUR, 1, null],
+    ["g2", "School recital", "Family", at(17) + 24 * HOUR, 1.5, null],
+    ["g3", "Busy", "Family", at(12) + 4 * 24 * HOUR, 1, null],
+    ["g4", "Trade show, Austin", "Harbor Clean", at(0) + 4 * 24 * HOUR, 24, "2026-12-18"],
+  ] as const).map(([id, title, on, start, hours, allDay]) => ({ ...calVisit(id, title, on, start, hours, "google", "In Google Calendar", []), key: `googleEvents:${id}`, source: { table: "googleEvents", id }, kind: "external_event", layer: "external", allDay, customerId: null, customerName: null, propertyId: null, href: title === "Busy" ? null : "https://www.google.com/calendar/event?eid=1" })),
 ];
 const calendarRange = {
   timezone: "America/Chicago",
@@ -518,7 +538,7 @@ const calendarRange = {
     members: [],
   },
   limits: [],
-  external: null,
+  external: { state: "connected", email: "owner@harborclean.example.com", problem: null, fetchedAt: at(8), calendars: [{ label: "Harbor Clean", problem: null }, { label: "Family", problem: null }], covers: { from: at(0) - 31 * 24 * HOUR, to: at(0) + 92 * 24 * HOUR } },
   waiting: { googleChanges: [], interviews: [], corrections: [] },
   bufferMinutes: 30,
   asOf: NOW,
@@ -576,6 +596,24 @@ export const answers: Record<string, unknown> = {
   "finance:overview": financeOverview,
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
+  "google:status": {
+    canManage: true,
+    ready: true,
+    resources: [],
+    tools: ["drive", "sheets", "calendar", "business_profile", "ads", "conversions"].map((feature) => ({
+      feature,
+      label: feature === "calendar" ? "Google Calendar" : feature,
+      does: "",
+      connection: feature === "calendar" ? { id: "gc1", email: "owner@harborclean.example.com", status: "connected", problem: null, connectedAt: at(8), lastRefreshAt: at(8) } : null,
+      granted: feature === "calendar",
+      missing: [],
+      resources: feature !== "calendar" ? [] : ([["r1", "calendar_show", "owner@harborclean.example.com", "Harbor Clean"], ["r2", "calendar_show", "family", "Family"], ["r3", "calendar_busy", "owner@harborclean.example.com", "Harbor Clean"], ["r4", "calendar_sync", "visits", "Visits"]] as const).map(([id, kind, externalId, label]) => ({ id, kind, externalId, label, purpose: null, detail: null, access: "verified", accessNote: null, verifiedAt: at(8) })),
+    })),
+  },
+  "google:choices": { items: [["owner@harborclean.example.com", "Harbor Clean", "owner · primary"], ["family", "Family", "owner"], ["visits", "Visits", "owner"], ["holidays", "Holidays in United States", "reader"]].map(([id, label, detail]) => ({ id, label, detail })), problem: null, fetchedAt: at(8), scope: null },
+  "googleCalendar:busy": [],
+  "googleCalendar:changed": [],
+  "googleCalendar:overBusy": [],
   "workforce:directory": cleanerDirectory,
   "workforce:week": cleanerWeek,
   "workforce:availableIn": cleanerFree,
@@ -584,14 +622,30 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  // A company that doesn't screen by rules: the page lists the newest at each step (convex/applicantSearch.ts state).
+  "applicantSearch:state": { offered: false, ready: false, built: 0 },
+  "recruiter:staffingRequests": [
+    { taskId: "task_urgent", kind: "urgent_hire", title: "Urgent hire: nobody can cover Tuesday’s deep clean", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, about: null },
+    { taskId: "task_gap", kind: "staffing_gap", title: "Staffing gap: Friday mornings", what: "Three weekly visits have one cleaner between them.", dueAt: NOW - 2 * HOUR, about: null },
+  ],
+  "recruiter:urgentRequest": {
+    title: "Urgent hire: nobody can cover Tuesday’s deep clean", kind: "urgent_hire", status: "needs_decision", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, postalCode: "78701",
+    outreach: { a3: "pending", a5: "approved" },
+    candidates: [
+      { applicationId: "a5", name: "Ava Chen", role: "House Cleaner", stage: "offer_sent", coversArea: true, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"offer sent\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a3", name: "Lee Wong", role: "House Cleaner", stage: "interview", coversArea: false, qualificationGaps: [], readinessGaps: ["Not hired: the application is at \"interview\". A person's decision, an approved offer and its acceptance come first."] },
+      { applicationId: "a4", name: "Sam Ortiz with a much longer name than usual", role: "House Cleaner", stage: "invited", coversArea: null, qualificationGaps: ["Has not submitted the application."], readinessGaps: ["Not hired: the application is at \"invited\". A person's decision, an approved offer and its acceptance come first."] },
+    ],
+  },
   // Dana, who is waiting on the owner: what Recruiter's panel at the top of Applicants reads about them.
   "applications:get": { ...applicantRows[0], conversation: [], attachments: [], interviews: [], offers: [], decisions: [], form: null, handoff: null, remindersSent: 0, contactEvidence: "Applied on the company's form", screening: { recommendation: "advance", summary: { experience: "Three years cleaning homes, two with a local company", availability: "Weekday mornings", concerns: [], suggestedNextStep: "Invite to an interview" }, results: [], missing: [], contradictions: [] }, facts: [], applicant: { location: "Skokie" } },
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
-  "dispatchViews:boardPage": boardJobs,
+  // Ids as long as a real one: a shorter one is not a link to a record (src/lib/app/record-link.ts).
+  "dispatchViews:boardPage": scheduleJobs.map((row, n) => ({ ...row, jobId: `visit${String(n + 1).padStart(27, "0")}` })),
   "dispatchViews:board": { groups: [], jobs: boardJobs, truncated: false, total: { total: boardJobs.length, atLeast: false } },
   "dispatchViews:schedule": dispatchSchedule,
-  "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
+  "dispatchViews:rangeTotal": { total: scheduleJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
   "chat:resolveContext": [],

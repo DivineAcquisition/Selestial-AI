@@ -6,7 +6,8 @@ import { LogoMark } from "@/components/brand/logo";
 import { ArrowRight, BotIcon, Check, CircleDashed, DesktopIcon, ListChecks, Minus, TableIcon, UserCheckIcon, Users } from "@/components/icons";
 import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { ShinyLabel } from "@/components/marketing/saas-frame";
-import { AGENT_PAGES, AGENT_PAGE_IDS } from "@/lib/marketing/agent-pages";
+import { AGENT_PAGES, AGENT_PAGE_IDS, agentPagePath } from "@/lib/marketing/agent-pages";
+import { listNames, type Sale } from "@/lib/marketing/catalog";
 import {
   AT_A_GLANCE,
   CHECKED_ON_WORDS,
@@ -17,10 +18,14 @@ import {
   COMPETITORS,
   GLANCE_COLUMNS,
   GLANCE_MOVING,
+  OWNER_QUESTIONS,
   SELESTIAL,
+  SELESTIAL_LIMITS,
+  SELESTIAL_WORK,
   compareFaq,
   comparePath,
   moving,
+  selestialPrice,
   type CompareId,
   type Competitor,
   type GlanceCell,
@@ -372,23 +377,62 @@ function Table({ c }: { c: Competitor }) {
               <td className="px-4 py-3 leading-relaxed text-muted-foreground">{row.selestial}</td>
             </tr>
           ))}
-          <tr className="border-t border-border align-top">
-            <th scope="row" className="px-4 py-3 font-medium text-strong">
-              Price
-            </th>
-            <td className="px-4 py-3 leading-relaxed text-muted-foreground">See {c.name}&apos;s own pricing page; plans and add-ons change.</td>
-            <td className="px-4 py-3 leading-relaxed text-muted-foreground">{SELESTIAL.price}</td>
-          </tr>
         </tbody>
       </table>
     </div>
   );
 }
 
+/** Hiring, coverage and cost, question by question. Two columns side by side on a wide screen, one after the other on a phone. */
+function OwnerQuestions({ c, sale }: { c: Competitor; sale?: Sale }) {
+  return (
+    <div className="grid gap-4">
+      {c.work.map((item) => (
+        <section key={item.id} aria-labelledby={`q-${item.id}`} className="glass-card rounded-xl p-5 sm:p-6">
+          <h3 id={`q-${item.id}`} className={marketingCardTitle}>
+            {OWNER_QUESTIONS[item.id]}
+          </h3>
+          <dl className="mt-4 grid gap-5 md:grid-cols-2 md:gap-8">
+            <div>
+              <dt className="flex items-center gap-2 text-sm font-semibold text-strong">
+                <ProductTile id={c.id} size="sm" />
+                {c.name}
+              </dt>
+              <dd className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+                {item.them}
+                <span className="mt-2 block text-sm">
+                  From:{" "}
+                  {item.sources.map((source, index) => (
+                    <span key={source.url}>
+                      {index ? ", " : ""}
+                      <a href={source.url} rel="noopener nofollow" className={linkClass}>
+                        {source.label}
+                      </a>
+                    </span>
+                  ))}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt className="flex items-center gap-2 text-sm font-semibold text-strong">
+                <ProductTile id="selestial" size="sm" />
+                {APP_NAME}
+              </dt>
+              <dd className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{item.id === "cost" ? `${selestialPrice(sale)} Texts and other outside services are charged separately.` : SELESTIAL_WORK[item.id]}</dd>
+            </div>
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** /compare/<product>: one product beside Selestial, where it may suit you better, and moving over. */
-export function CompareDetailView({ c }: { c: Competitor }) {
+export function CompareDetailView({ c, sale }: { c: Competitor; sale?: Sale }) {
   const move = moving(c.id);
-  const faq = compareFaq(c.id);
+  const faq = compareFaq(c.id, sale);
+  // Launch is named in the setup answer only while it is on sale.
+  const plans = sale?.map((plan) => plan.name) ?? [];
   return (
     <>
       <Hero
@@ -412,6 +456,25 @@ export function CompareDetailView({ c }: { c: Competitor }) {
           <h2 className={marketingSectionTitle}>How they differ</h2>
           {c.ai ? <p className={cn(marketingLead)}>{c.ai}</p> : null}
           <Table c={c} />
+        </div>
+      </section>
+
+      <section className={cn(marketingPageGutter, "border-t border-border py-14 sm:py-20")}>
+        <div className={cn(marketingShell, "grid gap-6")}>
+          <p className={sectionLabel}>Hiring, coverage and cost</p>
+          <h2 className={marketingSectionTitle}>What owners ask before they switch</h2>
+          <p className={marketingLead}>
+            {c.name}&apos;s answers are from its own pages as they read on {CHECKED_ON_WORDS}. Selestial&apos;s are what{" "}
+            <Link href={agentPagePath("recruiter")} className={linkClass}>
+              Recruiter
+            </Link>{" "}
+            and{" "}
+            <Link href={agentPagePath("dispatch")} className={linkClass}>
+              Dispatch
+            </Link>{" "}
+            do today{plans.length > 1 ? `, on ${listNames(plans)}` : ""}.
+          </p>
+          <OwnerQuestions c={c} sale={sale} />
         </div>
       </section>
 
@@ -440,6 +503,12 @@ export function CompareDetailView({ c }: { c: Competitor }) {
                 <li key={line} className="glass-card rounded-xl p-4 text-sm leading-relaxed text-strong">
                   {line}
                 </li>
+              ))}
+            </ul>
+            <h3 className="mt-8 font-heading text-lg tracking-tight text-strong">What Selestial doesn&apos;t do</h3>
+            <ul className="mt-3 grid list-disc gap-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+              {SELESTIAL_LIMITS.map((line) => (
+                <li key={line}>{line}</li>
               ))}
             </ul>
           </div>

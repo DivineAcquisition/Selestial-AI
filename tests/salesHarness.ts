@@ -32,6 +32,17 @@ export async function publish(as: As, companyId: Id<"companies">, spec: Spec) {
   return service.service.key;
 }
 
+/** The live service published again with another spec, the way an Owner does it: a draft of it, review, approval. */
+export async function republish(as: As, companyId: Id<"companies">, key: string, spec: Spec) {
+  const serviceId = (await as.query(api.services.catalog, { companyId })).services.find((row) => row.key === key)!.id;
+  const { revision } = await as.mutation(api.services.editLive, { companyId, serviceId });
+  const saved = await as.mutation(api.services.saveDraft, { companyId, serviceId, expectedRevision: revision, spec, step: "review" });
+  if (!saved.ok) throw new Error("The draft was changed meanwhile.");
+  const { changeId } = await as.mutation(api.services.submit, { companyId, serviceId, expectedRevision: saved.revision, reason: "Update it.", customerNotice: notice, contractReview: notice });
+  const change = await as.query(api.services.change, { companyId, changeId });
+  await as.mutation(api.services.approve, { companyId, changeId, hash: change.hash, publish: true });
+}
+
 
 // ── The Sales agent's scenarios ──────────────────────────────────────────────────────────────────
 

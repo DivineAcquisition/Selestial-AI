@@ -8,13 +8,22 @@
  */
 import { v } from "convex/values";
 
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { withdrawRunProposals } from "./agents/runtime/withdraw";
+import { finish } from "./agents/runtime/finish";
+import { activeRun } from "./agents/runtime/runs";
+import { recipientsAt } from "./lib/compliance/recipients";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { channelValidator } from "./lib/compliance/schema";
 import { userError } from "./lib/errors";
-import { byMember, recordEvent } from "./lib/events";
-import { load, ownedOpportunity, setNext, STAGE_WORDS, takeOverConversation, view } from "./lib/sales/agentOpportunity";
+import { byMember } from "./lib/events";
+import { conversationAt, salesHold } from "./lib/quo/route";
+import { isOpen, load, ownedOpportunity, setNext, STAGE_WORDS, takeOverConversation, unansweredMessage, view, type Opp } from "./lib/sales/agentOpportunity";
 import { cardOf } from "./lib/sales/agentViews";
 import { canReach, deliveryWords, queueSalesMessage } from "./lib/sales/outbox";
+import { quiet } from "./lib/sales/quiet";
+import { enqueueRun } from "./lib/sales/runs";
 
 const HOUR = 60 * 60_000;
 
@@ -69,7 +78,7 @@ export const send = companyMutation({
   handler: async (ctx, args) => {
     const opportunity = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
     const customer = await ctx.db.get(opportunity.customerId);
-    if (!customer) throw userError("The customer record no longer exists.");
+    if (!customer) throw userError("The client record no longer exists.");
     const body = args.body.trim();
     if (body.length < 2) throw userError("Write the message first.");
     if (body.length > (args.channel === "sms" ? 1200 : 6000)) throw userError(args.channel === "sms" ? "Keep a text under 1,200 characters." : "Keep an email under 6,000 characters.");
@@ -97,6 +106,80 @@ export const note = companyMutation({
     const body = args.body.trim();
     if (body.length < 2 || body.length > 2000) throw userError("Write a note of up to 2,000 characters.");
     await ctx.db.insert("salesMessages", { companyId: ctx.companyId, opportunityId: opportunity._id, customerId: opportunity.customerId, direction: "note", channel: "internal", author: { kind: "member", memberId: ctx.member._id }, body, at: Date.now() });
+    return null;
+  },
+});
+
+// ── The shared text conversation (convex/smsConversations.ts, the Quo app, HighLevel) ──────────────
+
+/** The open opportunities Sales works by text with whoever has this number. */
+async function byTextWith(ctx: MutationCtx, companyId: Id<"companies">, address: string): Promise<{ opportunity: Opp; name: string }[]> {
+  const out: { opportunity: Opp; name: string }[] = [];
+  for (const person of await recipientsAt(ctx, companyId, "sms", address)) {
+    if (person.kind !== "customer") continue;
+    const customerId = person.id as Id<"customers">;
+    const name = (await ctx.db.get(customerId))?.name ?? "The customer";
+    const rows = await ctx.db
+      .query("salesOpportunities")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customerId))
+      .take(50);
+    for (const row of rows) {
+      if (row.intake === undefined || (row.channel ?? "sms") !== "sms") continue;
+      const opportunity = await load(ctx, row._id);
+      if (!opportunity.agent.takeover && (isOpen(opportunity.agent.stage) || opportunity.agent.stage === "deferred")) out.push({ opportunity, name });
+    }
+  }
+  return out;
+}
+
+/**
+ * Someone answered this person from Quo or HighLevel, or took the conversation in the Inbox. What Sales had waiting for
+ * them ends here: its reminders, its drafts, the approvals asking about them and the run behind those. Nobody is left
+ * holding an Approve button for a greeting the person has already had (production, December 28, 2026).
+ */
+export const stepBack = internalMutation({
+  args: { companyId: v.id("companies"), address: v.string() },
+  handler: async (ctx, args) => {
+    for (const { opportunity, name } of await byTextWith(ctx, args.companyId, args.address)) {
+      // Returned to the agents before this ran: there is nothing to step back from.
+      if (!(await salesHold(ctx, opportunity))) continue;
+      const why = "Someone at the company has this conversation now.";
+      await quiet(ctx, opportunity, why, { kind: "system" });
+      const run = await activeRun(ctx, args.companyId, "sales", `salesOpportunities:${opportunity._id}`);
+      if (run) {
+        await finish(ctx, run, "stopped", why, "cancelled");
+        await withdrawRunProposals(ctx, run, null, `Withdrawn: ${why}`);
+      }
+      await setNext(ctx, await load(ctx, opportunity._id), { what: `Someone at your company is texting with ${name}. Sales waits until the conversation is returned to the agents in the Inbox.`, by: "customer", dueAt: Date.now() + 3 * 24 * HOUR });
+    }
+    return null;
+  },
+});
+
+/**
+ * The conversation is back with the agents: Sales answers the customer's last text, if nobody has. When somebody has, or
+ * there is none, the reminders and the check-in that stopped meanwhile carry on, as when a lead is handed back.
+ */
+export const pickUp = internalMutation({
+  args: { companyId: v.id("companies"), address: v.string() },
+  handler: async (ctx, args) => {
+    for (const { opportunity, name } of await byTextWith(ctx, args.companyId, args.address)) {
+      if (await salesHold(ctx, opportunity)) continue;
+      const waiting = await unansweredMessage(ctx, opportunity);
+      // A person's own texts aren't in Sales' history. One after the customer's last text already answered it.
+      const conversation = await conversationAt(ctx, args.companyId, args.address);
+      if (!waiting || Math.max(conversation?.lastExternalAt ?? 0, conversation?.lastOutboundAt ?? 0) >= waiting.at) {
+        // Before a quote, Sales would ask again for what the customer told the person. The person says what is next.
+        if (waiting && !["quote_sent", "booking_pending", "deferred"].includes(opportunity.agent.stage)) {
+          await setNext(ctx, opportunity, { what: `You answered ${name} yourself, so Sales hasn't read their last text. Add what they told you to this lead and ask Sales to work on it, or close it.`, by: "owner", dueAt: Date.now() + 24 * HOUR });
+          continue;
+        }
+        const back = await setNext(ctx, opportunity, { what: "Pick the conversation back up", by: "sales", dueAt: Date.now() });
+        await enqueueRun(ctx, back, { trigger: "resume", key: `returned:${opportunity._id}:${opportunity.agent.revision}:${conversation?.ownerChangedAt ?? 0}` });
+        continue;
+      }
+      await enqueueRun(ctx, opportunity, { trigger: "reply", key: `returned:${opportunity._id}:${opportunity.agent.revision}:${waiting._id}`, messageId: waiting._id });
+    }
     return null;
   },
 });

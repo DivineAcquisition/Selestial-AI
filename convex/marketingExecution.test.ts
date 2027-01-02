@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, refusal, start, type T } from "../tests/harness";
+import { addMember, company, loseJob, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
@@ -267,6 +267,50 @@ describe("Marketing execution", () => {
     expect((await t.run((ctx) => ctx.db.get(itemId)))!.publishing!.results[0]).toMatchObject({ state: "published", externalId: "555_1" });
   });
 
+  // convex/stuckWork.ts: the worker that posts stopped part way. Before, the post said "publishing" for good.
+  it.each([["before it asked Meta", false], ["after Meta had it", true]] as const)("a post whose worker died %s is on the page once in the end", async (_name, posted) => {
+    const s = await setup(t);
+    await connectPublishing(s);
+    const meta = fakeMeta();
+    const itemId = await approvedPost(s);
+    await s.as.mutation(api.marketingExecution.publishPost, { companyId: s.companyId, itemId, targets: ["facebook"] });
+    await loseJob(t, "marketingExecution:dispatch");
+    const [step] = await steps(s);
+    await t.mutation(internal.marketingExecution.dispatch, { actionId: step._id });
+    await loseJob(t, "marketingExecution:publishMeta");
+    if (posted) meta.posts.push({ id: "555_1", message: "Three quick steps to a clean fridge." });
+    const look = async (minutes: number) => {
+      vi.setSystemTime(Date.now() + minutes * 60_000);
+      await t.mutation(internal.stuckWork.sweep, {});
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      await t.mutation(internal.marketingExecution.sweep, {});
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    };
+    await look(25);
+    expect(meta.posts).toHaveLength(1);
+    expect(meta.feedPosts()).toHaveLength(posted ? 0 : 1);
+    expect((await steps(s))[0].state).toBe("done");
+    await look(60);
+    expect(meta.posts).toHaveLength(1);
+  });
+
+  it.each([["queued", "marketingExecution:dispatch"], ["running", "marketingExecution:publishMeta"]] as const)("a post left %s for days is never posted by itself", async (state, job) => {
+    const s = await setup(t);
+    await connectPublishing(s);
+    const meta = fakeMeta();
+    await s.as.mutation(api.marketingExecution.publishPost, { companyId: s.companyId, itemId: await approvedPost(s), targets: ["facebook"] });
+    if (state === "running") await t.mutation(internal.marketingExecution.dispatch, { actionId: (await steps(s))[0]._id });
+    await loseJob(t, job);
+    vi.setSystemTime(Date.now() + 2 * DAY);
+    for (const sweep of [internal.stuckWork.sweep, internal.marketingExecution.sweep, internal.stuckWork.sweep]) {
+      await t.mutation(sweep, {});
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    }
+    expect(meta.posts).toHaveLength(0);
+    expect((await steps(s))[0]).toMatchObject({ state: "failed" });
+  });
+
   it("schedules a post, can take it off the schedule, and publishes it at its time", async () => {
     const s = await setup(t);
     await connectPublishing(s);
@@ -426,6 +470,33 @@ describe("Marketing execution", () => {
     expect((await t.run((ctx) => ctx.db.query("marketingAdAuthorizations").collect()))[0].state).toBe("expired");
     await runAdsJob(s, "PAUSED");
     expect((await campaignOf(s, campaignId))!.execution).toMatchObject({ state: "paused", pausedBy: "emergency" });
+  });
+
+  it("pauses a campaign that reached the total its Owner authorized, however many others are running", async () => {
+    const s = await setup(t);
+    await connectAds(s);
+    const campaignId = await approvedCampaign(s);
+    await createdPaused(s, campaignId);
+    await authorize(s, campaignId);
+    await s.as.mutation(api.marketingExecution.campaignStep, { companyId: s.companyId, campaignId, kind: "activate" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await runAdsJob(s, "ENABLED", 2500);
+    // 200 other companies' authorizations, all ending sooner than this one's.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...campaign } = (await ctx.db.get(campaignId))!;
+      void [_id, _creationTime];
+      const { _id: _auth, _creationTime: _at, ...auth } = (await ctx.db.query("marketingAdAuthorizations").first())!;
+      void [_auth, _at];
+      for (let i = 0; i < 200; i += 1) {
+        const other = await ctx.db.insert("marketingCampaigns", { ...campaign, alias: `other-${i}`, trackingCode: `other-${i}`, execution: { ...campaign.execution!, state: "paused" } });
+        await ctx.db.insert("marketingAdAuthorizations", { ...auth, campaignId: other, key: `other-${i}`, terms: { ...auth.terms, endsAt: auth.terms.endsAt - DAY } });
+      }
+      await ctx.db.insert("marketingResults", { companyId: s.companyId, campaignId, source: "google", day: "2027-03-01", spendCents: 100_000, impressions: 1, clicks: 1, platformLeads: 0, updatedAt: Date.now() });
+    });
+    await t.mutation(internal.marketingExecution.sweep, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const pause = (await steps(s)).find((step) => step.campaignId === campaignId && step.kind === "pause");
+    expect(pause).toMatchObject({ reason: expect.stringContaining("It reached the total spend you authorized.") });
   });
 
   it("an Owner turning a step down after it was queued stops it before it runs", async () => {

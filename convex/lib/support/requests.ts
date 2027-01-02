@@ -17,6 +17,8 @@ import { replyDomain } from "../sales/replyAddress";
 import { roleOf, type Role } from "../roles";
 import { SUPPORT_NAME } from "./catalog";
 import { opensInline, signedFileUrl, ATTACHMENT_LIMITS } from "./attachments";
+import { AI_NAME } from "./emailPolicy";
+import { closeCase } from "./emailStop";
 import { snapshotFor } from "./health";
 import {
   AREA_INFO,
@@ -51,6 +53,14 @@ export async function eligibility(ctx: Ctx, company: Doc<"companies">): Promise<
 }
 
 export const NOT_ELIGIBLE_WORDS = "Help & Support requests open once your company has a Selestial plan. Setup guides are open now, and you can write to support@selestial.io.";
+
+// ── Incidents ────────────────────────────────────────────────────────────────────────────────────
+
+/** A request to the team about an open issue: noted on the issue, so its card says support has been told. */
+export async function noteRequestOnIncident(ctx: MutationCtx, incident: Doc<"incidents">, by: string, reference: string, now: number) {
+  await ctx.db.insert("incidentUpdates", { incidentId: incident._id, kind: "note", words: `${by} at the company opened support request ${reference}.`, by: "system", at: now });
+  await ctx.db.patch(incident._id, { notified: { ...(incident.notified ?? {}), support: now } });
+}
 
 // ── Keys and references ──────────────────────────────────────────────────────────────────────────
 
@@ -126,6 +136,9 @@ export function canReopen(request: Doc<"supportRequests">, now: number): boolean
   return request.state === "resolved" && request.resolvedAt !== undefined && now - request.resolvedAt <= REOPEN_WINDOW_MS;
 }
 
+/** When Selestial last replied here, a person or the email support agent. 0: not yet. */
+export const repliedAt = (request: Pick<Doc<"supportRequests">, "lastStaffAt" | "lastAiAt">) => Math.max(request.lastStaffAt ?? 0, request.lastAiAt ?? 0);
+
 /** What the company sees of a request. Built field by field: priority, assignee and internal state stay with staff. */
 export async function customerView(ctx: Ctx, request: Doc<"supportRequests">, viewer: Viewer, now: number) {
   const requester = await ctx.db.get(request.requesterId);
@@ -151,7 +164,7 @@ export async function customerView(ctx: Ctx, request: Doc<"supportRequests">, vi
     canReopen: canReopen(request, now),
     canReply: request.state !== "resolved" || canReopen(request, now),
     /** A Selestial reply the requester hasn't opened yet. */
-    unread: request.requesterId === viewer.memberId && request.lastStaffAt !== undefined && request.lastStaffAt > (request.customerSeenAt ?? 0),
+    unread: request.requesterId === viewer.memberId && repliedAt(request) > (request.customerSeenAt ?? 0),
     context: { page: request.context.page ?? null, browser: request.context.browser ?? null, viewport: request.context.viewport ?? null, timezone: request.context.timezone ?? null, appVersion: request.context.appVersion ?? null },
     references: request.references.map((row) => ({ table: row.table, id: row.id, label: row.label, href: referenceHref(row) })),
     /** Account status for its area as it read when sent: the Owner and Managers only (lib/support/health.ts). */
@@ -177,7 +190,7 @@ export function customerRow(request: Doc<"supportRequests">, viewer: Viewer, req
     requesterName,
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
-    unread: request.requesterId === viewer.memberId && request.lastStaffAt !== undefined && request.lastStaffAt > (request.customerSeenAt ?? 0),
+    unread: request.requesterId === viewer.memberId && repliedAt(request) > (request.customerSeenAt ?? 0),
   };
 }
 
@@ -243,7 +256,7 @@ export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, no
       if (!names.has(key)) names.set(key, (message.memberId ? (await ctx.db.get(message.memberId))?.name : null) ?? "A former team member");
       name = names.get(key)!;
     } else if (message.author === "staff") name = message.staffName ? `${SUPPORT_NAME} · ${message.staffName}` : SUPPORT_NAME;
-    else if (message.author === "assistant") name = "Support assistant";
+    else if (message.author === "assistant") name = message.ai ? AI_NAME : "Support assistant";
     else name = "Update";
     const attachments: AttachmentView[] = [];
     for (const id of message.attachmentIds) {
@@ -261,6 +274,8 @@ export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, no
       attachments,
       /** "assistant": said to the support assistant before the request went to the team. */
       phase: message.phase ?? null,
+      /** Sent by the email support agent: an AI reply on the team's thread. */
+      ai: message.ai ?? false,
       cards: message.cards ?? [],
       notice: message.notice ?? null,
     });
@@ -302,6 +317,8 @@ export async function changeState(ctx: MutationCtx, request: Doc<"supportRequest
   if (actor.kind === "staff") patch.awaitingStaff = false;
   await ctx.db.patch(request._id, patch);
   await audit(ctx, request, actor, "state", { from: request.state, to });
+  // However it was resolved, nothing automatic goes after it.
+  if (to === "resolved") await closeCase(ctx, request._id, actor.kind, now);
   const before = customerStatusOf(request.state);
   const after = customerStatusOf(to);
   if (before !== after && after !== "resolved" && !options.silent && STATUS_UPDATE[after]) await systemMessage(ctx, request, STATUS_UPDATE[after], now);

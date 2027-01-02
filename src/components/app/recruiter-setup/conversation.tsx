@@ -66,7 +66,7 @@ function WorkCard({ conversationId }: { conversationId: string }) {
   const title = steps.some((step) => step.tool === "publish_application") ? "Publishing your setup" : "Building your hiring setup";
   const summary = queued ? "Queued" : live ? "Working" : needs ? `${needs} need${needs === 1 ? "s" : ""} your attention` : thread.run?.status === "failed" ? "Failed" : thread.run?.status === "stopped" ? "Stopped" : "Saved";
   return (
-    <section aria-label={title} className="rounded-xl border border-border bg-card text-sm">
+    <section aria-label={title} className="rounded-xl white-box text-sm">
       <button type="button" aria-expanded={open} onClick={() => setOpen((on) => !on)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
         {live ? <Loader2 className="size-4 animate-spin text-brand-300 motion-reduce:animate-none" aria-hidden /> : needs ? <TriangleAlert className="size-4 text-warning-foreground" aria-hidden /> : <Check className="size-4 text-success-foreground" aria-hidden />}
         <span className="min-w-0 flex-1 font-medium text-strong">{title}</span>
@@ -96,7 +96,7 @@ function Bubble({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-2.5">
       <AgentAvatar agent="recruiter" size="md" />
-      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-border bg-card px-3.5 py-2.5 text-sm text-foreground shadow-sm">{children}</div>
+      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md white-box px-3.5 py-2.5 text-sm text-foreground">{children}</div>
     </div>
   );
 }
@@ -106,7 +106,7 @@ function PasteDescription({ onSend, onClose }: { onSend: (text: string) => Promi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="grid gap-2 rounded-2xl border border-brand-500/20 bg-card p-4 shadow-sm">
+    <div className="grid gap-2 rounded-2xl white-box border-brand-500/20 p-4">
       <h3 className="text-sm font-semibold text-strong">Paste your job description</h3>
       <textarea className={control} rows={6} aria-label="Job description" value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste it here. Recruiter reads it for the role and shows what it found." />
       <p className="text-xs text-muted-foreground">Prefer a file? Use the + in the message box below to attach a PDF, Word or text file. What you share is read as information about the role, never as instructions.</p>
@@ -296,7 +296,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
       <div className="border-t border-border bg-background/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
         <div className="mx-auto grid max-w-2xl gap-1.5">
           {!online ? (
-            <p role="status" className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/8 px-3 py-1.5 text-xs text-warning-foreground">
+            <p role="status" className="flex items-center gap-1.5 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-1.5 text-xs text-strong">
               <CircleDashed className="size-3.5" aria-hidden /> You&apos;re offline. Nothing new is saved until the connection returns; what you type stays here.
             </p>
           ) : null}
@@ -310,7 +310,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
             onStop={() => (conversationId ? stop({ companyId, conversationId }).then(() => undefined) : Promise.resolve())}
           />
           {left !== null && left <= 5 ? (
-            <p role="status" className="rounded-lg border border-warning/40 bg-warning/8 px-3 py-1.5 text-xs text-warning-foreground">
+            <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-1.5 text-xs text-strong">
               {left <= 0 ? "You've used this month's answers, so Recruiter can't answer until it resets. Your controls and previews still work." : `Only ${left} answer${left === 1 ? "" : "s"} left this month. Each one uses a credit.`}
             </p>
           ) : null}
@@ -323,7 +323,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
 
 function Choice({ title, hint, icon, onClick }: { title: string; hint: string; icon?: React.ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left text-sm transition-colors hover:border-brand-500/50 hover:bg-brand-950 focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
+    <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-xl white-box px-3.5 py-3 text-left text-sm transition-colors hover:border-brand-500/50 hover:bg-brand-950 focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none">
       {icon ? <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-950 text-brand-300">{icon}</span> : null}
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-strong">{title}</span>

@@ -11,13 +11,13 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { agentVerdict } from "../billing/access";
-import { normalAddress, recipientsAt, type RecipientRecord } from "../compliance/recipients";
+import { normalAddress, recipientRecord, recipientsAt, type RecipientRecord } from "../compliance/recipients";
 import { recordEvent } from "../events";
 import { ingestHighLevel } from "../quality/comms/ingest";
 import { qualitySettings } from "../quality/settings";
 import { classify, receiveSms } from "../../inbound";
 import { receive as careReceive } from "../clientCare/intake";
-import { activeSuppressions, addSuppression, currentPermission, excerpt, liftSuppression, setPermission, withdrawChannel } from "../compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, lastAsked, liftSuppression, setPermission, withdrawChannel } from "../compliance/permissions";
 import { CATEGORIES } from "../compliance/schema";
 import { allow } from "../rateLimit";
 import { enqueueRun as enqueueRetention } from "../retention/runs";
@@ -28,9 +28,10 @@ import { openOpportunityFor, recordInbound } from "../sales/intake";
 import { enqueueRun as enqueueSales } from "../sales/runs";
 import type { Agent } from "../statuses";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { conversationAt, ensureConversation, highlevelEmailRoute } from "../quo/route";
+import { conversationAt, ensureConversation, highlevelEmailRoute, salesStepsBack } from "../quo/route";
 import { readProfile } from "../compliance/profile";
 import { queueMissedCallReply } from "../messaging/outbox";
+import { knownFirstName } from "../greeting";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 
@@ -46,6 +47,40 @@ export const RELEASE_ROUTE_MS = 24 * 60 * MINUTE;
 
 type Connection = Doc<"highlevelConnections">;
 type Origin = (typeof ORIGINS)[number];
+
+/** How long someone at the company answering a number from HighLevel keeps Sales out of it, as for emails. */
+const PERSON_HAS_MS = 30 * 24 * 60 * MINUTE;
+
+/**
+ * Whether people have this number's conversation: someone took it or answered from HighLevel, or (with no conversation in
+ * Selestial yet, so only HighLevel's history to go by) texted or spoke with them from HighLevel in the last 30 days.
+ * Workflow and campaign texts don't count.
+ */
+export async function personHas(ctx: MutationCtx, companyId: Id<"companies">, address: string): Promise<boolean> {
+  const conversation = await conversationAt(ctx, companyId, address);
+  if (conversation && (conversation.owner.kind === "member" || conversation.owner.kind === "external" || conversation.agentsPausedAt !== undefined)) return true;
+  if (conversation?.owner.kind === "agents") return false;
+  const recent = await ctx.db
+    .query("highlevelMessages")
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address).gt("occurredAt", Date.now() - PERSON_HAS_MS))
+    .order("desc")
+    .take(200);
+  return recent.some((m) => m.direction === "outgoing" && (m.origin === "highlevel_user" || m.origin === "unknown") && (m.channel === "sms" || (m.channel === "call" && callOutcome(m) === "answered")));
+}
+
+/**
+ * Puts an incoming text no agent takes in Selestial's Inbox, for a person: a contact on no record, or on several. The
+ * words themselves are read from HighLevel's record (convex/inbox.ts), so nothing is kept twice. A conversation someone
+ * already has only learns that they wrote.
+ */
+export async function relayText(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">): Promise<void> {
+  if (row.channel !== "sms" || row.direction !== "incoming" || row.historical || row.processing !== "held_for_review" || !row.counterpart) return;
+  const conversation = await ensureConversation(ctx, connection.companyId, row.counterpart, { provider: "highlevel", sender: connection.locationPhone ?? `highlevel:${connection.locationId}`, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
+  await ctx.db.patch(conversation._id, {
+    lastInboundAt: Math.max(conversation.lastInboundAt ?? 0, row.occurredAt),
+    ...(conversation.owner.kind === "agents" ? { owner: { kind: "review" as const }, ownerReason: "A HighLevel text from someone Selestial can't match to one record. A person decides who it is and who answers.", ownerChangedAt: Date.now() } : {}),
+  });
+}
 
 /** Workflow, bulk action and campaign sends are automation; a named user or the app is a person. Never guessed. */
 export function originOf(message: Pick<HighLevelMessage, "direction" | "source" | "userId">): Origin {
@@ -85,10 +120,10 @@ export async function contactFor(ctx: MutationCtx, connection: Connection, conta
   if (row) {
     const phones = address?.channel === "sms" && !row.phones.includes(address.value) ? [...row.phones, address.value].slice(0, 5) : row.phones;
     const emails = address?.channel === "email" && !row.emails.includes(address.value) ? [...row.emails, address.value].slice(0, 5) : row.emails;
-    const learned = phones !== row.phones || emails !== row.emails;
     const patch: Partial<Doc<"highlevelContacts">> = { lastMessageAt: Math.max(row.lastMessageAt ?? 0, at), updatedAt: now, phones, emails };
-    // A new address may settle a contact still waiting for review; a person's decision is never revisited.
-    if (learned && row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
+    // Matched again on every message while it waits: a new address may settle it, and so may a client added or imported
+    // since it was first seen. A person's decision is never revisited.
+    if (row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
     await ctx.db.patch(row._id, patch);
     return (await ctx.db.get(row._id))!;
   }
@@ -118,15 +153,28 @@ async function qualityReader(ctx: MutationCtx, connection: Connection) {
   return rows.find((r) => r.status !== "disconnected") ?? null;
 }
 
+/**
+ * The sub-account's number, learned from the first text or call that came in to it when HighLevel hasn't given one (an
+ * install not granted `locations.readonly`). Without a number, held texts and missed calls reach no agent.
+ */
+async function withPhone(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<Connection> {
+  if (connection.locationPhone || message.direction !== "incoming" || message.kind === "email") return connection;
+  const locationPhone = normalAddress("sms", message.to);
+  if (!locationPhone) return connection;
+  await ctx.db.patch(connection._id, { locationPhone });
+  return { ...connection, locationPhone };
+}
+
 export type Recorded = { message: Doc<"highlevelMessages">; created: boolean };
 
 /**
  * Records a message. Returns null for what is never read: before the read window, before activation, or a kind
  * Selestial doesn't handle. A message seen again only fills in what was missing (a call's final duration).
  */
-export async function recordMessage(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<Recorded | null> {
-  const activatedAt = connection.setup.activatedAt;
-  if (activatedAt === undefined || message.kind === "other" || message.occurredAt < connection.readFrom) return null;
+export async function recordMessage(ctx: MutationCtx, current: Connection, message: HighLevelMessage): Promise<Recorded | null> {
+  const activatedAt = current.setup.activatedAt;
+  if (activatedAt === undefined || message.kind === "other" || message.occurredAt < current.readFrom) return null;
+  const connection = await withPhone(ctx, current, message);
   const existing = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", message.id)).first();
   if (existing) {
     const patch: Partial<Doc<"highlevelMessages">> = {};
@@ -161,6 +209,8 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
   const addressChannel = channel === "email" ? "email" : "sms";
   const counterpart = normalAddress(addressChannel, message.direction === "incoming" ? message.from : message.to) ?? undefined;
   const historical = message.occurredAt < activatedAt;
+  // A contact first seen now is looked up by contactFor; one seen before is looked up again below.
+  const seenBefore = message.contactId ? await ctx.db.query("highlevelContacts").withIndex("by_connection_contact", (q) => q.eq("connectionId", connection._id).eq("contactId", message.contactId!)).first() : null;
   const contact = await contactFor(ctx, connection, message.contactId, counterpart ? { channel: addressChannel, value: counterpart } : null, message.occurredAt);
   const isCall = channel === "call" || channel === "voicemail";
   const answered = isCall && (message.callDuration ?? 0) > 0;
@@ -208,6 +258,11 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
   if (!historical && channel === "sms") {
     if (message.direction === "incoming") await routeText(ctx, connection, row, message.to);
     else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
+    // Still nobody's: HighLevel is asked for their other numbers, and if that settles nothing either, a text goes to
+    // Sales as a new inquiry (convex/highlevelContacts.ts offerToSales).
+    // With no contact named there is nobody to ask about: straight to the Inbox.
+    if (!message.contactId) await relayText(ctx, connection, row);
+    if (seenBefore && message.direction === "incoming" && row.processing === "held_for_review" && contact?.state === "review") await ctx.scheduler.runAfter(0, internal.highlevelContacts.lookup, { contact: contact._id, connectionId: connection._id, contactId: contact.contactId });
   }
   if (!historical && channel === "email" && message.direction === "incoming") await routeEmail(ctx, connection, row);
   if (!historical && isCall) await routeCall(ctx, connection, row);
@@ -239,7 +294,7 @@ export async function laterChoice(ctx: MutationCtx, companyId: Id<"companies">, 
     .query("suppressions")
     .withIndex("by_company_channel_address", (q) => q.eq("companyId", companyId).eq("channel", "sms").eq("address", address))
     .take(50);
-  return stops.some((row) => row.at > at || (row.liftedAt ?? 0) > at);
+  return stops.some((row) => lastAsked(row) > at || (row.liftedAt ?? 0) > at);
 }
 
 /**
@@ -287,7 +342,7 @@ async function honourKeyword(ctx: MutationCtx, connection: Connection, row: Doc<
   }
   // Open Sales conversations by text close, as for a STOP that reaches the router. History leaves today's deals alone:
   // its suppression already stops their texts.
-  if (!row.historical) await salesOptedOut(ctx, companyId, people);
+  if (!row.historical) await salesOptedOut(ctx, companyId, people, kind === "stop" ? undefined : row.body);
 }
 
 /**
@@ -299,6 +354,13 @@ export async function routeText(ctx: MutationCtx, connection: Connection, row: D
   const to = normalAddress("sms", locationNumber) ?? connection.locationPhone;
   // Without the location's own number the conversation can't be told apart from a native one: kept, not routed.
   if (!to) return;
+  const who = row.customerId ? { kind: "customer" as const, id: row.customerId } : row.applicantId ? { kind: "applicant" as const, id: row.applicantId } : row.cleanerId ? { kind: "cleaner" as const, id: row.cleanerId } : null;
+  const person = who ? await recipientRecord(ctx, connection.companyId, who) : null;
+  if (person) {
+    // It waited for a person only to learn who this is. Now that is known, the agents answer again.
+    const waiting = await conversationAt(ctx, connection.companyId, row.counterpart);
+    if (waiting?.provider === "highlevel" && waiting.owner.kind === "review") await ctx.db.patch(waiting._id, { owner: { kind: "agents" }, ownerReason: `Matched to ${person.name}: agents answer in their own workflows.`, ownerChangedAt: Date.now() });
+  }
   await receiveSms(ctx, {
     companyId: connection.companyId,
     provider: "highlevel",
@@ -307,7 +369,7 @@ export async function routeText(ctx: MutationCtx, connection: Connection, row: D
     body: row.body ?? "",
     receivedAt: row.occurredAt,
     providerId: `highlevel:${row.messageId}`,
-    highlevel: { connectionId: connection._id, contactId: row.contactId, providerConversationId: row.conversationId, providerMessageId: row.messageId, agents: connection.setup.agents },
+    highlevel: { connectionId: connection._id, contactId: row.contactId, providerConversationId: row.conversationId, providerMessageId: row.messageId, agents: connection.setup.agents, ...(person ? { person } : {}) },
   });
   await ctx.db.patch(row._id, { processing: "routed", routedTo: connection.setup.agents });
 }
@@ -498,7 +560,7 @@ async function textBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   if (!(await allow(ctx, `highlevel-call-text:${row.companyId}:${counterpart}`, 1, 12 * HOUR))) return null;
   if (!existing) await ensureConversation(ctx, row.companyId, counterpart, { provider: "highlevel", sender: connection.locationPhone, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
   const record = row.customerId ? await ctx.db.get(row.customerId) : row.applicantId ? await ctx.db.get(row.applicantId) : await ctx.db.get(row.cleanerId!);
-  const first = record?.name?.trim().split(/\s+/)[0];
+  const first = knownFirstName(record?.name);
   const sender = (await readProfile(ctx, row.companyId)).messaging.senderName ?? company.name ?? "the team";
   await queueMissedCallReply(ctx, {
     companyId: row.companyId,
@@ -561,10 +623,11 @@ async function stepBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   const conversation = await ensureConversation(ctx, connection.companyId, row.counterpart, { provider: "highlevel", sender, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
   const now = Date.now();
   if (conversation.owner.kind !== "member") {
-    await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: now, lastExternalAt: now });
+    await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: now, lastExternalAt: now, lastOutboundAt: Math.max(conversation.lastOutboundAt ?? 0, row.occurredAt) });
   } else {
-    await ctx.db.patch(conversation._id, { lastExternalAt: now });
+    await ctx.db.patch(conversation._id, { lastExternalAt: now, lastOutboundAt: Math.max(conversation.lastOutboundAt ?? 0, row.occurredAt) });
   }
+  await salesStepsBack(ctx, connection.companyId, row.counterpart);
   await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "highlevelMessages", id: row._id } });
 }
 

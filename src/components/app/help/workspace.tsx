@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { ArrowLeft, Info } from "@/components/icons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -58,7 +59,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
   const go = (next: HelpView) => {
     if (next.name === "request") return router.push(`/app/help/requests/${next.id}`);
     if (next.name === "home") return choose("answers");
-    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : next.name === "health" ? "health" : "answers";
+    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : next.name === "health" ? "health" : next.name === "updates" ? "updates" : "answers";
     setTab(nextTab);
     setView(next);
     router.replace(nextTab === "answers" ? "/app/help" : `/app/help?tab=${nextTab}`, { scroll: false });
@@ -121,6 +122,7 @@ function viewFor(tab: HelpTab, area?: string): HelpView {
   if (tab === "report") return { name: "report", ...(isArea(area) ? { area } : {}) };
   if (tab === "requests") return { name: "requests" };
   if (tab === "health") return { name: "health" };
+  if (tab === "updates") return { name: "updates" };
   return { name: "answers" };
 }
 
@@ -155,6 +157,7 @@ export function HelpRequestPage({ requestId }: { requestId: string }) {
 
 function SentWith({ companyId, requestId }: { companyId: Id<"companies">; requestId: Id<"supportRequests"> }) {
   const data = useQuery(api.supportRequests.get, { companyId, requestId });
+  if (data === undefined) return <Skeleton className="h-40 rounded-2xl" />;
   if (!data) return null;
   const { request } = data;
   const rows: [string, string | null][] = [
@@ -167,7 +170,7 @@ function SentWith({ companyId, requestId }: { companyId: Id<"companies">; reques
     ["App version", request.context.appVersion],
   ];
   return (
-    <aside className="grid content-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm" aria-label="About this request">
+    <aside className="grid content-start gap-3 rounded-2xl white-box p-4 text-sm" aria-label="About this request">
       <h2 className="flex items-center gap-1.5 font-semibold text-strong">
         <Info className="size-4 text-brand-300" aria-hidden /> About this request
       </h2>

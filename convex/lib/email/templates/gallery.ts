@@ -4,7 +4,7 @@
  * Owner looks at is exactly what the tests check.
  */
 import { applicantInvitationEmail, bookingConfirmationEmail, proposalDeliveryEmail, type CompanyBrand } from "./company";
-import { agentActedEmail, agentApprovalEmail, dispatchEscalationEmail, inboxReconnectEmail, memberInvitationEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
+import { agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, dispatchEscalationEmail, inboxReconnectEmail, memberInvitationEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
 import type { Email } from "./shared";
 
 export type PreviewKind = "platform" | "company";
@@ -88,9 +88,44 @@ export const PREVIEWS: readonly Preview[] = [
         ifWaiting: "the quote isn't sent, and Sales reminds you once more two hours before.",
         decideBy: NOW + 6 * HOUR,
         about: [
-          { label: "Customer", value: "Karen Henderson" },
+          { label: "Client", value: "Karen Henderson" },
           { label: "Quote", value: "$168 per visit, biweekly" },
           { label: "Was", value: "$145 per visit, weekly" },
+        ],
+      }),
+  },
+  {
+    id: "approvals-waiting",
+    name: "Several decisions",
+    kind: "platform",
+    from: "Selestial <notify@notify.selestial.io>",
+    when: "When more proposals come within four hours of the last email about them.",
+    category: "Approvals",
+    render: (origin) =>
+      approvalsWaitingEmail({
+        ...member(origin),
+        total: 3,
+        groups: [
+          { agent: "Sales", items: [{ summary: "Text Karen Henderson: ask which day suits her", decideBy: NOW + 6 * HOUR, approvalId: "sample" }, { summary: "Send Luis Ortega his quote", decideBy: NOW + 9 * HOUR, approvalId: "sample-2" }] },
+          { agent: "Care", items: [{ summary: "Move Priya Raman's Friday visit to Monday", decideBy: NOW + 20 * HOUR, approvalId: "sample-3" }] },
+        ],
+        trusted: [{ agent: "Sales", label: "Reply, collect details and send a quote from the rules", approved: 9 }],
+      }),
+  },
+  {
+    id: "recap",
+    name: "Your agents' day",
+    kind: "platform",
+    from: "Selestial <notify@notify.selestial.io>",
+    when: "Once a day at 5:30 PM company time, when agents set to Act and notify me did more than one thing.",
+    category: "What your agents did",
+    render: (origin) =>
+      agentRecapEmail({
+        ...member(origin),
+        more: 0,
+        agents: [
+          { agent: "Sales", lines: [{ did: "Reply, collect details and send a quote from the rules", count: 6, who: ["Karen Henderson", "Luis Ortega", "Priya Raman", "Ana Morales"], path: "/app/agents/sales" }] },
+          { agent: "Dispatch", lines: [{ did: "Tell a customer a visit is running late", count: 1, who: ["Priya Raman"], path: "/app/schedule" }] },
         ],
       }),
   },
@@ -99,7 +134,7 @@ export const PREVIEWS: readonly Preview[] = [
     name: "Agent acted for you",
     kind: "platform",
     from: "Selestial <notify@notify.selestial.io>",
-    when: "When an agent set to Act and notify me does something on its own.",
+    when: "Instead of the daily recap, on a day when agents set to Act and notify me did one thing.",
     category: "What your agents did",
     render: (origin) =>
       agentActedEmail({
@@ -109,7 +144,7 @@ export const PREVIEWS: readonly Preview[] = [
         at: NOW - 25 * 60_000,
         about: [
           { label: "Visit", value: "Standard clean · 3 bed, 2 bath" },
-          { label: "Customer", value: "Priya Raman" },
+          { label: "Client", value: "Priya Raman" },
           { label: "Cleaner", value: "Luis Ortega (replacing Ana Morales)" },
         ],
         path: "/app/schedule?open=job:sample",

@@ -6,6 +6,8 @@
  * free replay through the current rules and the candidate, and corrections that go to Needs review. Nothing on this
  * page sends a message, changes a Playbook or trains a model.
  */
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
+import { InputNotice } from "@/lib/app/request-error";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -18,6 +20,7 @@ import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KNOWLEDGE_ROOT } from "@/lib/app/knowledge";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import { HISTORY_ENTITIES, HISTORY_FIELDS, suggestMapping, type HistoryEntity } from "../../../../convex/lib/learning/history";
@@ -48,7 +51,7 @@ export function DecisionReview() {
   return (
     <div className="grid gap-5">
       <Notice>
-        Used only to review this company&apos;s own decisions. Model training on company records is off: {report.dataUse.fitting.why} Privacy notice {report.dataUse.privacy.versionId}.
+        This page only reviews your company&apos;s own decisions. Model training on company records is off.
       </Notice>
       <Measures report={report} />
       <Decisions />
@@ -87,7 +90,7 @@ function Measures({ report }: { report: Report }) {
         </div>
       </div>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[34rem] text-left text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>
               <th className="py-1 pr-3 font-medium">Agent</th>
@@ -100,7 +103,7 @@ function Measures({ report }: { report: Report }) {
             {report.agents.map((area) => (
               <tr key={area.key} className="border-t border-border/60">
                 <td className="py-1.5 pr-3 font-medium text-strong">{area.label}</td>
-                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not instrumented"}</td>
+                <td className="py-1.5 pr-3">{area.support === "replay" ? "Replay and outcomes" : area.support === "read_only" ? "Outcomes only" : "Not measured yet"}</td>
                 <td className="py-1.5 pr-3">{area.verifiedRate === null ? <span className="text-muted-foreground">{area.withheld}</span> : `${Math.round(area.verifiedRate * 100)}% (${area.verified} of ${area.decided})`}</td>
                 <td className="py-1.5">{area.decided}</td>
               </tr>
@@ -381,7 +384,7 @@ function PreviewView({ importId }: { importId: string }) {
         {p.ready} ready of {p.rows} · {p.duplicates.inFile} repeated in the file · {p.duplicates.alreadyImported} already imported · {p.missingIds} without an ID · {p.invalid.count} with values that can&apos;t be read · {p.excluded} empty
       </p>
       <p>
-        Dates {p.dateSpan ? `${p.dateSpan.from} to ${p.dateSpan.to}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
+        Dates {p.dateSpan ? `${calendarDate(p.dateSpan.from)} to ${calendarDate(p.dateSpan.to)}` : "none"} on {data.import.timezone} · {p.precision.date} with a date only (their order within a day is unknown)
       </p>
       <p>Mapped: {p.mapped.map((m) => `${m.label} ← ${m.column ?? "not mapped"}`).join(" · ")}</p>
       {p.invalid.byField.length ? <p>Problems by field: {p.invalid.byField.map((f) => `${f.field} ${f.count}`).join(", ")}</p> : null}
@@ -413,7 +416,7 @@ function NewImport({ onStaged }: { onStaged: (id: string) => void }) {
       className="mt-4 grid gap-3 rounded-xl border border-border p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!file) return setError("Choose a CSV file first.");
+        if (!file) return setError("Choose an Excel or CSV file first.");
         void run(async () => {
           const { importId } = await stage({ companyId, source, entity, fileName: file.name, header: file.header, mapping, dateOrder: dateOrder || null, authority, timezone });
           for (let start = 0; start < file.rows.length; start += 500) await add({ companyId, importId, start, rows: file.rows.slice(start, start + 500) });
@@ -452,17 +455,23 @@ function NewImport({ onStaged }: { onStaged: (id: string) => void }) {
           </select>
         </Field>
       </div>
-      <Field label="CSV file" hint={`Up to 4,000 rows. Times without a zone are read on ${timezone}.`}>
+      <Field label="Excel or CSV file" hint={`Up to 4,000 rows. Times without a zone are read on ${timezone}.`}>
         <input
           type="file"
-          accept=".csv,text/csv"
+          accept={SPREADSHEET_ACCEPT}
           className="text-sm"
           onChange={async (e) => {
             const chosen = e.target.files?.[0];
             if (!chosen) return;
-            const [header = [], ...rows] = parseCsv(await chosen.text());
-            setFile({ name: chosen.name, header, rows });
-            setMapping(suggestMapping(header, entity));
+            try {
+              const [header = [], ...rows] = parseCsv(await listText(chosen));
+              setFile({ name: chosen.name, header, rows });
+              setMapping(suggestMapping(header, entity));
+              setError(null);
+            } catch (caught) {
+              setFile(null);
+              setError(caught instanceof InputNotice ? caught.message : "That file couldn't be read. Choose it again.");
+            }
           }}
         />
       </Field>

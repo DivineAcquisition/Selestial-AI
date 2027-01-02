@@ -7,7 +7,7 @@
  * Reads change nothing: opening a link submits nothing and accepts nothing. A page for a link that has
  * expired or been revoked says so and shows none of the applicant's answers.
  */
-import { discardUpload, freshUpload } from "./lib/uploads";
+import { deleteStored, discardUpload, freshUpload } from "./lib/uploads";
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
@@ -24,6 +24,10 @@ import { bookSlot, cancelInterviewTime, liveInterview, openSlots } from "./lib/r
 import { answerOffer, liveOffer, payWords } from "./lib/recruiter/offers";
 import { answersValidator, type Answers, type Fact } from "./lib/recruiter/schema";
 import { runScreening } from "./lib/recruiter/screening";
+import { takeAnswers } from "./lib/recruiter/match/clarify";
+import { autoHiringOn, policyFor } from "./lib/recruiter/match/policy";
+import { pinsFor, rubricInForce, rubricVersion } from "./lib/recruiter/match/store";
+import { revokeApplicantLink } from "./lib/recruiter/links";
 import { DAY } from "./lib/recruiter/settings";
 import { clock, dayName } from "./lib/time";
 import { admitFile } from "./lib/files/intake";
@@ -77,6 +81,20 @@ function prefill(ctx: ApplicantAccess): Answers {
 
 // ── The application ──────────────────────────────────────────────────────────────────────────────
 
+/** What the role requires and how the answers are read, for a role screened by approved rules: said before anyone sends them. */
+async function readBy(ctx: ApplicantAccess & QueryCtx, need: Doc<"hiringNeeds">, session: Doc<"formSessions"> | null): Promise<{ requires: string[]; notice: string | null }> {
+  const rules = session ? (session.rubric !== undefined ? await rubricVersion(ctx, need, session.rubric) : null) : await rubricInForce(ctx, ctx.company, need);
+  if (!rules) return { requires: [], notice: null };
+  const policy = autoHiringOn(ctx.company) ? await policyFor(ctx, need) : null;
+  const help = `Need help, or want to correct something after you send it? Reply to an email from ${ctx.company.name}.`;
+  return {
+    requires: rules.rubric.rules.filter((rule) => rule.use === "required").map((rule) => rule.label),
+    notice: policy?.status === "active" && policy.maySendOffer
+      ? `Software checks your answers against what the role requires. If they meet all of it, ${ctx.company.name}'s offer may be sent to you automatically. Anything else goes to a person: nobody is turned down by software. You can ask for a person to look at yours. ${help}`
+      : `Software checks your answers against what the role requires, and a person at ${ctx.company.name} decides. ${help}`,
+  };
+}
+
 /** The application page. Opening it changes nothing. */
 export const application = applicantQuery({
   purpose: "apply",
@@ -96,13 +114,15 @@ export const application = applicantQuery({
       ...base,
       look,
       form: {
-        about: { responsibilities: need.responsibilities, location: need.location, availability: need.requiredAvailability },
+        about: { responsibilities: need.responsibilities, location: need.location, availability: need.requiredAvailability, ...(await readBy(ctx, need, session)) },
         fields,
         sections,
         answers,
         files: files.map((file) => ({ attachmentId: file._id, kind: file.kind, field: file.field ?? (file.kind === "resume" ? "resume" : null), fileName: file.fileName })),
         maxFiles: MAX_FILES,
         savedAt: session?.savedAt ?? null,
+        /** Goes up with every save, from any window, so a page can tell its copy is behind. */
+        rev: session?.rev ?? 0,
         progress: completion(fields, answers),
         attestation: ATTEST_WORDING,
         linkExpiresAt: ctx.link.expiresAt,
@@ -119,19 +139,40 @@ async function openForm(ctx: MutationCtx & ApplicantAccess) {
   return need;
 }
 
-/** Saves what the applicant has entered so far. They can leave and come back to it with the same link. */
+/** One open window of the form, and how many saves it has sent, so one that arrives after a newer one is dropped. */
+const windowValidator = v.object({ id: v.string(), seq: v.number() });
+
+/** What was saved, with only what this window changed on top: an answer another window gave since is never put back. */
+function merged(ctx: ApplicantAccess, session: Doc<"formSessions"> | null, args: { answers: Answers; cleared?: string[] }): Answers {
+  const out: Answers = { ...(session?.answers ?? prefill(ctx)), ...args.answers };
+  for (const key of args.cleared ?? []) if (args.answers[key] === undefined) delete out[key];
+  return out;
+}
+
+const windowsAfter = (session: Doc<"formSessions"> | null, window: { id: string; seq: number } | undefined) => (window ? [...(session?.windows ?? []).filter((row) => row.id !== window.id), { id: window.id.slice(0, 40), seq: window.seq }].slice(-10) : session?.windows);
+
+/**
+ * Saves what the applicant has entered so far. They can leave and come back to it with the same link. `answers` is what
+ * changed in this window and `cleared` what was emptied, so two windows, or a save that arrives late, never undo each
+ * other: least of all a permission to text that was taken back.
+ */
 export const saveDraft = applicantMutation({
   purpose: "apply",
   action: "save",
-  args: { answers: answersValidator },
+  args: { answers: answersValidator, cleared: v.optional(v.array(v.string())), window: v.optional(windowValidator) },
   handler: async (ctx, args) => {
     const need = await openForm(ctx);
     const now = Date.now();
     const session = await sessionOf(ctx);
+    const last = args.window ? session?.windows?.find((row) => row.id === args.window!.id) : undefined;
+    // An earlier save from the same window, arriving after a later one: what it says is already out of date.
+    if (session && last && args.window!.seq <= last.seq) return { savedAt: session.savedAt, rev: session.rev ?? 0 };
     const { fields, pin } = await fieldsOf(ctx, need);
-    const answers = cleanAnswers(fields, { ...(session?.answers ?? prefill(ctx)), ...args.answers });
-    if (session) await ctx.db.patch(session._id, { answers, savedAt: now });
-    else await ctx.db.insert("formSessions", { companyId: ctx.companyId, applicationId: ctx.application._id, answers, ...(pin ? { form: pin } : {}), startedAt: now, savedAt: now });
+    const answers = cleanAnswers(fields, merged(ctx, session, args));
+    const rev = (session?.rev ?? 0) + 1;
+    const windows = windowsAfter(session, args.window);
+    if (session) await ctx.db.patch(session._id, { answers, savedAt: now, rev, ...(windows ? { windows } : {}) });
+    else await ctx.db.insert("formSessions", { companyId: ctx.companyId, applicationId: ctx.application._id, answers, ...(await pinsFor(ctx, ctx.company, need, pin)), rev, ...(windows ? { windows } : {}), startedAt: now, savedAt: now });
     if (ctx.application.stage === "invited") {
       await setStage(ctx, ctx.application, "application_started", asApplicant(ctx), { formStartedAt: now, nextAction: { what: "Finish and submit the application form", by: "applicant", dueAt: ctx.link.expiresAt } });
     }
@@ -139,7 +180,7 @@ export const saveDraft = applicantMutation({
     const consent = answers.smsConsent === true && typeof answers.phone === "string" ? { at: ctx.applicant.smsConsent?.phone === answers.phone ? ctx.applicant.smsConsent.at : now, wording: smsConsentWording(ctx.company.name), phone: answers.phone } : undefined;
     if (JSON.stringify(consent) !== JSON.stringify(ctx.applicant.smsConsent)) await ctx.db.patch(ctx.applicant._id, { smsConsent: consent });
     await recordTextConsent(ctx, ctx.applicant, consent !== undefined, asApplicant(ctx), smsConsentWording(ctx.company.name));
-    return { savedAt: now };
+    return { savedAt: now, rev };
   },
 });
 
@@ -203,7 +244,7 @@ export const removeFile = applicantMutation({
     const file = await ctx.db.get(args.attachmentId);
     if (!file || file.companyId !== ctx.companyId || file.applicationId !== ctx.application._id) notFound();
     await ctx.db.delete(file._id);
-    await ctx.storage.delete(file.storageId);
+    await deleteStored(ctx, file.storageId);
     return null;
   },
 });
@@ -212,18 +253,20 @@ export const removeFile = applicantMutation({
 export const submit = applicantMutation({
   purpose: "apply",
   action: "submit",
-  args: { answers: answersValidator, attested: v.boolean() },
+  args: { answers: answersValidator, attested: v.boolean(), cleared: v.optional(v.array(v.string())), rev: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const need = await openForm(ctx);
     if (!args.attested) throw userError("Please confirm that what you entered is true and complete.");
     const { fields, pin } = await fieldsOf(ctx, need);
     const session = await sessionOf(ctx);
+    // They check what they're sending on the last step. If another window changed something since, they check it again.
+    if (args.rev !== undefined && session && (session.rev ?? 0) !== args.rev) throw userError("Your application was changed in another window. We've brought your latest answers here: check them and send it again.");
     // Only what the applicant was shown is kept, and file questions are answered by the files recorded.
-    const answers = withFiles(fields, shownAnswers(fields, cleanAnswers(fields, { ...(session?.answers ?? prefill(ctx)), ...args.answers })), await filesOf(ctx));
+    const answers = withFiles(fields, shownAnswers(fields, cleanAnswers(fields, merged(ctx, session, args))), await filesOf(ctx));
     assertSubmittable(fields, answers);
     const now = Date.now();
-    if (session) await ctx.db.patch(session._id, { answers, savedAt: now, submittedAt: now });
-    else await ctx.db.insert("formSessions", { companyId: ctx.companyId, applicationId: ctx.application._id, answers, ...(pin ? { form: pin } : {}), startedAt: now, savedAt: now, submittedAt: now });
+    if (session) await ctx.db.patch(session._id, { answers, savedAt: now, submittedAt: now, rev: (session.rev ?? 0) + 1 });
+    else await ctx.db.insert("formSessions", { companyId: ctx.companyId, applicationId: ctx.application._id, answers, ...(await pinsFor(ctx, ctx.company, need, pin)), startedAt: now, savedAt: now, submittedAt: now });
 
     const where = "the application form, as the applicant wrote it";
     const said = (field: string, key: string): Fact[] => (typeof answers[key] === "string" || typeof answers[key] === "number" ? [{ field, value: String(answers[key]), from: "form", where }] : []);
@@ -257,6 +300,36 @@ export const withdraw = applicantMutation({
   handler: async (ctx) => {
     await withdrawApplication(ctx, ctx.application, asApplicant(ctx), "on the application page");
     return null;
+  },
+});
+
+// ── A follow-up question ──────────────────────────────────────────────────────────────────────────
+
+/** The questions left unanswered, asked again exactly as the application asked them. Opening it changes nothing. */
+export const clarify = applicantQuery({
+  purpose: "clarify",
+  args: {},
+  handler: async (ctx) => {
+    const need = await needOf(ctx);
+    const { fields, definition } = await fieldsOf(ctx, need);
+    const base = { company: ctx.company.name, role: need.title, firstName: firstName(ctx.applicant.name), look: await presentation(ctx, ctx.company, definition, need.title) };
+    const asks = ctx.link.asks ?? [];
+    if (ctx.linkState !== "active" || !isActive(ctx.application)) return { ...base, state: ctx.link.lastAction === "answer" ? ("answered" as const) : ("closed" as const), fields: [] };
+    // Conditions that hid a question are left out: it is asked here because it is missing. A knockout is not run again.
+    return { ...base, state: "open" as const, fields: fields.filter((field) => asks.includes(field.key)).map(({ showIf, knockout, ...field }) => (void showIf, void knockout, { ...field, required: false })) };
+  },
+});
+
+export const answerClarify = applicantMutation({
+  purpose: "clarify",
+  action: "answer",
+  args: { answers: answersValidator },
+  handler: async (ctx, args) => {
+    if (!isActive(ctx.application)) throw userError("This application is no longer open.", "not_allowed");
+    const { recorded } = await takeAnswers(ctx, ctx.application, ctx.link, args.answers, asApplicant(ctx));
+    if (recorded === 0) throw userError("Answer at least one question, then send it.");
+    await revokeApplicantLink(ctx, ctx.link, "The applicant answered.", asApplicant(ctx));
+    return { recorded };
   },
 });
 

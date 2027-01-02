@@ -28,6 +28,7 @@ import { linkPath, liveLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { appOrigin } from "./lib/invitations";
 import { recordEvent, type Actor } from "./lib/events";
+import { ownPay } from "./lib/finance/ownPay";
 import { payMethodWords } from "./lib/finance/teamPay";
 import { recordSubmission } from "./requirements";
 import { openTask } from "./lib/taskState";
@@ -35,6 +36,7 @@ import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { localParts } from "./lib/availability";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 import { syncHandoffRequirement } from "./lib/cleaners/handoff";
+import { onboardingMoved } from "./lib/recruiter/match/route";
 import { cleanerTextWording } from "./lib/texting/wording";
 
 type Ctx = (QueryCtx | MutationCtx) & PortalAccess;
@@ -344,6 +346,8 @@ export const setAvailability = portalMutation({
     if (args.areas !== undefined) patch.serviceAreas = tags(args.areas, "Service areas", 50).map((code) => code.toUpperCase());
     await ctx.db.patch(cleaner._id, patch);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.availability_set", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { windows: args.windows.length, from: "portal" } });
+    // Their hours can be the last thing a new hire's path was waiting for.
+    await onboardingMoved(ctx, cleaner);
     const impact = await impactOf(ctx, cleaner);
     await tellOffice(ctx, cleaner, impact, { title: "changed their hours around accepted work", did: "changed their weekly hours", key: `cleaners.hours_changed:${cleaner._id}:${Date.now()}` });
     return { impact };
@@ -548,6 +552,8 @@ export const earnings = portalQuery({
       locked: false as const,
       arrangement: sub ? `Paid through ${sub.name}` : cleaner.pay ? payMethodWords(cleaner.pay, ctx.company.payTiers) : "Not set yet. Ask the office.",
       jobs,
+      /** For contractors. An employee's pay goes through payroll, so what is approved here isn't what reaches them. */
+      pay: sub || cleaner.engagement !== "contractor" ? null : await ownPay(ctx, ctx.company, cleaner, args.asOf),
       note: "These are the amounts each job's offer stated. The office reviews, approves and pays each job; ask them for your earnings statement link to see what was approved and paid.",
     };
   },

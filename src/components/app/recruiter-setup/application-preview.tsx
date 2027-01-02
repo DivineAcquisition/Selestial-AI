@@ -96,7 +96,7 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
         <StatusBadge status={status} label={app.conflicts.length ? "Needs information" : app.publishedVersion ? (app.hasUnpublished ? "Draft changes" : "Published") : "Ready to review"} />
       </header>
       {app.conflicts.length ? (
-        <div role="alert" className="grid gap-1 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning-foreground">
+        <div role="alert" className="grid gap-1 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           <p className="flex items-center gap-1.5 font-semibold">
             <TriangleAlert className="size-3.5" aria-hidden /> A screening requirement can&apos;t be checked
           </p>

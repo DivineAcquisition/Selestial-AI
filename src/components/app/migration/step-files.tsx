@@ -5,6 +5,7 @@
  * the columns that told it, and the owner can change that. Missing pieces are named: bookings without
  * their customers, schedules without services.
  */
+import { importFiles, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
 import { useConvex, useMutation } from "convex/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -36,7 +37,10 @@ export function FilesStep() {
   const [dragging, setDragging] = useState(false);
 
   async function send(files: FileList | File[]) {
-    for (const file of Array.from(files)) {
+    const chosen: File[] = [];
+    // A workbook goes up as one CSV for each sheet, and a long list as several files, so nobody has to do either by hand.
+    for (const file of Array.from(files)) await act(async () => void chosen.push(...(await importFiles(file, view.limits.rowsPerFile))));
+    for (const file of chosen) {
       setSending((list) => [...list, file.name]);
       await act(async () => {
         const url = await uploadUrl({ companyId });
@@ -53,13 +57,13 @@ export function FilesStep() {
   const ready = view.files.filter((f) => f.status === "ready");
   const kinds = new Set(ready.map((f) => f.kind));
   const gaps: string[] = [];
-  if ((kinds.has("bookings") || kinds.has("recurring") || kinds.has("properties")) && !kinds.has("customers")) gaps.push("Your bookings, schedules or properties need their customers. Add your customer export too, unless these customers are already in Selestial.");
+  if ((kinds.has("bookings") || kinds.has("recurring") || kinds.has("properties")) && !kinds.has("customers")) gaps.push("Your bookings, schedules or properties need their clients. Add your client export too, unless these clients are already in Selestial.");
   if ((kinds.has("bookings") || kinds.has("recurring")) && !view.services.length) gaps.push("Bookings and recurring services are matched to your Selestial services, and you have none live yet. Publish your services in Services first.");
   if (kinds.has("customers") && !kinds.has("bookings") && !kinds.has("recurring") && view.migration.wants.some((w) => w === "bookings" || w === "recurring")) gaps.push("You said you want to bring upcoming work. Add a bookings or recurring services export when you have one.");
 
   return (
     <div className="grid min-w-0 gap-7 [&>*]:min-w-0">
-      <StepHeading eyebrow="Step 2 of 6" title="Add your files" lead="Upload CSV exports from your current system. Add as many as you have; Selestial works out what each one contains and how they connect." />
+      <StepHeading eyebrow="Step 2 of 6" title="Add your files" lead="Upload the Excel or CSV files your current system exports. Add as many as you have; Selestial works out what each one contains and how they connect." />
 
       <div
         onDragOver={(e) => {
@@ -78,10 +82,10 @@ export function FilesStep() {
           <Upload className="size-5" aria-hidden />
         </span>
         <div className="grid gap-1">
-          <p className="text-sm font-semibold text-strong">Drop CSV files here</p>
-          <p className="text-xs text-muted-foreground">Up to {view.limits.files} files, 5 MB and {view.limits.rowsPerFile.toLocaleString()} rows each. Excel files: save as CSV first.</p>
+          <p className="text-sm font-semibold text-strong">Drop Excel or CSV files here</p>
+          <p className="text-xs text-muted-foreground">Up to {view.limits.files} files. Longer lists are split for you, {view.limits.rowsPerFile.toLocaleString()} rows to a file.</p>
         </div>
-        <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv" multiple className="sr-only" id="migration-files" aria-label="Choose CSV files to upload" onChange={(e) => e.target.files && void send(e.target.files)} disabled={locked} />
+        <input ref={input} type="file" accept={SPREADSHEET_ACCEPT} multiple className="sr-only" id="migration-files" aria-label="Choose Excel or CSV files to upload" onChange={(e) => e.target.files && void send(e.target.files)} disabled={locked} />
         <Button variant="primary" onClick={() => input.current?.click()} disabled={locked}>
           <FileSpreadsheet aria-hidden />
           Choose files

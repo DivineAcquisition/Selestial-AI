@@ -202,7 +202,7 @@ describe("first drafts for Marketing, Prospector, Care and Quality", () => {
     const [settings] = await rows(t, "prospectorSettings", companyId);
     expect(settings).toMatchObject({ status: "draft", serviceIds: [] });
     const task = (await rows(t, "activationTasks", companyId)).find((row) => row.template === "prospector.strategy_draft")!;
-    expect(task.outputs[0]).toMatchObject({ kind: "strategy_draft", state: "draft", created: true, ref: { href: "/app/agents/prospector/strategy" } });
+    expect(task.outputs[0]).toMatchObject({ kind: "strategy_draft", state: "draft", created: true, ref: { href: "/app/agents/prospector/playbook" } });
     expect(task.outputs[0].flags).toEqual(expect.arrayContaining([expect.stringMatching(/sends nothing until you confirm/), expect.stringMatching(/No published commercial service yet/)]));
   });
 });

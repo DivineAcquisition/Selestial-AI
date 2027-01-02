@@ -16,7 +16,7 @@ import { agreementGate } from "./lib/booking/agreementGate";
 import { payMutation, payQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
-import { amountRequested, depositOutstanding, inDepositStage, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
+import { amountRequested, depositOutstanding, inDepositStage, invoiceState, keptCents, STATE_WORDS } from "./lib/finance/invoiceState";
 import { invoiceRows } from "./lib/finance/ledger";
 import { settingsOf, settingsRow, localDateKey } from "./lib/finance/settings";
 import { stripeConfig } from "./lib/finance/stripe";
@@ -69,6 +69,8 @@ export const view = payQuery({
         .map((p) => ({ id: p._id, amountCents: p.amountCents, status: p.status, method: p.stripe?.methodLabel ?? p.square?.methodLabel ?? (p.source === "manual" ? "Recorded by the company" : "Card"), on: localDateKey(p.succeededAt ?? p.createdAt, tz) })),
       credits: rows.credits.filter((c) => !c.reversed).map((c) => ({ amountCents: c.amountCents, reason: c.reason })),
       refundedCents: invoice.totals.refundedCents,
+      /** Given back to them by their bank after a dispute the company lost. */
+      takenBackCents: rows.payments.filter((p) => p.status === "succeeded").reduce((sum, p) => sum + p.amountCents - keptCents(p), 0),
       voided: invoice.status === "void",
       provider: online.provider,
       canPayByCard: gate.open && online.ready && invoice.status === "open" && requested >= online.minCents,
@@ -121,6 +123,7 @@ export const start = payMutation({
     // A booking whose agreement must be signed first is not paid before it is, at the exact version.
     const gate = await agreementGate(ctx, invoice);
     if (!gate.open) throw userError(gate.reason);
+    if (invoice.protection) throw userError(`${company.name} collects this from the hold on your card after your visit, so there's nothing to pay now. To pay another way, contact them or stop the hold first.`);
     const requested = amountRequested(invoice);
     const settings = settingsOf(await settingsRow(ctx, company._id));
     const partial = settings.allowPartialPayments && !inDepositStage(invoice);

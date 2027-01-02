@@ -8,6 +8,8 @@
  *
  * The review recommends; it never closes a visit, approves pay or decides anything about a cleaner.
  */
+import { harmIn } from "../messaging/harm";
+import { missingPair, OUTCOME_WORDS } from "../checklist/areas";
 import { areasIn, sharedAreas } from "../retention/cases";
 import type { JobFacts } from "./evidence";
 import type { AppliedRequirement, QualitySource, Recommendation, RequirementOutcome, RequirementResult } from "./schema";
@@ -21,8 +23,8 @@ const SERIOUS = /\b(damag\w*|broke|broken|shatter\w*|stole|stolen|theft|missing 
 /** A safety, damage, theft, injury or conduct signal in someone's words. A person handles these. */
 export function seriousSignal(words: string | undefined | null): string | null {
   if (!words) return null;
-  const match = SERIOUS.exec(words);
-  return match ? `The words include "${match[0].toLowerCase()}". Safety, damage, theft, injury and conduct concerns are handled by a person.` : null;
+  const found = SERIOUS.exec(words)?.[0].toLowerCase() ?? harmIn(words);
+  return found ? `The words include "${found}". Safety, damage, theft, injury and conduct concerns are handled by a person.` : null;
 }
 
 export type ReviewOutput = {
@@ -173,6 +175,16 @@ export function reviewFacts(standard: Pick<Resolved, "requirements" | "waived" |
     }
   }
 
+  // An area that asked for its own photos. One the lead marked partial or not done is judged by its note, not by them.
+  for (const area of facts.areas ?? []) {
+    const settled = area.outcome && area.outcome.status !== "complete";
+    const missing = settled ? null : missingPair(area.before, area.after);
+    if (!missing) continue;
+    const source = src("checklistAreas", area.id, area.name);
+    results.push({ requirementId: `area-photos:${area.key}`, label: `"${area.name}" needs before and after photos (set on the checklist)`, level: "required", responsible: "crew", outcome: "missing", detail: `It is missing ${missing} of this area. Photos of other areas don't count for it.`, sources: [source] });
+    for (const kind of ["before", "after"] as const) if (area[kind] === 0) askable.items.push({ id: `area:${kind}:${area.key}`, label: `${kind === "before" ? "A before" : "An after"} photo of "${area.name}"`, photoKind: kind, requirementId: `area-photos:${area.key}` });
+  }
+
   const required = results.filter((r) => r.level === "required" && r.outcome !== "not_applicable" && r.outcome !== "waived");
   const completeness = {
     required: required.length,
@@ -191,6 +203,7 @@ export function reviewFacts(standard: Pick<Resolved, "requirements" | "waived" |
     const scoped = inScope.some((line) => line.includes(lower(c.label)) || sharedAreas(areasIn(line), areasIn(c.label)).length > 0);
     if (scoped) flags.push({ code: "skipped_in_scope", text: `"${c.label}" was in the booked scope and was skipped${c.skipReason ? `: ${c.skipReason}` : ""}. A skip is the crew's report, not a finding.`, sources: [src("checklistItems", c.id, c.label)] });
   }
+  for (const area of (facts.areas ?? []).filter((row) => row.confirm && row.outcome?.status !== "complete")) flags.push({ code: area.outcome ? "area_exception" : "area_unconfirmed", text: area.outcome ? `The crew lead marked "${area.name}" ${OUTCOME_WORDS[area.outcome.status].toLowerCase()}${area.outcome.note ? `: ${area.outcome.note}` : ""}.` : `The crew lead has not confirmed "${area.name}".`, sources: [src("checklistAreas", area.id, area.name, area.outcome?.at)] });
   for (const r of facts.reports.filter((r) => r.kind === "condition")) flags.push({ code: "condition_reported", text: `The crew reported a condition at the property: "${r.text.slice(0, 160)}".`, sources: [src("jobReports", r.id, "Crew report", r.at)] });
   for (const r of facts.reports.filter((r) => r.kind === "addon_request" && r.status === "awaiting_decision")) flags.push({ code: "scope_request_open", text: `A request to add to the scope is waiting for a decision: "${r.text.slice(0, 120)}".`, sources: [src("jobReports", r.id, "Crew request", r.at)] });
   if (!facts.photos.length) flags.push({ code: "no_photos", text: "No photos were uploaded for this visit.", sources: [jobSrc] });
@@ -206,9 +219,10 @@ export function reviewFacts(standard: Pick<Resolved, "requirements" | "waived" |
   let recommendation: Recommendation = "approve";
   const hasAsk = askable.items.length > 0;
   if (serious || completeness.contradictory > 0) recommendation = "investigate";
-  else if (flags.some((f) => f.code === "incomplete_reported" || f.code === "skipped_in_scope")) recommendation = "correct";
+  else if (flags.some((f) => f.code === "incomplete_reported" || f.code === "skipped_in_scope" || f.code === "area_exception")) recommendation = "correct";
   else if (completeness.missing > 0 && hasAsk && !facts.historical) recommendation = "request_information";
-  else if (completeness.missing > 0 || completeness.unverifiable > 0) recommendation = "investigate";
+  // An area nobody confirmed is never read as fine: a person looks at it.
+  else if (completeness.missing > 0 || completeness.unverifiable > 0 || flags.some((f) => f.code === "area_unconfirmed")) recommendation = "investigate";
   if (recommendation === "investigate" && completeness.contradictory === 0 && !serious && completeness.missing === 0 && completeness.unverifiable > 0 && required.every((r) => r.outcome !== "missing")) {
     // Only things a person confirms on the review (an inspection, a site confirmation): ask the person, not the crew.
     recommendation = "investigate";

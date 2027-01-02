@@ -11,7 +11,7 @@ import { HoldButton } from "@/components/app/hold-button";
 import { useNow } from "@/components/app/use-now";
 import { Modal } from "@/components/app/modal";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
-import { EditVisitForm, MoveVisitForm } from "@/components/app/screens/visit-forms";
+import { CancelVisitForm, EditVisitForm, MoveVisitForm } from "@/components/app/screens/visit-forms";
 import { Button } from "@/components/ui/button";
 import { centsFrom, clock, zonedInstant } from "@/lib/app/format";
 
@@ -71,7 +71,7 @@ function OfferForm({ jobId, now }: { jobId: Id<"jobs">; now: number }) {
   const minutes = typed ?? (settings ? String(settings.offerWindowMinutes) : "");
   const setMinutes = setTyped;
   const { busy, error, run, setError } = useRun();
-  if (cleaners === undefined) return <p className="text-sm text-muted-foreground">Loading cleaners…</p>;
+  if (cleaners === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading cleaners…</p>;
   if (cleaners.length === 0) return <p className="text-sm text-muted-foreground">No cleaner is marked ready for work yet. Add one under Cleaners, then offer this visit.</p>;
   return (
     <form
@@ -174,7 +174,8 @@ function CompletionReview({ detail }: { detail: Detail }) {
   const manager = canManage(role);
   const waiting = completion.crew.filter((row) => row.submittedAt === null);
   const undecided = completion.reports.filter((row) => row.status === "awaiting_decision");
-  const short = (have: number, need: number) => (need > 0 && have < need ? ` of ${need} required` : "");
+  // Asked of each cleaner, the visit's total says nothing about who is short, so the rule is said as it is.
+  const short = (have: number, need: number) => (need === 0 ? "" : completion.photos.perCleaner ? `, ${need} required from each cleaner` : have < need ? ` of ${need} required` : "");
   return (
     <div className="grid gap-3 rounded-xl border border-border bg-muted p-3">
       <p className="text-sm font-medium text-strong">{completion.reportedAt ? "The crew reported this visit done. Review it before it is closed." : "Completion"}</p>
@@ -275,14 +276,13 @@ function CompletionReview({ detail }: { detail: Detail }) {
   );
 }
 
-function JobActions({ detail, now }: { detail: Detail; now: number }) {
+function JobSteps({ detail, now, onCancel }: { detail: Detail; now: number; onCancel: () => void }) {
   const { companyId } = useCompany();
   const job = detail.job!;
   const jobId = detail.ref.id as Id<"jobs">;
   const answer = useMutation(api.assignments.recordAnswer);
   const release = useMutation(api.assignments.release);
   const start = useMutation(api.jobs.start);
-  const cancel = useMutation(api.jobs.cancel);
   const { busy, error, run } = useRun();
   const [offering, setOffering] = useState(false);
   const [dialog, setDialog] = useState<"move" | "edit" | null>(null);
@@ -323,8 +323,8 @@ function JobActions({ detail, now }: { detail: Detail; now: number }) {
         </div>
       ) : null}
       {job.status === "in_progress" ? <CompletionReview detail={detail} /> : null}
-      {/* Staffing stays available for as long as a place is open, however many cleaners have already accepted. */}
-      {job.status === "scheduled" && staffing.open > 0 ? (
+      {/* Staffing stays available for as long as a place is open, however many cleaners have already accepted or checked in. */}
+      {(job.status === "scheduled" || (job.status === "in_progress" && job.completion.reportedAt === null)) && staffing.open > 0 ? (
         <>
           {staffing.required > 1 ? (
             <p className="text-sm font-medium text-strong">
@@ -354,7 +354,9 @@ function JobActions({ detail, now }: { detail: Detail; now: number }) {
             </Button>
           </>
         ) : null}
-        <WithWords label="Cancel the visit" placeholder="Why is the visit cancelled?" confirm="Cancel the visit" variant="destructive-outline" onSubmit={(reason) => cancel({ companyId, jobId, reason })} />
+        <Button variant="destructive-outline" size="sm" onClick={onCancel}>
+          Cancel the visit
+        </Button>
       </div>
       <Modal open={dialog === "move"} onClose={() => setDialog(null)} title="Move the visit" description="You see what the move does to each cleaner before anything changes.">
         <MoveVisitForm jobId={jobId} startsAt={job.startsAt} endsAt={job.endsAt} now={now} onDone={() => setDialog(null)} />
@@ -363,6 +365,19 @@ function JobActions({ detail, now }: { detail: Detail; now: number }) {
         <EditVisitForm jobId={jobId} onDone={() => setDialog(null)} />
       </Modal>
     </div>
+  );
+}
+
+/** What can be done about a visit now. The cancel dialog outlives the visit's own steps, so what became of the client's message is read rather than lost as the visit closes. */
+function JobActions({ detail, now }: { detail: Detail; now: number }) {
+  const [cancelling, setCancelling] = useState(false);
+  return (
+    <>
+      <JobSteps detail={detail} now={now} onCancel={() => setCancelling(true)} />
+      <Modal open={cancelling} onClose={() => setCancelling(false)} title="Cancel the visit" description="You see who is told, and the exact message, before anything changes.">
+        <CancelVisitForm jobId={detail.ref.id as Id<"jobs">} onDone={() => setCancelling(false)} />
+      </Modal>
+    </>
   );
 }
 

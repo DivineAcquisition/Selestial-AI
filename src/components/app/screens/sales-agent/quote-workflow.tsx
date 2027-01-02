@@ -95,7 +95,9 @@ function QuoteStepFields({ node, set, title, canEdit }: { node: BuilderNode; set
   return null;
 }
 
-const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => JSON.stringify([[...a.kinds].sort(), a.steps]) === JSON.stringify([[...b.kinds].sort(), b.steps]) && sameDesign(a.message, b.message);
+/** Each wait by its parts: the backend hands them back in another order than the canvas writes them, and that is not an edit. */
+const timing = (settings: QuoteFollowUpSettings) => JSON.stringify([[...settings.kinds].sort(), settings.steps.map((step) => [step.wait, step.unit])]);
+const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => timing(a) === timing(b) && sameDesign(a.message, b.message);
 
 const PERMISSION: Record<string, string> = {
   execute: "Goes by itself: Follow up is on in Permissions.",
@@ -147,7 +149,7 @@ function RecordPreview({ options, message }: { options: Data["previewable"]; mes
   return (
     <div className="grid gap-2 rounded-xl border border-dashed border-border p-3">
       <Field label="Preview with a real customer" hint="Uses their open quote to show the words. Nothing is sent.">
-        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose a customer…" />
+        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose a client…" />
       </Field>
       {!message && chosen ? <p className="text-xs text-muted-foreground">Fix the wording above to preview it.</p> : null}
       {preview ? (
@@ -258,7 +260,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
           </p>
           {!data.enabled ? <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Selestial switches Workflows on for your company when your rollout starts. Until then you can draft and test here, and Sales keeps following up on your Playbook’s timing.</p> : null}
           {data.draft?.stale ? (
-            <div role="status" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm text-strong">
+            <div role="status" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm text-strong">
               <p>What is live changed since this draft started: it was published, or the quote timing changed in Follow-ups. Your draft keeps its own values; the changes below are measured against what is live now.</p>
               {data.canEdit ? (
                 <div>
@@ -447,10 +449,10 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
             </form>
           </Panel>
         ) : (
-          <p className="rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Only the Owner publishes. Your saved and tested draft is waiting for them here.</p>
+          <p className="rounded-xl white-box px-4 py-3 text-sm text-muted-foreground">Only the Owner publishes. Your saved and tested draft is waiting for them here.</p>
         )
       ) : published ? (
-        <p role="status" className="rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-strong">
+        <p role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
           Revision {published} is live. Sales uses it from the next quote.
         </p>
       ) : null}

@@ -19,7 +19,7 @@ export type Layer = (typeof LAYERS)[number];
 
 /**
  * Who may see each layer. Office works visits and crews; everything about applicants, walkthroughs,
- * inspections, members' own time, the company's connected calendar and most deadlines is for Owners and
+ * inspections, members' own time, the company's connected calendars and most deadlines is for Owners and
  * Managers (the owner's decision of November 23, 2026). Convex enforces this on every read.
  */
 export const LAYER_ROLES: Record<Layer, readonly Role[]> = {
@@ -37,8 +37,8 @@ export function layersFor(role: Role): Layer[] {
   return LAYERS.filter((layer) => LAYER_ROLES[layer].includes(role));
 }
 
-/** The layers shown when nobody has chosen: the operational view. Deadlines and outside busy time are behind filters. */
-export const DEFAULT_LAYERS: readonly Layer[] = ["jobs", "hiring", "sales", "quality", "availability", "business"];
+/** The layers shown when nobody has chosen: the operational view, with the connected Google calendars (December 30, 2026). Deadlines are behind filters. */
+export const DEFAULT_LAYERS: readonly Layer[] = ["jobs", "hiring", "sales", "quality", "availability", "business", "external"];
 
 // ── Items ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -70,6 +70,7 @@ export const KINDS = [
   "training",
   "inspection",
   "external_busy",
+  "external_event",
   "jobber_visit",
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -91,6 +92,7 @@ export const KIND_LAYER: Record<Kind, Layer> = {
   inspection: "quality",
   renewal_due: "deadlines",
   external_busy: "external",
+  external_event: "external",
   jobber_visit: "jobs",
 };
 
@@ -107,6 +109,7 @@ export type SourceRef =
   | { table: "tasks"; id: string }
   | { table: "agreements"; id: string }
   | { table: "googleBusy"; id: string }
+  | { table: "googleEvents"; id: string }
   | { table: "calendarEvents"; id: string }
   | { table: "jobberRecords"; id: string };
 

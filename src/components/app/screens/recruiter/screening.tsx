@@ -1,11 +1,13 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQueries, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
+import { Loading, LoadProblem } from "@/components/app/load-problem";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Sparkles } from "@/components/icons";
@@ -16,28 +18,36 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { matchWords } from "../../../../../convex/lib/recruiter/match/evaluate";
+import type { Standing } from "../../../../../convex/lib/recruiter/match/shapes";
+import { StandingBadge } from "./match";
 import { CriteriaList, matchesSearch, RECOMMENDATION, STAGE_WORDS, type Screening } from "./shared";
 
 /**
  * Screening: each submitted application with Recruiter's reading against the role's criteria. Recruiter
- * suggests; a person decides. There is no score, and no protected characteristic is ever a criterion.
+ * suggests; a person decides. No protected characteristic is ever a criterion. A role with screening the Owner
+ * approved (role-screening.tsx) also shows how the applicant fits it; one without shows no score.
  */
 /** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
-export function ScreeningScreen({ embedded = false, search }: { embedded?: boolean; search?: string } = {}) {
+export function ScreeningScreen({ embedded = false, search, everyone = false }: { embedded?: boolean; search?: string; /** Read page by page over everyone waiting, once the company's searchable list is whole. */ everyone?: boolean } = {}) {
   const { companyId } = useCompany();
-  const all = useQuery(api.applications.screeningQueue, { companyId });
+  const [stops, setStops] = useState<string[]>([]);
+  const listed = useQuery(api.applications.screeningQueue, everyone ? "skip" : { companyId });
+  const pages = useReviewPages(everyone, stops);
+  const all: ReviewRow[] | undefined = everyone ? pages.rows : listed;
   const queue = all?.filter((row) => matchesSearch(search, row.name, row.role));
   if (!queue) {
     return (
       <>
         {embedded ? null : <PageHeader title="Screening" lead="Recruiter reads each submitted application against the role. A person decides." />}
-        <Skeleton className="h-96 rounded-2xl" />
+        {pages.failed ? <LoadProblem card title="The people waiting for a decision didn’t load.">Try again.</LoadProblem> : <Loading title="The people waiting for a decision didn’t load."><Skeleton className="h-96 rounded-2xl" /></Loading>}
       </>
     );
   }
   return (
     <>
       {embedded ? null : <PageHeader title="Screening" lead="Recruiter reads each submitted application against the role. A person decides." />}
+      {pages.failed ? <LoadProblem title="Part of the list didn’t load." className="mb-4">Somebody waiting for you may be missing from it.</LoadProblem> : null}
       {queue.length === 0 ? (
         <Panel>
           <p className="py-8 text-center text-sm text-muted-foreground">{all && all.length > 0 ? "Nobody waiting for a decision matches." : "No submitted applications are waiting. They appear here as applicants finish the form."}</p>
@@ -47,13 +57,26 @@ export function ScreeningScreen({ embedded = false, search }: { embedded?: boole
           {queue.map((row) => (
             <ScreeningCard key={row.applicationId} row={row} />
           ))}
+          {pages.next ? <div className="text-center"><Button size="sm" variant="outline" onClick={() => setStops([...stops, pages.next!])}>Show more</Button></div> : null}
         </div>
       )}
     </>
   );
 }
 
-function ScreeningCard({ row }: { row: NonNullable<ReturnType<typeof useQuery<typeof api.applications.screeningQueue>>>[number] }) {
+type ReviewRow = Pick<FunctionReturnType<typeof api.applications.screeningQueue>[number], "applicationId" | "name" | "role" | "stage" | "screening"> & { match?: { low: number; high: number } | null; standing?: Standing };
+
+function useReviewPages(on: boolean, stops: string[]): { rows: ReviewRow[] | undefined; next: string | null; failed: boolean } {
+  const { companyId } = useCompany();
+  const queries = useMemo(() => (on ? Object.fromEntries([null, ...stops].map((after, index) => [String(index), { query: api.applicantSearch.review, args: { companyId, after, ...(stops[index] !== undefined ? { through: stops[index] } : {}) } }])) : {}), [companyId, on, stops]);
+  const got = useQueries(queries) as Record<string, FunctionReturnType<typeof api.applicantSearch.review> | Error | undefined>;
+  const pages = [null, ...stops].map((_, index) => got[String(index)]).filter((page): page is FunctionReturnType<typeof api.applicantSearch.review> => page !== undefined && !(page instanceof Error));
+  const failed = on && Object.values(got).some((page) => page instanceof Error);
+  if (!on || !pages.length) return { rows: undefined, next: null, failed };
+  return { rows: pages.flatMap((page) => page.rows), next: pages.length === stops.length + 1 ? pages[pages.length - 1].next : null, failed };
+}
+
+function ScreeningCard({ row }: { row: ReviewRow }) {
   const { companyId, role } = useCompany();
   const decide = useMutation(api.applications.decide);
   const rescreen = useMutation(api.applications.rescreen);
@@ -77,6 +100,12 @@ function ScreeningCard({ row }: { row: NonNullable<ReturnType<typeof useQuery<ty
             <p className="text-sm text-muted-foreground">
               {row.role ?? "No role"} · {STAGE_WORDS[row.stage]}
             </p>
+            {row.standing && row.standing !== "not_scored" ? (
+              <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
+                <StandingBadge standing={row.standing} />
+                {row.match ? <span className="tabular-nums text-muted-foreground">Role match: {matchWords(row.match)}</span> : null}
+              </p>
+            ) : null}
           </div>
           {screening ? (
             <>

@@ -23,6 +23,7 @@ export interface GMap {
   setZoom(zoom: number): void;
   panTo(point: LatLngLiteral): void;
   setCenter(point: LatLngLiteral): void;
+  getCenter(): { lat(): number; lng(): number } | undefined;
   getBounds(): { contains(point: LatLngLiteral): boolean } | null | undefined;
   addListener(event: string, handler: () => void): Listener;
 }
@@ -48,15 +49,15 @@ export type MapsUnavailable = "no_key" | "load_failed" | "auth_failed";
 export type MapsStatus = { state: "loading" } | { state: "ready"; maps: MapsApi } | { state: "unavailable"; why: MapsUnavailable };
 
 export const UNAVAILABLE_WORDS: Record<MapsUnavailable, string> = {
-  no_key: "The map is not set up on this site (no Google Maps browser key).",
+  no_key: "The map isn't available right now.",
   load_failed: "The map could not load. Check the connection or a content blocker.",
-  auth_failed: "Google refused the map key. The Maps JavaScript API may not be enabled for it, or the site is not allowed.",
+  auth_failed: "The map isn't available right now.",
 };
 
 export const UNAVAILABLE_FIX: Record<MapsUnavailable, string> = {
-  no_key: "Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY and redeploy.",
+  no_key: "Selestial has to turn it on.",
   load_failed: "Reload the page to try again.",
-  auth_failed: "In Google Cloud, enable the Maps JavaScript API for the browser key and allow this site.",
+  auth_failed: "Selestial has to put it right.",
 };
 
 type Win = Window & { google?: { maps?: MapsApi & { importLibrary?: (name: string) => Promise<unknown> } }; gm_authFailure?: () => void; __selestialMaps?: () => void };

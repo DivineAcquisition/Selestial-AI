@@ -1,5 +1,7 @@
 "use client";
 
+import { readableFile } from "@/lib/app/spreadsheet";
+import { OTHER_SPREADSHEET, OTHER_SPREADSHEET_WORDS } from "../../../../convex/lib/files/xlsx";
 import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -20,7 +22,7 @@ export type Outgoing = { text: string; clientKey: string; includePage: boolean; 
 
 type Upload = { id: string; name: string; storageId: string | null; error: string | null };
 
-export const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
+export const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.xlsx,.json,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
 const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500";
 
 /** Search the company's customers, cleaners and drafts, and attach one as context. */
@@ -34,7 +36,7 @@ export function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedReco
   useEffect(() => input.current?.focus(), []);
   const rows = useMemo(() => {
     const all: (OfferedRecord & { label: string; kind: string })[] = [
-      ...(customers ?? []).map((row) => ({ table: "customers" as const, id: row._id as string, label: row.name, kind: "Customer" })),
+      ...(customers ?? []).map((row) => ({ table: "customers" as const, id: row._id as string, label: row.name, kind: "Client" })),
       ...(cleaners ?? []).map((row) => ({ table: "cleaners" as const, id: row._id as string, label: row.name, kind: "Cleaner" })),
       ...(drafts?.page ?? []).map((row) => ({ table: "chatArtifacts" as const, id: row.artifactId as string, label: row.title, kind: "Draft" })),
     ];
@@ -54,8 +56,8 @@ export function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedReco
     >
       <label className="flex items-center gap-2 rounded-lg border border-border px-2.5">
         <Search className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="sr-only">Find a customer, cleaner or draft</span>
-        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a customer, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
+        <span className="sr-only">Find a client, cleaner or draft</span>
+        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a client, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
       </label>
       <ul className="mt-1.5 grid max-h-64 gap-0.5 overflow-y-auto" role="listbox" aria-label="Records">
         {loading ? <li className="px-2.5 py-2 text-xs text-muted-foreground">Loading…</li> : null}
@@ -213,10 +215,12 @@ export function Composer({
       try {
         const document = /\.(pdf|docx)$/i.test(one.name);
         const image = /\.(png|jpe?g|webp|gif)$/i.test(one.name);
-        if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new InputNotice("Only PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
-        if (one.size > (document ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new InputNotice(document ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        const sheet = /\.xlsx$/i.test(one.name);
+        if (!document && !image && !sheet && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new InputNotice(OTHER_SPREADSHEET.test(one.name) ? OTHER_SPREADSHEET_WORDS : "Only PDFs, Word and Excel files, images and text files can be read.");
+        if (one.size > (document || sheet ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new InputNotice(document || sheet ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        const sent = await readableFile(one);
         const url = await uploadUrl({ companyId });
-        const response = await fetch(url, { method: "POST", headers: { "Content-Type": one.type || "text/plain" }, body: one });
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": sent.type || "text/plain" }, body: sent });
         if (!response.ok) throw new InputNotice("The upload did not finish.");
         const { storageId } = (await response.json()) as { storageId: string };
         await register({ companyId, storageId: storageId as never });

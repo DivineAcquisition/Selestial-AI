@@ -20,13 +20,15 @@ import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
 import { coverageFor } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
+import { approvedStart } from "./lib/agreements/templates";
 import { commercialVerdict } from "./lib/commercial/access";
 import { contractOfSetup, ensureContract } from "./lib/commercial/contracts";
 import { feeWords } from "./lib/commercial/fees";
-import { recurrenceWords } from "./lib/commercial/scope";
+import { recurrenceWords, stillExcluded } from "./lib/commercial/scope";
 import { assertSiteRoom } from "./lib/commercial/sites";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { draftInitialCharge } from "./lib/sales/invoices";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { localInstant, type Cadence } from "./lib/sales/cadence";
@@ -42,6 +44,7 @@ import { canonical } from "./lib/services/store";
 import { formatCents } from "./lib/services/words";
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { setMilestone } from "./sales";
+import { greetingName } from "./lib/greeting";
 
 const DAY = 86_400_000;
 
@@ -157,7 +160,11 @@ export const saveVersion = companyMutation({
 /** Sends the latest version. Refused while anything is unresolved or custom rates are unapproved. */
 export const send = companyMutation({
   fullPlan: true,
-  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()) },
+  /**
+   * clientKey: the same for every retry of one click, so a retry after a lost answer sends nothing twice. A later click
+   * has its own, so sending the same version again (it expired, or the client lost it) emails the client again.
+   */
+  args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const proposal = await owned(ctx, args.proposalId);
     const status = effectiveStatus(proposal);
@@ -182,9 +189,9 @@ export const send = companyMutation({
       purpose: "proposal_sent",
       channel: "email",
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
-      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
+      body: `Hi ${greetingName(customer.name)},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
-      dedupeKey: `proposal:${proposal._id}:v${row.version}`,
+      dedupeKey: `proposal:${proposal._id}:v${row.version}${args.clientKey ? `:${args.clientKey.slice(0, 80)}` : ""}`,
       actor: byMember(ctx),
     });
     await setMilestone(ctx, proposal.opportunityId, "proposal_sent", "Follow up if the client hasn't answered");
@@ -482,6 +489,29 @@ function proposalDocType(template: ProposalTemplate): string {
   return template === "office" ? "office_janitorial" : template === "str" ? "str_turnover" : "commercial_msa";
 }
 
+/** "Monday and Friday", but "every visit" and "first Friday of each month": as it reads inside a sentence. */
+const whenIn = (recurrence: Parameters<typeof recurrenceWords>[0]) => recurrenceWords(recurrence).replace(/^(Every|First|On)\b/, (word) => word.toLowerCase());
+
+/** A site's tasks and the days they're done. Null: its list has no exact days. */
+const datedWork = (s: SiteContent) => s.internal.scopeTasks?.map((t) => `${t.task}${t.zone ? `, ${t.zone}` : ""} (${whenIn(t.recurrence)})`).join("; ") || null;
+
+/**
+ * The commercial and office agreements ask for the tasks and what is left out under their own names (lib/agreements/
+ * clauses.ts "commercial_sites" and "exclusions_standards"). Both are what the client just accepted, so nobody is asked
+ * to type them again. An older list without exact days carries its own frequency words.
+ */
+function acceptedWork(content: ProposalContent): { taskFrequency?: string; exclusions?: string } {
+  const named = (words: string[]) => content.sites.map((s, i) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${words[i]}`).join("\n");
+  const priced = (s: SiteContent) => s.matrix.filter((row) => !row.extra);
+  const work = content.sites.map((s) => datedWork(s) ?? (priced(s).map((row) => `${row.task} (${row.frequency.toLowerCase()})`).join("; ") || s.scope.join("; ")));
+  const left = content.sites.map((s) => [...stillExcluded(s.excluded, s.matrix.map((row) => row.task)), ...s.matrix.filter((row) => row.extra).map((row) => `${row.task} (quoted separately)`)].join("; "));
+  return {
+    // A list with no days or frequencies at all is still a person's to describe.
+    ...(content.sites.some((s) => priced(s).length) ? { taskFrequency: named(work) } : {}),
+    ...(left.some(Boolean) ? { exclusions: new Set(left).size === 1 ? left[0]! : named(left.map((words) => words || "nothing listed")) } : {}),
+  };
+}
+
 /** Prepares the agreement from the accepted version: sites, service, rates and terms carried over. */
 export const prepareAgreement = companyMutation({
   fullPlan: true,
@@ -517,12 +547,14 @@ export const prepareAgreement = companyMutation({
       if (!response?.optionId && s.monthlyEstimateCents) parts.push(`about ${formatCents(s.monthlyEstimateCents)} a month on average (an estimate; ${content.terms.invoiceFrequency.toLowerCase()})`);
       return parts.join("; ");
     });
+    // A schedule with exact days is stated in full for every site: it is what each visit is held to.
+    const scopeSummary = content.sites.some((s) => s.internal.scopeTasks)
+      ? content.sites.map((s) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${datedWork(s) ?? s.scope.join("; ")}`).join("\n")
+      : content.sites.flatMap((s) => s.scope).slice(0, 40).join("; ");
     const terms: Record<string, string | number | string[]> = {
       [proposal.template === "str" ? "propertyList" : "siteList"]: sites.join("\n"),
-      // A schedule with exact days is stated in full for every site: it is what each visit is held to.
-      scopeSummary: content.sites.some((s) => s.internal.scopeTasks)
-        ? content.sites.map((s) => `${content.sites.length > 1 ? `${s.label}: ` : ""}${s.internal.scopeTasks ? s.internal.scopeTasks.map((t) => `${t.task}${t.zone ? `, ${t.zone}` : ""} (${recurrenceWords(t.recurrence).toLowerCase()})`).join("; ") : s.scope.join("; ")}`).join("\n")
-        : content.sites.flatMap((s) => s.scope).slice(0, 40).join("; "),
+      scopeSummary,
+      ...(proposal.template === "str" ? {} : acceptedWork(content)),
       serviceName: content.sites.map((s) => rate(s).name).filter(Boolean).join(", "),
     };
     if (content.terms.netDays !== null) terms.paymentDueDays = content.terms.netDays;
@@ -534,7 +566,8 @@ export const prepareAgreement = companyMutation({
     else if (singleRate) terms.pricePerVisitCents = singleRate;
     if (response?.signer) terms.counterpartySigner = `${response.signer.name}${response.signer.title ? `, ${response.signer.title}` : ""}`;
     const links: { table: "customers" | "properties"; id: string }[] = [{ table: "customers", id: proposal.customerId }, ...content.sites.filter((s) => s.propertyId).slice(0, 5).map((s) => ({ table: "properties" as const, id: s.propertyId! }))];
-    const agreementId = await createAgreement(ctx as never, { docType, links, terms, origin: "manual", note: `From proposal version ${row.version}, accepted` } as never);
+    const start = await approvedStart(ctx, { docType, propertyIds: links.filter((l) => l.table === "properties").map((l) => l.id as Id<"properties">) });
+    const agreementId = await createAgreement(ctx as never, { docType, links, terms: { ...start?.terms, ...terms }, ...(start ? { kit: start.kit, sourceTemplate: start.sourceTemplate } : {}), origin: start ? "template" : "manual", note: `From proposal version ${row.version}, accepted` } as never);
     // The signer the client named signs; the contract stays with the client.
     if (response?.signer) {
       const agreement = (await ctx.db.get(agreementId))!;
@@ -621,6 +654,7 @@ export const activateSite = companyMutation({
       billing: content.terms.fixedFee ? "fixed_monthly" : content.terms.invoiceFrequency.includes("monthly") ? "monthly_consolidated" : "per_visit",
       createdBy: ctx.member._id,
     });
+    if (info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     const now = Date.now();
     const sites = row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, planId, activatedAt: now } : s));
     await ctx.db.patch(row._id, { sites, status: sites.every((s) => s.planId || s.schedule === "not_needed") ? "active" : "open", updatedAt: now });
@@ -650,11 +684,20 @@ export const scheduleTurnover = companyMutation({
     const minutes = accepted.durationMinutes ?? 120;
     const endsAt = startsAt + minutes * 60_000;
     if (args.deadlineMinute !== undefined && endsAt > localInstant(args.date, args.deadlineMinute, ctx.company.timezone)) throw userError("The turnover can't finish before check-in at that start time.");
+    // Already booked for this property at this time: a second press, or a retry after a lost answer. One stay is one clean.
+    const there = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_property_start", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", site.propertyId).eq("startsAt", startsAt))
+      .take(20);
+    const booked = there.find((job) => job.status !== "cancelled" && job.customerId === row.customerId && job.serviceSnapshot?.serviceId === accepted.serviceKey);
+    if (booked) return booked._id;
     const crew = accepted.crew ?? 1;
     const capacity = await checkCapacity(ctx, ctx.company, { startsAt, endsAt }, crew);
     if (capacity.state !== "fits" && capacity.state !== "tight") throw userError(capacity.why);
     const jobId = await createVisit(ctx, { company: ctx.company, customerId: row.customerId, propertyId: site.propertyId, versionId: accepted.versionId as Id<"serviceVersions">, serviceKey: accepted.serviceKey, priceCents: accepted.priceCents, startsAt, endsAt, crew, arrivalWindowMinutes: 0, instructions: info.internal.accessNotes ?? undefined, actor: byMember(ctx), from: "plan" });
     if (args.deadlineMinute !== undefined) await ctx.db.patch(jobId, { hardDeadlineAt: localInstant(args.date, args.deadlineMinute, ctx.company.timezone) });
+    // The first turnover is when this property's service starts.
+    if (site.schedule !== "done" && info.initialCharge) await draftInitialCharge(ctx, { companyId: ctx.companyId, customerId: row.customerId, propertyId: site.propertyId, siteLabel: site.label, serviceKey: accepted.serviceKey, charge: info.initialCharge, by: ctx.member._id });
     if (site.schedule !== "done") await ctx.db.patch(row._id, { sites: row.sites.map((s) => (s.key === site.key ? { ...s, schedule: "done" as const, activatedAt: s.activatedAt ?? Date.now() } : s)), updatedAt: Date.now() });
     return jobId;
   },

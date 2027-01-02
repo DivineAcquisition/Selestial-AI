@@ -57,7 +57,7 @@ export const WALKTHROUGHS: Record<string, Walkthrough> = {
       },
       {
         title: "You approve the offer",
-        caption: "Sending a hiring offer always waits in Approvals, on terms you approved. Nothing goes until you say so.",
+        caption: "This hiring offer waits in Approvals, on terms you approved. Nothing goes until you say so.",
         who: "you",
         screen: { where: "Approvals", heading: "Waiting on you", rows: [{ label: "Send a hiring offer to Jamie Ortiz", meta: "Recruiter · Cleaner, $22/hour (example)", tag: "Ask me first", tone: "waiting", focus: true }], buttons: [{ label: "Approve", primary: true, focus: true }, { label: "Decline" }] },
       },

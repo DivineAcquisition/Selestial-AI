@@ -25,6 +25,7 @@ import { addMonths } from "./compose";
 import { isAnswered, type Terms, type TermValue } from "./variables";
 import type { Lifecycle, Party } from "./schema";
 import { isRelayAddress } from "../recruiter/mail";
+import { setTaskState } from "../taskState";
 
 export type Ctx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
 export type ReadCtx = QueryCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
@@ -107,11 +108,11 @@ export async function prefill(ctx: Ctx | ReadCtx, links: LinkInput[], withAccess
     if (link.table === "customers") {
       const id = ctx.db.normalizeId("customers", link.id);
       const row = id ? await ctx.db.get(id) : null;
-      if (!row || row.companyId !== ctx.company._id) throw userError("That customer is not in this company.");
+      if (!row || row.companyId !== ctx.company._id) throw userError("That client is not in this company.");
       terms.counterpartyName = row.name;
       terms.counterpartySigner = row.name;
-      sources.counterpartyName = `Customer record: ${row.name}`;
-      sources.counterpartySigner = `Customer record: ${row.name}`;
+      sources.counterpartyName = `Client record: ${row.name}`;
+      sources.counterpartySigner = `Client record: ${row.name}`;
       parties.push({ role: "customer", name: row.name, email: row.email, signer: true, order: 2, record: { table: "customers", id: row._id } });
       labels.push({ table: "customers", id: row._id, label: row.name });
     } else if (link.table === "properties") {
@@ -181,6 +182,10 @@ export type NewAgreement = {
   note?: string;
   /** False when governing law must be the author's own choice, not the business address (Recruiter's workforce documents). */
   prefillGoverningState?: boolean;
+  /** Who signs, when the maker already knows (an agreement the Owner approved ahead). Absent: read from the linked records. */
+  parties?: Party[];
+  /** Who made it, when it isn't the member it was made for. */
+  actor?: Actor;
 };
 
 export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id<"agreements">> {
@@ -211,7 +216,7 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
     skipped: [],
     assumptions: [],
     sources: known.sources,
-    parties: known.parties,
+    parties: input.parties ?? known.parties,
     governingState: typeof terms.governingState === "string" ? terms.governingState : known.state,
     kit: { clauses: kit.clauses.map((c) => ({ key: c.key, version: c.version, title: c.title, body: c.body, flags: c.flags ? [...c.flags] : undefined, when: c.when, unless: c.unless, replacedBy: c.replacedBy })), extra: kit.extra?.map((e) => ({ key: e.key, label: e.label, type: e.type, group: e.group, ask: e.ask, choices: e.choices ? [...e.choices] : undefined })) },
     sourceTemplate: input.sourceTemplate ?? { kind: "catalog", key: type.key },
@@ -228,7 +233,7 @@ export async function createAgreement(ctx: Ctx, input: NewAgreement): Promise<Id
   for (const label of known.labels) await ctx.db.insert("agreementLinks", { companyId: ctx.company._id, agreementId, table: label.table, recordId: label.id, label: label.label, access: type.access });
   const created = (await ctx.db.get(agreementId))!;
   await reindex(ctx, created);
-  await recordEvent(ctx, { companyId: ctx.company._id, type: "agreement.created", actor: actorOf(ctx), subject: { table: "agreements", id: agreementId }, data: { docType: type.key, origin: input.origin } });
+  await recordEvent(ctx, { companyId: ctx.company._id, type: "agreement.created", actor: input.actor ?? actorOf(ctx), subject: { table: "agreements", id: agreementId }, data: { docType: type.key, origin: input.origin } });
   return agreementId;
 }
 
@@ -468,6 +473,32 @@ export async function setLifecycle(ctx: Ctx, agreement: Doc<"agreements">, chang
   if (next.terminatedOn && next.effectiveOn && next.terminatedOn < next.effectiveOn) throw userError("The agreement cannot end before it takes effect.");
   await ctx.db.patch(agreement._id, { lifecycle: next, updatedAt: Date.now() });
   await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.lifecycle_changed", actor: actorOf(ctx), subject: { table: "agreements", id: agreement._id }, data: { fields: Object.keys(change).join(",") } });
+}
+
+/** The reminders to decide on this agreement's end of term, closed because a person has. */
+export async function closeRenewalTasks(ctx: MutationCtx, agreement: Pick<Doc<"agreements">, "_id" | "companyId">, outcome: string, actor: Actor) {
+  for await (const task of ctx.db.query("tasks").withIndex("by_company_key", (q) => q.eq("companyId", agreement.companyId).gte("key", `agreement-renewal:${agreement._id}:`).lt("key", `agreement-renewal:${agreement._id};`))) {
+    if (task.status !== "done" && task.status !== "cancelled") await setTaskState(ctx, task, "done", { outcome, closedAt: Date.now(), withPersonSince: null }, actor);
+  }
+}
+
+/** Moves a self-renewing agreement's dates on by its own term, because a person said to let it. See companyAgreements.letItRenew. */
+export async function renewForAnotherTerm(ctx: Ctx, agreement: Doc<"agreements">, endsOn: string) {
+  if (!can(ctx.role, "manageRenewals") || !mayRead(ctx.role, agreement.access)) throw userError("Your role cannot manage dates on this agreement.", "not_allowed");
+  const l = agreement.lifecycle;
+  const on = l.renewalOn ?? l.expiresOn;
+  if (agreement.archivedAt || l.terminatedOn || l.supersededBy || !on) throw userError("This agreement has no renewal to decide on.");
+  if (agreement.workflow !== "signed" && agreement.provenance === "unsigned") throw userError("Only a signed agreement can renew.");
+  if (agreement.terms.autoRenew !== true) throw userError("This agreement doesn't renew itself. Start a renewal for both sides to sign.");
+  // Two presses, or two people at once: the second finds the term already moved on.
+  if (on !== endsOn) throw userError("Its dates have changed since you opened it. Look again before deciding.");
+  if (await ctx.db.query("contractRenewals").withIndex("by_agreement", (q) => q.eq("agreementId", agreement._id)).first()) throw userError("This agreement belongs to a service contract. Decide on its renewal there.");
+  const months = l.termMonths ?? agreement.terms.termMonths;
+  if (typeof months !== "number" || months < 1) throw userError("This agreement doesn't say how long it runs. Set its dates by hand.");
+  const next = addMonths(l.expiresOn ?? on, months);
+  await ctx.db.patch(agreement._id, { lifecycle: { ...l, renewalOn: next, expiresOn: next }, updatedAt: Date.now() });
+  await closeRenewalTasks(ctx, agreement, "Decided to let it renew.", actorOf(ctx));
+  await recordEvent(ctx, { companyId: agreement.companyId, type: "agreement.renewal_kept", actor: actorOf(ctx), subject: { table: "agreements", id: agreement._id }, data: { from: on, until: next } });
 }
 
 export async function archive(ctx: Ctx, agreement: Doc<"agreements">, reason: string) {

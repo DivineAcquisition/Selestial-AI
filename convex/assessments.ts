@@ -20,7 +20,7 @@ import type { DraftBody, ProposalSiteDraft } from "./lib/sales/draft";
 import { linkToken, linkUrl, newLinkId } from "./lib/sales/links";
 import { publishedByKey } from "./lib/services/store";
 import { optionalText, text } from "./lib/text";
-import { openTask } from "./lib/taskState";
+import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
 import { freshUpload } from "./lib/uploads";
 
@@ -59,6 +59,10 @@ async function patchSite(ctx: MutationCtx, draftId: Id<"salesDrafts"> | undefine
   const sites = body.proposal.sites.map((site) => (site.key === siteKey ? { ...site, ...patch } : site));
   await ctx.db.patch(draft._id, { body: { ...body, proposal: { ...body.proposal, sites } }, revision: draft.revision + 1, updatedAt: Date.now() });
 }
+
+/** The to-do for one walkthrough. It is done when the findings are recorded, by whoever records them. */
+const walkthroughKey = (id: Id<"assessments">) => `assessment:${id}`;
+const GO = "Go to the walkthrough and record the findings.";
 
 /** Asks for a walkthrough of one proposal site: who goes, when, who meets them, and what to record. */
 export const request = companyMutation({
@@ -108,7 +112,7 @@ export const request = companyMutation({
     });
     await patchSite(ctx, draft._id, site.key, { assessment: "requested" });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "assessment.requested", actor: byMember(ctx), subject: { table: "assessments", id: assessmentId } });
-    await openTask(ctx, { companyId: ctx.companyId, agent: "sales", title: `Walkthrough: ${site.label || property.address.line1}`, nextAction: args.scheduledAt ? "Go to the walkthrough and record the findings." : "Agree a walkthrough time with the client.", dueAt: args.scheduledAt ?? now + 2 * 86_400_000, completionCondition: "The walkthrough's findings are recorded.", about: { table: "customers", id: draft.customerId }, key: `assessment:${assessmentId}`, actor: byMember(ctx) });
+    await openTask(ctx, { companyId: ctx.companyId, agent: "sales", title: `Walkthrough: ${site.label || property.address.line1}`, nextAction: args.scheduledAt ? GO : "Agree a walkthrough time with the client.", dueAt: args.scheduledAt ?? now + 2 * 86_400_000, completionCondition: "The walkthrough's findings are recorded.", about: { table: "customers", id: draft.customerId }, key: walkthroughKey(assessmentId), actor: byMember(ctx) });
     return assessmentId;
   },
 });
@@ -123,6 +127,8 @@ export const schedule = companyMutation({
     if (args.assessorMemberId) await owned(ctx, args.assessorMemberId);
     await ctx.db.patch(row._id, { status: "scheduled", scheduledAt: args.scheduledAt, ...(args.assessorMemberId ? { assessorMemberId: args.assessorMemberId } : {}), updatedAt: Date.now() });
     // Who set or moved the time, and from when to when, is kept with the walkthrough.
+    const task = await liveTaskByKey(ctx, ctx.companyId, walkthroughKey(row._id));
+    if (task?.status === "open") await setTaskState(ctx, task, "open", { nextAction: GO, dueAt: args.scheduledAt }, byMember(ctx), { sameStatus: true });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "assessment.scheduled", actor: byMember(ctx), subject: { table: "assessments", id: row._id }, data: { from: row.scheduledAt ?? null, to: args.scheduledAt, assessorMemberId: args.assessorMemberId ?? row.assessorMemberId ?? null } });
     return null;
   },
@@ -194,6 +200,8 @@ async function complete(ctx: MutationCtx, row: Doc<"assessments">, findings: Rec
   await ctx.db.patch(row._id, { findings: clean, ...(finish ? { status: "completed" as const, completedAt: Date.now(), completedBy: by } : {}), updatedAt: Date.now() });
   if (finish) {
     await patchSite(ctx, row.draftId, row.siteKey, { assessment: "completed" });
+    const task = await liveTaskByKey(ctx, row.companyId, walkthroughKey(row._id));
+    if (task) await setTaskState(ctx, task, "done", { outcome: `The findings were recorded by ${by}.`, closedAt: Date.now(), withPersonSince: null }, actor);
     await recordEvent(ctx, { companyId: row.companyId, type: "assessment.completed", actor, subject: { table: "assessments", id: row._id } });
   }
 }

@@ -87,7 +87,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.decline_fixed_requirement": ready(["email"], {
     note: "Only on a yes/no or minimum you marked fixed and published, decided from the applicant's answers, never on judgment. Your published Terms and Security Overview say no agent rejects a worker; an applicant declined on a fixed requirement is the one opt-in exception. Rules on automated hiring decisions differ by state: have counsel review this, and that wording, before choosing anything above Ask me first.",
   }),
-  "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Selestial doesn't check a calendar for conflicts yet." }),
+  "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Times you are busy on a Google Calendar you connected are left out." }),
   "recruiter.advance_candidate": missing("Recruiter never moves a candidate forward on its own. A person decides after screening or the interview."),
   "recruiter.close_applications": ready([], { note: "Always waits for your approval. Nobody is contacted." }),
   "sales.publish_booking_form": ready([], { note: "Always waits for your approval." }),
@@ -108,6 +108,9 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.interview_reminder": ready(["email", "links"], { routine: true }),
   "recruiter.answer_questions": ready(["email"], { routine: true, ai: true }),
   "recruiter.send_offer": ready(["email", "links"]),
+  "recruiter.send_standing_offer": ready(["email", "links"], { note: "Only on a role whose hiring path you approved, on exactly the pay and terms you approved there, up to the number of people you set. Anything unclear comes to you. Rules on automated hiring decisions differ by state: have counsel review this before you turn it on." }),
+  "recruiter.send_standing_agreement": ready(["email", "links"], { note: "Only for a role whose working agreement you read, approved and signed ahead, and only in those exact words with the person's name and start date filled in. Your signature is added after theirs, never before. Someone who worked for you before, or whose offer says something else, comes to you. Have counsel review the agreement before you sign it ahead." }),
+  "recruiter.activate_worker": ready([], { note: "Only on a role whose hiring path you approved, and only when every check needed for work is done. It never waives a check, sets aside a rehire restriction or brings back someone paused or suspended, and it assigns no work." }),
   "recruiter.onboarding_reminder": ready(["outreach"], { routine: true }),
   "recruiter.urgent_outreach": ready(["email"]),
   "recruiter.prepare_setup": ready([], { note: "Only when someone asks in Recruiter chat, and only what they may do themselves. Drafts are seen by nobody until published." }),
@@ -149,7 +152,7 @@ Object.assign(CAPABILITIES, {
   "marketing.hand_off": ready([], { note: "A record the receiving agent's people see. Marketing never changes another agent's records." }),
   "marketing.schedule_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. Facebook Pages and Instagram need Meta publishing connected; Google Business Profile needs Google Business connected. Anywhere else, you post it yourself." }),
   "marketing.publish_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. It shows as published only once the platform confirms it, with its link." }),
-  "marketing.create_paused_campaign": ready(["google_ads"], { note: "Google Search campaigns only for now. Created paused: nothing runs or spends until it is turned on, which is its own permission. Meta campaigns are still launched by you from the launch package." }),
+  "marketing.create_paused_campaign": ready(["google_ads"], { note: "Google Search campaigns, and ads on Facebook and Instagram once Meta is connected for running ads. Created paused: nothing runs or spends until it is turned on, which is its own permission." }),
   "marketing.pause_paid_campaign": ready(["google_ads"], { note: "Only campaigns Selestial created. Stop Advertising on the Marketing Overview pauses every one of them at once, whatever this is set to." }),
   "marketing.activate_paid_campaign": ready(["google_ads"], {
     measures: "The campaign's daily budget. It also needs your ad-spend authorization for that campaign, which sets its daily, monthly and total limits and its dates.",
@@ -186,10 +189,10 @@ export function capabilityOf(action: string): Capability {
 export const AGENT_PLAYBOOK: Record<Agent, string> = {
   dispatch: "/app/agents/dispatch/playbook",
   sales: "/app/agents/sales/playbook",
-  recruiter: "/app/agents/recruiter/hiring-setup",
+  recruiter: "/app/agents/recruiter/playbook",
   retention: "/app/agents/retention/playbook",
   quality: "/app/agents/quality/playbook",
-  "customer-care": "/app/agents/customer-care/care-setup",
-  marketing: "/app/agents/marketing/setup",
-  prospector: "/app/agents/prospector/strategy",
+  "customer-care": "/app/agents/customer-care/playbook",
+  marketing: "/app/agents/marketing/playbook",
+  prospector: "/app/agents/prospector/playbook",
 };

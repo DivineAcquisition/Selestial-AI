@@ -4,11 +4,17 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+// Launch: a step whose worker went away, and a drawing that stopped, are started again.
+crons.interval("launch: pick up stalled steps and waits", { minutes: 3 }, internal.launch.sweep, {});
+crons.interval("launch: restart stalled marketing drafts", { minutes: 10 }, internal.launchCreative.sweep, {});
+
 // Deadlines are kept by the system, not by a page someone has open.
 crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
+crons.interval("single sign-on: tell Owners whose certificate is ending", { hours: 24 }, internal.singleSignOn.certificates, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
+crons.interval("team pay: autopay paydays an Owner authorized (off unless ACH_AUTOPAY is on)", { minutes: 5 }, internal.payAutopay.sweep, {});
 crons.interval("team pay: open the review reminder when a review day comes (never pays)", { hours: 1 }, internal.payRelease.remindSweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
@@ -24,7 +30,11 @@ crons.interval("dispatch watches the day of service", { minutes: 5 }, internal.d
 // Finance: card payments and refunds still in flight are read back from Stripe when its notification is late,
 // and payments a customer started and abandoned are stopped. Nothing is ever charged or refunded again here.
 crons.interval("finance reconciles payments with Stripe", { minutes: 10 }, internal.financeStripe.reconcile, {});
+crons.interval("QuickBooks: copy what changed on invoices", { minutes: 10 }, internal.quickbooksSync.sweep, {});
 crons.interval("finance reconciles payments with Square", { minutes: 10 }, internal.financeSquarePay.reconcile, {});
+crons.interval("finance collects agreed balances a finished visit's own run missed", { hours: 1 }, internal.financeAutopay.sweep, {});
+crons.interval("finance looks at card holds whose own alarm was lost", { minutes: 10 }, internal.paymentHolds.sweep, {});
+crons.interval("finance reads card forms customers left open", { minutes: 10 }, internal.cardForms.sweep, {});
 crons.interval("finance refreshes Square authorizations", { hours: 12 }, internal.financeSquare.sweep, {});
 // Finance: Selestial prepares the payment reminders each open invoice is due for. It prepares only; a person approves every send.
 crons.interval("finance prepares payment reminders", { hours: 1 }, internal.financeMessages.sweep, {});
@@ -33,6 +43,10 @@ crons.interval("finance works out team earnings", { minutes: 15 }, internal.team
 
 // A text whose send started and never finished is marked unconfirmed, never quietly sent again.
 crons.interval("find sends that never finished", { minutes: 5 }, internal.messaging.sweepStuck, {});
+// Work whose job died (convex/stuckWork.ts): each is asked for again while it is still wanted, or closed with a reason and handed to a person.
+crons.interval("find work whose job stopped part way", { minutes: 10 }, internal.stuckWork.sweep, {});
+// A message still waiting long past its time lost the job that was to send it: tried again within the hour, never later.
+crons.interval("find messages whose send was lost", { minutes: 5 }, internal.messaging.sweepWaiting, {});
 // Possibly hiring-related mail nobody decided on keeps its sender and subject for 14 days, then only its id.
 crons.interval("recruiter clears undecided possibly-hiring mail", { hours: 1 }, internal.recruiterPossible.expire, {});
 // One summary an hour of what Recruiter found, never a notice per email; and its run records kept 30 days.
@@ -56,12 +70,25 @@ crons.interval("recruiter follows up on unfinished applications", { minutes: 30 
 // Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
 // nobody finished for 30 days is dropped with its files.
 crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
+crons.interval("recruiter gives up on a reply whose drafting was lost", { minutes: 10 }, internal.recruiterDrafts.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
+
+// Recruiter's hiring paths (docs/recruiter/15-screening-and-hiring-path.md): applications whose next look has come, and
+// permissions that ran out. Does nothing where no Owner approved a path. The applicant search copy: built where it isn't
+// whole, and checked against the records a batch at a time.
+crons.interval("recruiter moves approved hiring paths along", { minutes: 5 }, internal.hiringPath.sweep, {});
+crons.interval("recruiter sends agreements an Owner signed ahead", { minutes: 15 }, internal.hiringAgreement.sweep, {});
+crons.daily("recruiter looks over each role's applicants", { hourUTC: 14, minuteUTC: 37 }, internal.screeningRules.watchAll, {});
+crons.interval("recruiter checks the applicant search copy", { hours: 1 }, internal.applicantSearch.sweep, {});
 
 // The agent runtime (convex/agents): a run whose worker stopped is closed honestly, and once a day the sweeps that
 // look for work no event announces, only where the Owner turned the runtime on.
 crons.interval("agent runtime closes stalled runs", { minutes: 5 }, internal.agents.runtime.loop.sweep, {});
+// Agents working together (convex/agents/collab): deadlines, answers a crash left undelivered, and watches past their time.
+crons.interval("agents working together: deadlines and repair", { minutes: 5 }, internal.agents.collab.deliver.sweep, {});
+crons.interval("agents working together: watches", { minutes: 15 }, internal.agents.collab.subscriptions.expire, {});
+crons.daily("agents working together: old conversations go", { hourUTC: 8, minuteUTC: 41 }, internal.agents.collab.erase.purge, {});
 crons.daily("agent runtime daily sweeps", { hourUTC: 15, minuteUTC: 23 }, internal.agents.triggers.schedule.daily, {});
 
 // Situational awareness (convex/intelligence): demand against capacity for the next two weeks, per company with work
@@ -82,16 +109,23 @@ crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.cha
 // Configuration plans whose executor stopped answering: a lapsed step is put back (it was rolled back) and the plan goes on.
 crons.interval("configuration plans pick up stalled steps", { minutes: 2 }, internal.configurationPlans.sweep, {});
 
+// Services: what a company still had in the old Settings list is copied into Services. It finds nobody once all are done.
+crons.interval("services: copy old Settings lists into Services", { hours: 1 }, internal.services.moveOldLists, {});
+
 // Agreements: signing requests past their expiry are closed, renewal dates open a task for a person (never a renewal), and abandoned uploads are removed.
+crons.interval("find agreements whose send was lost", { minutes: 10 }, internal.agreementSigning.sweepWaiting, {});
 crons.interval("expire agreement signing requests", { minutes: 30 }, internal.agreementSigning.sweep, {});
 crons.daily("remind about agreement renewals and expiries", { hourUTC: 13, minuteUTC: 11 }, internal.agreementRenewals.sweep, {});
 // Service plans keep their visits booked about four weeks ahead.
 crons.daily("service plans book their visits ahead", { hourUTC: 10, minuteUTC: 47 }, internal.servicePlans.bookAll, {});
+crons.daily("service plans charged by the month bill the month that begins", { hourUTC: 13, minuteUTC: 23 }, internal.servicePlans.billMonths, {});
 // Property prices: two weeks before a review or end date the Owner gets a task; past an end date it is marked ended.
 crons.daily("remind about property price review and end dates", { hourUTC: 12, minuteUTC: 23 }, internal.propertyPrices.sweep, {});
 crons.daily("remove abandoned agreement uploads", { hourUTC: 8, minuteUTC: 29 }, internal.agreementFiles.cleanup, {});
 // Creative Studio: a generation whose worker went quiet is followed again (video) or reported (image), never resent.
 crons.interval("creative studio follows up quiet generations", { minutes: 5 }, internal.media.sweep, {});
+crons.interval("creative sets: holds, renders and lost steps", { minutes: 5 }, internal.creativeProduction.sweep, {});
+crons.interval("creative sets: premium requests whose cost is still open", { hours: 1 }, internal.higgsfieldJobs.reconcile, {});
 // Billing: settlements that failed are retried, holds left behind by stopped work are released, and work that never reported back is closed.
 crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.billing.sweep, {});
 // Selestial's own conversion events to Meta: retries that are due, sends interrupted mid-flight, held events once delivery is on.
@@ -111,8 +145,15 @@ crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteU
 // Booked sales calls (docs/sales/demo-follow-up.md): late or interrupted messages, calls with no outcome recorded, and old records.
 crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.demoSequence.sweep, {});
 crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
+// Product news (docs/releases/00-runbook.md): reads the public changelog for what is approved, drafts the digests an admin
+// asked for, and settles sends that lost their worker. With nothing approved and no digest turned on it does nothing.
+crons.interval("release notes: check what is approved, draft digests, settle sends", { minutes: 5 }, internal.releaseWorker.tick, {});
+crons.daily("release notes: delete old delivery addresses", { hourUTC: 8, minuteUTC: 53 }, internal.releaseWorker.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("gohighlevel trial funnel tracking", { minutes: 5 }, internal.ghlTracking.sweep, {});
+crons.interval("gohighlevel demo video watch progress", { minutes: 5 }, internal.demoVideo.sweep, {});
+// Prospector's watches (docs/prospector/07-watches.md): the ones an Owner turned on, when their next look is due.
+crons.interval("prospector watches take their next look", { hours: 1 }, internal.prospectorWatches.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
 // when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
@@ -140,7 +181,9 @@ crons.interval("plan payments: check processing and unconfirmed payments with St
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $349 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
-crons.interval("Recruiter introductory month: abandoned checkouts and the move to $49", { hours: 1 }, internal.recruiterOffer.sweep, {});
+crons.interval("Recruiter introductory month: abandoned checkouts and the move to $69", { hours: 1 }, internal.recruiterOffer.sweep, {});
+// A partner payout whose answer never came, or whose send was cut off: looked up at Stripe, and sent once if it never was.
+crons.interval("partner payouts: finish the ones left part way", { hours: 1 }, internal.partners.sweepPayouts, {});
 // Founding Partner grants: the one reminder 30 days before the complimentary months end, and ending the plan at the end (no charge).
 crons.interval("founding partner grants: reminder and end of complimentary access", { hours: 1 }, internal.foundingPartners.sweep, {});
 crons.interval("messaging charges settle and recover", { minutes: 5 }, internal.messagingBilling.sweep, {});
@@ -164,6 +207,7 @@ crons.daily("renew gmail push watches", { hourUTC: 9, minuteUTC: 41 }, internal.
 crons.interval("cleaners follow-ups", { minutes: 30 }, internal.cleanerFollowUps.sweep, {});
 crons.interval("cleaners requirements that expire", { minutes: 60 }, internal.requirements.expireDue, {});
 // Booking Experiences: holds that ended, and sessions customers walked away from.
+crons.daily("referrals: thank whoever sent a customer whose visit is settled", { hourUTC: 14, minuteUTC: 11 }, internal.bookingOps.settleReferrals, {});
 crons.interval("bookings let go of ended holds", { minutes: 5 }, internal.bookingOps.sweep, {});
 
 // A migration import whose background step stopped picks up from its last checkpoint (convex/migration.ts).
@@ -213,12 +257,18 @@ crons.interval("operations checks find and verify incidents", { minutes: 5 }, in
 crons.interval("operations alerts reach staff", { minutes: 5 }, internal.operations.sendStaffAlerts, {});
 // Help & Support (docs/support/00-architecture.md): replies and email waiting on staff, grouped; new requests go at once.
 crons.interval("support alerts reach staff", { minutes: 5 }, internal.supportMail.sendStaffAlerts, {});
+// The email support agent (convex/supportEmailAgent.ts): lost turns, check-ins, silence and overdue handoffs. Nothing is due while it has no cases.
+crons.interval("support email agent does what is due", { minutes: 5 }, internal.supportEmailAgent.sweep, {});
 crons.interval("support files past their time are removed", { hours: 24 }, internal.supportMail.sweep, {});
 // The support assistant: answers whose worker stopped are closed; conversations nobody escalated go after 90 days.
 crons.interval("support assistant closes interrupted answers", { minutes: 2 }, internal.supportAssistant.sweep, {});
 crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
+// Selestial's own website, asked from here (convex/siteWatch.ts). Vercel asks the same of this backend (src/app/api/watch).
+crons.interval("the website answers", { minutes: 5 }, internal.siteWatch.probe, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
+// Selestial's OpenAI account still pays: one word embedded, so staff hear it ran out before a customer does.
+crons.interval("the AI provider account still pays", { hours: 1 }, internal.providerHealth.probeAi, {});
 // The Testing Center's checks, once a day and only on the sandbox (convex/testingCenter.ts). Nothing is sent or charged.
 crons.daily("testing center sandbox checks", { hourUTC: 8, minuteUTC: 19 }, internal.testingCenter.smoke, {});
 // Admin Support Sessions past their hour end and send the owner their summary. Requests already refuse them.
@@ -238,6 +288,8 @@ crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.j
 
 // Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
 crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// History files for measuring decisions are removed when their "kept until" day passes (convex/learning.ts).
+crons.interval("history files past their keeping time are removed", { hours: 24 }, internal.learning.expireImports, {});
 // Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
 crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
 // Company Knowledge: an erasure of a client or cleaner whose step failed starts again from its last page (convex/knowledgeErasure.ts).
@@ -257,5 +309,13 @@ crons.interval("old security events are deleted", { hours: 24 }, internal.securi
 
 // The company's own workflows: a run whose moment passed without its job, after an outage or a failed step, is looked at again.
 crons.interval("custom workflows: runs whose moment passed", { minutes: 15 }, internal.workflowRuns.sweep, {});
+
+// Contractor pay over Stripe Connect: a run whose next step was lost is taken up again, so no company's money is ever left waiting.
+crons.interval("contractor pay: runs that should have moved", { minutes: 5 }, internal.connectPay.sweep, {});
+
+// The monthly AI ceiling (docs/economics/11-ai-ceiling.md): sends whose worker stopped are found, and once a day the ledger is
+// compared with the older cost record and staff hear about prices that are about to go out of date.
+crons.interval("ai ceiling: find sends that never reported back", { minutes: 5 }, internal.aiBudget.sweep, {});
+crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC: 37 }, internal.aiBudget.daily, {});
 
 export default crons;

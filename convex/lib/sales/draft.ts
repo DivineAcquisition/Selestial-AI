@@ -115,7 +115,7 @@ export type DraftFacts = {
 export function bookingNeeds(body: DraftBody, facts: DraftFacts): Need[] {
   const needs: Need[] = [];
   const add = (key: string, section: Need["section"], label: string, blocking = true) => needs.push({ key, section, label, blocking });
-  if (!facts.hasCustomer) add("customer", "customer", "Choose or add the customer");
+  if (!facts.hasCustomer) add("customer", "customer", "Choose or add the client");
   if (!facts.hasProperty) add("property", "customer", "Choose or add the service address");
   if (facts.hasCustomer && !facts.customerReachable) add("contact", "customer", "Add an email or mobile number to send links to", false);
   if (facts.inServiceArea === false) add("area", "customer", "The address is outside the company's service area");

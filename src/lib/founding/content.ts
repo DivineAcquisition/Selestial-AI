@@ -13,7 +13,7 @@
 import { FREE_TRIAL } from "../../../convex/lib/billing/publicCatalog";
 import { FOUNDING_OFFER } from "../../../convex/lib/founding/offer";
 
-const whole = (cents: number) => `$${Math.round(cents / 100)}`;
+export const whole = (cents: number) => `$${Math.round(cents / 100)}`;
 export const FOUNDING_PRICE = whole(FOUNDING_OFFER.billing.foundingMonthlyCents);
 export const RENEWAL_PRICE = whole(FOUNDING_OFFER.billing.renewalMonthlyCents);
 export const FOUNDING_MONTHS = FOUNDING_OFFER.billing.foundingMonths;
@@ -223,7 +223,7 @@ export const FAQ = {
     { q: "What costs extra?", a: "Texts and email sent through Selestial are billed from a prepaid messaging balance at published rates (texts from 1.5¢ per segment, email 0.2¢ per recipient; email from your own Gmail is included). A business texting number is $3/month plus carrier registration at cost. AI work uses your plan’s monthly credits; if they run out, new AI work pauses until the next reset. Nothing is bought automatically." },
     { q: "How long does my founding price last?", a: `For your first ${FOUNDING_MONTHS} monthly billing periods, counted from your first payment. Then Operate is ${RENEWAL_PRICE}/month, and we tell you about 30 days before it changes.` },
     { q: "What happens after enrollment closes?", a: "No new founding places are offered, and new companies start on Operate at the standard price. Founding customers keep their founding price for their full founding period, and keep Quality." },
-    { q: "How do I cancel?", a: "In Settings › Plan & Usage. Your plan stays active until the end of the period you’ve paid for, and your records stay yours to export. If you return later, you’ll be on the standard Operate price." },
+    { q: "How do I cancel?", a: "In Settings › Plan & usage. Your plan stays active until the end of the period you’ve paid for, and your records stay yours to export. If you return later, you’ll be on the standard Operate price." },
   ],
 };
 

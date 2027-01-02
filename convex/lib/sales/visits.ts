@@ -7,7 +7,9 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { addItems, type ChecklistSeed } from "../commercial/contracts";
-import { applyTemplate } from "../dispatch/templates";
+import { visitWords } from "../commercial/scope";
+import { issueAreas, rulesFor } from "../checklist/records";
+import { applyTemplate, currentTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { visitBooked } from "../clients/directory";
 import { recordEvent, type Actor } from "../events";
@@ -44,17 +46,19 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
   const version = await ctx.db.get(input.versionId);
   if (!version || version.companyId !== input.company._id) throw new Error("The service version is missing.");
   const spec = version.spec;
+  // A contract's visit says what is due that day, as its checklist does. The service's own list would name other work.
+  const scope = input.checklist ? visitWords(spec, input.checklist) : visitScope(spec).slice(0, 2000);
   const jobId = await ctx.db.insert("jobs", {
     companyId: input.company._id,
     customerId: input.customerId,
     propertyId: input.propertyId,
     serviceType: spec.name.slice(0, 80),
-    scope: visitScope(spec).slice(0, 2000),
+    scope,
     requiredSkills: spec.team.skills,
     serviceSnapshot: {
       serviceId: input.serviceKey,
       name: spec.name,
-      scope: visitScope(spec),
+      scope,
       durationMinutes: Math.max(15, Math.round((input.endsAt - input.startsAt) / 60_000)),
       defaultCrew: spec.team.crewSize,
       skills: spec.team.skills,
@@ -76,7 +80,12 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
     ...(input.preferredCleanerIds?.length ? { preferredCleanerIds: input.preferredCleanerIds } : {}),
     createdAt: Date.now(),
   });
-  if (input.checklist) await addItems(ctx, input.company._id, jobId, input.checklist);
+  if (input.checklist) {
+    // The contract says which tasks; the service's checklist says which zones need photos or the lead's confirmation.
+    const rules = rulesFor((await currentTemplate(ctx, input.company._id, spec.name, input.serviceKey))?.areas, input.checklist.map((item) => item.section));
+    if (rules.length) await issueAreas(ctx, { _id: jobId, companyId: input.company._id }, rules);
+    await addItems(ctx, input.company._id, jobId, input.checklist);
+  }
   const template = input.checklist ? null : await applyTemplate(ctx, (await ctx.db.get(jobId))!);
   await recordEvent(ctx, { companyId: input.company._id, type: "job.created", actor: input.actor, subject: { table: "jobs", id: jobId }, data: { from: input.from, ...(template ? { checklistVersion: template.version } : {}) } });
   await coverJob(ctx, jobId);

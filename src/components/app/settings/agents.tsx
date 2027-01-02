@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { CollaborationSettings } from "@/components/app/agent-collab/settings";
 import { AGENT_NAME } from "@/components/app/agent";
 import { AgentControls } from "@/components/app/agent-operations/controls";
 import { SETTINGS_AGENTS } from "@/components/app/agent-operations/views";
@@ -23,7 +24,7 @@ function ComingSoon() {
   const [open, setOpen] = useState(false);
   if (later.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section className="rounded-2xl white-box">
       <button
         type="button"
         aria-expanded={open}
@@ -55,7 +56,7 @@ function ComingSoon() {
 }
 
 /**
- * Settings › Agents. Without `?agent=`: every agent in one compact list (state, what it may do without asking,
+ * Settings › Agent permissions. Without `?agent=`: every agent in one compact list (state, what it may do without asking,
  * Manage) and, apart from it, what applies to the whole team. With `?agent=<id>`: that agent's own Controls, the same
  * editor its operations page shows, with a way back to the list.
  */
@@ -97,6 +98,7 @@ function AgentSettingsBody() {
     <div className="grid gap-6">
       <AgentPermissions />
       <TeamRuntime />
+      <CollaborationSettings />
       <ComingSoon />
       <p className="text-sm text-muted-foreground">
         AI features like photo review and image creation are switched on in{" "}

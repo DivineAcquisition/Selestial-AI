@@ -8,7 +8,7 @@ import { AGENT_NAME, AgentAvatar, type AgentId } from "@/components/app/agent";
 import { agentWash } from "@/components/app/agent-panel";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { ArrowDown, ArrowLeft, BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, Clock, ExternalLink, FileImage, FileText, LinkIcon, Lock, PanelLeftIcon, ReceiptIcon, RotateCcw, SparklesIcon, Trash, TriangleAlert, X, type LucideIcon } from "@/components/icons";
+import { ArrowDown, ArrowLeft, BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, Clock, ExternalLink, FileImage, FileText, LinkIcon, Lock, PanelLeftIcon, Phone, ReceiptIcon, RotateCcw, SparklesIcon, Trash, TriangleAlert, X, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ import { formatUnits } from "../../../../../convex/lib/messagingBilling/money";
 import { Avatar, Chip } from "./list";
 import { clock, dayKey, dayLabel, fullTime, KIND_WORDS, phone, PROVIDER_WORDS, snoozeChoices, type Assist, type Draft, type NoteItem, type TextItem, type Thread } from "./shared";
 import { ActionMenu } from "@/components/app/clients/menu";
+import { WHITE } from "@/components/app/white-glass";
 
 // ── Header ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -149,12 +150,12 @@ export function Banners({ thread }: { thread: Thread }) {
         </p>
       ) : null}
       {thread.blocked ? (
-        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning-foreground sm:mx-4">
+        <p role="status" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong sm:mx-4">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
           <span>
             {thread.blocked}{" "}
             {thread.provider === "quo" ? (
-              <Link href="/app/settings/integrations/quo" className="font-medium underline-offset-2 hover:underline">
+              <Link href="/app/settings/connected-apps/quo" className="font-medium underline-offset-2 hover:underline">
                 Open the Quo connection
               </Link>
             ) : null}
@@ -342,7 +343,8 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
           )}
         >
           <p className="whitespace-pre-wrap">
-            <span className="sr-only">{incoming ? "They wrote: " : `${agent ? `${item.by} agent` : item.by} sent: `}</span>
+            {item.call ? <Phone aria-hidden className="mr-1.5 inline size-3.5 align-[-0.15em]" /> : null}
+            <span className="sr-only">{item.call ? "Phone call: " : incoming ? "They wrote: " : `${agent ? `${item.by} agent` : item.by} sent: `}</span>
             {item.body}
           </p>
           {/* The time sits inside the bubble, at its foot, as a messaging app shows it; a delivery that went wrong says so outside. */}
@@ -400,7 +402,7 @@ function RecordCard({ card }: { card: NonNullable<TextItem["card"]> }) {
   const kind = CARD_KIND[card.kind] ?? CARD_KIND.link!;
   const Icon = kind.icon;
   return (
-    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl border border-[var(--panel-border)] bg-card text-left">
+    <div data-card-kind={card.kind} className="w-[19rem] max-w-full overflow-hidden rounded-xl white-box text-left">
       <div className="flex gap-3 p-3">
         <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg", kind.tile)}>
           <Icon aria-hidden className="size-4" />
@@ -569,7 +571,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
   if (hidden === assist.id) return null;
   const summary = assist.kind === "summary";
   return (
-    <li className="mt-4 w-full max-w-[min(90%,34rem)] justify-self-center rounded-2xl border border-brand-500/25 bg-gradient-to-b from-brand-500/[0.06] to-transparent p-3" aria-live="polite">
+    <li className={cn("mt-4 w-full max-w-[min(90%,34rem)] justify-self-center rounded-2xl p-3", WHITE)} aria-live="polite">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-2xs">
         <span className="inline-flex items-center gap-1 font-medium text-brand-300">
           <SparklesIcon aria-hidden className="size-3" />
@@ -580,7 +582,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
         </button>
       </div>
       {assist.state === "running" ? (
-        <div className="grid gap-1.5" aria-label="Writing">
+        <div className="grid gap-1.5" aria-label="Writing" data-working>
           <span className="h-3 w-11/12 animate-pulse rounded bg-brand-500/15" />
           <span className="h-3 w-8/12 animate-pulse rounded bg-brand-500/15" />
         </div>

@@ -14,6 +14,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
 import { coverageFor } from "../agreements/coverage";
 import { recordEvent, type Actor } from "../events";
+import { taxOn } from "../finance/money";
+import { settingsOf, settingsRow } from "../finance/settings";
 import { saveQuote } from "../services/operations";
 import type { Schedule } from "../services/spec";
 import { canonical, publishedByKey } from "../services/store";
@@ -23,7 +25,7 @@ import { addDays, cadenceLabel, localInstant, weekdayOf, type Cadence } from "./
 import type { DraftBody } from "./draft";
 import { factOf, known, ONE_TIME, quoteInputFrom } from "./facts";
 import { newLinkId } from "./links";
-import { checkCapacity } from "./capacity";
+import { crewBetween, mayOffer, placeOf, type CapacityPlace, type CrewBetween } from "./capacity";
 import { priceBooking, type BookingPricing, type PricedVisit } from "./pricing";
 import { businessSettingsOf } from "../settings/business";
 import { depositFor, salesSettings } from "./settings";
@@ -158,6 +160,15 @@ export async function draftFor(ctx: MutationCtx, opportunity: Opp, body: DraftBo
   });
   await ctx.db.patch(opportunity._id, { draftId });
   return (await ctx.db.get(draftId))!;
+}
+
+/** Whether a saved quote was priced from other answers, or another service, than these. The same answers at a new price list are the same details. */
+export async function quotedForOtherDetails(ctx: Ctx, quote: Doc<"salesQuotes">, priced: Extract<Priced, { kind: "priced" }>): Promise<boolean> {
+  if (quote.visit.serviceKey !== priced.pricing.visit.serviceKey) return true;
+  const saved = await ctx.db.get(quote.visit.serviceQuoteId);
+  // The day and how full it is move by themselves; they are not something a person corrected.
+  const answers = (input: Record<string, unknown>) => canonical({ ...input, date: null, dayFullnessPercent: null });
+  return saved !== null && answers(JSON.parse(saved.input) as Record<string, unknown>) !== answers(priced.pricing.visit.input as Record<string, unknown>);
 }
 
 /** What a quote can still do: be sent, or be accepted. */
@@ -343,12 +354,34 @@ export function quoteView(quote: Doc<"salesQuotes">) {
     createdAt: quote.createdAt,
   };
 }
-export type QuoteView = ReturnType<typeof quoteView>;
+export type QuoteTax = { label: string; cents: number; totalCents: number };
+export type QuoteView = ReturnType<typeof quoteView> & { tax?: QuoteTax | null };
+
+/** The tax the invoice adds to this quote (lib/sales/invoices.ts), or null when its service isn't taxed. The quoted price is before it, and says so. */
+export async function quoteTax(ctx: QueryCtx | MutationCtx, quote: Doc<"salesQuotes">): Promise<QuoteTax | null> {
+  const settings = settingsOf(await settingsRow(ctx, quote.companyId));
+  if (!settings.taxRateBps || !settings.taxableServiceIds.includes((quote.first ?? quote.visit).serviceKey)) return null;
+  const amountCents = quoteTotal(quote);
+  const cents = taxOn([{ amountCents, taxable: true }], settings.taxRateBps);
+  return cents > 0 ? { label: settings.taxLabel, cents, totalCents: amountCents + cents } : null;
+}
 
 /** The first local day a time may be offered: the Playbook's minimum notice from now. */
 export function earliestDate(company: Doc<"companies">, now = Date.now()): string {
   const notice = salesSettings(company).booking.minimumNoticeHours;
   return dateIn(now + notice * 60 * 60_000, company.timezone);
+}
+
+/**
+ * Where a quoted visit is and the skills it needs, so only cleaners who can take it are counted, as when the booking is
+ * requested (bookings.ts requestFromAgent). Before the address is given it is the ZIP code the quote was priced for.
+ */
+export async function placeOfQuote(ctx: QueryCtx | MutationCtx, quote: Doc<"salesQuotes">): Promise<CapacityPlace | undefined> {
+  const opportunity = quote.opportunityId ? await ctx.db.get(quote.opportunityId) : null;
+  const propertyId = opportunity?.propertyId ?? quote.propertyId;
+  const property = propertyId ? await ctx.db.get(propertyId) : null;
+  const postalCode = property?.address.postalCode ?? (opportunity?.facts ?? []).find((fact) => fact.key === "postalCode")?.value;
+  return postalCode ? placeOf(ctx, String(postalCode), quote.first ?? quote.visit) : undefined;
 }
 
 /**
@@ -365,9 +398,15 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   // The notice runs from this moment, not from the start of the first day (platform review: with 24 hours' notice,
   // tomorrow morning's times 18 hours away were offered and could be accepted).
   const notBefore = now + salesSettings(company).booking.minimumNoticeHours * 60 * 60_000;
+  const place = await placeOfQuote(ctx, quote);
   const out: { startsAt: number; endsAt: number }[] = [];
+  // A week's crew is read at once, and the second week's only when the first hasn't enough times.
+  let team: CrewBetween | null = null;
   for (let day = 0; day < 14 && out.length < limit; day += 1) {
     const date = addDays(first, day);
+    // A company too big to read a week of at once isn't read further.
+    if (day % 7 === 0 && team && Number.isFinite(team.through)) break;
+    if (day % 7 === 0) team = await crewBetween(ctx, company, localInstant(date, 0, company.timezone), localInstant(addDays(first, day + 7), 0, company.timezone));
     const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
     const windows = hours.length ? hours.filter((window) => window.weekday === weekday) : [{ weekday, startMinute: 9 * 60, endMinute: 17 * 60 }];
     for (const window of windows) {
@@ -375,9 +414,8 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
         const startsAt = localInstant(date, minute, company.timezone);
         if (startsAt <= now || startsAt < notBefore) continue;
         const span = { startsAt, endsAt: startsAt + minutes * 60_000 };
-        const answer = await checkCapacity(ctx, company, span, crew);
         // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).
-        if ((answer.state === "fits" || answer.state === "tight") && !answer.calendarBusy) out.push(span);
+        if (await mayOffer(ctx, company, span, team!.at(span, crew, place))) out.push(span);
       }
     }
   }

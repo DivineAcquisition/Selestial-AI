@@ -67,11 +67,13 @@ export function requirementsFor(spec: Spec | null, kind: ServiceKind): Requireme
   }
   if (p.method === "bed_bath") {
     out.push({ key: "bedrooms", label: "Bedrooms", ask: "How many bedrooms?", type: "number", why: "price", phase: "quote" });
-    out.push({ key: "bathrooms", label: "Bathrooms", ask: "How many bathrooms (count a half bath as .5)?", type: "number", why: "price", phase: "quote" });
+    out.push({ key: "bathrooms", label: "Bathrooms", ask: "How many bathrooms? Count a half bath as 0.5.", type: "number", why: "price", phase: "quote" });
   }
   if (p.method === "per_unit") {
     out.push({ key: "units", label: `Number of ${p.unitWord}s`, ask: `How many ${p.unitWord}s?`, type: "number", why: "price", phase: "quote" });
   }
+  // One number per space, so nobody has to describe a list. None is an answer; none at all isn't (the engine asks for one).
+  if (p.method === "spaces") for (const space of p.spaces) out.push({ key: `space:${space.id}`, label: space.label, ask: `Should we clean ${space.maxQuantity > 1 ? `any ${space.label.toLowerCase()}s, and how many` : `the ${space.label.toLowerCase()}`}? Say 0 for none.`, type: "number", why: "price", phase: "quote" });
   if (spec.str?.enabled) out.push({ key: "beds", label: "Beds to make", ask: "How many beds need to be made up at each turnover?", type: "number", why: "price", phase: "quote" });
   const levels = spec.modifiers.condition.enabled ? spec.modifiers.condition.levels : [];
   if (levels.length > 1) {
@@ -126,6 +128,8 @@ export function quoteInputFrom(spec: Spec, facts: Fact[], options: { firstVisit:
   if (halfBaths !== undefined) input.halfBaths = halfBaths;
   const units = num(facts, "units");
   if (units !== undefined) input.units = units;
+  const spaces = spec.pricing.method === "spaces" ? spec.pricing.spaces.map((space) => ({ id: space.id, quantity: num(facts, `space:${space.id}`) ?? 0 })).filter((row) => row.quantity > 0) : [];
+  if (spaces.length) input.spaces = spaces;
   const beds = num(facts, "beds");
   if (beds !== undefined) input.beds = beds;
   const condition = factOf(facts, "condition");

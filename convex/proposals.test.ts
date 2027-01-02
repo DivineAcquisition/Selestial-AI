@@ -88,6 +88,8 @@ describe("proposals", () => {
       expect(await refusal(t.mutation(api.assessments.linkRecord, { token, findings: { notes: "Two floors" }, finish: true, name: "Sam" }))).toMatch(/Still to record/);
       await t.mutation(api.assessments.linkRecord, { token, findings: { area: 12_000, notes: "Two floors, badge entry" }, finish: true, name: "Sam" });
       let draft = await manager.query(api.sales.draft, { companyId, draftId });
+      // The walkthrough is done, so nobody is still told to go to it.
+      expect(await t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.key === `assessment:${assessmentId}`).map((row) => [row.status, row.outcome]))).toEqual([["done", "The findings were recorded by Sam (assessor link)."]]);
       await manager.mutation(api.assessments.applyToSite, { companyId, assessmentId, revision: draft.draft.revision });
       preview = await manager.query(api.proposals.preview, { companyId, draftId });
       // 12,000 sq ft × $0.10 = $1,200 per visit; three visits a week ≈ 13.04 a month.
@@ -135,6 +137,26 @@ describe("proposals", () => {
       const plan = await as.query(api.plans.get, { companyId, planId });
       expect(plan.upcoming[0]!.job?.priceCents).toBe(110_000);
       expect(plan.upcoming.slice(0, 3).map((v) => v.date)).toEqual(["2027-03-08", "2027-03-10", "2027-03-12"]);
+    });
+  });
+
+  it("emails the client again when the same version is sent again, and once for one click", async () => {
+    await withLinkSecret(async () => {
+      const { t, as, companyId, keys } = await setup();
+      const { propertyIds, draftId } = await client(as, companyId, "commercial", [{ line1: "1 Main St" }]);
+      await saveBody(as, companyId, draftId, { sites: [{ key: "s1", propertyId: propertyIds[0], label: "HQ", serviceKey: keys.office, input: { area: 5000 }, cadence: { kind: "weekly", weekdays: [2] } }], terms: { invoiceFrequency: "monthly", expiresInDays: 7 } });
+      const draft = await as.query(api.sales.draft, { companyId, draftId });
+      const { proposalId, version } = await as.mutation(api.proposals.saveVersion, { companyId, draftId, revision: draft.draft.revision });
+      const send = (clientKey: string) => as.mutation(api.proposals.send, { companyId, proposalId, version, clientKey });
+      const emails = () => t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "proposal_sent").length);
+      await send("click-1");
+      await send("click-1");
+      expect(await emails()).toBe(1);
+      // It expired. Sending it again opens it again, so the client has to hear about it.
+      vi.setSystemTime(NOW + 8 * DAY);
+      await send("click-2");
+      expect((await as.query(api.proposals.get, { companyId, proposalId })).proposal.status).toBe("sent");
+      expect(await emails()).toBe(2);
     });
   });
 
@@ -220,6 +242,17 @@ describe("proposals", () => {
       const job = await t.run((ctx) => ctx.db.get(jobId));
       expect(job?.priceCents).toBe(9500);
       expect(job?.hardDeadlineAt).toBeDefined();
+      // The one-time charge the host agreed to is drafted when service starts, and never again.
+      const next = { companyId, setupId, siteKey: "h1", date: "2027-03-09", startMinute: 11 * 60 };
+      const booked = await as.mutation(api.proposals.scheduleTurnover, next);
+      // Pressed twice, or sent again after a lost answer: the same clean, not a second crew and a second charge.
+      expect(await as.mutation(api.proposals.scheduleTurnover, next)).toBe(booked);
+      expect(await t.run((ctx) => ctx.db.query("jobs").collect())).toHaveLength(2);
+      // Cancelled since, it can be booked again.
+      await t.run((ctx) => ctx.db.patch(booked, { status: "cancelled" }));
+      expect(await as.mutation(api.proposals.scheduleTurnover, next)).not.toBe(booked);
+      const drafts = await t.run((ctx) => ctx.db.query("invoices").collect());
+      expect(drafts.map((invoice) => [invoice.status, invoice.lines[0]!.description, invoice.totals.totalCents])).toEqual([["draft", "Initial deep clean and setup · Lake house", 25_000]]);
     });
   });
 

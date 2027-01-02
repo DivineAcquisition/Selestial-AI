@@ -15,7 +15,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { describeEvents } from "./lib/eventWords";
 import { historyEntry, PLAYBOOK_AGENTS, PLAYBOOK_EVENTS, settingLabel, versionChanges } from "./lib/playbookHistory";
 import { connectionList } from "./lib/settings/connections";
-import { businessSettingsOf, hoursWindowValidator, hoursKey, normalizeBusiness, revisionOf, servicesKey, serviceValidator, validTimezone } from "./lib/settings/business";
+import { businessSettingsOf, hoursWindowValidator, hoursKey, normalizeBusiness, revisionOf, serviceValidator, validTimezone } from "./lib/settings/business";
 import { text } from "./lib/text";
 import { setupOf } from "./lib/marketing/records";
 
@@ -32,7 +32,8 @@ export const business = companyQuery({
       timezone: ctx.company.timezone,
       serviceAreas: settings.serviceAreas,
       hours: settings.hours,
-      services: settings.services,
+      /** Always empty: services are in Services. A tab opened before December 31, 2026 still reads the field. */
+      services: [] as never[],
       /** True once the Owner has saved any business rule. Before that, nothing is restricted. */
       configured: ctx.company.businessSettings !== undefined,
       canEdit: ctx.role === "owner",
@@ -54,7 +55,8 @@ export const saveBusiness = ownerMutation({
     /** Left out by the Settings page, whose coverage panel saves through convex/coverage.ts. Absent keeps the list. */
     serviceAreas: v.optional(v.array(v.string())),
     hours: v.array(hoursWindowValidator),
-    services: v.array(serviceValidator),
+    /** Not read, and accepted only from a tab opened before December 31, 2026: services are in Services. */
+    services: v.optional(v.array(serviceValidator)),
   },
   handler: async (ctx, args) => {
     const revision = revisionOf(ctx.company);
@@ -70,10 +72,9 @@ export const saveBusiness = ownerMutation({
     if (timezone !== ctx.company.timezone) sections.push("time zone");
     if (JSON.stringify(next.serviceAreas) !== JSON.stringify(current.serviceAreas)) sections.push("areas");
     if (hoursKey(next.hours) !== hoursKey(current.hours)) sections.push("hours");
-    if (servicesKey(next.services) !== servicesKey(current.services)) sections.push("services");
     if (sections.length === 0) return { revision, changed: false };
 
-    await ctx.db.patch(ctx.companyId, { name, timezone, businessSettings: next, settingsRevision: revision + 1 });
+    await ctx.db.patch(ctx.companyId, { name, timezone, businessSettings: { ...ctx.company.businessSettings, ...next }, settingsRevision: revision + 1 });
     await recordEvent(ctx, {
       companyId: ctx.companyId,
       type: "company.business_settings_changed",

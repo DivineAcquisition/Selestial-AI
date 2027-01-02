@@ -8,7 +8,7 @@ One documentation system with two audience views that share search, visuals and 
 | Developers | `/developers` | How do I connect to Selestial safely and reliably? |
 
 Also `/walkthroughs` (recorded and click-through walkthroughs), `/changelog` (shipped changes, marked by
-audience), a Markdown copy of every page at `<page>.md`, `/llms.txt` (an index of the published pages) and
+audience, with a filter; how a note gets there is in [the release notes runbook](../releases/00-runbook.md)), a Markdown copy of every page at `<page>.md`, `/llms.txt` (an index of the published pages) and
 `/llms-full.txt` (every published page as Markdown in one file). All of it is readable without
 signing in. In-app Help & Support (`/app/help`) stays where it is and shows the same approved pages.
 

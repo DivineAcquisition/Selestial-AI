@@ -12,7 +12,7 @@ added. Sources: `convex/lib/billing/catalog.ts` (`EARLY_OFFER`, `EARLY_BONUS_AGE
 
 | Term | Value | Status |
 |---|---|---|
-| Founding price | $199/month (Autumn plan `operate_early`) | Approved in code |
+| Founding price | $249/month (Autumn plan `operate_early_249`; $199 on `operate_early` before December 30, 2026) | Approved in code |
 | Duration | First 12 monthly billing periods, counted from the first paid period | Approved in code |
 | Renewal | Moves automatically to Operate at $299/month; one email and in-app notice ~30 days before | Approved in code |
 | Trial | 7 days free first, for a new company (December 25, 2026); the founding months count from the first payment | Approved in code |
@@ -73,7 +73,7 @@ been confirmed."
    setup, links the claim (`attachClaim`; bound to the first person; key removed from the URL), and seeds setup:
    priority, "people who clean", tools.
 4. "See the exact charge" opens the **existing** purchase dialog (`billing.startPlanChange` → `IntentDialog`).
-   The server decides $199 vs $299.
+   The server decides $249 vs $349.
 5. States: access claimed / payment still processing / ready to pay / something needs attention, from billing only.
 6. On verified claim: one `founding_claimed` owner notice (email via the notice system, deduplicated by key).
 

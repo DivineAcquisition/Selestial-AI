@@ -42,7 +42,7 @@ export const DATASET_INFO: Record<Dataset, { label: string; kinds: FileKind[]; l
     label: "Clients",
     kinds: ["customers"],
     level: "imports",
-    imports: "Imported as clients. Possible duplicates are shown with the reason and wait for your choice. Opt-outs are kept; no permission to text or email is created.",
+    imports: "Imported as clients. Certain duplicates are matched for you; the rest are shown with the reason and wait for your choice. Opt-outs are kept; no permission to text or email is created.",
     manual: null,
   },
   properties: {
@@ -128,7 +128,7 @@ export const NO_PASSWORDS = "Selestial never asks for your password to another s
 /** The general path, for any system whose menus Selestial hasn't confirmed. */
 export const GENERIC_STEPS = [
   "In your current software, look for Export, Download or Reports. It's often under Settings, or on the list page itself.",
-  "Choose CSV (comma-separated values). If only Excel is offered, open the file and save it as CSV.",
+  "Choose Excel (.xlsx) or CSV, whichever it offers.",
   "Export one file per kind of record: clients first, then upcoming work, then anything else you chose.",
   "Upload the files here. Selestial shows what it found in each one before anything is imported.",
 ];
@@ -308,9 +308,9 @@ export const SOURCE_CARDS: Record<Source, SourceCard> = {
   },
   other: {
     id: "other",
-    name: "Other software or CSV",
-    summary: "Any CSV with a header row, from another system or your own spreadsheet. Selestial maps it with you, or start from a Selestial template.",
-    notSupported: ["Excel files (.xlsx) need saving as CSV first: File › Save As › CSV in Excel, or File › Download › CSV in Google Sheets. With Google Sheets connected, import a worksheet directly", NEVER_BY_CSV],
+    name: "Other software or a spreadsheet",
+    summary: "Any Excel or CSV file with a header row, from another system or your own spreadsheet. Selestial maps it with you, or start from a Selestial template.",
+    notSupported: ["Older Excel (.xls) and Numbers files need saving as Excel (.xlsx) or CSV first", NEVER_BY_CSV],
     guides: {},
     reviewed: null,
     verifiedFrom: null,
@@ -319,8 +319,8 @@ export const SOURCE_CARDS: Record<Source, SourceCard> = {
   spreadsheet: {
     id: "spreadsheet",
     name: "Spreadsheet",
-    summary: "Your own list in Excel or Google Sheets. Save it as CSV, or start from a Selestial template.",
-    notSupported: ["Excel files (.xlsx) need saving as CSV first: File › Save As › CSV in Excel, or File › Download › CSV in Google Sheets", NEVER_BY_CSV],
+    summary: "Your own list in Excel or Google Sheets. Upload it as it is, or start from a Selestial template.",
+    notSupported: ["Older Excel (.xls) and Numbers files need saving as Excel (.xlsx) or CSV first", NEVER_BY_CSV],
     guides: {},
     reviewed: null,
     verifiedFrom: null,

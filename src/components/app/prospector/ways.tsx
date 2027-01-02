@@ -12,39 +12,41 @@ import { useState, type ReactNode } from "react";
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { Panel } from "@/components/app/shell";
+import { FIGURE } from "@/components/app/white-glass";
 import { Building2, MessagesSquare, Upload } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { Building, onWay, WAY, WayPanel, type Way } from "./look";
+import { Building, WAY, WayPanel, type Way } from "./look";
 import { ACCOUNTS_PATH, callHref, CALLS_PATH, plural, PROSPECTOR_PATH, VISITS_PATH } from "./shared";
 import { UploadList } from "./upload";
 
 export type EmailWay = { count: number; words: string; press: { label: string; href?: string; onPress?: () => void; busy?: boolean } | null };
 
-function WayCard({ way, count, words, target, press }: { way: Way; count: number; words: string; target: string; press: EmailWay["press"] }) {
+function WayCard({ way, count, words, target, press, lead }: { /** The one to start with. */ lead?: boolean; way: Way; count: number; words: string; target: string; press: EmailWay["press"] }) {
   const { label, icon: Icon } = WAY[way];
   return (
-    <WayPanel way={way} label={label} className="flex min-h-52 min-w-0 flex-col p-5 @3xl/main:min-h-[20rem] @3xl/main:p-6 @5xl/main:p-7">
-      <Building target={target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-5 @3xl/main:bottom-[5.75rem] @3xl/main:h-24 @5xl/main:h-28" />
-      <h3 className="flex items-center gap-2.5 text-lg font-semibold">
-        <Icon className="size-6" aria-hidden /> {label}
+    <WayPanel way={way} label={label} trace={lead} className="flex min-h-48 min-w-0 flex-col p-5 @3xl/main:min-h-72">
+      <Building target={target} className="absolute right-3 bottom-0 -z-10 h-24 opacity-90 @3xl/main:right-5 @3xl/main:bottom-20 @3xl/main:h-24" />
+      <h3 className="flex items-center gap-2.5 text-base font-semibold text-strong">
+        <Icon className="size-5 text-brand-300" aria-hidden /> {label}
       </h3>
-      <p className="mt-3 @3xl/main:mt-5">
-        <span className="block font-heading text-[3.4rem] leading-none font-semibold tracking-[-0.06em] tabular-nums @5xl/main:text-[4.6rem]">{count.toLocaleString()}</span>
-        <span className="mt-1.5 block max-w-[11rem] text-lg leading-snug font-medium">{words}</span>
+      <p className="mt-3">
+        <span className={cn(FIGURE, "block text-5xl")}>{count.toLocaleString()}</span>
+        <span className="mt-1.5 block max-w-[11rem] text-base leading-snug font-medium text-strong">{words}</span>
       </p>
       <div className="mt-auto pt-5">
         {!press ? null : press.href ? (
-          <Link href={press.href} className={cn(onWay(way), "@3xl/main:w-full")}>
+          <Button size="lg" variant={lead ? "primary" : "outline"} className="@3xl/main:w-full" render={<Link href={press.href} />}>
             {press.label}
-          </Link>
+          </Button>
         ) : (
-          <button type="button" disabled={press.busy} onClick={press.onPress} className={cn(onWay(way), "@3xl/main:w-full")}>
+          <Button size="lg" variant={lead ? "primary" : "outline"} loading={press.busy} onClick={press.onPress} className="@3xl/main:w-full">
             {press.label}
-          </button>
+          </Button>
         )}
       </div>
     </WayPanel>
@@ -63,7 +65,7 @@ export function WaysToday({ email, actions }: { email: EmailWay; actions?: React
       {today ? (
         <>
           <div className="grid min-w-0 gap-4 @3xl/main:grid-cols-3 @5xl/main:grid-cols-[1.12fr_1fr_1fr]">
-            <WayCard way="email" target="office" {...email} />
+            <WayCard lead way="email" target="office" {...email} />
             <WayCard way="call" target="dental" count={today.call.count} words={today.call.count ? "worth a call" : today.call.noNumber ? "with a phone number" : "to call yet"} press={{ label: today.call.count ? "Start calling" : "See calls", href: today.call.first ? callHref(today.call.first.id) : CALLS_PATH }} />
             <WayCard way="visit" target="fitness" count={today.visit.count} words={today.visit.count > 1 ? (today.visit.planned ? "on today's trip" : "close together") : today.visit.count ? "door to knock on" : "doors yet"} press={{ label: today.visit.count ? "See the route" : "See visits", href: VISITS_PATH }} />
           </div>
@@ -81,7 +83,7 @@ export function WaysToday({ email, actions }: { email: EmailWay; actions?: React
       ) : (
         <div className="grid gap-4 @3xl/main:grid-cols-3" aria-busy="true" aria-label="Loading who to win today">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-60 rounded-[1.75rem] @3xl/main:h-[25rem]" />
+            <Skeleton key={i} className="h-48 rounded-3xl @3xl/main:h-72" />
           ))}
         </div>
       )}

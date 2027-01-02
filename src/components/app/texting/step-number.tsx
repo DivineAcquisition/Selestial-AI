@@ -161,8 +161,8 @@ function LocalNumber() {
       {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Send it from Review and it&apos;s bought straight away: nothing else about your registration changes.</Note> : null}
 
       {chosen ? (
-        <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", taken ? "border-warning/50 bg-warning/5" : "border-brand-500 bg-brand-500/5")}>
-          <Phone className={cn("size-5", taken ? "text-warning-foreground" : "text-brand-300")} aria-hidden />
+        <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", taken ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-brand-500 bg-brand-500/5")}>
+          <Phone className={cn("size-5", taken ? "text-brand-300" : "text-brand-300")} aria-hidden />
           <div className="min-w-0 flex-1">
             <p className={cn("text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums", taken ? "text-muted-foreground line-through" : "text-strong")}>{formatPhone(chosen.phoneNumber)}</p>
             <p className="text-xs text-muted-foreground">{[placeName(chosen.locality), chosen.region].filter(Boolean).join(", ") || "United States"} · {taken ? "no longer available, choose another below" : "your choice"}</p>

@@ -72,7 +72,7 @@ describe("connecting an inbox with purposes", () => {
   it("comes back to Connected apps, keeps the purposes, tells the Owner, and lists the agents that use it", async () => {
     const s = await setup();
     const { response, connectionId } = await connectShared(s, ["sales", "care"]);
-    expect(response.headers.get("Location")).toMatch(/^https:\/\/app\.selestial\.test\/app\/settings\/integrations\?tool=gmail&result=confirm&pending=[A-Za-z0-9_-]{20,}$/);
+    expect(response.headers.get("Location")).toMatch(/^https:\/\/app\.selestial\.test\/app\/settings\/connected-apps\?tool=gmail&result=confirm&pending=[A-Za-z0-9_-]{20,}$/);
     const listed = await s.as.query(api.inboxes.list, { companyId: s.companyId });
     const inbox = listed.inboxes.find((row) => row.id === connectionId)!;
     expect(inbox).toMatchObject({ status: "connected", state: "Connected", legacy: false, canSend: true, agents: ["sales", "retention"], findings: null });
@@ -115,6 +115,35 @@ describe("one way only, and waiting rather than switching", () => {
     expect(google.state.sent).toHaveLength(1);
     expect(google.state.sent[0].decoded).toContain(`To: <${MARIA}>`);
     expect((await invitation(s))[0]).toMatchObject({ status: "sent", provider: "gmail" });
+  });
+
+  it("sends what waited for the inbox however many messages the company wrote since", async () => {
+    const s = await setup();
+    const { connectionId } = await connectShared(s, ["hiring"]);
+    await s.t.run((ctx) => ctx.db.patch(connectionId, { status: "expired", problem: "The mailbox's authorization has ended." }));
+    await s.receive(indeedApplication());
+    await s.approveAll();
+    vi.setSystemTime(Date.now() + HOUR);
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 510; i += 1) await ctx.db.insert("messages", { companyId: s.companyId, purpose: "reminder", to: "+15550109999", body: "See you tomorrow.", status: "delivered", attempts: 1, dedupeKey: `busy-${i}`, queuedAt: Date.now() + i });
+    });
+    expect((await s.as.query(api.inboxes.list, { companyId: s.companyId })).waiting).toBe(1);
+    await connectShared(s, ["hiring"]);
+    expect(google.state.sent).toHaveLength(1);
+    expect((await invitation(s))[0]).toMatchObject({ status: "sent", provider: "gmail" });
+  });
+
+  it("doesn't send days-old mail when an inbox is reconnected: it closes, and says why", async () => {
+    const s = await setup();
+    const { connectionId } = await connectShared(s, ["hiring"]);
+    await s.t.run((ctx) => ctx.db.patch(connectionId, { status: "expired", problem: "The mailbox's authorization has ended." }));
+    await s.receive(indeedApplication());
+    await s.approveAll();
+    expect((await invitation(s))[0]).toMatchObject({ status: "held", refusal: "inbox_disconnected" });
+    vi.setSystemTime(Date.now() + 5 * 24 * HOUR);
+    await connectShared(s, ["hiring"]);
+    expect(google.state.sent).toEqual([]);
+    expect((await invitation(s))[0]).toMatchObject({ status: "not_sent", refusal: "too_late", problem: expect.stringContaining("waited too long") });
   });
 
   it("when Google withdraws access mid-send, the message waits (it never went) and the Owner is told to reconnect", async () => {

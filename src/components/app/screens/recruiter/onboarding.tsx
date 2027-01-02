@@ -167,7 +167,7 @@ function Onboarding({ row }: { row: Row }) {
       <p className="mt-2 text-xs text-muted-foreground">A person records each item. Receiving a document is not the same as checking it.</p>
 
       {readiness && readiness.decisions.length > 0 ? (
-        <ul className="mt-3 grid gap-1 rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+        <ul className="mt-3 grid gap-1 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
           {readiness.decisions.map((line) => (
             <li key={line}>{line}</li>
           ))}

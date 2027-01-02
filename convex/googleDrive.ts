@@ -8,6 +8,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { jobEvidence } from "./lib/checklist/records";
 import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -26,7 +27,7 @@ export const purposeValidator = v.union(...PURPOSES.map((p) => v.literal(p)));
 async function outputFolder(ctx: Parameters<typeof requireFeature>[0], companyId: Id<"companies">, purpose: (typeof PURPOSES)[number]): Promise<Doc<"googleResources">> {
   const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "drive_output")).take(50);
   const folder = rows.find((r) => r.purpose === purpose && r.access !== "lost") ?? rows.find((r) => !r.purpose && r.access !== "lost");
-  if (!folder) throw userError(`No Drive folder is chosen for ${purpose}. The Owner chooses one under Integrations › Google.`);
+  if (!folder) throw userError(`No Drive folder is chosen for ${purpose}. The Owner chooses one under Settings › Connected apps › Google.`);
   return folder;
 }
 
@@ -136,7 +137,7 @@ export async function copyToDrive(ctx: MutationCtx, companyId: Id<"companies">, 
 
 /** A completed visit's photos go to the photos folder. */
 export async function copyVisitPhotos(ctx: MutationCtx, job: Doc<"jobs">): Promise<number> {
-  const photos = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(200);
+  const photos = await jobEvidence(ctx, job);
   let queued = 0;
   for (const photo of photos) {
     if (await copyToDrive(ctx, job.companyId, { record: `evidence:${photo._id}`, storageId: photo.storageId, name: `visit-${job._id}-${photo.kind}-${photo.uploadedAt}.jpg`, mimeType: "image/jpeg", purpose: "photos" })) queued += 1;

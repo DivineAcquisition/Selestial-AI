@@ -7,6 +7,7 @@
  * For employees, Selestial records hours and gross pay for the company's payroll. It does not calculate
  * or withhold taxes or file payroll.
  */
+import { cleanerPayment } from "./lib/notices/crew";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -18,10 +19,12 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
+import { readOnce } from "./lib/readOnce";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured, statementToken, statementUrl } from "./lib/finance/statementLinks";
+import { paymentStage } from "./lib/finance/paymentStage";
 import { jobCrew, liveAdjustments, owedOn, payMethodWords, payUsedFor, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
 import { canSendTo, queueCleanerStatement } from "./lib/finance/cleanerOutbox";
 import { allow } from "./lib/rateLimit";
@@ -98,6 +101,12 @@ async function earningRow(ctx: QueryCtx, earning: Doc<"earnings">, timezone: str
   };
 }
 
+/** What is counted in each state, and how many of those the list shows at once. */
+const COUNTED = 1500;
+const SHOWN = 500;
+/** The most jobs one payment covers. */
+const PER_PAYMENT = 200;
+
 const FILTERS = ["review", "approved", "started", "paid", "all"] as const;
 const filterValidator = v.union(...FILTERS.map((f) => v.literal(f)));
 const IN_FILTER: Record<(typeof FILTERS)[number], readonly Doc<"earnings">["status"][]> = {
@@ -123,31 +132,38 @@ export const overview = ownerQuery({
           .query("earnings")
           .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", status === "paid" ? since : 0))
           .order("desc")
-          .take(400),
+          .take(COUNTED),
       );
     }
+    // Everything is counted; the newest are listed. One call may look up only so many records.
+    const once = readOnce(ctx);
     const cache = new Map<string, Doc<"cleaners"> | null>();
     const rows = [];
-    for (const status of IN_FILTER[args.filter]) for (const earning of byStatus.get(status) ?? []) rows.push(await earningRow(ctx, earning, tz, cache));
+    const listed = IN_FILTER[args.filter].flatMap((status) => byStatus.get(status) ?? []).sort((a, b) => b.jobStartsAt - a.jobStartsAt);
+    for (const earning of listed.slice(0, SHOWN)) rows.push(await earningRow(once, earning, tz, cache));
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.cleaner.localeCompare(b.cleaner)));
     const sum = (list: Doc<"earnings">[] | undefined, f: (e: Doc<"earnings">) => number) => (list ?? []).reduce((s, e) => s + f(e), 0);
     const review = [...(byStatus.get("calculated") ?? []), ...(byStatus.get("needs_review") ?? [])];
     const approved = byStatus.get("approved") ?? [];
     const started = byStatus.get("payment_started") ?? [];
+    // Payments, not jobs: a tip paid on its own leaves its job paid, and is still on its way.
+    const going = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "started")).take(500);
     const lateTips = [...started, ...(byStatus.get("paid") ?? [])].reduce((s, e) => s + owedOn(e).lateTipCents, 0);
     // A day is not always 24 hours: the month starts at its first local midnight (platform review P4-016).
     const monthStart = startOfLocalDate(`${localDateKey(Date.now(), tz).slice(0, 8)}01`, tz);
-    const paidThisMonth = await ctx.db
+    const confirmed = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", monthStart - 31 * DAY))
       .take(500);
+    // One that came back after it was confirmed is owed again, so it isn't paid.
+    const paidThisMonth = confirmed.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= monthStart);
     // Who is owed what, approved and not yet paid.
     const owedBy = new Map<string, { cleanerId: Id<"cleaners">; cleaner: string; cents: number; count: number }>();
     for (const e of [...approved, ...started, ...(byStatus.get("paid") ?? [])]) {
       const owed = owedOn(e);
       const cents = owed.jobCents + owed.lateTipCents;
       if (!cents) continue;
-      const name = cache.get(e.cleanerId)?.name ?? (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner";
+      const name = (await once.db.get(e.cleanerId))?.name ?? "Cleaner";
       const row = owedBy.get(e.cleanerId) ?? { cleanerId: e.cleanerId, cleaner: name, cents: 0, count: 0 };
       row.cents += cents;
       row.count += 1;
@@ -165,8 +181,11 @@ export const overview = ownerQuery({
         reviewMissing: review.filter((e) => e.totalCents === null).length,
         needsReview: (byStatus.get("needs_review") ?? []).length,
         approvedUnpaidCents: sum(approved, (e) => e.totalCents ?? 0) + lateTips,
-        startedCents: started.reduce((s, e) => s + (e.approved?.totalCents ?? e.totalCents ?? 0), 0),
-        paidThisMonthCents: paidThisMonth.filter((p) => (p.paidAt ?? p.createdAt) >= monthStart).reduce((s, p) => s + p.amountCents, 0),
+        startedCents: going.reduce((s, p) => s + p.amountCents, 0),
+        startedPeople: new Set(going.map((p) => p.cleanerId)).size,
+        paidThisMonthCents: paidThisMonth.reduce((s, p) => s + p.amountCents, 0),
+        /** How many people those payments went to. */
+        paidThisMonthPeople: new Set(paidThisMonth.map((p) => p.cleanerId)).size,
       },
       owed: [...owedBy.values()].sort((a, b) => b.cents - a.cents),
       // Workers supplied by a subcontractor company carry no pay terms of their own, so they aren't "missing" pay.
@@ -203,8 +222,10 @@ export const earning = ownerQuery({
       .order("desc")
       .take(30);
     const row = await earningRow(ctx, earning, tz, new Map());
+    const crew = (await ctx.db.query("earnings").withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id)).take(50)).filter((e) => e.status !== "void");
     return {
       ...row,
+      split: await splitOf(ctx, job, crew),
       engagement: cleaner?.engagement ?? "contractor",
       currentPay: payMethodWords(cleaner?.pay, ctx.company.payTiers),
       payUsedDiffers: earning.payUsed !== undefined && cleaner !== null && !samePay(earning.payUsed, payUsedFor(cleaner, ctx.company.payTiers ?? [])),
@@ -221,6 +242,25 @@ export const earning = ownerQuery({
   },
 });
 
+/**
+ * Where a job's own money goes: its price and any tip, each cleaner's pay, and what is left for the company before its other
+ * costs. Null when the job has no price, was cancelled (the customer doesn't pay its price), or someone's pay isn't worked out yet:
+ * nothing here is guessed.
+ */
+async function splitOf(ctx: QueryCtx, job: Doc<"jobs">, crew: Doc<"earnings">[]) {
+  if (job.priceCents === undefined || job.status === "cancelled" || crew.length === 0 || crew.some((e) => e.totalCents === null)) return null;
+  const tipCents = crew.reduce((s, e) => s + e.tipCents, 0);
+  // Once a job is being paid its total stays as approved, and a tip that comes later is still that cleaner's, never the company's.
+  const theirs = (e: Doc<"earnings">) => ((e.status === "payment_started" || e.status === "paid") && e.baseCents !== null ? Math.max(e.totalCents!, e.baseCents + liveAdjustments(e) + e.tipCents) : e.totalCents!);
+  const paid = crew.reduce((s, e) => s + theirs(e), 0);
+  return {
+    priceCents: job.priceCents,
+    tipCents,
+    crew: await Promise.all(crew.map(async (e) => ({ earningId: e._id, name: (await ctx.db.get(e.cleanerId))?.name ?? "Cleaner", cents: theirs(e) }))),
+    keepCents: job.priceCents + tipCents - paid,
+  };
+}
+
 /** One cleaner: their pay method, what they are owed, their recent earnings and payments, and their statement link. */
 export const cleaner = ownerQuery({
   args: { cleanerId: v.id("cleaners") },
@@ -228,11 +268,15 @@ export const cleaner = ownerQuery({
     requireFinance(ctx, "read");
     const cleaner = await owned(ctx, args.cleanerId);
     const tz = ctx.company.timezone;
-    const earnings = await ctx.db
+    const all = await ctx.db
       .query("earnings")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gte("jobStartsAt", Date.now() - 120 * DAY))
+      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
       .order("desc")
-      .take(200);
+      .take(1500);
+    // Anything still owed or still to settle is here however old it is; what was paid, for the last 120 days.
+    const settled = (e: Doc<"earnings">) => (e.status === "paid" || e.status === "void") && owedOn(e).lateTipCents === 0;
+    const recent = all.filter((e) => settled(e) && e.jobStartsAt >= Date.now() - 120 * DAY).slice(0, 200);
+    const earnings = [...all.filter((e) => !settled(e)), ...recent].sort((a, b) => b.jobStartsAt - a.jobStartsAt);
     const payments = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
@@ -241,10 +285,18 @@ export const cleaner = ownerQuery({
     const cache = new Map<string, Doc<"cleaners"> | null>([[cleaner._id, cleaner]]);
     const rows = [];
     for (const e of earnings) if (e.status !== "void") rows.push(await earningRow(ctx, e, tz, cache));
+    const runs = new Map<Id<"payReleaseBatches">, Doc<"payReleaseBatches"> | null>();
+    for (const p of payments) if (p.batchId && !runs.has(p.batchId)) runs.set(p.batchId, await ctx.db.get(p.batchId));
     const link = await liveStatementLink(ctx, ctx.companyId, cleaner._id);
     const token = link ? await statementToken(link) : null;
+    const today = localDateKey(Date.now(), tz);
+    const yearStart = startOfLocalDate(`${today.slice(0, 4)}-01-01`, tz);
+    const thisYear = all.filter((e) => e.jobStartsAt >= yearStart && (e.status === "approved" || e.status === "payment_started" || e.status === "paid"));
     return {
       id: cleaner._id,
+      today,
+      /** Approved pay for this year's jobs. Null when there are more jobs than one look holds, instead of a figure that leaves some out. */
+      yearCents: all.length === 1500 && all.at(-1)!.jobStartsAt >= yearStart ? null : thisYear.reduce((s, e) => s + (e.totalCents ?? 0), 0),
       name: cleaner.name,
       engagement: cleaner.engagement,
       pay: cleaner.pay ?? null,
@@ -252,7 +304,7 @@ export const cleaner = ownerQuery({
       tiers: (ctx.company.payTiers ?? []).filter((t) => !t.archived),
       owedCents: rows.reduce((s, r) => s + r.owedCents, 0),
       rows,
-      payments: payments.map((p) => ({ id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null })),
+      payments: payments.map((p) => ({ /** Where it stands, as its own run says it. */ stage: paymentStage(p, p.batchId ? runs.get(p.batchId) ?? null : null), id: p._id, status: p.status, method: METHOD_WORDS[p.method], amountCents: p.amountCents, paidOn: p.paidOn ?? null, startedAt: p.startedAt, reference: p.reference ?? null, jobs: p.parts.length, canceled: p.canceled ? p.canceled.reason : null, /** The run it was paid in, and whether it was sent from here instead of by hand. */ batchId: p.batchId ?? null, sent: p.provider !== undefined })),
       statement: { configured: statementLinksConfigured(), url: token ? statementUrl(token) : null, expiresAt: link?.expiresAt ?? null, issuedAt: link?.issuedAt ?? null },
       channels: { sms: await canSendTo(ctx, ctx.companyId, cleaner, "sms"), email: await canSendTo(ctx, ctx.companyId, cleaner, "email") },
     };
@@ -287,15 +339,31 @@ export const refresh = ownerMutation({
 /** Every 15 minutes: completed jobs get their earnings worked out, for every company. */
 export const sweep = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())), since: v.optional(v.number()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ jobs: number }> => {
     const since = args.since ?? Date.now() - 45 * DAY;
     const page = await ctx.db
       .query("jobs")
       .withIndex("by_status_start", (q) => q.eq("status", "completed").gte("startsAt", since))
-      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
-    for (const job of page.page) await syncJobEarnings(ctx, job);
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.teamPay.sweep, { cursor: page.continueCursor, since });
-    return { jobs: page.page.length };
+    const jobIds = page.page.map((job) => job._id);
+    try {
+      if (jobIds.length) await ctx.runMutation(internal.teamPay.syncJobs, { jobIds });
+    } catch {
+      // One visit that can't be worked out never holds back anyone else's pay: each is tried in a step of its own, where its error is seen.
+      for (const jobId of jobIds) await ctx.scheduler.runAfter(0, internal.teamPay.syncJobs, { jobIds: [jobId] });
+    }
+    return { jobs: jobIds.length };
+  },
+});
+
+export const syncJobs = internalMutation({
+  args: { jobIds: v.array(v.id("jobs")) },
+  handler: async (ctx, args): Promise<void> => {
+    for (const jobId of args.jobIds) {
+      const job = await ctx.db.get(jobId);
+      if (job?.status === "completed") await syncJobEarnings(ctx, job);
+    }
   },
 });
 
@@ -446,7 +514,7 @@ export const paymentPreview = ownerQuery({
     const earnings = [];
     for (const id of args.earningIds) earnings.push(await owned(ctx, id));
     const parts = earnings.map((e) => ({ earning: e, owed: owedOn(e) }));
-    const blocked = earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
+    const blocked = earnings.length > PER_PAYMENT ? `One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.` : earnings.some((e) => e.cleanerId !== cleaner._id) ? "These aren't all for this cleaner." : parts.some((p) => p.owed.jobCents + p.owed.lateTipCents === 0) ? "Something here isn't approved, or is already being paid." : null;
     const total = parts.reduce((s, p) => s + p.owed.jobCents + p.owed.lateTipCents, 0);
     return {
       blocked,
@@ -489,7 +557,8 @@ export const recordPayment = ownerMutation({
     if (repeat) return { paymentId: repeat._id, repeated: true };
     if (!TEAM_PAY_METHODS.includes(args.method)) throw userError("Choose how you paid.");
     const cleaner = await owned(ctx, args.cleanerId);
-    if (!args.earningIds.length || args.earningIds.length > 50) throw userError("Choose the jobs this payment is for.");
+    if (!args.earningIds.length) throw userError("Choose the jobs this payment is for.");
+    if (args.earningIds.length > PER_PAYMENT) throw userError(`One payment covers up to ${PER_PAYMENT} jobs. Record the rest as another payment.`);
     // One job once: listed twice, it was recorded as a payment of twice its amount (platform review P4-017).
     if (new Set(args.earningIds).size !== args.earningIds.length) throw userError("A job is listed twice. Choose each job once.");
     const earnings = [];
@@ -532,6 +601,7 @@ export const recordPayment = ownerMutation({
       else await ctx.db.patch(e._id, { tipsPaidCents: e.tipCents, updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.stage === "paid" ? "team_payment.paid" : "team_payment.started", actor: byMember(ctx), subject: { table: "teamPayments", id: paymentId }, data: { amountCents: amount, method: args.method, cleanerId: cleaner._id } });
+    if (args.stage === "paid") await cleanerPayment(ctx, paymentId, "pay_sent", byMember(ctx));
     return { paymentId, repeated: false };
   },
 });
@@ -556,6 +626,7 @@ export const confirmPaid = ownerMutation({
       if (e && e.paymentId === payment._id && e.status === "payment_started") await ctx.db.patch(e._id, { status: "paid", updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "team_payment.paid", actor: byMember(ctx), subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents, cleanerId: payment.cleanerId } });
+    await cleanerPayment(ctx, payment._id, "pay_sent", byMember(ctx));
     return { already: false };
   },
 });
@@ -568,6 +639,8 @@ export const cancelPayment = ownerMutation({
     const payment = await owned(ctx, args.paymentId);
     if (payment.status === "canceled") return { already: true };
     if (payment.status === "paid") throw userError("A confirmed payment can't be canceled. If it was recorded by mistake, add an adjustment on a future job and explain why.");
+    if (payment.provider?.adapter === "stripe_connect") throw userError("This is part of a bank transfer run. Cancel the run from Pay run; one already sent can't be canceled.");
+    if (payment.provider?.adapter === "stripe_ach") throw userError("Cancel the scheduled run in Team Pay before dispatch. Submitted ACH transfers must be reconciled with Stripe.");
     // A payout the provider may have sent can't be undone here: canceling it would make the jobs payable twice.
     if (payment.provider && payment.provider.state !== "reserved" && payment.provider.state !== "not_found") throw userError("This payout was sent to the provider. Check its status; a failed or returned payout makes the jobs owed again by itself.");
     const reason = args.reason.trim();
@@ -675,7 +748,7 @@ export const issueStatement = ownerMutation({
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
     const cleaner = await owned(ctx, args.cleanerId);
-    if (!statementLinksConfigured()) throw userError("Private links aren't switched on for this deployment yet.");
+    if (!statementLinksConfigured()) throw userError("Private links aren't switched on yet.");
     const link = await issueStatementLink(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, by: ctx.member._id });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "statement.issued", actor: byMember(ctx), subject: { table: "statementLinks", id: link._id }, data: { cleanerId: cleaner._id } });
     return { url: statementUrl((await statementToken(link))!) };
@@ -709,11 +782,10 @@ export const sendStatement = ownerMutation({
     const cleaner = await owned(ctx, args.cleanerId);
     const check = await canSendTo(ctx, ctx.companyId, cleaner, args.channel);
     await requireSame(args.bindsTo, "send_statement", { cleaner: cleaner._id, channel: args.channel, to: check.address, ok: check.ok });
-    if (!statementLinksConfigured()) throw userError("Private links aren't switched on for this deployment yet.");
+    if (!statementLinksConfigured()) throw userError("Private links aren't switched on yet.");
     const link = (await liveStatementLink(ctx, ctx.companyId, cleaner._id)) ?? (await issueStatementLink(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, by: ctx.member._id }));
     const words = statementText(ctx.company.name, cleaner.name, args.channel);
     const message = await queueCleanerStatement(ctx, { company: ctx.company, cleaner, channel: args.channel, subject: words.subject, body: words.body, replyTo: ctx.member.email, dedupeKey: `statement:${link._id}:${args.channel}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });
     return { status: message.status, problem: message.problem ?? null };
   },
 });
-

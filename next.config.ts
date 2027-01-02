@@ -44,7 +44,8 @@ function convexSite(): string | null {
 
 const nextConfig: NextConfig = {
   // The settings filled from plain names above, built into the code like any NEXT_PUBLIC_ setting.
-  env: publicSettings.filled,
+  // NEXT_PUBLIC_RELEASE is the commit, so error tracking can say which release broke something.
+  env: { ...publicSettings.filled, ...(process.env.VERCEL_GIT_COMMIT_SHA ? { NEXT_PUBLIC_RELEASE: process.env.VERCEL_GIT_COMMIT_SHA } : {}) },
   // `next build` type-checks the whole project: 5.3 of the production build's 19 minutes on December 14, 2026.
   // It skips that step only when scripts/build.mjs says the same commit's types are checked elsewhere
   // (SELESTIAL_BUILD_TYPECHECK=skip): the production build, which publishes nothing and pushes no backend until
@@ -120,6 +121,11 @@ const nextConfig: NextConfig = {
         source: "/c/pay/:path*",
         headers: [{ key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' }],
       },
+      // The private card page runs the same form.
+      {
+        source: "/c/protect/:path*",
+        headers: [{ key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")' }],
+      },
       // Booking pages: a private booking link is a credential, so it is never passed on, cached or indexed.
       // They run Stripe's payment form like the pay page.
       {
@@ -136,6 +142,15 @@ const nextConfig: NextConfig = {
       {
         source: "/b/:handle/:slug/embed",
         headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }],
+      },
+      // The booked-call demo video: cid in the query is a contact id, so the page is never cached, indexed or sent on.
+      {
+        source: "/demo",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
       },
       // Public application pages: what any visitor sees. Starting one hands the applicant to their private
       // link under /c, so nothing here is a credential; they are still kept out of search results and referrers.

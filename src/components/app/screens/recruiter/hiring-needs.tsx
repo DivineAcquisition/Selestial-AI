@@ -16,10 +16,12 @@ import { money } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { filterHref } from "../../../../../convex/lib/recruiter/match/link";
+import { roleHref } from "./role";
 import { ProgressRing } from "./shared";
 import { NumberField } from "@/components/ui/fields";
 
-type Need = NonNullable<ReturnType<typeof useQuery<typeof api.hiringNeeds.list>>>[number];
+export type Need = NonNullable<ReturnType<typeof useQuery<typeof api.hiringNeeds.list>>>[number];
 
 const payWords = (need: Need) => {
   const pay = need.compensation?.pay;
@@ -81,13 +83,29 @@ export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } =
   );
 }
 
+/** Which path the role is on, from the same record its own page, Recruiter's settings and chat read. */
+function PathLine({ need }: { need: Need }) {
+  const { companyId } = useCompany();
+  const view = useQuery(api.hiringPath.company, { companyId });
+  const row = view?.roles.find((entry) => entry.needId === need._id);
+  if (!view?.screening.on || !row) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className="text-strong">{row.pathName}</span>{row.paused ? ", paused" : ""} · {row.screening ? "screened by your rules" : "no screening rules yet"}
+    </p>
+  );
+}
+
 function RoleCard({ need }: { need: Need }) {
   const { companyId, role } = useCompany();
+  // Shown once Selestial offers screening by rules. Until then a role is what it was.
+  const rules = useQuery(api.hiringPath.company, { companyId })?.screening;
+  const offered = rules?.available || rules?.on;
   const setStatus = useMutation(api.hiringNeeds.setStatus);
   const { busy, error, run } = useRun();
   const filled = Math.min(need.hired, need.openings);
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-heading text-lg tracking-tight text-strong">{need.title}</h2>
@@ -125,11 +143,25 @@ function RoleCard({ need }: { need: Need }) {
           </Badge>
         ))}
       </div>
+      <PathLine need={need} />
       {role === "owner" && need.status !== "closed" ? <PayApproval need={need} /> : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Button size="xs" variant="outline" render={<Link href={`/app/agents/recruiter/applicants`} />}>
+        <Button size="xs" variant="primary" render={<Link href={roleHref(need._id)} aria-label={`Open ${need.title}`} />}>
+          Open
+        </Button>
+        <Button size="xs" variant="outline" render={<Link href={filterHref({ needId: need._id as Id<"hiringNeeds">, open: true })} />}>
           Applicants
         </Button>
+        {offered && need.status !== "closed" ? (
+          <>
+            <Button size="xs" variant="outline" render={<Link href={roleHref(need._id, "screening")} aria-label={`Screening for ${need.title}`} />}>
+              Screening
+            </Button>
+            <Button size="xs" variant="outline" render={<Link href={roleHref(need._id, "path")} aria-label={`Hiring path for ${need.title}`} />}>
+              Hiring path
+            </Button>
+          </>
+        ) : null}
         {role === "owner" && need.status !== "closed" ? <EditWithRecruiter needId={need._id as Id<"hiringNeeds">} /> : null}
         {role === "owner" ? (
           <Select value={need.status} onValueChange={(next) => void run(() => setStatus({ companyId, needId: need._id as Id<"hiringNeeds">, status: (next ?? "") as Need["status"] }))} options={[...(need.status === "draft" ? [{ value: "draft", label: "Draft" }] : []), { value: "open", label: need.status === "draft" ? "Open to applicants" : "Open" }, { value: "paused", label: "Paused" }, { value: "closed", label: "Closed" }]} className="h-8 w-auto" disabled={busy} aria-label="Status" searchable="auto" />
@@ -144,7 +176,7 @@ function RoleCard({ need }: { need: Need }) {
  * The Owner approves the role's pay. It is the only pay an offer for this role can carry, so a role has to
  * have it before anyone can be made an offer. Changing it later doesn't change an offer already accepted.
  */
-function PayApproval({ need }: { need: Need }) {
+export function PayApproval({ need }: { need: Need }) {
   const { companyId } = useCompany();
   const setCompensation = useMutation(api.hiringNeeds.setCompensation);
   const { busy, error, run } = useRun();
@@ -163,7 +195,7 @@ function PayApproval({ need }: { need: Need }) {
   }
   return (
     <form
-      className="grid gap-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3"
+      className="grid gap-1.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3"
       onSubmit={(event) => {
         event.preventDefault();
         const value = Number(amount);
@@ -200,11 +232,14 @@ function EditWithRecruiter({ needId }: { needId: Id<"hiringNeeds"> }) {
   const { companyId } = useCompany();
   const open = useMutation(api.recruiterSetup.open);
   const router = useRouter();
-  const { busy, run } = useRun();
+  const { busy, error, run, again } = useRun({ repeatable: true });
   return (
-    <Button size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await open({ companyId, needId }); router.push("/app/agents/recruiter/setup"); })}>
-      Edit with Recruiter
-    </Button>
+    <>
+      <Button size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await open({ companyId, needId }); router.push("/app/agents/recruiter/setup"); })}>
+        Edit with Recruiter
+      </Button>
+      {error ? <FormError message={error} onRetry={again} busy={busy} className="basis-full" /> : null}
+    </>
   );
 }
 

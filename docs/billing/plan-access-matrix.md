@@ -29,6 +29,7 @@ example Quality for early users) add to its plan. Nothing in this document chang
 | Client inbox triage | Launch, Operate, Expand (not built) |
 | Customer portal, own domain | Expand (not built) |
 | Branches and Supervisors (`team_governance`) | Expand (built, not released) |
+| Single sign-on (`single_sign_on`) | Expand and Enterprise (built, not released; staff can offer it to one company) |
 
 ## Where it is enforced
 

@@ -51,7 +51,7 @@ describe("Connecting HighLevel", () => {
     expect(target.searchParams.get("redirect_uri")).toBe("https://example.convex.site/oauth/crm/callback");
     expect(target.searchParams.get("scope")).toContain("conversations/message.write");
     expect(back.status).toBe(302);
-    expect(back.headers.get("location")).toContain("/app/settings/integrations/highlevel?highlevel=installed");
+    expect(back.headers.get("location")).toContain("/app/settings/connected-apps/highlevel?highlevel=installed");
     const [connection] = await connections(s);
     expect(connection).toMatchObject({ companyId: s.companyId, locationId: "LOC1", locationName: "Sparkle Cleaning", status: "connected" });
     expect(connection.capabilities).toMatchObject({ messages: "available", contacts: "available", transcripts: "unknown", opportunities: "not_used", appointments: "not_used", send: "available" });
@@ -147,7 +147,7 @@ describe("Installs started from HighLevel's Marketplace", () => {
     const s = await qualitySetup();
     fakeHighLevel();
     const to = await fromMarketplace(s);
-    expect(to).toContain("/app/settings/integrations/highlevel?highlevel=confirm&claim=");
+    expect(to).toContain("/app/settings/connected-apps/highlevel?highlevel=confirm&claim=");
     const claim = new URL(to, "https://app.test").searchParams.get("claim")!;
     // Nothing is connected for anyone yet, and the held tokens are sealed.
     expect(await connections(s)).toEqual([]);
@@ -418,8 +418,8 @@ describe("Contacts", () => {
   it("holds an unknown contact for review, learns its other numbers, and keeps a person's decision", async () => {
     const s = await qualitySetup();
     const fake = fakeHighLevel();
-    await connectAndActivate(s, { agents: ["sales"] });
-    // Unknown number, and HighLevel knows no more about the contact: held.
+    await connectAndActivate(s, { agents: ["customer-care"] });
+    // Unknown number, HighLevel knows no more about the contact, and Sales may not take it as a new inquiry: held.
     await post(s, hlEvent({ contactId: "CT-NEW", body: "Do you clean offices?", from: "+15125550001", messageId: "HL-N1" }));
     await flush(s.t);
     let [contact] = await hlContacts(s);
@@ -451,7 +451,7 @@ describe("Contacts", () => {
     const other = await company(s.t, "owner-other", "Other Cleaning");
     const otherCustomer = await s.t.run(async (ctx) => ctx.db.insert("customers", { ...(await ctx.db.get(s.place.customerId))!, _id: undefined, _creationTime: undefined, companyId: other.companyId, name: "Someone Else" } as never));
     fakeHighLevel();
-    await connectAndActivate(s, { agents: ["sales"] });
+    await connectAndActivate(s, { agents: ["customer-care"] });
     await post(s, hlEvent({ contactId: "CT-V", body: "Invoice attached", from: "+15125550004", messageId: "HL-V1" }));
     await flush(s.t);
     const [contact] = await hlContacts(s);
@@ -531,7 +531,7 @@ describe("Moving Quality's own installs", () => {
   });
 });
 
-describe("The HighLevel card on Settings › Integrations", () => {
+describe("The HighLevel card on Settings › Connected apps", () => {
   it("reads ready, then setup incomplete once installed, connected once turned on, and reconnect needed after an uninstall", async () => {
     const s = await qualitySetup();
     fakeHighLevel({ locationName: "Sparkle Austin" });

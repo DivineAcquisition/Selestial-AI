@@ -104,7 +104,7 @@ export function ActionsPanel() {
             const state = STATE[a.status.state];
             const Icon = state.icon;
             return (
-              <li key={a.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+              <li key={a.id} className="rounded-3xl white-box p-4 sm:p-5">
                 <div className="flex items-start gap-3">
                   <AgentAvatar agent={AGENT[a.agent].avatar} size="sm" />
                   <div className="min-w-0 flex-1">

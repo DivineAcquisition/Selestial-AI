@@ -1,6 +1,6 @@
 /**
- * Following up a quote: when, and with what words. The first two reminders are on the same days the product starts with
- * (convex/lib/sales/settings.ts quoteHours: 48 and 120 hours), and a test keeps them together. The blanks and the date stay
+ * Following up a quote: when, and with what words. The three reminders are on the same days the product starts with
+ * (convex/lib/sales/settings.ts quoteHours: waits of 1, 3 and 6 days), and a test keeps them together. The blanks and the date stay
  * in the visitor's browser.
  */
 export const QUOTE_BLANKS = {
@@ -18,9 +18,9 @@ export type FollowUp = { id: string; day: number; title: string; why: string; te
 
 export const FOLLOW_UPS: FollowUp[] = [
   { id: "send", day: 0, title: "Send it with one easy question", why: "A question is easier to answer than “let me know”.", text: "Hi {customer}, it’s {company}. Your {service} is {price}. That includes everything we talked about. Would mornings or afternoons suit you better?" },
-  { id: "check", day: 2, title: "Check it arrived", why: "Silence is often just a busy week.", text: "Hi {customer}, it’s {company}. Did the quote for your {service} come through OK? Happy to change what’s in it if something isn’t right." },
-  { id: "offer", day: 5, title: "Offer two real times", why: "Picking a day is easier than deciding to buy.", text: "Hi {customer}, I have [day] at [time] or [day] at [time] free for your {service}. Do you want one of those?" },
-  { id: "close", day: 12, title: "Close it kindly", why: "It gives them an easy no, and sometimes a late yes.", text: "Hi {customer}, I haven’t heard back, so I’ll close your quote for now. If you’d still like your {service}, just reply and I’ll pick it up. Thanks for asking us. {company}" },
+  { id: "check", day: 1, title: "Check it arrived", why: "Silence is often just a busy week.", text: "Hi {customer}, it’s {company}. Did the quote for your {service} come through OK? Happy to change what’s in it if something isn’t right." },
+  { id: "offer", day: 4, title: "Offer two real times", why: "Picking a day is easier than deciding to buy.", text: "Hi {customer}, I have [day] at [time] or [day] at [time] free for your {service}. Do you want one of those?" },
+  { id: "close", day: 10, title: "Close it kindly", why: "It gives them an easy no, and sometimes a late yes.", text: "Hi {customer}, I haven’t heard back, so I’ll close your quote for now. If you’d still like your {service}, just reply and I’ll pick it up. Thanks for asking us. {company}" },
 ];
 
 export const REPLIES: { id: string; says: string; do: string; text: string }[] = [

@@ -5,19 +5,22 @@
  * state kept on the server, so it is the same on every device. Each notice opens the record it is about;
  * the page it opens checks the person's role again.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, Bell, CheckCircle2, Hand, Plug, ShieldCheck, Sparkles } from "@/components/icons";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { relative } from "./shared";
 
 const KIND_ICON = { first_result: Sparkles, asset_created: CheckCircle2, task_completed: CheckCircle2, approval_required: Hand, needs_information: Hand, needs_connection: Plug, failed: AlertTriangle, batch_finished: Sparkles, support_access: ShieldCheck, service_issue: AlertTriangle, service_recovered: CheckCircle2, progress_report: Sparkles } as const;
@@ -25,12 +28,15 @@ const KIND_ICON = { first_result: Sparkles, asset_created: CheckCircle2, task_co
 export function NotificationBell() {
   const quietly = useQuietly();
   const { companyId } = useCompany();
-  const inbox = useQuery(api.notifications.inbox, { companyId, limit: 30 });
+  const inbox = useFrameRead(api.notifications.inbox, { companyId, limit: 30 });
   const markRead = useMutation(api.notifications.markRead);
   const markAll = useMutation(api.notifications.markAllRead);
   const now = useNow() ?? 0;
   const [open, setOpen] = useState(false);
+  const { busy, error, run, again } = useRun({ repeatable: true });
   const unread = inbox?.unread ?? 0;
+  // eslint-disable-next-line selestial/no-silent-failure -- a read marker: what they pressed is the notice, which opens either way
+  const readNow = (noticeId: Id<"memberNotices">) => quietly(markRead({ companyId, noticeId }), "activation.mark-read");
   return (
     <>
       <button
@@ -47,11 +53,12 @@ export function NotificationBell() {
         <div className="flex items-center justify-between border-b border-border py-3 pr-12 pl-4">
           <SheetTitle className="text-sm font-semibold text-strong">Notifications</SheetTitle>
           {unread ? (
-            <button type="button" onClick={() => quietly(markAll({ companyId }), "activation.mark-all")} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
+            <button type="button" disabled={busy} onClick={() => void run(() => markAll({ companyId }))} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
               Mark all read
             </button>
           ) : null}
         </div>
+        {error ? <FormError message={error} onRetry={again} busy={busy} className="mx-3.5 mt-3" /> : null}
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {inbox === undefined ? (
             <li className="px-3.5 py-6 text-center text-sm text-muted-foreground">Loading…</li>
@@ -72,7 +79,7 @@ export function NotificationBell() {
                 </>
               );
               const done = () => {
-                if (!notice.read) void markRead({ companyId, noticeId: notice.id });
+                if (!notice.read) readNow(notice.id);
                 setOpen(false);
               };
               return (

@@ -1,6 +1,6 @@
 # Google integrations
 
-One connection **per Google tool** — Drive (with Docs and Sheets), Calendar, Business Profile, Google Ads, and conversion reporting — each started by the Owner from that tool's own card under **Settings › Integrations** (`/app/settings/integrations`); Manage opens the tool inside its card. Conversion reporting is connected inside the Google Ads card. Each tool has its own sign-in, Google account (they may differ), grant (`include_granted_scopes=false`), sealed token, chosen resources and disconnect. Disconnecting a tool revokes at Google only when no other connected tool uses the same Google account, because Google revokes per account, not per tool. Rows from before this change are moved with `npx convex run google:migrateToPerTool`.
+One connection **per Google tool** — Drive (with Docs and Sheets), Calendar, Business Profile, Google Ads, and conversion reporting — each started by the Owner from that tool's own card under **Settings › Integrations** (`/app/settings/connected-apps`); Manage opens the tool inside its card. Conversion reporting is connected inside the Google Ads card. Each tool has its own sign-in, Google account (they may differ), grant (`include_granted_scopes=false`), sealed token, chosen resources and disconnect. Disconnecting a tool revokes at Google only when no other connected tool uses the same Google account, because Google revokes per account, not per tool. Rows from before this change are moved with `npx convex run google:migrateToPerTool`.
 It is separate from signing in to Selestial with Google (Clerk). Platform credentials (Maps, Routes,
 Gemini, Pub/Sub, the Ads developer token) are Selestial's and never mix with a company's OAuth grant.
 
@@ -28,13 +28,15 @@ Rules that hold everywhere:
 - A feature is on only when all its scopes were granted. Choosing a folder does not share the files in it (drive.file); the page says so.
 - Exporting an agreement to Google Docs is a copy and never changes its status.
 - Visits are never moved by a Google Calendar change: a task asks a person.
+- Events shown from Google (`googleEvents`) are title, place, times and link. Descriptions, guests and attachments are never requested, private events are kept as "Busy", and none of it is given to an AI model.
+- The Privacy Notice of December 30, 2026 (`privacy-2026-12-30`, approved by the owner that day) says so. **Still to do by hand:** the scopes' justification in Google Cloud (OAuth verification) should say the same as the table below.
 - Review replies are posted only after an Owner or Manager approves the exact text. Drafts from Chat stay drafts.
 - Campaign drafts cost nothing. The Owner approves a draft and budget (created **paused**), and turning it on is a second Owner decision.
 - Conversions are sent only with a click id, the Owner's recorded consent basis and a chosen conversion action, once per visit (transaction id = visit id).
 
 ## Google Sheets (December 11, 2026)
 
-Settings › Integrations › Google Sheets (`/app/settings/integrations/google-sheets`, `convex/googleSheets.ts`):
+Settings › Integrations › Google Sheets (`/app/settings/connected-apps/google-sheets`, `convex/googleSheets.ts`):
 "Import business records from a spreadsheet you choose." One-time, reviewed imports only. Nothing syncs and nothing
 is written to the sheet.
 
@@ -70,7 +72,7 @@ Convex (per deployment, `npx convex env set NAME value`; never commit values):
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Connecting Google (and Gmail hiring inboxes) |
 | `MAILBOX_TOKEN_KEY` | Storing any Google authorization (32 random bytes, base64) |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` (optional `GOOGLE_ADS_API_VERSION`, default `v21`) | Ads accounts, results, Local Services leads, campaign drafts |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` (optional `GOOGLE_ADS_API_VERSION`, default `v26`) | Ads accounts, results, Local Services leads, campaign drafts |
 | `GOOGLE_MAPS_SERVER_KEY` | Drive times (Routes API). Restrict to the Routes API |
 | `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLOUD_PROJECT` | Day-plan proposals (Route Optimization API) |
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Push notifications for Gmail and Business Profile (timers work without them) |
@@ -94,7 +96,7 @@ Addresses the deployment computes from `CONVEX_SITE_URL` (also printed by `npx c
 
 Approvals Google requires before these work for customers: OAuth consent screen verification for
 sensitive scopes (Calendar, Gmail) and restricted scope review / security assessment for `gmail.readonly`;
-Business Profile API access approval; a Google Ads developer token with Basic or Standard access;
+Business Profile API access approval; Google Ads access for the Cloud project (Explorer level or above; developer tokens were retired in September 2026);
 Local Services Ads API access for the account; Data Manager API access.
 
 ## "Google hasn't verified this app"
@@ -112,8 +114,8 @@ What Selestial asks for, by connection (`convex/lib/google/features.ts`, `convex
 | Every connection | `openid`, `email` | Not sensitive | To know which Google account was connected and show it to the Owner to confirm |
 | Drive | `drive.file` | Not sensitive | Read only the files the Owner picks, and save photos, agreements and reports to the folder they pick |
 | Calendar | `calendar.calendarlist.readonly` | Sensitive | List calendars so the Owner chooses which one Selestial uses |
-| Calendar | `calendar.events` | Sensitive | Put visits and interviews on the chosen calendar and keep them up to date |
-| Calendar | `calendar.freebusy` | Sensitive | Avoid busy times when scheduling; only busy/free is read, never event details |
+| Calendar | `calendar.events` | Sensitive | Put visits and interviews on the chosen calendar and keep them up to date; show the events on the calendars the Owner chooses (title, place, times) on Selestial's Calendar to Owners and Managers |
+| Calendar | `calendar.freebusy` | Sensitive | Avoid busy times when scheduling; from a calendar chosen only for this, only busy/free is read |
 | Business Profile | `business.manage` | Sensitive | Read reviews for the chosen locations and post replies the Owner approves |
 | Google Ads | `adwords` | Sensitive | Read results and Local Services leads, and create paused campaigns the Owner approves |
 | Booked-job reporting | `datamanager` | Check the console | Tell Google Ads which ad clicks became booked visits, with the Owner's consent |

@@ -33,6 +33,7 @@ import { PartialCompletion } from "@/components/app/partial-completion";
 import { ActivationReview } from "./review";
 import { relative, StateBadge, type TaskState } from "./shared";
 import { RadioButtonGroup } from "@/components/ui/selection";
+import { TRACE, WHITE } from "@/components/app/white-glass";
 
 /** Every agent that can have first work, in one order. One that isn't listed would have its work hidden. */
 const AGENT_ORDER: AgentId[] = ["sales", "recruiter", "dispatch", "retention", "marketing", "prospector", "customer-care", "quality"];
@@ -67,7 +68,7 @@ export function AgentsWorking() {
   const decisions = a.tasks.filter((t) => t.state === "ready_for_review");
 
   return (
-    <section ref={ref} id="agents-working" aria-labelledby="agents-working-title" className="scroll-mt-20 overflow-hidden rounded-2xl border border-brand-500/25 bg-card">
+    <section ref={ref} id="agents-working" aria-labelledby="agents-working-title" className="scroll-mt-20 overflow-hidden rounded-2xl white-box border-brand-500/25">
       <div className="relative border-b border-border bg-gradient-to-br from-brand-500/12 via-brand-500/5 to-transparent px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -90,8 +91,8 @@ export function AgentsWorking() {
           </ul>
         </div>
         {decisions.length || a.approvals.length ? (
-          <p className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-sm text-strong">
-            <Hand className="size-4 text-warning-foreground" aria-hidden />
+          <p className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
+            <Hand className="size-4 text-brand-300" aria-hidden />
             <span className="min-w-0 flex-1">{[...decisions.map((t) => t.statusLine), ...(a.approvals.length ? [`${a.approvals.length} ${a.approvals.length === 1 ? "approval waits" : "approvals wait"} for you.`] : [])].slice(0, 3).join(" ")}</span>
             {a.approvals.length ? (
               <Link href="/app/approvals" className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
@@ -149,7 +150,7 @@ function TaskCard({ task, onOpen }: { task: HomeTask; onOpen: () => void }) {
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <li className={cn("grid gap-2 rounded-lg border bg-card p-3", task.state === "working" ? "border-info/40" : task.state === "ready_for_review" ? "border-warning/40" : "border-border")}>
+    <li className={cn("grid gap-2 rounded-lg border bg-card p-3", task.state === "working" ? "border-info/40" : task.state === "ready_for_review" ? "border-brand-500/35" : "border-border")}>
       <div className="flex flex-wrap items-start gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium text-strong">{task.title}</p>
         {task.canStart ? (
@@ -402,7 +403,7 @@ function StartCard({ focus, again }: { focus: Priority | null; again?: boolean }
     }
   }
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/25 bg-gradient-to-br from-brand-500/10 to-transparent p-4 sm:p-5" aria-labelledby="start-first-tasks">
+    <section className={cn("flex flex-wrap items-center gap-3 rounded-3xl p-4 sm:p-5", WHITE, TRACE)} aria-labelledby="start-first-tasks">
       <LaunchArt className="size-16 shrink-0" />
       <div className="min-w-0 flex-1">
         <h2 id="start-first-tasks" className="font-heading text-lg text-strong">

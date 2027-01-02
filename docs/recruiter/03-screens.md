@@ -1,5 +1,28 @@
 # Recruiter: navigation and screen data contracts
 
+**Since December 30, 2026 the pages an owner opens most are these** (the owner picked each from drawings). They share the
+look in `src/components/app/agreements/look.tsx`: one headline that says how things stand, one outlined box for what needs a
+person, few words, and a press that is held when it reaches somebody. The queries underneath are the ones described below.
+
+| Page | Address | What it is | Code |
+| --- | --- | --- | --- |
+| Front | `/app/agents/recruiter` | "5 are waiting on you", the five stops people move along with how many are at each, the two to see to first, and doors to the rest. Everything Recruiter found, planned and wrote is at `?view=operations` | `home.tsx`, `src/lib/app/recruiter/front.ts` |
+| Everyone | `…/applicants` | A sentence whose words change the list ("Everyone open for any role who can work any day"), one line a person, and the kept lists beside it. A board with `layout=board` | `everyone.tsx` |
+| One applicant | `…/applicants?open=<id>` | Where they are, what the role must have, their points, and "Your turn". Answers, messages, files and history open at the side | `record.tsx`, `turn.tsx` |
+| The call | from there | What is still open, situations from the work, and what happens then, on one page | `guided-call.tsx` |
+| A role | `…/hiring-setup?role=<id>#roles` | The poster people apply from, and what decides who gets in | `role.tsx` |
+| What it requires | `&section=screening` | Each rule as a sentence, and what the rules say about the people who applied, before anyone approves them | `role-screening.tsx` |
+| How it hires | `&section=path` | Three ways, the switches, and one sentence for how many, how long and when | `role-path.tsx` |
+| Its agreement, signed ahead | `&section=agreement` | | `role-agreement.tsx` |
+
+**Offering from an applicant's page** (`hiringOffers.offerNow`): the Owner holds the button, and the decision, the offer and its
+approval are one change. If any part is refused, none of it happened. Everything it sends is on the page before the press, and a
+mark of those terms goes with it: if the role, its pay or its openings changed meanwhile, it is refused and shown again. A
+Manager's press prepares the same offer and asks the Owner. No press here signs or accepts for an applicant.
+
+A company that doesn't screen by rules has the same pages without the guided call, a hold with a day, looking again at someone
+closed, or the role's rules and path.
+
 **Since November 23, 2026 Recruiter has four tabs** (docs/recruiter/08-rework.md): **Overview** (a brief
 from the records, new findings, messages ready to send, scheduled follow-ups, recent outcomes, a compact
 pipeline), **Applicants** (filters by stage, role, source and who acts next; views for decisions, offers
@@ -71,8 +94,9 @@ Actions: `addManually`, `resolveContact`, `assignRole`, `takeOver`, `handBack`, 
 Each submitted application with its latest screening: per criterion the outcome (meets, does not meet,
 needs clarification, not applicable), the answer quoted as evidence, its source and whether it is a
 fixed requirement; missing information; contradictions; the summary (experience, availability, met,
-concerns, suggested next step); and the recommendation (advance, clarify, review requirement). There
-is no score.
+concerns, suggested next step); and the recommendation (advance, clarify, review requirement). This
+reading carries no score. A role whose Owner approved screening rules also shows its result beside it
+([15-screening-and-hiring-path.md](15-screening-and-hiring-path.md)); a role without them never does.
 
 Actions: `applications.decide` (interview, hold, offer, reject with reason), `rescreen`, `askApplicant`.
 

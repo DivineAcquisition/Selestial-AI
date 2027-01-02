@@ -590,7 +590,7 @@ function TwoStep() {
   );
 }
 
-/** Settings → Security: the account's email, its password, and where it is signed in. */
+/** Settings → My account & security: the account's email, its password, and where it is signed in. */
 export function SecuritySettings() {
   const { isLoaded } = useUser();
   return (

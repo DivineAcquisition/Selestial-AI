@@ -46,6 +46,7 @@ function SessionForm({ intentId, payLabel }: { intentId: Id<"billingIntents">; p
   const tell = () => {
     if (told.current) return;
     told.current = true;
+    // eslint-disable-next-line selestial/no-silent-failure -- the payment is already with Stripe, whose own notice tells the server; this only makes it look sooner
     quietly(submitted({ companyId, intentId }), "billing.checkout.form_submitted");
   };
   // Back from a bank page, or a second tab: a session Stripe already completed is reported once, then checked by the server.

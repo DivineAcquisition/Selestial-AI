@@ -18,7 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
-import { EmailInput, NumberField, PhoneInput } from "@/components/ui/fields";
+import { EmailInput, formatUsPhone, NumberField, PhoneInput } from "@/components/ui/fields";
+import { calendarDate } from "@/lib/app/finance";
 
 /**
  * The parts of trust and compliance, each shown where an owner looks for it: legal identity in
@@ -138,7 +139,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
     repTitle: identity.representative?.title ?? "",
     repEmail: identity.representative?.email ?? "",
     supportEmail: identity.supportEmail ?? "",
-    supportPhone: identity.supportPhone ?? "",
+    supportPhone: shownNumber(identity.supportPhone),
   });
   const setValue = (key: keyof typeof form, value: string) => {
     setSaved(false);
@@ -158,7 +159,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
             legalName: form.legalName,
             tradingName: form.tradingName,
             supportEmail: form.supportEmail,
-            supportPhone: form.supportPhone,
+            supportPhone: internationalNumber(form.supportPhone),
             ...(hasAddress ? { address: { line1: form.line1, line2: form.line2 || undefined, city: form.city, region: form.region, postalCode: form.postalCode, country: form.country } } : {}),
             ...(hasRep ? { representative: { name: form.repName, title: form.repTitle, email: form.repEmail } } : {}),
           });
@@ -216,7 +217,7 @@ function IdentityForm({ profile }: { profile: Profile }) {
       <Field label="Support email" hint="Where people can ask for help. Texts that answer HELP name this or the phone.">
         <EmailInput value={form.supportEmail} onChange={(text) => set("supportEmail")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
       </Field>
-      <Field label="Support phone" hint="International form, for example +15125550100.">
+      <Field label="Support phone" hint="With the area code. Texts that answer HELP name this or the email.">
         <PhoneInput value={form.supportPhone} onChange={(text) => set("supportPhone")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
       </Field>
       <div className="grid gap-2 @lg:col-span-2">
@@ -277,7 +278,8 @@ function MessagingForm({ profile }: { profile: Profile }) {
   const m = profile.messaging;
   const [form, setForm] = useState({
     senderName: m.senderName ?? "",
-    smsNumber: m.smsNumber ?? "",
+    assistantName: m.assistantName ?? "",
+    smsNumber: shownNumber(m.smsNumber),
     emailFromAddress: m.emailFromAddress ?? "",
     quiet: m.quietHours !== null,
     start: m.quietHours?.start ?? "21:00",
@@ -300,6 +302,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           await update({
             companyId: company.companyId,
             senderName: form.senderName,
+            assistantName: form.assistantName,
             smsNumber: internationalNumber(form.smsNumber),
             emailFromAddress: form.emailFromAddress,
             quietHours: form.quiet ? { start: form.start, end: form.end, appliesToOperational: form.operational } : null,
@@ -311,6 +314,9 @@ function MessagingForm({ profile }: { profile: Profile }) {
     >
       <Field label="Sender name" hint="Every text names your business.">
         <TextInput value={form.senderName} onChange={set("senderName")} disabled={!owner} maxLength={60} />
+      </Field>
+      <Field label="Assistant's name" hint={`Optional. Sales and Care introduce themselves with it: "this is ${form.assistantName.trim() || "Jess"}, ${form.senderName.trim() || company.name}'s assistant." A client who asks is told it's automated.`}>
+        <TextInput value={form.assistantName} onChange={set("assistantName")} disabled={!owner} maxLength={20} />
       </Field>
       <Field label="Texting number" hint="Your US number with the texting provider. Changing it means registering again.">
         <PhoneInput value={form.smsNumber} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, smsNumber: text })))} disabled={!owner} />
@@ -722,7 +728,7 @@ export function AgreementsPanel() {
               <Badge variant={status.terms.current ? "success" : "warning"}>{status.terms.current ? "Accepted" : "Not accepted"}</Badge>
             </div>
             <p className="text-muted-foreground">
-              Version in effect from {status.terms.effectiveOn}.{" "}
+              Version in effect from {calendarDate(status.terms.effectiveOn)}.{" "}
               {status.terms.latestAcceptance ? `Last accepted by ${status.terms.latestAcceptance.acceptedByName} on ${when(status.terms.latestAcceptance.at)}.` : "Nobody has accepted it yet."}{" "}
               <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-brand-600 underline-offset-2 hover:underline">
                 Read the Terms
@@ -760,7 +766,7 @@ export function AgreementsPanel() {
 /** A link from the main Settings page. */
 export function ComplianceLink() {
   return (
-    <Link href="/app/settings/compliance" className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-4 transition-colors hover:border-brand-500/40 sm:px-5">
+    <Link href="/app/settings/compliance" className="group flex items-center justify-between gap-3 rounded-2xl white-box px-4 py-4 transition-colors hover:border-brand-500/40 sm:px-5">
       <span>
         <span className="flex items-center gap-2 font-heading text-base text-strong">
           <ShieldCheck className="size-4.5 text-brand-600" aria-hidden />
@@ -773,8 +779,14 @@ export function ComplianceLink() {
   );
 }
 
-/** A US number as typed, in the international form the texting provider stores ("+15125550100"). Anything else is sent as typed, for the server to explain. */
+/** A stored number the way people write it: "+15125550100" as "(512) 555-0100". A number from outside the US and Canada stays as stored. */
+export function shownNumber(stored: string | null | undefined): string {
+  return stored?.startsWith("+1") ? formatUsPhone(stored) : (stored ?? "");
+}
+
+/** A US number as typed, in the international form phone numbers are stored in ("+15125550100"). Anything else is sent as typed, for the server to explain. */
 export function internationalNumber(text: string): string {
+  if (/^\s*\+(?!\s*1)/.test(text)) return text.trim();
   const digits = text.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
   if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;

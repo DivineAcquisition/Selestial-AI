@@ -24,6 +24,7 @@ import { BidPanel } from "./bid-panel";
 import { ActionCard } from "./booking-actions";
 import { CadencePicker } from "./cadence-picker";
 import { CustomerSection } from "./customer-section";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { Chip, fieldClass, FormSection, ReadyLine, SummaryRow } from "./kit";
 import { Ticket } from "./look";
 import { Stepper, type Step } from "./steps";
@@ -87,6 +88,12 @@ function DetailInput({ field, value, onChange }: { field: Field; value: string |
 
 /** Proposal mode: one client, one or more sites, a recommended plan, terms, then preview and send. */
 /** A walkthrough's state in words. */
+/** When it was finished, once it is; until then, when it is planned. */
+function walkthroughTime(row: { completedAt: number | null; scheduledAt: number | null }): string {
+  const at = row.completedAt ?? row.scheduledAt;
+  return at ? new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "Time not set";
+}
+
 const ASSESSMENT_WORDS: Record<string, string> = { requested: "Requested", scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
 
 export function ProposalWorkspace({ data, working, update, setBody, summary, flush, revision }: { data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; flush: () => Promise<void>; revision: () => number }) {
@@ -97,6 +104,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
   const applyFindings = useMutation(api.assessments.applyToSite);
   const saveVersion = useMutation(api.proposals.saveVersion);
   const send = useMutation(api.proposals.send);
+  const sendKey = useRetryKey("proposal");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -193,7 +201,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                 {latest ? (
                   <div className="grid gap-2 rounded-lg bg-muted/40 p-3 text-sm">
                     <p>
-                      <Chip tone={latest.status === "completed" ? "success" : "warning"}>{ASSESSMENT_WORDS[latest.status] ?? latest.status}</Chip> {latest.scheduledAt ? new Date(latest.scheduledAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "Time not set"}
+                      <Chip tone={latest.status === "completed" ? "success" : "warning"}>{ASSESSMENT_WORDS[latest.status] ?? latest.status}</Chip> {walkthroughTime(latest)}
                       {latest.assessor ? ` · ${latest.assessor}` : ""}
                     </p>
                     {latest.status !== "completed" ? (
@@ -421,7 +429,8 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                 disabled={busy || !preview?.proposal || preview.proposal.latestVersion === 0 || preview.content.unresolved.length > 0}
                 onClick={() =>
                   run(async () => {
-                    const result = await send({ companyId, proposalId: preview!.proposal!._id as Id<"proposals">, version: preview!.proposal!.latestVersion });
+                    const result = await send({ companyId, proposalId: preview!.proposal!._id as Id<"proposals">, version: preview!.proposal!.latestVersion, clientKey: sendKey.key(`${preview!.proposal!._id}:${preview!.proposal!.latestVersion}`) });
+                    sendKey.done();
                     if (!result.url) return "Sent.";
                     return (await copyText(result.url)) ? "Sent. The client's link is copied." : "Sent. Copy the client's link from the proposal when you need it.";
                   })
@@ -437,7 +446,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
             </div>
           ) : null}
           {done ? (
-            <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+            <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
               {done}
             </p>
           ) : null}
@@ -479,8 +488,8 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
           <ReadyLine label="Status" state={proposal?.status === "accepted" ? "done" : proposal ? "waiting" : "unknown"} detail={proposal ? `${proposal.statusWords}${proposal.latestVersion ? ` · v${proposal.latestVersion}` : ""}${proposal.viewCount ? ` · opened ${proposal.viewCount}×` : ""}${proposal.expiresAt ? ` · open until ${new Date(proposal.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "Not saved yet."} />
         </ul>
         {content.unresolved.length ? (
-          <div className="rounded-lg border border-warning/30 bg-warning/8 p-3">
-            <p className="text-xs font-semibold text-warning-foreground">Still needed</p>
+          <div className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3">
+            <p className="text-xs font-semibold text-strong">Still needed</p>
             <ul className="mt-1 grid gap-1 text-sm text-strong">
               {content.unresolved.map((u) => (
                 <li key={u}>{u}</li>
@@ -488,7 +497,7 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
             </ul>
           </div>
         ) : (
-          <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">Ready to save and send.</p>
+          <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">Ready to save and send.</p>
         )}
       </div>
     </Ticket>

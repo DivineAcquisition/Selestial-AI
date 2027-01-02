@@ -21,7 +21,8 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { cleanerTextWording } from "../../../convex/lib/texting/wording";
 import { ContactPortal } from "./contact-portal";
 import { GuidedOnboarding } from "./guided-onboarding";
-import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row } from "./shell";
+import { MyPay } from "./my-pay";
+import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row, sendFile } from "./shell";
 import { fmt, useMinute, zoned } from "./time";
 import { Checkbox, RadioButtonGroup } from "@/components/ui/selection";
 
@@ -479,10 +480,7 @@ function StepCard({ step, view, token, onTab }: { step: Step; view: View; token:
             onPress={() =>
               run(async () => {
                 const storageIds: Id<"_storage">[] = [];
-                for (const file of files) {
-                  const response = await fetch(await uploadUrl({ token }), { method: "POST", headers: { "Content-Type": file.type }, body: file });
-                  storageIds.push(((await response.json()) as { storageId: Id<"_storage"> }).storageId);
-                }
+                for (const file of files) storageIds.push(await sendFile(await uploadUrl({ token }), file));
                 await submit({ token, key: step.key, text: note || undefined, storageIds });
                 return "Sent. The office will check it; nothing counts until they do.";
               })
@@ -540,20 +538,13 @@ function Pay({ view, token }: { view: View; token: string }) {
     );
   }
   return (
-    <>
-      <Card title="How you are paid">
-        <p className="text-base font-semibold">{earnings.arrangement}</p>
-      </Card>
-      <Card title="Your recent jobs">
-        <p className="text-xs text-muted-foreground">{earnings.note}</p>
-        {earnings.jobs.length === 0 ? <p className="text-sm text-muted-foreground">No jobs in the last two months.</p> : null}
-        {earnings.jobs.map((job) => (
-          <Row key={job.id} label={`${fmt(job.startsAt, view.timezone, { month: "short", day: "numeric" })} · ${job.service}`}>
-            ${(job.payCents / 100).toFixed(2)}
-          </Row>
-        ))}
-      </Card>
-    </>
+    <MyPay
+      token={token}
+      company={view.company}
+      timezone={view.timezone}
+      earnings={earnings}
+      wrong={view.allowed.includes("dispute") && view.past.length ? view.past.map((job) => <PastJob key={job.id} job={job} view={view} token={token} />) : null}
+    />
   );
 }
 

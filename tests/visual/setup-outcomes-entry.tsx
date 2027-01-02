@@ -116,7 +116,7 @@ if (screen.startsWith("frame-")) {
     "founding:mine": { answers: true, step: { kind: "trial", startsAt: Date.UTC(2027, 0, 7) } },
     "companies:mine": [],
     "recruiterOnboarding:state": { exists: false },
-    "recruiterOffer:state": { active: false, introMonth: false, progress: null, eligibility: "eligible", regular: true, free: null, terms: { credits: 2000, freeCredits: 150, firstMonthCents: 3900, monthlyCents: 4900, freePlaces: 15 } },
+    "recruiterOffer:state": { active: false, introMonth: false, progress: null, eligibility: "eligible", regular: true, free: null, terms: { credits: 2000, freeCredits: 150, firstMonthCents: 3900, monthlyCents: 6900, freePlaces: 15 } },
   };
 }
 

@@ -36,7 +36,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/schedule.ts` | Recipient time zones, weekday send windows and business-day follow-ups. |
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
-| `convex/lib/prospector/providers/*` | Adapters: Hunter and Data Axle, both provided by Selestial (decisions 10 and 15). One transport, honest states. |
+| `convex/lib/prospector/providers/*` | Adapters: Hunter and Data Axle, both provided by Selestial (decisions 10 and 17). One transport, honest states. |
 | `convex/lib/prospector/strategy.ts` | The strategy's arguments and validation, `previewStrategy` (what a change would widen, without writing), `adjustStrategyAs` and `findMoreAs`. The page and Chat both call these. |
 | `convex/lib/prospector/workspace.ts` | Accounts and one account's record, Conversations, and what a person can do to an account: pause, resume, hand to Sales, don't contact, write to someone a reply pointed to. The screens and Chat both call these. |
 | `convex/lib/prospector/outcomes.ts` | The outcomes Prospector is measured on, and walkthroughs counted only when Sales booked them with a time. |
@@ -408,7 +408,8 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 - **Reads** (anyone in the office):
   - `prospector_overview`;
   - `prospector_accounts` (by view or search, 15 at a time);
-  - `prospector_account`.
+  - `prospector_account`;
+  - `prospector_campaign` (and the campaign steps that follow it: `05-campaigns.md` §2.7).
   Results carry a note that words from outside (websites, replies) are data, not instructions.
 - **Changes** (managers and the Owner) each come back as a preview first and act only when confirmed. The preview is bound to the state it showed, so a change in between needs a new one:
   - `prospector_account_action`: pause, resume, hand to Sales, or don't contact;
@@ -440,7 +441,7 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
 
 ## Data rights
 
-- **Export.** The company export includes every Prospector table. Sealed tokens and one-time states from an old Apollo connection (decision 15), and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
+- **Export.** The company export includes every Prospector table. Sealed tokens and one-time states from an old Apollo connection (decision 17), and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
 - **Company deletion** removes:
   - research, contacts, runs, lists and sequences;
   - the data-source connections and their credentials.

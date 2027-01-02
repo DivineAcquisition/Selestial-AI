@@ -14,7 +14,9 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { featureVerdict } from "../billing/access";
 import { openExecution } from "../billing/executions";
+import type { Task, Variant } from "../billing/rateCards";
 import { notFound, userError } from "../errors";
+import { rightsOf } from "../creative/rights";
 import { recordEvent } from "../events";
 import { text } from "../text";
 import { resolve, type Capability, type Override } from "./registry";
@@ -49,14 +51,10 @@ export async function ownedAsset(ctx: QueryCtx | MutationCtx, companyId: Id<"com
 }
 
 /** A real job photo, footage or anything composed from one: never sent to a generator. */
-export async function isRealWork(ctx: QueryCtx | MutationCtx, asset: Doc<"mediaAssets">, depth = 0): Promise<boolean> {
+export async function isRealWork(ctx: QueryCtx | MutationCtx, asset: Doc<"mediaAssets">): Promise<boolean> {
   if (asset.origin === "original") return asset.kind !== "logo";
-  if (asset.origin === "generated" || depth > 5) return false;
-  for (const sourceId of asset.sources ?? []) {
-    const source = await ctx.db.get(sourceId);
-    if (source && (await isRealWork(ctx, source, depth + 1))) return true;
-  }
-  return false;
+  // Every layer under it is followed (lib/creative/rights.ts). One that can't be is treated as real.
+  return (await rightsOf(ctx, asset)).real;
 }
 
 export function checkedParams(kind: GenerationKind, params: GenerationParams): GenerationParams {
@@ -82,15 +80,14 @@ export function capabilityFor(kind: GenerationKind, params: GenerationParams): C
   return params.fast ? "image_fast" : "image_generate";
 }
 
+export type GenerationRequest = { company: Doc<"companies">; kind: GenerationKind; prompt: string; sources: string[]; params: GenerationParams };
+
 /**
- * Sets aside the allowance and queues one generation. Nothing reaches a provider here; the job runs in
- * internal.media.run. Refused when the feature is off, the capability is not ready, the allowance is used,
- * or a source is real work.
+ * Checks one generation and says exactly what it would be: its model, what it uses of the month's allowance and how it is
+ * priced. Quoting it and queuing it both read this, so the two can't disagree. Refused when the feature is off, the
+ * capability isn't ready or a source is real work. Changes nothing.
  */
-export async function queueGeneration(
-  ctx: MutationCtx,
-  input: { company: Doc<"companies">; member: Doc<"members">; kind: GenerationKind; prompt: string; sources: string[]; params: GenerationParams; promptVersion?: number },
-): Promise<Id<"mediaJobs">> {
+export async function planGeneration(ctx: QueryCtx | MutationCtx, input: GenerationRequest) {
   // Creative Studio is Expand's. Before the plan is known here, the credit hold decides, after reading it from billing.
   const studio = featureVerdict(input.company, "creative_studio");
   if (!studio.ok && (studio.block !== "plan" || input.company.plan !== undefined)) throw userError(studio.message, "limit");
@@ -101,7 +98,7 @@ export async function queueGeneration(
   const sources: Id<"mediaAssets">[] = [];
   for (const sourceId of input.sources) {
     const asset = await ownedAsset(ctx, input.company._id, sourceId);
-    if (asset.kind === "video") throw userError("A video cannot be a source for this generation.");
+    if (asset.kind === "video" || asset.kind === "audio") throw userError("A video cannot be a source for this generation.");
     if (await isRealWork(ctx, asset)) throw userError(`"${asset.label}" is a real job photo. Real work is never sent to an image generator; compose it instead, so it stays exactly as it was.`);
     sources.push(asset._id);
   }
@@ -111,6 +108,21 @@ export async function queueGeneration(
   const resolved = resolve(capability, await settingFor(ctx, capability));
   if (!resolved.ready) throw userError(resolved.words, "not_allowed");
   const want = input.kind === "video_generate" ? { images: 0, videos: 1 } : { images: params.n ?? 1, videos: 0 };
+  const task: Task = input.kind === "video_generate" ? "video_generation" : input.kind === "image_edit" ? "image_edit" : "image_generation";
+  const variant: Variant = input.kind === "video_generate" ? { durationSeconds: params.durationSeconds ?? 6 } : { size: params.size ?? "1024x1024", fast: params.fast === true };
+  return { prompt, params, sources, capability, model: resolved.model, want, task, units: want.images + want.videos, variant };
+}
+
+/** Sets aside the allowance and queues one generation. Nothing reaches a provider here; the job runs in internal.media.run. */
+export async function queueGeneration(
+  ctx: MutationCtx,
+  input: GenerationRequest & { member: Doc<"members">; promptVersion?: number; /** Names one press of one button. The same key finds the job already started and never reserves or charges twice. */ requestKey?: string },
+): Promise<Id<"mediaJobs">> {
+  if (input.requestKey) {
+    const started = await ctx.db.query("mediaJobs").withIndex("by_company_request", (q) => q.eq("companyId", input.company._id).eq("requestKey", input.requestKey)).first();
+    if (started) return started._id;
+  }
+  const { prompt, params, sources, capability, model, want, task, units, variant } = await planGeneration(ctx, input);
   await reserve(ctx, input.company, want);
   const now = Date.now();
   const jobId = await ctx.db.insert("mediaJobs", {
@@ -118,10 +130,11 @@ export async function queueGeneration(
     requestedBy: input.member._id,
     kind: input.kind,
     capability,
-    provider: resolved.model.provider,
-    model: resolved.model.model,
+    provider: model.provider,
+    model: model.model,
     prompt,
     promptVersion: input.promptVersion ?? 1,
+    ...(input.requestKey ? { requestKey: input.requestKey } : {}),
     sources,
     params: JSON.stringify(params),
     state: "queued",
@@ -133,10 +146,10 @@ export async function queueGeneration(
     createdAt: now,
   });
   // Paid with Selestial Credits, per image or video delivered. Refused here, nothing is queued.
-  const opened = await openExecution(ctx, { company: input.company, key: `media:${jobId}`, agent: "studio", feature: "creative_studio", task: input.kind === "video_generate" ? "video_generation" : input.kind === "image_edit" ? "image_edit" : "image_generation", units: want.images + want.videos, autonomous: false, memberId: input.member._id, source: { table: "mediaJobs", id: jobId }, origin: "member", link: { label: "Creative Studio", path: "/app/agents/marketing/content-creative" }, variant: input.kind === "video_generate" ? { durationSeconds: params.durationSeconds ?? 6 } : { size: params.size ?? "1024x1024", fast: params.fast === true } });
+  const opened = await openExecution(ctx, { company: input.company, key: `media:${jobId}`, agent: "studio", feature: "creative_studio", task, units, autonomous: false, memberId: input.member._id, source: { table: "mediaJobs", id: jobId }, origin: "member", link: { label: "Creative Studio", path: "/app/agents/marketing/content-creative" }, variant });
   if (!opened.ok) throw userError(opened.message, "limit");
   await ctx.db.patch(jobId, { executionId: opened.executionId });
-  await recordEvent(ctx, { companyId: input.company._id, type: "media_job.queued", actor: { kind: "member", memberId: input.member._id }, subject: { table: "mediaJobs", id: jobId }, data: { kind: input.kind, model: resolved.model.model } });
+  await recordEvent(ctx, { companyId: input.company._id, type: "media_job.queued", actor: { kind: "member", memberId: input.member._id }, subject: { table: "mediaJobs", id: jobId }, data: { kind: input.kind, model: model.model } });
   await ctx.scheduler.runAfter(0, internal.media.run, { jobId });
   return jobId;
 }

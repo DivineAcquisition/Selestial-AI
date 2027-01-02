@@ -29,6 +29,17 @@ describe("card and payment submissions", () => {
     expect(update).toHaveBeenLastCalledWith({ busy: false, checkOnly: true, problem: expect.stringContaining("unavailable") });
   });
 
+  it("passes on a fault, never a card that was declined", async () => {
+    const fault = vi.fn();
+    const check = vi.fn(async () => null);
+    await paymentConfirmation(vi.fn(), fault)(async () => ({ error: { type: "card_error", message: "Declined." } }), check);
+    expect(fault).not.toHaveBeenCalled();
+    const broken = new Error("no connection");
+    await paymentConfirmation(vi.fn(), fault)(async () => { throw broken; }, check);
+    await paymentConfirmation(vi.fn(), fault)(async () => ({ error: { type: "api_error", message: "private" } }), check);
+    expect(fault.mock.calls.map(([error]) => (error as Error).message)).toEqual(["no connection", "api_error"]);
+  });
+
   it.each([
     ["card_error", "Your card has insufficient funds.", "Your card has insufficient funds."],
     ["validation_error", "Your card number is incomplete.", "Check the highlighted payment details and try again."],

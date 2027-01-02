@@ -34,6 +34,7 @@ import { StepPhone } from "./step-phone";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
 import { SaveIndicator } from "@/components/app/save-indicator";
 import { openInNewTab } from "@/lib/app/new-tab";
+import { WHITE } from "@/components/app/white-glass";
 
 const ROOT = "/app/agents/sales/booking-forms";
 const STATUS_WORDS: Record<string, { label: string; variant: "success" | "outline" | "warning" | "info" }> = {
@@ -55,6 +56,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const [past, setPast] = useState<Definition[]>([]);
   const [future, setFuture] = useState<Definition[]>([]);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
+  const naming = useRun({ repeatable: true });
   const [selected, setSelected] = useState<string>("copy:location");
   const [showStep, setShowStep] = useState<{ step: StepId; n: number } | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("mobile");
@@ -173,9 +175,11 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   const started = useRef(false);
   useEffect(() => {
     if (started.current || !canEdit) return;
-    started.current = true;
     // Starting the test booking talks to the server; the token arrives in its callback.
-    const timerId = window.setTimeout(() => void restartTest(), 0);
+    const timerId = window.setTimeout(() => {
+      started.current = true;
+      void restartTest();
+    }, 0);
     return () => window.clearTimeout(timerId);
   }, [restartTest, canEdit]);
   const view = useQuery(api.bookingSessions.view, token ? { token } : "skip");
@@ -198,6 +202,8 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
     services: data.services,
     settings: data.settings as BuilderData["settings"],
     inherited: data.inherited,
+    offers: data.offers,
+    url: data.experience.status === "published" ? data.url : null,
     canEdit,
     sizeCards: liveView?.size.area?.kind === "cards" ? [...liveView.size.area.cards.map((c) => ({ key: c.key, label: c.label })), ...(liveView.size.area.customQuoteFrom !== null ? [{ key: `area-${liveView.size.area.customQuoteFrom}-custom`, label: `${liveView.size.area.customQuoteFrom.toLocaleString()}+ (custom quote)` }] : [])] : [],
   };
@@ -209,12 +215,14 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
   return (
     <div className="grid gap-4">
       {/* Top bar */}
-      <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
-          <Link href={ROOT} aria-label="All booking experiences" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+      <header data-builder-toolbar className="glass-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-3 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
+          <Link href={ROOT} aria-label="All booking forms" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft aria-hidden />
           </Link>
-          <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} />
+          {/* The name is a field here, so the page's heading is said only to a screen reader. */}
+          <h1 className="sr-only">{data.experience.name}</h1>
+          <NameField key={data.experience.name} experienceId={experienceId} name={data.experience.name} disabled={!canEdit} naming={naming} />
           <Badge variant={status.variant}>{status.label}</Badge>
           {data.experience.publishedVersion ? (
             // What customers see and what is being edited are two things: say both, at every width.
@@ -275,8 +283,9 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           </span>
         </Notice>
       ) : null}
+      <FormError message={naming.error && `The new name isn’t saved. ${naming.error}`} onRetry={naming.again} busy={naming.busy} />
       {save.kind === "error" ? <FormError message={`Not saved: ${save.message}`} /> : null}
-      {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking experiences. You can look around.</Notice> : null}
+      {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking forms. You can look around.</Notice> : null}
 
       {/* Small screens: switch between editing and the preview. */}
       <SegmentedControl
@@ -292,7 +301,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
       />
 
       {/* The steps, each as its own small phone with the words it has now. Pressing one opens its words and shows it. */}
-      <nav aria-label="Steps" className={cn("overflow-x-auto rounded-[1.75rem] border border-border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-brand-500)_9%,var(--card)),var(--card))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", pane === "preview" && "@max-5xl/main:hidden")}>
+      <nav aria-label="Steps" className={cn(WHITE, "overflow-x-auto rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", pane === "preview" && "@max-5xl/main:hidden")}>
         <ol className="flex min-w-max justify-between gap-4 px-5 pt-5 pb-3.5 @3xl/main:px-7">
           {draft.steps.map((step) => {
             const on = selected === `copy:${step.id}`;
@@ -314,7 +323,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
 
       <div className={cn("grid items-start gap-4", device === "mobile" ? "@5xl/main:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)_15rem]" : "@5xl/main:grid-cols-[minmax(0,1fr)_15rem]")}>
         {/* Everything that isn't a step's words */}
-        <nav aria-label="Settings" className={cn("order-3 space-y-4 rounded-[1.5rem] border border-border bg-card p-3", pane === "preview" && "@max-5xl/main:hidden")}>
+        <nav aria-label="Settings" className={cn("order-3 space-y-4 rounded-3xl white-box p-3", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Design & content">
             <RailItem active={selected === "theme"} onClick={() => select("theme")} icon={<Palette aria-hidden className="size-4" />} label="Brand & look" />
             <RailItem active={selected === "header"} onClick={() => select("header")} icon={<Globe aria-hidden className="size-4" />} label="Header" />
@@ -356,16 +365,16 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
                 <div className="h-64 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
               </div>
             ) : (
-              <BookingSurface def={draft} company={company} heroUrl={data.heroUrl} token={token} view={liveView} actions={actions} preview editor={{ selected, onSelect: select }} showStep={showStep} className="min-h-full" />
+              <BookingSurface key={token ?? "new"} def={draft} company={company} heroUrl={data.heroUrl} token={token} view={liveView} actions={actions} preview editor={{ selected, onSelect: select }} showStep={showStep} className="min-h-full" />
             )}
           </div>
         </section>
 
         {/* Inspector */}
-        <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-[1.5rem] border border-border bg-card p-5", pane === "preview" && "@max-5xl/main:hidden")}>
+        <aside aria-label="Controls" className={cn("order-2 min-w-0 rounded-3xl white-box p-5", pane === "preview" && "@max-5xl/main:hidden")}>
           {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
           {selected === "checklist" ? (
-            <Checklist items={data.items} />
+            <Checklist items={data.items} onPayment={() => select("behavior")} onCard={select} />
           ) : selected === "share" ? (
             <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
           ) : selected === "results" ? (
@@ -423,7 +432,7 @@ function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: stri
   return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="max-w-[9rem] px-1 md:max-w-[220px]" />;
 }
 
-function NameField({ experienceId, name, disabled }: { experienceId: Id<"bookingExperiences">; name: string; disabled: boolean }) {
+function NameField({ experienceId, name, disabled, naming }: { experienceId: Id<"bookingExperiences">; name: string; disabled: boolean; /** What was typed stays in the box when it isn't saved; the page says so under its bar, with Retry. */ naming: ReturnType<typeof useRun> }) {
   const { companyId } = useCompany();
   const rename = useMutation(api.bookingExperiences.rename);
   const [value, setValue] = useState(name);
@@ -432,16 +441,20 @@ function NameField({ experienceId, name, disabled }: { experienceId: Id<"booking
       aria-label="Experience name"
       value={value}
       disabled={disabled}
+      readOnly={naming.busy}
       maxLength={80}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => value.trim() && value !== name && void rename({ companyId, experienceId, name: value }).catch(() => setValue(name))}
+      onBlur={() => {
+        if (value === name) naming.setError(null);
+        else if (value.trim()) void naming.run(() => rename({ companyId, experienceId, name: value }));
+      }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className="min-w-0 max-sm:w-0 max-sm:grow max-w-[260px] rounded-md bg-transparent px-1.5 py-1 font-heading text-base font-medium tracking-tight text-strong outline-none hover:bg-muted focus:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/40"
     />
   );
 }
 
-function Checklist({ items }: { items: { severity: "blocker" | "warning"; message: string; link: { href: string; label: string } | null }[] }) {
+function Checklist({ items, onPayment, onCard }: { items: { severity: "blocker" | "warning"; message: string; field?: string; link: { href: string; label: string } | null }[]; onPayment: () => void; onCard: (id: string) => void }) {
   const blockers = items.filter((i) => i.severity === "blocker");
   const warnings = items.filter((i) => i.severity === "warning");
   return (
@@ -452,7 +465,7 @@ function Checklist({ items }: { items: { severity: "blocker" | "warning"; messag
       </header>
       {blockers.length === 0 ? <Notice tone="success" title="Ready to publish">Nothing stops this experience from taking bookings.</Notice> : null}
       {[...blockers, ...warnings].map((item, i) => (
-        <div key={i} className={cn("rounded-xl border px-3.5 py-3 text-sm", item.severity === "blocker" ? "border-destructive/35 bg-destructive/[0.05]" : "border-warning/40 bg-warning/10")}>
+        <div key={i} className={cn("rounded-xl border px-3.5 py-3 text-sm", item.severity === "blocker" ? "border-destructive/35 bg-destructive/[0.05]" : "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15")}>
           <p className="flex items-start gap-2 text-strong">
             {item.severity === "blocker" ? <Warning aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />}
             <span>
@@ -464,6 +477,15 @@ function Checklist({ items }: { items: { severity: "blocker" | "warning"; messag
             <Link href={item.link.href} className="mt-1.5 inline-flex items-center gap-1 pl-6 text-sm font-medium text-brand-300 hover:underline">
               {item.link.label} <ArrowSquareOut aria-hidden className="size-3.5" />
             </Link>
+          ) : item.field === "behavior.paymentPolicyId" ? (
+            <button type="button" onClick={onPayment} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
+              Choose how customers pay
+            </button>
+          ) : null}
+          {item.field?.startsWith("service:") || item.field?.startsWith("pair:") ? (
+            <button type="button" onClick={() => onCard(item.field!)} className="mt-1.5 pl-6 text-sm font-medium text-brand-300 hover:underline">
+              {item.field.startsWith("pair:") ? "Open the offer" : "Open its card"}
+            </button>
           ) : null}
         </div>
       ))}
@@ -533,6 +555,39 @@ function Share({ url, handle, status, brandColor }: { url: string | null; handle
   );
 }
 
+const OFFER_WORDS: Record<string, string> = { service: "One visit", two_visits: "Two visits", plan_visits: "Plan paid by the visit", plan_month: "Plan paid by the month" };
+
+/** A small table: what in the first column, counts after it. */
+function Counts({ title, heads, rows }: { title: string; heads: string[]; rows: (string | number)[][] }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-strong">{title}</p>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            {heads.map((head, i) => (
+              <th key={head} className={cn("py-1 font-medium", i > 0 && "text-right")}>
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row[0]} className="border-t border-border">
+              {row.map((cell, i) => (
+                <td key={i} className={i > 0 ? "py-1.5 text-right tabular-nums" : "py-1.5 text-strong"}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
   const { companyId } = useCompany();
   const [days, setDays] = useState(30);
@@ -576,35 +631,27 @@ function Results({ experienceId }: { experienceId: Id<"bookingExperiences"> }) {
             })}
           </ol>
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            {[["Requests", data.requests], ["Signed", data.signed], ["Recovered", data.recovered], ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`]].map(([k, val]) => (
+            {[
+              ["Requests", data.requests],
+              ["Bookings confirmed", data.confirmed],
+              ["Visits in them", data.visits],
+              ["Times held", data.held],
+              ...(data.bundles ? [["Two-visit offers", data.bundles]] : []),
+              ...(data.plans ? [["Plans started", data.plans]] : []),
+              ["Signed", data.signed],
+              ["Recovered", data.recovered],
+              ["Booked value", `$${(data.revenueCents / 100).toLocaleString()}`],
+            ].map(([k, val]) => (
               <div key={String(k)} className="rounded-lg border border-border p-2.5">
                 <dt className="text-xs text-muted-foreground">{k}</dt>
                 <dd className="font-medium tabular-nums text-strong">{val}</dd>
               </div>
             ))}
           </dl>
+          {data.offers.length > 1 ? <Counts title="What they chose" heads={["Offer", "Chosen", "Booked"]} rows={data.offers.map((o) => [OFFER_WORDS[o.kind], o.chosen, o.confirmed])} /> : null}
+          {data.reasons.length ? <Counts title="Why it was a request" heads={["Reason", "Requests"]} rows={data.reasons.map((r) => [r.words, r.count])} /> : null}
           {data.sources.length ? (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-strong">Where they came from</p>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-1 font-medium">Source</th>
-                    <th className="py-1 text-right font-medium">Started</th>
-                    <th className="py-1 text-right font-medium">Booked</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.sources.map((s) => (
-                    <tr key={s.source} className="border-t border-border">
-                      <td className="py-1.5 text-strong">{s.source}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.started}</td>
-                      <td className="py-1.5 text-right tabular-nums">{s.confirmed}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Counts title="Where they came from" heads={["Source", "Started", "Booked"]} rows={data.sources.map((s) => [s.source, s.started, s.confirmed])} />
           ) : null}
         </>
       )}

@@ -25,15 +25,16 @@ const actor = (ctx: ToolCtx) => ({ kind: "agent" as const, agent: ctx.run.agent 
 
 type Selection = { applications: Doc<"applications">[]; more: boolean; why?: string };
 
-/** The open applications the call names: listed ids, or every open one matching the filters. */
+/** The open applications the call names: listed ids still at a named stage, or every open one matching the filters. */
 async function select(ctx: ToolCtx, input: Record<string, unknown>): Promise<Selection> {
   const ids = Array.isArray(input.applicationIds) ? (input.applicationIds as string[]) : [];
   if (ids.length) {
+    const at = Array.isArray(input.stages) && input.stages.length ? (input.stages as Stage[]) : null;
     const found: Doc<"applications">[] = [];
     for (const id of ids) {
       const application = await own(ctx, "applications", id);
       if (!application) return { applications: [], more: false, why: `There is no application ${id}.` };
-      if (isActive(application)) found.push(application);
+      if (isActive(application) && (!at || at.includes(application.stage))) found.push(application);
     }
     return { applications: found, more: false };
   }
@@ -61,6 +62,11 @@ async function select(ctx: ToolCtx, input: Record<string, unknown>): Promise<Sel
     }
   }
   return { applications: picked, more };
+}
+
+async function anyScreened(ctx: ToolCtx, applications: Doc<"applications">[]): Promise<boolean> {
+  for (const application of applications) if (await ctx.db.query("matchEvaluations").withIndex("by_company_application", (q) => q.eq("companyId", ctx.run.companyId).eq("applicationId", application._id)).first()) return true;
+  return false;
 }
 
 const reasonWords = (reason: ClosureReason) => reason.replace(/_/g, " ");
@@ -96,7 +102,7 @@ export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
     name: "close_applications",
     agent: "recruiter",
     description:
-      "Close (clear out) applications without contacting anyone: the ones you list, or every open one matching stages / unmatchedOnly / olderThanDays, up to 200 a call. Set eraseDetails to also remove the applicants' personal details for good. The Owner approves first. Use it when asked to delete, clear or archive applicants.",
+      "Close (clear out) applications without contacting anyone: the ones you list, or every open one matching stages / unmatchedOnly / olderThanDays, up to 200 a call. Set eraseDetails to also remove the applicants' personal details for good. The Owner approves first. Use it when asked to delete, clear or archive applicants. Never for turning several people down on a score or a requirement: show the list to review instead.",
     risk: "internal_write",
     action: "recruiter.close_applications",
     input: {
@@ -115,10 +121,17 @@ export const RECRUITER_RECORD_TOOLS: AgentTool[] = [
       if (chosen.why) return { summary: "Close applications", refuse: chosen.why };
       const count = chosen.applications.length;
       if (!count) return { summary: "Close applications", refuse: "No open application matches that." };
+      // Clearing out old applications is one thing; turning several people down on how they screened is another, and has no bulk form.
+      if (count > 1 && (input.reason === "requirement_not_met" || input.reason === "not_selected") && (await anyScreened(ctx, chosen.applications))) {
+        return { summary: "Close applications", refuse: "Several people can't be turned down at once on how they screened. A person opens each application and decides. Offer the list to review (find_applicants) instead." };
+      }
       const erase = input.eraseDetails === true;
       const names = await Promise.all(chosen.applications.slice(0, 5).map(async (row) => (await ctx.db.get(row.applicantId))?.name ?? "Unnamed"));
       return {
         summary: `Close ${count}${chosen.more ? "+" : ""} application${count === 1 ? "" : "s"} (${reasonWords(input.reason as ClosureReason)})${erase ? " and erase those applicants' personal details for good" : ""}. Nobody is contacted. Includes ${names.join(", ")}${count > 5 ? ` and ${count - 5} more` : ""}.`,
+        // The Owner approves these ones, as they stand: someone who applies while it waits, or whose application has
+        // moved on by then, is not closed, and never erased, on the strength of it.
+        frozen: { ...input, applicationIds: chosen.applications.map((row) => row._id), stages: [...new Set(chosen.applications.map((row) => row.stage))] },
         propose: erase ? "Erasing applicants' details can't be undone, so the Owner decides." : "Closing applications in bulk is the Owner's decision.",
         ownerOnly: true,
       };

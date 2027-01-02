@@ -97,9 +97,20 @@ export function ItemPanel({ item, missing, timezone, onClose }: { item: Item | n
 
               {item.timing === "projected" ? <p className="text-sm text-muted-foreground">This visit is not booked yet. The plan books it automatically when it comes within its booking window, and Dispatch staffs it then. Change the plan on its own page.</p> : null}
               {item.kind === "jobber_visit" ? <p className="text-sm text-muted-foreground">This visit is kept in Jobber. Selestial shows it so no one books the same cleaner twice; change or staff it in Jobber and the change comes over by itself.</p> : null}
-              {item.kind === "external_busy" ? <p className="text-sm text-muted-foreground">Selestial reads only free and busy times from connected calendars, so it shows this as Busy and knows nothing else about it.</p> : null}
+              {item.kind === "external_busy" ? <p className="text-sm text-muted-foreground">This calendar is connected for its busy times only, so Selestial knows nothing else about it. The Owner can show its events under Settings › Connected apps › Google Calendar.</p> : null}
 
-              {item.href ? (
+              {item.kind === "external_event" ? <p className="text-sm text-muted-foreground">{item.href ? "This is on a connected Google calendar. Change it in Google, and Calendar follows within ten minutes." : "This is on a connected Google calendar and marked private there, so only its time is shown."}</p> : null}
+
+              {item.kind === "external_event" && item.href ? (
+                <div>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={item.href} target="_blank" rel="noreferrer noopener">
+                      Open in Google Calendar
+                      <ArrowUpRight aria-hidden />
+                    </a>
+                  </Button>
+                </div>
+              ) : item.href ? (
                 <div>
                   <Button variant="outline" size="sm" asChild>
                     <Link href={item.href}>

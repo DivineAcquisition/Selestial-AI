@@ -56,9 +56,9 @@ The shared visit layer is `convex/lib/field/visit.ts`. Task links (`convex/links
 (`convex/myWork.ts`) both call it, so both enforce the same checks.
 
 - **Flow:** accept, read the instructions, check in, work through the checklist, add photos, report issues, submit.
-- **Checklist:** snapshotted per visit (`jobs.checklistTemplate` records the template version). "Not
-  applicable" needs a reason. Each change sends the state the client last saw (`expected`). A conflicting
-  edit is refused and names who changed the item, so nothing is silently overwritten.
+- **Checklist:** snapshotted per visit (`jobs.checklistTemplate` records the template version), shown area by
+  area. A skip needs a reason. Each change sends the answer the client last saw (`revision`, `expected`). A
+  conflicting edit is refused and names who changed the item. See `01-checklists.md`.
 - **Photos:** each upload shows its own progress and offers retry. A photo counts only once the server has it
   ("Received"). The page says plainly that a connection is needed; offline use is not supported.
 - **Issues:** there are 8 categories (`convex/lib/field/issues.ts`). Each has one owner and a "meanwhile"
@@ -89,9 +89,8 @@ allowed". A leaked link exposes only its own visit, and access details only on a
 
 - **Reads:** `api.fieldOps.day({from, to})` returns the visits (Dispatch's live row plus field facts), a
   summary, filters, the coverage layer, and pause states.
-- **Drawer:** `api.fieldOps.visit` supplies the Visit, Progress, Quality and Activity tabs. Permissions are
-  applied there: access instructions, customer access and time records are Owner/Manager only, and pay
-  amounts are Owner only.
+- **The open visit:** `api.fieldOps.visit` supplies the panel (below). Permissions are applied there: access
+  instructions, customer access and time records are Owner/Manager only, and pay amounts are Owner only.
 - **Actions:**
   - Dispatch's existing crew actions
   - `dispatchOps.decideReport`
@@ -99,8 +98,40 @@ allowed". A leaked link exposes only its own visit, and access details only on a
   - `quality.reviewNow`, `fieldOps.retryReview`
   - `fieldOps.locate`
   - `fieldOps.shareVisitLink`: issues the link and shows it; nothing is sent.
-- **Address state:** the day, filters, view and selected visit live in the URL, so the selection survives
-  a change of view.
+- **Address state:** the day, filters, view and selected visit (`?visit=<jobId>`) live in the URL, so the
+  selection survives a change of view, a reload and a shared link. Every change is a `router.replace` that keeps
+  whatever else is in the address. What was asked for shows at once and the address follows.
+
+### The open visit
+
+A selected visit slides over the page from the right, with the page faded behind it
+(`src/components/app/screens/dispatch/live/inspector.tsx`). The map is as big with a visit open as without.
+
+- **First screen:** who, what, where and the arrival window; how it stands in a few words; the next action with its
+  owner and time, what is in the way, and one action this role may take; each cleaner and open place; tasks done.
+  The rules are plain functions in `live/glance.ts`. They read the server's own facts and claim nothing else:
+  accepting is not arriving, ticking every task is not finishing, and the booked time is never an ETA.
+- **Sections:** Visit, Progress and Quality (`live/drawer.tsx`), and Activity (`live/timeline.tsx`). Activity is one
+  line through time: what was recorded and each message's delivery above "Now", and what is expected below it, headed
+  as not having happened. Then the messages word for word.
+- **Opening:** a card, a pin, the chooser at a shared address, or a link. Nothing else opens one, and no update
+  changes which is open. Opening writes nothing and sends nothing.
+- **Moving on:** Previous and Next follow the list as filtered (on the board, down each column) without closing it.
+  One that leaves the filter stays open, says so with a way back, and Next goes on from where it was. A link to a
+  visit on another day opens it and offers that day.
+- **One visit at a time:** there is one `fieldOps.visit` subscription. Until it answers, the day's own row for that
+  visit is shown, never another visit's. Drafts, open rows, photos and a revealed customer link go with the visit,
+  and with a change of company or role.
+- **Something typed and not saved** (`live/drafts.tsx`) is asked about in the panel before the visit changes or closes.
+- **Not available:** a removed visit, another company's, or a link that names none all say the same neutral words.
+- **One sheet:** 480px from the right; from the bottom under 700px wide or on a short screen. It is the same sheet the
+  map's list uses below 1280px, so there are never two. It steps aside for the full record and comes back as it was.
+- **Keyboard:** it is a dialog, so the keyboard stays in it. Escape closes the nearest thing first, as does a click on
+  the faded page, and the keyboard returns to the visit's card or pin.
+- **Checked by** `tests/journey/live-jobs.journey.ts` (a real browser over the real functions), `live-jobs.test.tsx`,
+  `live/glance.test.ts` and `live/logic.test.ts`.
+
+There is no booking number to show: visits have only an internal id, so none is shown.
 
 ### Map
 
@@ -109,7 +140,10 @@ allowed". A leaked link exposes only its own visit, and access details only on a
   screen-reader labels. Pure grid clustering; one marker per property, with several visits listed
   (`src/components/app/screens/dispatch/live/logic.ts`).
 - **View:** fitted only when the day changes or on "Fit visits", so background updates keep the zoom and the
-  selection.
+  selection. A visit that opens brings its pin out from under the panel, no further than that takes, and closing it
+  puts the map back. The board and list hand the map back where it was left.
+- **Size:** the map fills the window under the header. The list stands beside it from 1280px; below that it is behind
+  the map's List button.
 - **Layers:** Visits, Needs attention, Service coverage, Team assignments, Quality. Coverage circles are drawn
   as configured and labelled as straight-line distance. ZIP lists are described, not drawn.
 - **Points:** come only from the Census geocoder (US government data, which may be stored) or from Google

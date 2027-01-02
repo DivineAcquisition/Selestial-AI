@@ -1,18 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-
-import { ChevronDown, FileImage, XCircle } from "@/components/icons";
+import { ChevronDown } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-import { CALCULATION_ORDER, priceSummary, quote as runQuote, scheduleDates, visitsByMonth, type Quote, type QuoteInput } from "../../../../convex/lib/services/engine";
-import { DEFINITIONS, profitability, type Costs, type Profitability } from "../../../../convex/lib/services/profit";
-import { CATEGORY_LABELS, SCHEDULES, type Spec } from "../../../../convex/lib/services/spec";
-import { hasPrice, sampleInputs } from "../../../../convex/lib/services/store";
+import { CALCULATION_ORDER, scheduleDates, visitsByMonth, type Quote, type QuoteInput } from "../../../../convex/lib/services/engine";
+import { SCHEDULES, type Spec } from "../../../../convex/lib/services/spec";
+import { sampleInputs } from "../../../../convex/lib/services/store";
 import { addOnWord, areaWord, minutesWords, scheduleLabel } from "../../../../convex/lib/services/words";
-import { formatCents, InfoTip, NumberInput, Segmented, Stepper } from "./shared";
-import { AnimatedMoney, MarginMeter, PriceChange, SPLIT_COLORS, SplitBar, type SplitPart } from "./visuals";
+import { formatCents, NumberInput, Stepper } from "./shared";
+import { AnimatedMoney, PriceChange } from "./visuals";
 
 import { Checkbox, Select } from "@/components/ui/selection";
 
@@ -51,6 +48,7 @@ export function JobInputs({ spec, input, onInput, compact, fromBooking, fromProp
           </>
         ) : null}
         {p.method === "per_unit" ? <Stepper label={`${p.unitWord[0]?.toUpperCase()}${p.unitWord.slice(1)}s`} value={input.units ?? 0} onValue={(units) => set({ units })} max={500} /> : null}
+        {p.method === "spaces" ? p.spaces.map((space) => <Stepper key={space.id} label={space.maxQuantity > 1 ? `${space.label}s` : space.label} value={input.spaces?.find((row) => row.id === space.id)?.quantity ?? 0} max={space.maxQuantity} onValue={(quantity) => set({ spaces: [...(input.spaces ?? []).filter((row) => row.id !== space.id), ...(quantity > 0 ? [{ id: space.id, quantity }] : [])] })} />) : null}
         {p.method === "hourly_per_cleaner" ? <NumberInput label="Expected cleaner-hours" unit="hours, all cleaners" step={0.25} value={input.laborMinutes === undefined ? null : input.laborMinutes / 60} onValue={(h) => set({ laborMinutes: h === null ? undefined : Math.round(h * 60) })} hint={`Usually ${minutesWords(p.estimatedLaborMinutes)}.`} /> : null}
         {p.method === "hourly_per_crew" ? <NumberInput label="Expected time on site" unit="hours" step={0.25} value={input.elapsedMinutes === undefined ? null : input.elapsedMinutes / 60} onValue={(h) => set({ elapsedMinutes: h === null ? undefined : Math.round(h * 60) })} hint={`Usually ${minutesWords(p.estimatedElapsedMinutes)}.`} /> : null}
         {p.method !== "hourly_per_crew" && p.method !== "recurring_package" ? <Stepper label="Cleaners" value={input.crewSize ?? spec.team.crewSize} onValue={(crewSize) => set({ crewSize })} min={1} max={12} /> : null}
@@ -292,265 +290,12 @@ export function Warnings({ warnings }: { warnings: { code: string; severity: "cr
   return (
     <ul className="grid grid-cols-1 gap-1.5">
       {warnings.map((w, i) => (
-        <li key={`${w.code}-${i}`} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", w.severity === "critical" ? "border-destructive/30 bg-destructive/[0.06] text-strong" : w.severity === "warning" ? "border-warning/40 bg-warning/10 text-strong" : "border-border bg-muted/40 text-muted-foreground")}>
+        <li key={`${w.code}-${i}`} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", w.severity === "critical" ? "border-destructive/30 bg-destructive/[0.06] text-strong" : w.severity === "warning" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "border-border bg-muted/40 text-muted-foreground")}>
           <span className="font-medium">{w.severity === "critical" ? "Problem: " : w.severity === "warning" ? "Check: " : "Note: "}</span>
           {w.message}
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * Costs and what remains, from the Owner's own numbers: where the price goes as one bar, the margin as
- * a meter against the floor and target, and every cost line one tap away. Margin and markup,
- * contribution and profit are kept apart, each with its definition behind a tip.
- */
-export function ProfitPanel({ profit, costs }: { profit: Profitability | null; costs?: Costs | null }) {
-  if (!profit) return <p className="text-sm text-muted-foreground">There is no price to measure yet: the job needs more information or a walkthrough.</p>;
-  const overhead = profit.overheadCents;
-  const remains = overhead === null ? profit.contributionCents : (profit.afterOverheadCents ?? profit.contributionCents - overhead);
-  const remainsLabel = overhead === null ? "Contribution after direct costs" : "Estimated operating profit before taxes";
-  const parts: SplitPart[] = [
-    { key: "costs", label: "Direct costs", cents: profit.directCents, color: SPLIT_COLORS.costs },
-    ...(overhead !== null ? [{ key: "overhead", label: "Overhead allocated", cents: overhead, color: SPLIT_COLORS.overhead }] : []),
-    { key: "remains", label: remainsLabel, cents: Math.max(0, remains), color: SPLIT_COLORS.remains },
-  ];
-  const row = (label: string, value: string, detail?: string, strong?: boolean) => (
-    <tr key={label} className="border-t border-border first:border-t-0">
-      <td className="py-1.5 pr-2 align-top">
-        <span className={strong ? "font-semibold text-strong" : "text-strong"}>{label}</span>
-        {detail ? <span className="block text-xs text-muted-foreground">{detail}</span> : null}
-      </td>
-      <td className={cn("py-1.5 text-right align-top tabular-nums", strong ? "font-semibold text-strong" : "text-strong")}>{value}</td>
-    </tr>
-  );
-  return (
-    <div className="@container grid grid-cols-1 gap-5">
-      <div className="grid grid-cols-1 gap-2.5">
-        <p className="flex flex-wrap items-center gap-x-1 text-sm font-medium text-strong">
-          Where the {formatCents(profit.revenueCents)} goes
-          <InfoTip label={remainsLabel}>
-            <p>{overhead === null ? DEFINITIONS.contribution : DEFINITIONS.afterOverhead}</p>
-          </InfoTip>
-          {profit.visits !== 1 ? <span className="w-full text-xs font-normal text-muted-foreground">The price covers about {profit.visits.toFixed(2)} visits (annual average).</span> : null}
-        </p>
-        <SplitBar parts={parts} label={`Where the ${formatCents(profit.revenueCents)} goes`} />
-        {remains < 0 ? (
-          <p role="alert" className="inline-flex items-center gap-1.5 text-sm text-destructive-foreground">
-            <XCircle aria-hidden className="size-4" /> Costs are {formatCents(-remains)} more than the price.
-          </p>
-        ) : null}
-        <Warnings warnings={profit.warnings} />
-      </div>
-      <MarginMeter percent={profit.contributionMarginPercent} floor={costs?.floorMarginPercent ?? null} target={costs?.targetMarginPercent ?? null} tip={DEFINITIONS.margin} />
-      <dl className="grid grid-cols-2 gap-2 text-sm @xl:grid-cols-4">
-        <Stat label="Markup" value={profit.markupPercent === null ? "—" : `${profit.markupPercent}%`} hint="on direct costs" tip={DEFINITIONS.markup} />
-        <Stat label="Per labor-hour" value={profit.perLaborHourCents === null ? "—" : formatCents(profit.perLaborHourCents)} hint="price ÷ cleaner-hours" />
-        <Stat label="Floor price" value={profit.floorCents === null ? "Not set" : formatCents(profit.floorCents)} hint="keeps your floor margin" />
-        <Stat label="Target price" value={profit.targetCents === null ? "Not set" : formatCents(profit.targetCents)} hint="reaches your target" />
-      </dl>
-      <details className="group rounded-xl border border-border">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500/40 [&::-webkit-details-marker]:hidden">
-          <span className="font-medium text-strong">Every cost, line by line</span>
-          <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-        </summary>
-        <div className="border-t border-border px-3 pb-2">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Costs and what remains</caption>
-            <tbody>
-              {row("Customer price", formatCents(profit.revenueCents), profit.visits !== 1 ? `Covers about ${profit.visits.toFixed(2)} visits (annual average)` : undefined)}
-              {profit.costs.map((c) => row(c.label, `−${formatCents(c.cents)}`, c.detail))}
-              {row("Direct costs", formatCents(profit.directCents))}
-              {row("Contribution after direct costs", formatCents(profit.contributionCents), "Before overhead, taxes and your own pay.", true)}
-              {profit.overheadCents !== null ? row("Overhead allocated", `−${formatCents(profit.overheadCents)}`) : null}
-              {profit.afterOverheadCents !== null ? row("Estimated operating profit before taxes", formatCents(profit.afterOverheadCents), undefined, true) : null}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function Stat({ label, value, hint, tip }: { label: string; value: string; hint: string; tip?: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2">
-      <dt className="flex items-center gap-0.5 text-xs text-muted-foreground">
-        {label}
-        {tip ? <InfoTip label={label} className="size-5">{tip}</InfoTip> : null}
-      </dt>
-      <dd className="font-semibold tabular-nums text-strong">{value}</dd>
-      <dd className="text-2xs text-muted-foreground">{hint}</dd>
-    </div>
-  );
-}
-
-/** What a customer reads: the description, the price with its unit, what is and is not included, and the extras. */
-export function CustomerView({ spec, result }: { spec: Spec; result: Quote }) {
-  return (
-    <div className="grid grid-cols-1 gap-4">
-      <div>
-        <p className="text-xs font-medium text-brand-300">{CATEGORY_LABELS[spec.category]}</p>
-        <h3 className="font-heading text-xl tracking-tight text-strong">{spec.name || "Unnamed service"}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{spec.summary || "No description yet."}</p>
-        <p className="mt-2 text-sm font-medium text-strong">{priceSummary(spec)}</p>
-      </div>
-      <OutcomeLine result={result} priced={hasPrice(spec)} />
-      <QuoteLines result={result} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <p className="text-sm font-medium text-strong">Included</p>
-          <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
-            {spec.included.length ? spec.included.map((i) => <li key={i.id}>✓ {i.label}</li>) : <li>Nothing listed yet.</li>}
-          </ul>
-        </div>
-        <div>
-          <p className="text-sm font-medium text-strong">Not included</p>
-          <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
-            {spec.excluded.length ? spec.excluded.map((e) => <li key={e}>– {e}</li>) : <li>Nothing listed yet.</li>}
-          </ul>
-        </div>
-      </div>
-      {spec.addOns.length ? (
-        <div>
-          <p className="text-sm font-medium text-strong">Extras</p>
-          <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
-            {spec.addOns.map((a) => (
-              <li key={a.id}>
-                {a.label}: {spec.included.some((i) => i.id === a.coversItemId) ? "included" : `${formatCents(a.priceCents)} ${addOnWord(a)}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {spec.modifiers.recurring.enabled && spec.modifiers.recurring.options.length ? (
-        <div>
-          <p className="text-sm font-medium text-strong">Regular visits</p>
-          <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
-            {spec.modifiers.recurring.options.map((o) => (
-              <li key={o.schedule}>
-                {scheduleLabel(o.schedule)}: {o.discount.value ? (o.discount.kind === "percent" ? `${o.discount.value}% off each visit` : `${formatCents(o.discount.value)} off each visit`) : "same price"}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {spec.questions.length ? (
-        <div>
-          <p className="text-sm font-medium text-strong">Customers are asked</p>
-          <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
-            {spec.questions.map((q) => (
-              <li key={q.id}>
-                {q.label}
-                {q.required ? "" : " (optional)"}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {spec.requirements.length ? <p className="text-xs text-muted-foreground">Your team confirms: {spec.requirements.map((r) => r.label).join("; ")}. Customers don&apos;t see this list.</p> : null}
-    </div>
-  );
-}
-
-/** Whether this job gets a firm price, an estimate, or a walkthrough first, as booking would decide it. */
-function OutcomeLine({ result, priced }: { result: Quote; priced: boolean }) {
-  if (!priced) {
-    return (
-      <p className="flex items-center gap-2 text-sm">
-        <Badge variant="warning" size="sm">
-          No price yet
-        </Badge>
-        <span className="text-strong">Customers can&apos;t book it until a price is set.</span>
-      </p>
-    );
-  }
-  const words =
-    result.outcome === "firm"
-      ? { tone: "success" as const, text: "Firm price: the customer can book this online." }
-      : result.outcome === "estimate"
-        ? { tone: "info" as const, text: "Estimate: the customer sees a starting price and the team confirms it." }
-        : result.outcome === "walkthrough"
-          ? { tone: "warning" as const, text: `Walkthrough first: ${result.reasons[0] ?? "the team sees the property before giving a price."}` }
-          : { tone: "warning" as const, text: `No price yet: needs ${result.missing.join(", ") || "more answers"}.` };
-  return (
-    <p className="flex items-center gap-2 text-sm">
-      <Badge variant={words.tone} size="sm">
-        {result.outcome === "firm" ? "Firm" : result.outcome === "estimate" ? "Estimate" : result.outcome === "walkthrough" ? "Walkthrough" : "Incomplete"}
-      </Badge>
-      <span className="text-strong">{words.text}</span>
-    </p>
-  );
-}
-
-/** What the crew needs: time, crew, skills, the checklist by room, notes, and when to stop for a walkthrough. */
-export function TeamView({ spec, result }: { spec: Spec; result: Quote }) {
-  const sections = useMemo(() => {
-    const groups = new Map<string, Spec["included"]>();
-    for (const item of spec.included) groups.set(item.section ?? "General", [...(groups.get(item.section ?? "General") ?? []), item]);
-    return [...groups.entries()];
-  }, [spec.included]);
-  return (
-    <div className="grid grid-cols-1 gap-4 text-sm">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat label="Crew" value={`${result.time.crewSize} cleaner${result.time.crewSize === 1 ? "" : "s"}`} hint="for this job" />
-        <Stat label="On site" value={minutesWords(result.time.elapsedMinutes)} hint="elapsed time" />
-        <Stat label="Labor" value={minutesWords(result.time.laborMinutes)} hint="all cleaners together" />
-      </dl>
-      {spec.team.skills.length ? <p className="text-muted-foreground">Only cleaners with {spec.team.skills.join(", ")} are offered it.</p> : null}
-      <div>
-        <p className="font-medium text-strong">Checklist</p>
-        {sections.length ? (
-          <div className="mt-1 grid gap-2">
-            {sections.map(([section, items]) => (
-              <div key={section}>
-                <p className="text-xs font-medium text-muted-foreground">{section}</p>
-                <ul className="grid grid-cols-1 gap-0.5">
-                  {items.map((i) => (
-                    <li key={i.id} className="flex items-center gap-1.5 text-strong">
-                      <span aria-hidden>☐</span> {i.label}
-                      {i.requiresPhoto ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground">
-                          <FileImage aria-hidden className="size-3.5" /> photo
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted-foreground">No tasks yet. The checklist is made from the included tasks.</p>
-        )}
-      </div>
-      {spec.teamNotes ? (
-        <div>
-          <p className="font-medium text-strong">Notes for the team</p>
-          <p className="whitespace-pre-line text-muted-foreground">{spec.teamNotes}</p>
-        </div>
-      ) : null}
-      {result.str ? (
-        <div>
-          <p className="font-medium text-strong">Turnover</p>
-          <p className="text-muted-foreground">
-            {result.str.linenSets} linen set{result.str.linenSets === 1 ? "" : "s"}, {result.str.loads} laundry load{result.str.loads === 1 ? "" : "s"}. Checkout {spec.str?.checkoutTime}, check-in {spec.str?.checkinTime} ({minutesWords(result.str.windowMinutes)} window).
-          </p>
-          {result.str.restock.length ? <p className="text-muted-foreground">Restock: {result.str.restock.map((r) => `${r.quantity} × ${r.label}`).join(", ")}.</p> : null}
-        </div>
-      ) : null}
-      {spec.walkthroughNotes.length ? (
-        <div>
-          <p className="font-medium text-strong">Stop and ask for a walkthrough when</p>
-          <ul className="grid grid-cols-1 gap-0.5 text-muted-foreground">
-            {spec.walkthroughNotes.map((n) => (
-              <li key={n}>• {n}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -571,36 +316,6 @@ export function ScheduleCalendar({ schedule, start }: { schedule: (typeof SCHEDU
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-const VIEWS = [
-  { id: "customer", label: "Customer" },
-  { id: "team", label: "Team" },
-  { id: "costs", label: "Costs & earnings" },
-] as const;
-type View = (typeof VIEWS)[number]["id"];
-
-/** The live preview beside the builder: the same engine, run here, so it is instant and free. */
-export function ServicePreview({ spec, costs, canSeeCosts }: { spec: Spec; costs: Costs | null; canSeeCosts: boolean }) {
-  const [view, setView] = useState<View>("customer");
-  const [input, setInput] = useState<QuoteInput>(() => defaultInput(spec));
-  const result = useMemo(() => runQuote(spec, input), [spec, input]);
-  const profit = useMemo(() => (costs ? profitability(result, costs) : null), [result, costs]);
-  return (
-    <div className="grid grid-cols-1 gap-4">
-      <Segmented label="Preview" value={view} options={VIEWS} onChange={setView} />
-      <details className="rounded-xl border border-border bg-card p-3" open={view === "costs"}>
-        <summary className="cursor-pointer text-sm font-medium text-strong">Try an example job</summary>
-        <p className="mt-1 text-xs text-muted-foreground">Change the job to see the price booking would give. It&apos;s an example: nothing is booked, quoted or saved.</p>
-        <div className="mt-3">
-          <JobInputs spec={spec} input={input} onInput={setInput} compact />
-        </div>
-      </details>
-      <div className="rounded-xl border border-border bg-card p-4" aria-live="polite">
-        {view === "customer" ? <CustomerView spec={spec} result={result} /> : view === "team" ? <TeamView spec={spec} result={result} /> : canSeeCosts ? <ProfitPanel profit={profit} costs={costs} /> : <p className="text-sm text-muted-foreground">Costs and earnings are the Owner&apos;s, like pay. You can see the price and the time.</p>}
-      </div>
     </div>
   );
 }

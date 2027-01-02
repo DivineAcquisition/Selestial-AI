@@ -169,8 +169,8 @@ export const COMPLAINT_AUTHORING: WorkflowAuthoring<ComplaintSettings> = {
   def: DEF,
   contract: COMPLAINT_CONTRACT,
   name: "complaint_handling",
-  agentName: "Customer Care",
-  href: "/app/agents/customer-care/care-setup#workflows",
+  agentName: "Care",
+  href: "/app/agents/customer-care/playbook#workflows",
   fullPlan: true,
   words: (settings) => [
     { label: "Updates to the client", value: scheduleSummary(settings.waits) },

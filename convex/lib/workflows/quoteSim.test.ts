@@ -45,7 +45,7 @@ describe("the owner's waits", () => {
     expect(stepsProblem([{ wait: 0, unit: "days" }])).toMatch(/Reminder 1/);
     expect(stepsProblem([{ wait: 11, unit: "business_days" }])).toMatch(/1 to 10/);
     expect(stepsProblem([{ wait: 1.5, unit: "hours" }])).toMatch(/whole number/);
-    expect(stepsProblem(Array.from({ length: 5 }, () => ({ wait: 1, unit: "days" as const })))).toMatch(/At most 4/);
+    expect(stepsProblem(Array.from({ length: 5 }, () => ({ wait: 1, unit: "days" as const })))).toMatch(/At most 3/);
     expect(() => checkedQuoteFollowUp({ kinds: [], steps: [] })).toThrow(/at least one kind/);
     expect(checkedQuoteFollowUp({ kinds: ["commercial", "residential", "commercial"], steps: [] }).kinds).toEqual(["residential", "commercial"]);
   });

@@ -12,7 +12,7 @@
  *    choose an asset, whether Pages send their leads here, and whether anything has actually been through from end to end. Each is
  *    said on its own: a valid app secret proves the first two and nothing after them. Counts only, never whose they are.
  *
- * What it can't check: Meta's App Review and Business Verification, and the developer token's access level. Those
+ * What it can't check: Meta's App Review and Business Verification, and the Google Cloud project's Google Ads access level. Those
  * show only when an Owner connects a real account (docs/marketing/01-handoff.md).
  */
 import { internal } from "./_generated/api";
@@ -28,7 +28,7 @@ import { appLeadSubscription } from "./lib/marketing/metaLeads";
 
 type Check = { ok: true; detail: string } | { ok: false; detail: string };
 const SECRETS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "META_APP_ID", "META_APP_SECRET", WEBHOOK_TOKEN, "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
-const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN", ...Object.values(GRANT_SWITCH), ...Object.values(GRANT_LOGIN_CONFIG), "META_MARKETING_LOGIN_CONFIG_REPORTING"] as const;
+const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN", ...Object.values(GRANT_SWITCH), ...Object.values(GRANT_LOGIN_CONFIG), "META_MARKETING_LOGIN_CONFIG_REPORTING", "AD_LAUNCHES"] as const;
 
 /** ok: seen to work. missing: a setting or a step of Selestial's. failing: tried and refused. unproven: nothing has shown it yet. off: switched off on purpose. */
 type StepState = "ok" | "missing" | "failing" | "unproven" | "off";
@@ -159,7 +159,7 @@ export const run = internalAction({
     } catch {
       google = { ok: false, detail: "Google couldn't be reached." };
     }
-    if (google.ok && !env("GOOGLE_ADS_DEVELOPER_TOKEN")) google = { ok: false, detail: "GOOGLE_ADS_DEVELOPER_TOKEN is missing, so Google Ads results and keyword ideas can't be read." };
+    if (google.ok && !env("GOOGLE_ADS_DEVELOPER_TOKEN")) google = { ok: false, detail: "GOOGLE_ADS_DEVELOPER_TOKEN isn't set, so Selestial keeps Google Ads off. Google no longer reads the value: any text turns it on." };
 
     return {
       settings,
@@ -172,7 +172,7 @@ export const run = internalAction({
       google,
       notChecked: [
         "Meta App Review (Advanced Access for each permission) and Business Verification: they show when an Owner outside Selestial's own Meta business connects.",
-        "The Google Ads developer token's access level (Basic or Standard): it shows on the first results read or keyword ideas.",
+        "The Google Ads access level of the Google Cloud project behind GOOGLE_CLIENT_ID: see the Google Ads API Overview page in Google Cloud. At Test level only test accounts answer.",
       ],
     };
   },

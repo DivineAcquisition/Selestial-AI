@@ -54,11 +54,11 @@ describe("the holiday offer, ended", () => {
     expect((await t.query(api.founding.status, {})).holiday).toBeNull();
     const intentId = await a.as.mutation(api.billing.startPlanChange, { companyId: a.companyId, plan: "operate" });
     await settle(t);
-    expect(await a.as.query(api.billing.intent, { companyId: a.companyId, intentId })).toMatchObject({ offer: "early", trialDays: null, promo: null, preview: { dueNowCents: 199_00 } });
+    expect(await a.as.query(api.billing.intent, { companyId: a.companyId, intentId })).toMatchObject({ offer: "early", trialDays: null, promo: null, preview: { dueNowCents: 249_00 } });
     await a.as.mutation(api.billing.confirmIntent, { companyId: a.companyId, intentId });
     await settle(t);
     expect(attaches()).toHaveLength(1);
-    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early" });
+    expect(attaches()[0].body).toMatchObject({ plan_id: "operate_early_249" });
     expect(attaches()[0].body).not.toHaveProperty("free_trial");
     // Paid today, so the place is claimed today, not held through a trial.
     expect((await offerOf(t, a.companyId))!.state).toBe("claimed");

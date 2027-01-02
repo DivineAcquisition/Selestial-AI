@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Settings › Integrations › Google Sheets: import business records from a spreadsheet the Owner chooses.
+ * Settings › Connected apps › Google Sheets: import business records from a spreadsheet the Owner chooses.
  *
  * Connect Google Sheets → Choose spreadsheet → Choose worksheet → Preview rows → Map fields → Confirm import.
  * The last three are the same review, duplicate checks and held import as an uploaded file (Company › Move to
@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ConfirmGoogle } from "@/components/app/integrations/confirm-google";
@@ -61,7 +62,7 @@ export function GoogleSheetsScreen() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader title="Google Sheets" lead="Import business records from a spreadsheet you choose, or send it to Company Knowledge so agents can look up its rows. Imports are one time and reviewed before anything is created; Selestial never writes to your sheet." crumbs={[{ label: "Settings", href: "/app/settings" }, { label: "Connected apps", href: "/app/settings/integrations" }, { label: "Google Sheets" }]} />
+      <PageHeader title="Google Sheets" lead="Import business records from a spreadsheet you choose, or send it to Company Knowledge so agents can look up its rows. Imports are one time and reviewed before anything is created; Selestial never writes to your sheet." crumbs={[{ label: "Settings", href: "/app/settings" }, { label: "Connected apps", href: "/app/settings/connected-apps" }, { label: "Google Sheets" }]} />
       {result === "confirm" && pending ? (
         <ConfirmGoogle token={pending} describe={googleResultWords} />
       ) : result ? (
@@ -115,7 +116,8 @@ function Connection({ status }: { status: Status }) {
     <Panel flush title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         {status.account ? (
-          <p className="text-strong">
+          <p className="flex flex-wrap items-center gap-2 text-strong">
+            <IntegrationMark id="google-sheets" size="sm" />
             <span className="font-medium">{status.account.email}</span> <span className="text-muted-foreground">· connected {new Date(status.account.connectedAt).toLocaleDateString()}</span>
           </p>
         ) : null}
@@ -125,12 +127,12 @@ function Connection({ status }: { status: Status }) {
           <div className="flex flex-wrap gap-2">
             {status.state === "not_connected" || status.state === "disconnected" ? (
               <Button variant="primary" disabled={connecting} onClick={() => connect()}>
-                Connect Google Sheets
+                <IntegrationMark id="google-sheets" size="xs" /> Connect Google Sheets
               </Button>
             ) : null}
             {status.state === "reconnect_required" ? (
               <Button variant="primary" disabled={connecting} onClick={() => connect()}>
-                Reconnect Google Sheets
+                <IntegrationMark id="google-sheets" size="xs" /> Reconnect Google Sheets
               </Button>
             ) : null}
             {status.account ? (
@@ -241,8 +243,8 @@ function SourceCard({ source, companyId, owner, onChooseAgain }: { source: Sourc
       </div>
 
       {source.problem ? (
-        <p className="flex gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-strong">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning-foreground" aria-hidden />
+        <p className="flex gap-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-xs text-strong">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-brand-300" aria-hidden />
           <span>
             {source.problem}
             {source.status === "access_removed" && owner ? (

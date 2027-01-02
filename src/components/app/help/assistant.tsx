@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Markdown } from "@/components/app/chat/markdown";
+import { WrittenMarkdown } from "@/components/app/chat/markdown";
 import { messageOf } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, ArrowUp, BookOpen, CheckCircle2, Clock, LifeBuoy, MessageCircleQuestion, RefreshCw, Sparkles, Square, ThumbsDown, ThumbsUp } from "@/components/icons";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { plainReply } from "../../../../convex/lib/chat/plain";
 import { AUDIENCE_INFO } from "../../../../convex/lib/docs/model";
 import { PRODUCT_PAGES } from "../../../../convex/lib/docs/product";
 import type { Card } from "../../../../convex/lib/support/assistantSchema";
@@ -62,7 +63,7 @@ export function AssistantAnswers({
   page?: string | null;
 }) {
   const availability = useQuery(api.supportAssistant.availability, { companyId });
-  if (availability === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (availability === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
   if (conversationId) {
     return <ConversationView key={conversationId} companyId={companyId} conversationId={conversationId} availability={availability} compact={compact} page={page} onConversation={onConversation} onOpenRequest={onOpenRequest} onHealth={onHealth} />;
   }
@@ -247,7 +248,7 @@ function Composer({ companyId, conversationId, writing, page, onSent, disabledWo
       <label htmlFor={id} className="sr-only">
         Your question
       </label>
-      <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 focus-within:border-brand-500/60 focus-within:outline-2 focus-within:outline-brand-500/30">
+      <div className="flex items-end gap-2 rounded-2xl white-box p-2 focus-within:border-brand-500/60 focus-within:outline-2 focus-within:outline-brand-500/30">
         <textarea
           id={id}
           value={text}
@@ -331,7 +332,7 @@ function ConversationView({
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [count, lastLength]);
-  if (conversation === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (conversation === undefined) return <p data-loading className="text-sm text-muted-foreground">Loading…</p>;
 
   const askDisabled = conversation.escalated ? "This conversation is with our team now" : availability.state !== "on" ? availability.words : null;
   return (
@@ -411,7 +412,7 @@ function AnswerView({ companyId, conversationId, message, compact, onTeam, onHea
         Support assistant
         <span className="font-normal">· AI answer, not a confirmed fix</span>
       </p>
-      {message.body ? <Markdown source={message.body} streaming={writing} className="text-sm" /> : writing ? <p className="text-sm text-muted-foreground">Checking…</p> : null}
+      {message.body ? <WrittenMarkdown source={plainReply(message.body, writing)} writing={writing} className="text-sm" /> : writing ? <p className="text-sm text-muted-foreground">Checking…</p> : null}
       {message.cards.length ? (
         <div className="grid gap-2">
           {message.cards.map((card, index) => (
@@ -480,7 +481,7 @@ export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth,
     const page = card.id.startsWith("docs-") ? PRODUCT_PAGES.find((row) => row.id === card.id) : undefined;
     if (page) {
       return (
-        <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex w-full items-start gap-2.5 rounded-xl white-box p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
           <BookOpen className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
           <span className="grid gap-0.5">
             <span className="text-xs font-medium text-muted-foreground">Guide · opens in a new tab</span>
@@ -491,7 +492,7 @@ export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth,
       );
     }
     return (
-      <button type="button" onClick={() => tutorials?.open(card.id, "help")} disabled={!tutorials} className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+      <button type="button" onClick={() => tutorials?.open(card.id, "help")} disabled={!tutorials} className="flex w-full items-start gap-2.5 rounded-xl white-box p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
         <BookOpen className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
         <span className="grid gap-0.5">
           <span className="text-xs font-medium text-muted-foreground">Guide</span>
@@ -518,7 +519,7 @@ export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth,
   }
   if (card.kind === "status") return <StatusCard companyId={companyId} card={card} now={now} compact={compact} onHealth={onHealth} />;
   return (
-    <section className="grid gap-2 rounded-xl border border-border bg-card p-3" aria-label={card.title}>
+    <section className="grid gap-2 rounded-xl white-box p-3" aria-label={card.title}>
       <div className="grid gap-0.5">
         <p className="text-xs font-medium text-muted-foreground">{TOPIC_WORDS[card.topic]}</p>
         <h4 className="text-sm font-semibold text-strong">{card.title}</h4>
@@ -569,7 +570,7 @@ function StatusCard({ companyId, card, now, compact, onHealth }: { companyId: Id
   const [state, setState] = useState<"idle" | "sending" | "asked">("idle");
   const [error, setError] = useState<string | null>(null);
   return (
-    <section className={cn("grid gap-2 rounded-xl border bg-card p-3", card.tone === "problem" ? "border-destructive/40" : card.tone === "attention" ? "border-warning/40" : "border-border")} aria-label={card.label}>
+    <section className={cn("grid gap-2 rounded-xl white-box p-3", card.tone === "problem" ? "border-destructive/40" : card.tone === "attention" ? "border-brand-500/35" : "")} aria-label={card.label}>
       <div className="flex items-start gap-2">
         <span className="mt-0.5 inline-flex">
           <HealthTone tone={card.tone} />

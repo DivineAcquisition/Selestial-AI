@@ -33,7 +33,7 @@ import { qualitySettings } from "./lib/quality/settings";
 import { onConcern, reviewVisit } from "./lib/quality/workflow";
 import { addEntry } from "./lib/quality/cases";
 import { DAY, MINUTE, QUALITY, SYSTEM } from "./lib/quality/words";
-import { keyFor } from "./quo";
+import { keyFor, matchWebhook } from "./quo";
 
 const { managerMutation, managerQuery, ownerMutation } = entitledBuilders({ agent: "quality" });
 
@@ -56,8 +56,8 @@ export const startQuoReading = ownerMutation({
   handler: async (ctx, args) => {
     if (![0, 7, 30].includes(args.readDays)) throw userError("Choose to read from now, or from 7 or 30 days back.");
     const quo = await quoConnectionOf(ctx, ctx.companyId);
-    if (!quo || quo.status === "disconnected") throw userError("Connect Quo first in Settings › Integrations › Quo. Quality reads calls through that same connection.");
-    if (!quo.selected.length) throw userError("Choose the Quo numbers Selestial may use in Settings › Integrations › Quo first. Quality reads calls on those numbers.");
+    if (!quo || quo.status === "disconnected") throw userError("Connect Quo first in Settings › Connected apps › Quo. Quality reads calls through that same connection.");
+    if (!quo.selected.length) throw userError("Choose the Quo numbers Selestial may use in Settings › Connected apps › Quo first. Quality reads calls on those numbers.");
     const now = Date.now();
     const existing = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", "quo")).take(5)).find((c) => c.status !== "disconnected");
     const fields = { quoConnectionId: quo._id, status: "checking" as const, numbers: numbersOf(quo), problem: undefined, failures: 0 };
@@ -67,7 +67,7 @@ export const startQuoReading = ownerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_connection.added", actor: byMember(ctx), subject: { table: "qualityConnections", id: connectionId }, data: { provider: "quo" } });
     await ctx.scheduler.runAfter(0, internal.qualityComms.check, { connectionId });
     // The shared webhook now also brings call events.
-    await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: quo._id });
+    await matchWebhook(ctx, quo._id);
     return { connectionId };
   },
 });
@@ -80,7 +80,7 @@ export const stopReading = ownerMutation({
     const connection = await owned(ctx, args.connectionId);
     if (connection.status === "disconnected") return null;
     await ctx.db.patch(connection._id, { status: "disconnected", disconnectedAt: Date.now(), problem: undefined, leaseUntil: undefined });
-    if (connection.quoConnectionId) await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: connection.quoConnectionId });
+    if (connection.quoConnectionId) await matchWebhook(ctx, connection.quoConnectionId);
     // HighLevel stays connected for the other agents; Quality is only taken off the agents allowed to read it.
     const shared = connection.highlevelConnectionId ? await ctx.db.get(connection.highlevelConnectionId) : null;
     if (shared) await ctx.db.patch(shared._id, { setup: { ...shared.setup, agents: shared.setup.agents.filter((a) => a !== "quality") } });
@@ -134,7 +134,7 @@ export const check = internalAction({
     if (!found) return null;
     const quo = await keyFor(ctx, found.quoConnectionId);
     if (!quo || quo.connection.status === "disconnected") {
-      await ctx.runMutation(internal.qualityComms.checked, { connectionId: args.connectionId, ok: false, problem: "The Quo connection isn't usable. Check it in Settings › Integrations › Quo.", expired: true });
+      await ctx.runMutation(internal.qualityComms.checked, { connectionId: args.connectionId, ok: false, problem: "The Quo connection isn't usable. Check it in Settings › Connected apps › Quo.", expired: true });
       return null;
     }
     const api = quoClient(quo.key);
@@ -199,7 +199,7 @@ export const syncBegin = internalMutation({
     if (!company || !qualitySettings(company).readPhonePlatform) return null;
     const quo = await ctx.db.get(connection.quoConnectionId);
     if (!quo || quo.status === "disconnected") {
-      await ctx.db.patch(connection._id, { status: "expired", problem: "The Quo connection was disconnected. Connect Quo again in Settings › Integrations › Quo." });
+      await ctx.db.patch(connection._id, { status: "expired", problem: "The Quo connection was disconnected. Connect Quo again in Settings › Connected apps › Quo." });
       return null;
     }
     const now = Date.now();
@@ -254,7 +254,7 @@ export const sync = internalAction({
     if (!begun) return null;
     const quo = await keyFor(ctx, begun.quoConnectionId);
     if (!quo) {
-      await ctx.runMutation(internal.qualityComms.syncFinish, { connectionId: args.connectionId, ok: false, problem: "The Quo connection's key could not be read. Check it in Settings › Integrations › Quo.", expired: true });
+      await ctx.runMutation(internal.qualityComms.syncFinish, { connectionId: args.connectionId, ok: false, problem: "The Quo connection's key could not be read. Check it in Settings › Connected apps › Quo.", expired: true });
       return null;
     }
     const api = quoClient(quo.key);

@@ -54,8 +54,9 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "drafts", label: "Proposal drafts" },
 ];
 
-function shortDay(at: number) {
-  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** The day in the company's time zone: a price held until Friday is held until the company's Friday. */
+function shortDay(at: number, timezone: string) {
+  return new Date(at).toLocaleDateString("en-US", { timeZone: timezone, month: "short", day: "numeric" });
 }
 
 const DAY = 86_400_000;
@@ -76,7 +77,7 @@ function Held({ left, total }: { left: number; total: number }) {
 }
 
 export function QuotesProposalsScreen() {
-  const { companyId } = useCompany();
+  const { companyId, timezone } = useCompany();
   const now = useNow();
   const quotes = useQuery(api.sales.quotes, { companyId });
   // Proposal drafts only, chosen before the list's limit: booking drafts are Internal Booking's.
@@ -150,14 +151,14 @@ export function QuotesProposalsScreen() {
                         >
                           <span className="flex justify-between gap-3 text-sm">
                             <span className={cn("font-semibold", left <= 2 ? "text-destructive-foreground" : "text-strong")}>{left === 0 ? "Ends today" : left === 1 ? "1 day left" : `${left} days left`}</span>
-                            <span className="text-muted-foreground">Held until {shortDay(q.expiresAt)}</span>
+                            <span className="text-muted-foreground">Held until {shortDay(q.expiresAt, timezone)}</span>
                           </span>
                           <span className="mt-2.5 block">
                             <Held left={left} total={Math.max(1, Math.round((q.expiresAt - q.createdAt) / DAY))} />
                           </span>
-                          <span className={cn("mt-4 flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors", index === 0 ? "bg-[linear-gradient(176deg,#7a4df7,#5729d2)] text-white" : "bg-brand-soft text-brand-pressed group-hover:bg-brand-500 group-hover:text-white dark:text-brand-200")}>Continue to booking</span>
+                          <span className={cn("mt-4 flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors", index === 0 ? "bg-brand-500 text-white" : "bg-brand-soft text-brand-pressed group-hover:bg-brand-500 group-hover:text-white dark:text-brand-200")}>Continue to booking</span>
                           <span className="mt-2.5 block text-center text-xs text-muted-foreground">
-                            {q.status === "sent" ? "Sent" : "Saved"} by {q.by ?? "a team member"} {shortDay(q.createdAt)}
+                            {q.status === "sent" ? "Sent" : "Saved"} by {q.by ?? "a team member"} {shortDay(q.createdAt, timezone)}
                           </span>
                         </Ticket>
                       </Link>
@@ -169,9 +170,9 @@ export function QuotesProposalsScreen() {
             <section aria-label="Every other quote" className="grid gap-3">
               <SegmentedControl label="Quote status" hideLabel value={quoteShow} options={QUOTE_SHOWS.map((entry) => ({ ...entry, label: `${entry.label} · ${entry.id === "all" ? quotes.length : quotes.filter((q) => QUOTE_GROUP[q.status] === entry.id).length}` }))} onChange={setQuoteShow} density="compact" />
               {others.length === 0 ? (
-                (quoteShow === "all" || (quoteShow === "open" && waiting.length)) ? null : <p className="rounded-[1.35rem] border border-border bg-card p-5 text-sm text-muted-foreground">{QUOTE_EMPTY[quoteShow]}</p>
+                (quoteShow === "all" || (quoteShow === "open" && waiting.length)) ? null : <p className="rounded-2xl white-box p-5 text-sm text-muted-foreground">{QUOTE_EMPTY[quoteShow]}</p>
               ) : (
-                <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+                <ul className="rounded-3xl white-box px-3 py-1 sm:px-4">
                   {others.map((q) => (
                     <li key={q._id} className="border-line-subtle not-first:border-t">
                       <Link href={workspaceHref(q.draftId, "saved-quote")} className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-1.5 rounded-xl px-1 py-3 focus-visible:outline-2 focus-visible:outline-brand-500 sm:grid-cols-[auto_minmax(0,1fr)_auto_6rem_auto] sm:px-2">
@@ -180,7 +181,7 @@ export function QuotesProposalsScreen() {
                           <span className="block truncate text-base leading-tight font-semibold text-strong group-hover:text-brand-300">{q.customer}</span>
                           <span className="block truncate text-sm text-muted-foreground">
                             {q.service}
-                            {q.cadence ? ` · ${q.cadence}` : ""} · by {q.by ?? "a team member"} {shortDay(q.createdAt)}
+                            {q.cadence ? ` · ${q.cadence}` : ""} · by {q.by ?? "a team member"} {shortDay(q.createdAt, timezone)}
                           </span>
                         </span>
                         <span className="col-start-2 justify-self-start sm:col-start-auto"><Chip tone={QUOTE_TONE[q.status] ?? "neutral"}>{QUOTE_WORDS[q.status] ?? q.status}</Chip></span>
@@ -201,7 +202,7 @@ export function QuotesProposalsScreen() {
         ) : proposals.length === 0 ? (
           <EmptyState title="No proposals yet" detail="Start one with New proposal." />
         ) : (
-          <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+          <ul className="rounded-3xl white-box px-3 py-1 sm:px-4">
             {proposals.map((p) => (
               <li key={p._id} className="border-line-subtle not-first:border-t">
                 <Link href={p.setupId ? `/app/agents/sales/setups/${p.setupId}` : p.draftId ? workspaceHref(p.draftId, "quotes") : "/app/agents/sales/quotes-proposals"} className="group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1.5 rounded-xl px-1 py-3.5 focus-visible:outline-2 focus-visible:outline-brand-500 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-2">
@@ -227,7 +228,7 @@ export function QuotesProposalsScreen() {
         ) : proposalDrafts.length === 0 ? (
           <EmptyState title="No proposal drafts in progress" detail="Booking drafts are in Internal Booking." />
         ) : (
-          <ul className="rounded-[1.5rem] border border-border bg-card px-3 py-1 shadow-(--elevation-xs) sm:px-4">
+          <ul className="rounded-3xl white-box px-3 py-1 sm:px-4">
             {proposalDrafts.map((d) => (
               <li key={d._id} className="border-line-subtle not-first:border-t">
                 <Link href={workspaceHref(d._id, "quotes")} className="group flex items-center gap-3.5 rounded-xl px-1 py-3.5 focus-visible:outline-2 focus-visible:outline-brand-500 sm:px-2">
@@ -235,7 +236,7 @@ export function QuotesProposalsScreen() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-base leading-tight font-semibold break-words text-strong">{d.customer ?? "Customer not chosen"}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {SEGMENT_WORD[d.segment] ?? d.segment} proposal · edited by {d.by ?? "a team member"} {shortDay(d.updatedAt)}
+                      {SEGMENT_WORD[d.segment] ?? d.segment} proposal · edited by {d.by ?? "a team member"} {shortDay(d.updatedAt, timezone)}
                     </span>
                   </span>
                   <span className="inline-flex min-h-10 shrink-0 items-center rounded-xl bg-brand-soft px-3.5 text-sm font-semibold text-brand-pressed transition-colors group-hover:bg-brand-500 group-hover:text-white dark:text-brand-200">Continue</span>

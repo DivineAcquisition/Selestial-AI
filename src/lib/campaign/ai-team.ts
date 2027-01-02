@@ -12,6 +12,8 @@ import type { VideoSource } from "@/lib/demo/video";
 import { agentDisplayName, BONUS_AGENTS, INCLUDED_AGENTS, listNames } from "@/lib/marketing/catalog";
 import type { PlanAgentId } from "@/lib/marketing/content";
 
+import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../convex/lib/billing/publicCatalog";
+
 /** The agents Operate includes, from the billing catalog (convex/lib/billing/catalog.ts), never a hand-kept list. */
 const INCLUDED = listNames(INCLUDED_AGENTS.map(agentDisplayName));
 const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -280,7 +282,7 @@ export const CONTROL = {
   /** Each is a control the product has (permissionCatalog.ts ceilings, sales discount band, messaging monthly limit, Retention's per-action and per-day limits). */
   points: [
     { title: "Your standards", body: "Prices, service areas, cleaner requirements and the rules for customer changes." },
-    { title: "Your approval rules", body: "Off, propose for approval, act and tell you, or act. Hiring offers always wait for you." },
+    { title: "Your approval rules", body: "Off, Ask me first, Act and notify me, or Act automatically. No hiring offer goes out that you haven’t approved." },
     { title: "Your spending limits", body: "Discount bands, a monthly messaging limit, and limits on what Retention may offer." },
     { title: "Your decisions on exceptions", body: "Anything outside your rules comes to you with the reason and what has already been done." },
   ],
@@ -326,7 +328,7 @@ export const FAQ = {
   items: [
     {
       q: "What can the agents do independently?",
-      a: "Only what you allow. Each action has its own permission: off, propose it for your approval, act and tell you, or act on its own. A new workspace starts with agents proposing, and allowing a reminder never allows a discount or a change to an assignment. Anything beyond the limits you set waits for you.",
+      a: "Only what you allow. Each action has its own permission: Off, Ask me first, Act and notify me, or Act automatically. A new workspace starts with agents asking first, and allowing a reminder never allows a discount or a change to an assignment. Anything beyond the limits you set waits for you.",
     },
     {
       q: "What information do I need to provide?",
@@ -346,7 +348,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: `The Operate plan is $349 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED}${BONUS ? ` (early users also get ${BONUS})` : ""}, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
+      a: `The Operate plan is $${PUBLIC_MONTHLY_CENTS.operate / 100} a month ($${EARLY_OFFER.monthlyCents / 100} a month for your first ${EARLY_OFFER.months} months for the first ${EARLY_OFFER.places} companies, while places last). It includes ${INCLUDED}${BONUS ? ` (early users also get ${BONUS})` : ""}, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;

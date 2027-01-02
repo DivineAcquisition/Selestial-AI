@@ -24,7 +24,7 @@ const at = (i: number, n: number, r = R) => {
   return [160 + Math.cos(angle) * r, 160 + Math.sin(angle) * r] as const;
 };
 
-const FRAME = "grid items-center gap-5 rounded-3xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) @lg/main:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] @lg/main:gap-8 @lg/main:p-6";
+const FRAME = "grid items-center gap-5 rounded-3xl white-box p-4 @lg/main:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] @lg/main:gap-8 @lg/main:p-6";
 
 export function TodayRing({ visits, timezone, day, onOpen, hint }: { visits: Visit[]; timezone: string; day: "today" | "tomorrow"; onOpen: (ref: RecordRef) => void; /** What to do about a day with nothing in it. */ hint?: React.ReactNode }) {
   const live = visits.filter((visit) => visit.state !== "cancelled");

@@ -11,6 +11,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ConversationsOnRecord } from "@/components/app/agent-collab/on-record";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -58,7 +59,7 @@ export function useProfile(cleanerId: string | null) {
 /** Readiness at a glance: the state, the exact unmet requirements, and onboarding progress. */
 export function ReadinessCard({ profile, onSection }: { profile: Profile; onSection?: (section: SectionId) => void }) {
   const r = profile.readiness;
-  const tone = r.state === "ready" ? "border-success/40 bg-success/5" : r.state === "blocked" ? "border-destructive/30 bg-destructive/5" : r.state === "onboarding" ? "border-info/30 bg-info/5" : "border-border bg-muted/30";
+  const tone = r.state === "ready" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : r.state === "blocked" ? "border-destructive/30 bg-destructive/5" : r.state === "onboarding" ? "border-info/30 bg-info/5" : "border-border bg-muted/30";
   return (
     <section className={cn("rounded-2xl border p-4 sm:p-5", tone)} aria-label="Readiness">
       <ReadinessLine state={r.state} detail={r.summary} />
@@ -282,7 +283,7 @@ function PersonnelDialog({ profile, onClose }: { profile: Profile; onClose: () =
     <Modal open onClose={onClose} title="Request a change" description="These need an authorized person. Nothing changes until it is approved, and no agent can ask for one.">
       {done ? (
         <div className="grid gap-3">
-          <p className="rounded-xl border border-success/40 bg-success/5 px-3 py-2.5 text-sm text-strong" role="status">
+          <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm text-strong" role="status">
             Requested. It waits for an authorized person; you will see the decision on this profile.
           </p>
           <div className="flex justify-end">
@@ -307,7 +308,7 @@ function PersonnelDialog({ profile, onClose }: { profile: Profile; onClose: () =
           </Field>
           <p className="text-xs text-muted-foreground">{REQUEST_KINDS[kind].help}</p>
           {impact && (impact.accepted.length > 0 || impact.offered > 0) ? (
-            <div className="rounded-xl border border-warning/50 bg-warning/5 px-3 py-2.5 text-sm">
+            <div className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5 text-sm">
               <p className="font-medium text-strong">What this would touch</p>
               <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
                 {impact.accepted.map((row) => (
@@ -355,7 +356,7 @@ export function PendingRequests({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
   const decided = rows?.filter((row) => row.status !== "pending").slice(0, 3) ?? [];
   if (!rows || (pending.length === 0 && decided.length === 0 && !result)) return null;
   return (
-    <section className="rounded-2xl border border-border bg-card" aria-label="Personnel requests">
+    <section className="rounded-2xl white-box" aria-label="Personnel requests">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h2 className="font-heading text-base tracking-tight text-strong">Requests for a decision</h2>
       </header>
@@ -380,7 +381,7 @@ export function PendingRequests({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
               </ul>
             ) : null}
             {row.evidence.some((item) => item.dispute === "open" || item.dispute === "corrected") ? (
-              <p className="rounded-lg bg-warning/8 px-2.5 py-1.5 text-xs text-strong">
+              <p className="rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
                 {row.evidence.some((item) => item.dispute === "open") ? "A record this rests on is disputed. Decide the dispute in Performance & Coaching before approving." : "A record this rests on was corrected. It can be declined, or asked for again without that record."}
               </p>
             ) : null}
@@ -429,7 +430,7 @@ export function PendingRequests({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
 
 function Card({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
+    <section className={cn("min-w-0 rounded-2xl white-box", className)}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
         <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2>
         {action}
@@ -459,9 +460,9 @@ export function AttentionList({ profile, onSection }: { profile: Profile; onSect
   return (
     <ul className="grid gap-2">
       {profile.attention.map((item) => (
-        <li key={item.id} className={cn("rounded-xl border px-3 py-2.5", item.severity === "urgent" ? "border-destructive/30 bg-destructive/5" : item.severity === "decide" ? "border-warning/50 bg-warning/5" : "border-border bg-muted/30")}>
+        <li key={item.id} className={cn("rounded-xl border px-3 py-2.5", item.severity === "urgent" ? "border-destructive/30 bg-destructive/5" : item.severity === "decide" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : "border-border bg-muted/30")}>
           <p className="flex items-center gap-2 text-sm font-medium text-strong">
-            <TriangleAlert className="size-4 shrink-0 text-warning-foreground" aria-hidden />
+            <TriangleAlert className="size-4 shrink-0 text-brand-300" aria-hidden />
             {item.title}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{item.detail}</p>
@@ -782,9 +783,9 @@ export function OnboardingSection({ profile }: { profile: Profile }) {
           </Card>
         );
       })}
-      {profile.requirements.length === 0 ? <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">No onboarding requirements are assigned to them. Nothing holds up their work except their engagement status and availability.</p> : null}
+      {profile.requirements.length === 0 ? <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">No onboarding requirements are assigned to them. Nothing holds up their work except their engagement status and availability.</p> : null}
       {profile.viewer.manager && profile.notAssigned.length > 0 && profile.status !== "ended" ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-4 sm:p-5">
+        <div className="rounded-3xl white-box p-4 sm:p-5">
           <p className="text-sm font-medium text-strong">Not part of their onboarding yet</p>
           <p className="mt-0.5 text-xs text-muted-foreground">These are in your template but were not given to {profile.name}. They hold up nothing until added.</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -859,7 +860,7 @@ export function PaySection({ profile }: { profile: Profile }) {
   const now = useNow();
   const pay = useStableQuery(api.cleanerPay.summary, profile.viewer.owner && now ? { companyId, cleanerId: profile.cleanerId, asOf: now } : "skip");
   if (!profile.viewer.owner) {
-    return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">Pay is shown to the Owner only.</p>;
+    return <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">Pay is shown to the Owner only.</p>;
   }
   if (!pay) return <Skeleton className="h-48 rounded-2xl" />;
   return (
@@ -876,7 +877,7 @@ export function PaySection({ profile }: { profile: Profile }) {
           <p className="text-sm text-muted-foreground">No pay arrangement. Dispatch leaves them out of offers until there is one.</p>
         )}
         {pay.pending.map((row) => (
-          <p key={row.requestId} className="mt-2 rounded-lg bg-warning/8 px-2.5 py-1.5 text-xs text-strong">
+          <p key={row.requestId} className="mt-2 rounded-lg bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
             Waiting for your decision: {row.words}
             {row.effectiveAt ? ` from ${dayName(row.effectiveAt, timezone)}` : ""}.
           </p>
@@ -910,7 +911,7 @@ export function PaySection({ profile }: { profile: Profile }) {
           {plural(pay.stated.completedJobs, "completed job")} in the last 90 days, stated at {money(pay.stated.completedCents)} in total; {money(pay.finance.approvedCents)} approved in Team Pay.
         </p>
         {pay.adjustmentsPending.length > 0 ? (
-          <div className="mt-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5">
+          <div className="mt-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2.5">
             <p className="text-sm font-medium text-strong">Adjustments waiting for your approval</p>
             <ul className="mt-1 grid gap-1 text-xs text-muted-foreground">
               {pay.adjustmentsPending.map((row) => (
@@ -982,10 +983,10 @@ export function ActivitySection({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
   const rows = useQuery(api.cleanerProfile.activity, { companyId, cleanerId });
   const [more, setMore] = useState(false);
   if (!rows) return <Skeleton className="h-64 rounded-2xl" />;
-  if (rows.length === 0) return <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">Nothing has happened on this record yet.</p>;
+  if (rows.length === 0) return <p className="rounded-2xl white-box px-5 py-10 text-center text-sm text-muted-foreground">Nothing has happened on this record yet.</p>;
   const shown = more ? rows : rows.slice(0, 25);
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Activity">
+    <section className="rounded-3xl white-box p-4 sm:p-5" aria-label="Activity">
       <ol className="relative grid gap-0">
         {shown.map((row, index) => (
           <li key={row.id} className="relative flex gap-3 pb-4 last:pb-0">
@@ -1041,7 +1042,12 @@ function sectionOf(section: SectionId, profile: Profile) {
     case "pay":
       return <PaySection profile={profile} />;
     case "activity":
-      return <ActivitySection cleanerId={profile.cleanerId} />;
+      return (
+        <div className="grid gap-4">
+          <ConversationsOnRecord table="cleaners" id={profile.cleanerId} />
+          <ActivitySection cleanerId={profile.cleanerId} />
+        </div>
+      );
     default:
       return <DetailsCards profile={profile} />;
   }

@@ -81,9 +81,9 @@ async function underCap(ctx: MutationCtx, companyId: Id<"companies">, now: numbe
 
 /** Whether keyword ideas can be asked for, and through which ad account, or why not. */
 async function keywordAccess(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">) {
-  if (adsDeveloperToken() === null) return { ok: false as const, why: "Google Ads isn't available on this deployment." };
+  if (adsDeveloperToken(companyId) === null) return { ok: false as const, why: "Google Ads isn't available on this deployment." };
   const connection = await activeConnection(ctx, companyId, "ads");
-  if (!connection || connection.status !== "connected" || !connection.grantedScopes.includes(ADS_SCOPE)) return { ok: false as const, why: "Connect Google Ads under Settings › Integrations to ask for keyword ideas." };
+  if (!connection || connection.status !== "connected" || !connection.grantedScopes.includes(ADS_SCOPE)) return { ok: false as const, why: "Connect Google Ads under Settings › Connected apps to ask for keyword ideas." };
   const account = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "ads_account")).take(20)).find((r) => r.access === "verified");
   if (!account) return { ok: false as const, why: "Confirm an ad account in Google Ads' settings to ask for keyword ideas." };
   return { ok: true as const, connection, account };
@@ -184,7 +184,7 @@ export const gatherReviews = managerMutation({
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
       .take(500);
-    if (!rows.length) throw userError("No Google reviews have been read yet. Connect Google Business Profile under Settings › Integrations; its reviews are read from there.");
+    if (!rows.length) throw userError("No Google reviews have been read yet. Connect Google Business Profile under Settings › Connected apps; its reviews are read from there.");
     const now = Date.now();
     const average = rows.reduce((sum, r) => sum + r.stars, 0) / rows.length;
     const recent = rows.filter((r) => r.createdAt >= now - 90 * DAY).length;

@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchJob, dispatchPlace, NOW, refusal, start, type T, withoutEmailAddress } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_ALLOWED } from "./lib/errors";
@@ -62,6 +62,8 @@ describe("the reminder schedule", () => {
     expect(stageDue(invoice, due + 30 * DAY)).toBe("overdue_14");
     // Issued with two days to pay: it was just sent, so no "3 days before" note.
     expect(stageDue({ ...invoice, issuedAt: due - 2 * DAY }, due - 1 * DAY)).toBeNull();
+    // The same for a balance asked for with two days to pay, however long ago the invoice itself went out.
+    expect(stageDue({ ...invoice, issuedAt: NOW - 30 * DAY, depositCents: 300, balanceRequestedAt: due - 2 * DAY }, due - 1 * DAY)).toBeNull();
     // Paid, or nothing asked for: nothing to remind about.
     expect(stageDue({ ...invoice, totals: { ...invoice.totals, balanceCents: 0 } }, due + 8 * DAY)).toBeNull();
   });
@@ -92,6 +94,54 @@ describe("Selestial prepares, the Owner approves", () => {
     expect((await sweep(s.t)).setAside).toBe(1);
   });
 
+  it("gives the balance reminders of its own after the deposit had all of them", async () => {
+    const s = await setup();
+    await readyToEmail(s);
+    // An invoice that began with a deposit. It is asked for, and every reminder about it goes out.
+    await s.t.run(async (ctx) => ctx.db.patch(s.invoiceId, { depositCents: 6000 }));
+    vi.setSystemTime(NOW + 22 * DAY);
+    expect((await sweep(s.t)).prepared).toBe(1);
+    const [deposit] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(deposit).toMatchObject({ stage: "overdue_14", requestedCents: 6000 });
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: deposit.id, bindsTo: deposit.bindsTo! })).toMatchObject({ ok: true });
+    expect((await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId })).scheduleDone).toBe(true);
+
+    // The deposit comes in, the visit is done and the rest is asked for, due in a week.
+    await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId: s.invoiceId, amountCents: 6000, method: "check", receivedOn: "2027-03-20", reference: null, note: null, confirmedReceived: true, clientKey: "client-key-deposit-01" });
+    await s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId: s.invoiceId, dueDate: null });
+    expect((await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId })).scheduleDone).toBe(false);
+
+    const stages: string[] = [];
+    for (const days of [27, 31, 37, 44]) {
+      vi.setSystemTime(NOW + days * DAY);
+      expect((await sweep(s.t)).prepared).toBe(1);
+      expect((await sweep(s.t)).prepared).toBe(0);
+      const { waiting } = await s.as.query(api.financeMessages.queue, { companyId: s.companyId });
+      expect(waiting).toHaveLength(1);
+      expect(waiting[0].requestedCents).toBe(18000);
+      stages.push(waiting[0].stage);
+    }
+    expect(stages).toEqual(["before_due", "overdue_1", "overdue_7", "overdue_14"]);
+    // The last one is still waiting, so the Owner isn't told every reminder went out.
+    const overview = await s.as.query(api.finance.overview, { companyId: s.companyId, period: "this_month" });
+    expect(overview.findings.map((finding: { id: string }) => finding.id)).not.toContain("exhausted");
+  });
+
+  it("sets a waiting reminder about the deposit aside once the balance is asked for", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => ctx.db.patch(s.invoiceId, { depositCents: 6000 }));
+    vi.setSystemTime(NOW + 15 * DAY);
+    await sweep(s.t);
+    const [waiting] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(waiting.stage).toBe("overdue_7");
+    await s.as.mutation(api.finance.requestBalance, { companyId: s.companyId, invoiceId: s.invoiceId, dueDate: null });
+    expect((await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting).toHaveLength(0);
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: waiting.id, bindsTo: waiting.bindsTo! })).toMatchObject({ ok: false, words: "Not sent: The invoice has a new due date." });
+    // The balance's own week-late reminder still comes.
+    vi.setSystemTime(NOW + 31 * DAY);
+    expect((await sweep(s.t)).prepared).toBe(1);
+  });
+
   it("prepares nothing when the Owner switched reminders off, and only the Owner can see or approve", async () => {
     const s = await setup();
     await s.as.mutation(api.financeMessages.saveReminders, { companyId: s.companyId, remindersOn: false, replyTo: null });
@@ -119,7 +169,10 @@ describe("Selestial prepares, the Owner approves", () => {
     expect(mockEmails[0].text).not.toContain("{link}");
     // Sent from the company's own Selestial business address (lib/email/managed.ts), in the company's own frame.
     expect(mockEmails[0].from).toMatch(/^"Alpha Cleaning · Team" <alpha-cleaning-team-[a-z0-9]{4}@mail\.selestial\.test>$/);
-    expect(mockEmails[0].html).toContain("Alpha Cleaning · sent via Selestial");
+    // A customer's email carries the small attribution, once, and never as the button's own words.
+    expect(mockEmails[0].html!.match(/Powered by Selestial/g)).toHaveLength(1);
+    expect(mockEmails[0].text.match(/Powered by Selestial/g)).toHaveLength(1);
+    expect(mockEmails[0].html).not.toContain("sent via Selestial");
     expect(mockEmails[0].html).toContain("You&#39;re getting this because you&#39;re a customer of Alpha Cleaning.");
     expect(mockEmails[0].html).toMatch(/<a href="https:\/\/link\.selestial\.test\/c\/pay\//);
     const history = await s.as.query(api.financeMessages.forInvoice, { companyId: s.companyId, invoiceId: s.invoiceId });
@@ -133,6 +186,7 @@ describe("Selestial prepares, the Owner approves", () => {
 
   it("says plainly why a message can't go, before and after approving, and never sends without permission", async () => {
     const s = await setup();
+    await withoutEmailAddress(s.t, s.companyId);
     const { draftId } = await s.as.mutation(api.financeMessages.prepare, { companyId: s.companyId, invoiceId: s.invoiceId, kind: "reminder" });
     let item = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting[0];
     expect(item.canSend).toMatchObject({ ok: false, code: "sender_not_ready" });
@@ -170,6 +224,22 @@ describe("Selestial prepares, the Owner approves", () => {
     expect((await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId, bindsTo: again.bindsTo! })).ok).toBe(true);
     await settle(s.t);
     expect(mockEmails[0].text).toContain("$140.00");
+  });
+
+  it("doesn't send a reminder that waited for the morning once part of it was paid: the amount in it is no longer owed", async () => {
+    const s = await setup();
+    await readyToEmail(s);
+    // 6 AM in Chicago: approved now, it goes when quiet hours end.
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, quietHours: { start: "21:00", end: "08:00", appliesToOperational: true } });
+    await s.as.mutation(api.financeMessages.prepare, { companyId: s.companyId, invoiceId: s.invoiceId, kind: "reminder" });
+    const [draft] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).waiting;
+    expect(draft.body).toContain("$240.00");
+    expect(await s.as.mutation(api.financeMessages.approve, { companyId: s.companyId, draftId: draft.id, bindsTo: draft.bindsTo! })).toMatchObject({ ok: true, words: expect.stringContaining("Scheduled") });
+    await s.as.mutation(api.finance.recordPayment, { companyId: s.companyId, invoiceId: s.invoiceId, amountCents: 10000, method: "check", receivedOn: "2027-03-01", reference: null, note: null, confirmedReceived: true, clientKey: "client-key-part-0001" });
+    await settle(s.t);
+    expect(mockEmails.filter((mail) => mail.to === "dana@example.com")).toEqual([]);
+    const [sent] = (await s.as.query(api.financeMessages.queue, { companyId: s.companyId })).recent;
+    expect(sent.delivery).toMatchObject({ state: "needs_attention", words: "Not sent", detail: expect.stringContaining("What's owed changed") });
   });
 
   it("Send all sends each one that is still true and reports the others, and a voided invoice stops a scheduled message", async () => {

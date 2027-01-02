@@ -36,7 +36,7 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const OPEN_RUNS: readonly RunStatus[] = ["active", "held", "needs_person"];
 
 /** What an active run is in the middle of. */
-export const DOING = ["waiting", "writing", "approval", "question", "sending", "paused_agent"] as const;
+export const DOING = ["waiting", "writing", "approval", "question", "sending", "paused_agent", "agent"] as const;
 
 export const runStateValidator = v.object({
   at: v.union(v.string(), v.null()),
@@ -63,10 +63,15 @@ export const pendingValidator = v.object({
   /** The amount and words an approval was asked for. Approved, they must still be true and go exactly as shown. */
   amountCents: v.optional(v.number()),
   words: v.optional(v.object({ subject: v.optional(v.string()), body: v.string(), channel: v.optional(v.union(v.literal("email"), v.literal("sms"))), byAi: v.optional(v.boolean()), note: v.optional(v.string()) })),
+  /** The record's own details those words state (the visit's day and time, the quote's date), by field. They must still be true when it goes. */
+  states: v.optional(v.array(v.string())),
   approvalId: v.optional(v.id("approvals")),
   approvedBy: v.optional(v.id("members")),
   messageId: v.optional(v.id("messages")),
   executionId: v.optional(v.id("aiExecutions")),
+  /** The agent's run this step waits for (agentStep.ts), and whether the step started it or joined work already under way. */
+  agentRunId: v.optional(v.id("agentRuns")),
+  agentOwn: v.optional(v.boolean()),
   at: v.number(),
 });
 

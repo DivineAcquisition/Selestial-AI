@@ -14,7 +14,7 @@ import type { MemberAccess } from "../builders";
 import { createWorker } from "../cleaners/enroll";
 import { cleanerCommitments } from "../cleaners/schedule";
 import { refreshClient } from "../clients/directory";
-import { addSuppression } from "../compliance/permissions";
+import { addSuppression, customerNumberChanged } from "../compliance/permissions";
 import { type Actor } from "../events";
 import { quote } from "../services/engine";
 import { visitScope } from "../services/operations";
@@ -25,7 +25,7 @@ import type { Schedule } from "../services/spec";
 import { optionalEmail, optionalText, text } from "../text";
 import { cleanAddress } from "../../properties";
 import { addressComplete, addressKey, customerNameOf, firstEmail, firstPhone, isOptOut, nameKey, type Category } from "./rules";
-import { phoneKeyOf } from "../compliance/recipients";
+import { normalAddress, phoneKeyOf } from "../compliance/recipients";
 
 export type WriteCtx = MutationCtx & MemberAccess;
 export type Outcome = { outcome: "created" | "updated" | "linked" | "skipped" | "failed"; table?: string; id?: string; reason?: string };
@@ -137,10 +137,15 @@ async function ownProperty(ctx: WriteCtx, id: string | undefined): Promise<Doc<"
   return property && property.companyId === ctx.companyId ? (property as Doc<"properties">) : null;
 }
 
-/** The choice that applies to a row: the owner's, or the default for a row that needs none. Null: it waits for the owner. */
+/** Joined by the check to the record it repeats, with no choice of the owner's to the contrary. */
+const grouped = (row: Doc<"migrationRows">) => !row.decision && row.state === "duplicate" && row.auto?.choice === "group";
+
+/** The choice that applies to a row: the owner's, what the check settled, or the default for a row that needs none. Null: it waits for the owner. */
 export function choiceFor(row: Doc<"migrationRows">): string | null {
   if (row.decision) return row.decision.choice === "review" ? null : row.decision.choice;
   if (row.state === "ready") return "create";
+  // A certain duplicate: written onto the record it repeats (writeCustomer and writeProperty find it), kept, or left out.
+  if (row.state === "duplicate" && row.auto) return row.auto.choice === "group" ? "create" : row.auto.choice;
   // Imported before: kept as it is unless the owner chooses to update fields.
   if (row.state === "update") return "keep_existing";
   if (row.state === "skip") return "skip";
@@ -150,27 +155,29 @@ export function choiceFor(row: Doc<"migrationRows">): string | null {
 /** The existing record a "keep" or "update" applies to: the owner's pick, or the only match. */
 function target(row: Doc<"migrationRows">, table: string): string | undefined {
   if (row.decision?.targetId) return row.decision.targetId;
+  if (!row.decision && row.auto?.targetId) return row.auto.targetId;
   const matches = row.matches.filter((m) => m.table === table);
   return matches.length === 1 ? matches[0].id : undefined;
 }
 
 async function customerOfParent(ctx: WriteCtx, row: Doc<"migrationRows">): Promise<Doc<"customers">> {
-  if (row.parent?.customerId) return (await ownCustomer(ctx, row.parent.customerId)) ?? failRow("Its customer is no longer in Selestial.");
+  if (row.parent?.customerId) return (await ownCustomer(ctx, row.parent.customerId)) ?? failRow("Its client is no longer in Selestial.");
   if (row.parent?.rowId) {
     const parent = await ctx.db.get(row.parent.rowId);
-    if (!parent || parent.migrationId !== row.migrationId) failRow("Its customer row is gone.");
+    if (!parent || parent.migrationId !== row.migrationId) failRow("Its client row is gone.");
     const result = parent!.result;
-    if (!result || result.outcome === "failed" || result.outcome === "skipped") failRow(`Its customer, ${customerNameOf(effective(parent!))}, wasn't imported${result?.reason ? `: ${result.reason}` : ""}.`);
-    const id = result!.table === "customers" ? result!.id : undefined;
-    return (await ownCustomer(ctx, id)) ?? failRow("Its customer wasn't imported.");
+    if (!result || result.outcome === "failed" || result.outcome === "skipped") failRow(`Its client, ${customerNameOf(effective(parent!))}, wasn't imported${result?.reason ? `: ${result.reason}` : ""}.`);
+    // A row that became another address of an account stands for that account.
+    const id = result!.table === "customers" ? result!.id : result!.table === "properties" ? (await ownProperty(ctx, result!.id))?.customerId : undefined;
+    return (await ownCustomer(ctx, id)) ?? failRow("Its client wasn't imported.");
   }
-  return failRow("It isn't linked to a customer yet.");
+  return failRow("It isn't linked to a client yet.");
 }
 
 async function propertyOfParent(ctx: WriteCtx, row: Doc<"migrationRows">, customer: Doc<"customers">): Promise<Doc<"properties">> {
   if (row.parent?.propertyId) {
     const property = await ownProperty(ctx, row.parent.propertyId);
-    if (!property || property.customerId !== customer._id) failRow("Its property is no longer this customer's.");
+    if (!property || property.customerId !== customer._id) failRow("Its property is no longer this client's.");
     return property!;
   }
   if (row.parent?.propertyRowId) {
@@ -193,10 +200,10 @@ async function propertyOfParent(ctx: WriteCtx, row: Doc<"migrationRows">, custom
  */
 async function keepOptOuts(ctx: WriteCtx, values: Record<string, string>, migration: Doc<"migrations">, actor: Actor, email?: string, phone?: string) {
   const where = migration.source === "spreadsheet" || !migration.source ? "imported file" : `${migration.source.replace("_", " ")} export`;
-  const digits = (phone ?? "").replace(/\D/g, "");
-  const e164 = digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits.startsWith("1") ? `+${digits}` : null;
   const stop = async (channel: "email" | "sms", scope: "all" | "marketing", word: string) => {
-    const address = channel === "email" ? email?.toLowerCase() : e164;
+    // The address a message would go to, read the same way as when one is sent. Read another way, a number written with an
+    // extension lost its opt-out while Selestial could still text it.
+    const address = normalAddress(channel, channel === "email" ? email : phone);
     if (!address) return;
     await addSuppression(ctx, { companyId: ctx.companyId, channel, address, scope, reason: "manual", note: `Opted out in the ${where} ("${word.slice(0, 40)}").`, at: Date.now(), actor });
   };
@@ -228,10 +235,13 @@ async function keepRowOptOuts(ctx: WriteCtx, values: Record<string, string>, mig
 async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string, actor: Actor): Promise<Outcome> {
   const values = effective(row);
   const category = row.category?.value;
-  // Another site of a commercial account the owner grouped: a property of that account.
+  // Another site of a commercial account, or the same customer given twice: at most another property of that customer.
   if (row.parent?.rowId && choice === "create") {
     const account = await customerOfParent(ctx, row);
-    if (!addressComplete(values)) failRow("The address is incomplete, so it can't be added as a property.");
+    if (!addressComplete(values) && !grouped(row)) failRow("The address is incomplete, so it can't be added as a property.");
+    // This row can be the only one that says they opted out. An address that can't be read has nothing to keep.
+    await keepOptOuts(ctx, values, migration, actor, firstEmail(values.email), firstPhone(values.phone));
+    if (!addressComplete(values)) return { outcome: "linked", table: "customers", id: account._id, reason: `The same client as another row of your file: ${account.name}.` };
     const address = addressOf(values);
     const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", account._id)).take(100)).find((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
     if (known) return { outcome: "linked", table: "properties", id: known._id, reason: `Already an address of ${account.name}` };
@@ -241,12 +251,12 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
   }
   if (choice === "keep_existing") {
     const existing = await ownCustomer(ctx, target(row, "customers"));
-    if (!existing) failRow("Choose which existing customer this is.");
+    if (!existing) failRow("Choose which existing client this is.");
     await keepRowOptOuts(ctx, values, migration, actor);
-    return { outcome: "linked", table: "customers", id: existing!._id, reason: "Kept the existing customer as it is." };
+    return { outcome: "linked", table: "customers", id: existing!._id, reason: "Kept the existing client as it is." };
   }
   if (choice === "update_fields") {
-    const existing = (await ownCustomer(ctx, target(row, "customers"))) ?? failRow("Choose which existing customer to update.");
+    const existing = (await ownCustomer(ctx, target(row, "customers"))) ?? failRow("Choose which existing client to update.");
     const fields = row.decision?.fields ?? [];
     if (!fields.length) failRow("Choose which fields to update.");
     // Every check runs before the first write, so a row that fails leaves the client as it was and a retry adds
@@ -264,6 +274,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     if (fields.includes("category") && category) patch.kind = kinds(category).customer;
     const now = Date.now();
     await ctx.db.patch(existing._id, { ...patch, revision: (existing.revision ?? 0) + 1, updatedAt: now });
+    if (fields.includes("phone")) await customerNumberChanged(ctx, { companyId: ctx.companyId, customerId: existing._id, before: existing.phone, after: phone, actor });
     if (address) {
       const list = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", existing._id)).take(100);
       if (!list.some((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values))) {
@@ -315,6 +326,25 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
 
 // ── Properties ───────────────────────────────────────────────────────────────────────────────────────
 
+async function addSiteContact(ctx: WriteCtx, customerId: Id<"customers">, propertyId: Id<"properties">, contact: { name: string; email?: string; phone?: string }) {
+  const now = Date.now();
+  const contactId = await ctx.db.insert("clientContacts", { companyId: ctx.companyId, customerId, ...contact, roles: ["site"], propertyIds: [propertyId], status: "active", createdAt: now, updatedAt: now });
+  await ctx.db.patch(propertyId, { siteContactId: contactId });
+}
+
+/** Whether this migration created the property, with its customer or from an earlier row, and nobody has edited it since. */
+async function madeHere(ctx: WriteCtx, row: Doc<"migrationRows">, property: Doc<"properties">): Promise<boolean> {
+  if ((property.revision ?? 1) > 1) return false;
+  const customerRow = row.parent?.rowId ? await ctx.db.get(row.parent.rowId) : null;
+  if (customerRow?.result?.outcome === "created") return true;
+  for (const match of row.matches) {
+    const id = match.table === "row" ? ctx.db.normalizeId("migrationRows", match.id) : null;
+    const earlier = id ? await ctx.db.get(id) : null;
+    if (earlier?.migrationId === row.migrationId && earlier.result?.outcome === "created" && earlier.result.id === property._id) return true;
+  }
+  return false;
+}
+
 async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: string): Promise<Outcome> {
   const values = effective(row);
   if (choice === "keep_existing") {
@@ -338,24 +368,41 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
   // P4-024: a mistyped email failed the row after its property was created, untracked by the migration).
   const contact = values.siteContactName ? { name: values.siteContactName.slice(0, 160), email: optionalEmail(firstEmail(values.siteContactEmail)), phone: optionalText(firstPhone(values.siteContactPhone), "Phone", 40) } : null;
   const now = Date.now();
+  const given = {
+    ...(values.label ? { label: values.label.slice(0, 120) } : {}),
+    ...(values.accessNotes ? { accessInstructions: values.accessNotes.slice(0, 2000) } : {}),
+    ...(values.crewNotes ? { crewNotes: values.crewNotes.slice(0, 2000) } : {}),
+    ...(Object.keys(details).length ? { details } : {}),
+  };
+  // The same customer's address again, often from the customer file, which has no door codes or rooms. Only what is still
+  // empty is added, and only to a property this import made: one already in Selestial stays as it is.
+  if (grouped(row)) {
+    const known = (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id)).take(100)).find((p) => p.status === "active" && addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values));
+    if (known) {
+      if (!(await madeHere(ctx, row, known))) return { outcome: "linked", table: "properties", id: known._id, reason: "Kept the existing property." };
+      await ctx.db.patch(known._id, {
+        ...(known.label ? {} : given.label ? { label: given.label } : {}),
+        ...(known.accessInstructions ? {} : given.accessInstructions ? { accessInstructions: given.accessInstructions } : {}),
+        ...(known.crewNotes ? {} : given.crewNotes ? { crewNotes: given.crewNotes } : {}),
+        ...(given.details ? { details: { ...given.details, ...known.details } } : {}),
+      });
+      if (contact && !known.siteContactId) await addSiteContact(ctx, customer._id, known._id, contact);
+      await refreshClient(ctx, customer._id);
+      return { outcome: "linked", table: "properties", id: known._id, reason: `The same address as another row of your files, added once to ${customer.name}.` };
+    }
+  }
   const id = await ctx.db.insert("properties", {
     companyId: ctx.companyId,
     customerId: customer._id,
     address,
     kind,
-    ...(values.label ? { label: values.label.slice(0, 120) } : {}),
-    ...(values.accessNotes ? { accessInstructions: values.accessNotes.slice(0, 2000) } : {}),
-    ...(values.crewNotes ? { crewNotes: values.crewNotes.slice(0, 2000) } : {}),
-    ...(Object.keys(details).length ? { details } : {}),
+    ...given,
     status: "active",
     revision: 1,
     createdAt: now,
     updatedAt: now,
   });
-  if (contact) {
-    const contactId = await ctx.db.insert("clientContacts", { companyId: ctx.companyId, customerId: customer._id, name: contact.name, email: contact.email, phone: contact.phone, roles: ["site"], propertyIds: [id], status: "active", createdAt: now, updatedAt: now });
-    await ctx.db.patch(id, { siteContactId: contactId });
-  }
+  if (contact) await addSiteContact(ctx, customer._id, id, contact);
   await refreshClient(ctx, customer._id);
   return { outcome: "created", table: "properties", id };
 }
@@ -630,9 +677,18 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
   if (row.result) return null;
   const choice = choiceFor(row);
   if (choice === null || row.state === "error" || row.state === "held") return null;
-  if (choice === "skip") return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : (row.notes[0] ?? "Skipped.") };
-  // Imported before under the same key: what it became, whatever kind of record that was. A person's own choice wins.
-  const prior = choice === "create" || (choice === "keep_existing" && !row.decision) ? await linked(ctx, migration, row) : null;
+  if (choice === "skip") {
+    // Left out as a record, not as a request: the same person often has a second row or is already a client, and this row
+    // can be the only one that says they opted out. An address that can't be read has nothing to keep.
+    if (row.kind === "customers") {
+      const values = effective(row);
+      await keepOptOuts(ctx, values, migration, actor, firstEmail(values.email), firstPhone(values.phone));
+    }
+    return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : row.auto ? `A duplicate, left out. ${row.matches[0]?.why ?? ""}`.trim() : (row.notes[0] ?? "Skipped.") };
+  }
+  // Imported before under the same key: what it became, whatever kind of record that was. A person's own choice wins, and
+  // a repeated address is found by writeProperty, which also keeps the details only this row gives.
+  const prior = (choice === "create" && !(grouped(row) && row.kind === "properties")) || (choice === "keep_existing" && !row.decision) ? await linked(ctx, migration, row) : null;
   try {
     // Inside the try: a linked row whose phone fails its check fails that row only, never the whole batch.
     if (prior) {

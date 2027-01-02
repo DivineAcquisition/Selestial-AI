@@ -9,6 +9,7 @@ import { SiteNav } from "@/components/marketing/site-nav";
 import { WatchDemo } from "@/components/marketing/watch-demo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Button, type ButtonSize } from "@/components/ui/button";
+import { includesLine, type Sale } from "@/lib/marketing/catalog";
 import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA, SECONDARY_CTA, TRIAL_SIGNUP_PATH } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
@@ -73,7 +74,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
       { href: "/using-selestial", label: "Using Selestial" },
       { href: "/walkthroughs", label: "Walkthroughs" },
       { href: "/developers", label: "Developers" },
-      { href: "/changelog", label: "What’s new" },
+      { href: "/updates", label: "What’s new" },
       { href: "/using-selestial/get-help", label: "Help" },
       { href: "mailto:support@selestial.io", label: "Contact" },
       { href: "/sign-in", label: "Sign in" },
@@ -128,7 +129,7 @@ function FooterLink({ href, label, film }: { href: string; label: string; film?:
  * The site footer. `entity` is shown only when the operator's details are verified in the trust
  * records (src/lib/trust/public.ts); otherwise only the product name appears.
  */
-export function SiteFooter({ entity }: { entity?: { name: string; address: string | null } | null }) {
+export function SiteFooter({ entity, sale }: { entity?: { name: string; address: string | null } | null; sale?: Sale }) {
   return (
     <footer className={footerSky}>
       <AgentLines />
@@ -137,7 +138,7 @@ export function SiteFooter({ entity }: { entity?: { name: string; address: strin
           <div className="col-span-2 sm:col-span-3 lg:col-span-1">
             <Logo />
             <p className="mt-3 text-sm text-strong">{FOOTER.tagline}</p>
-            <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.availability}</p>
+            <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{includesLine(sale)}</p>
             <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
             <EarlyAccessLink position="footer" size="lg" className="mt-5">
               {PRIMARY_CTA.short}

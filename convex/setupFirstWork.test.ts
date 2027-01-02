@@ -31,6 +31,21 @@ describe("your first work", () => {
     expect(work.next).toEqual({ words: work.blockers[0].next, href: work.blockers[0].href });
   });
 
+  it("says a thing two agents are both missing once", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    // With a service published and a role open, a way to send is the first thing Sales and Recruiter each miss.
+    await as.mutation(api.setup.prepareService, { companyId, templateId: "res-standard" });
+    await t.run(async (ctx) => {
+      for (const service of await ctx.db.query("services").collect()) await ctx.db.patch(service._id, { status: "active" });
+      await ctx.db.patch(companyId, { plan: "operate" });
+      const createdBy = (await ctx.db.query("members").collect())[0]._id;
+      await ctx.db.insert("hiringNeeds", { companyId, title: "Home cleaner", titleAliases: [], responsibilities: "", serviceTypes: [], location: "", coverageAreas: [], requiredAvailability: "", requiredSkills: [], questions: [], criteria: [], createdBy, status: "open", openings: 1, engagement: "employee", createdAt: NOW });
+    });
+    const words = (await as.query(api.setup.firstWork, { companyId }))!.blockers.map((gap) => gap.words);
+    expect(words.filter((line) => line.startsWith("No texting number or sending email address"))).toHaveLength(1);
+    expect(new Set(words).size).toBe(words.length);
+  });
+
   it("lists what setup prepared, and a decision waiting comes first in the next step", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     await as.mutation(api.setup.prepareService, { companyId, templateId: "res-standard" });

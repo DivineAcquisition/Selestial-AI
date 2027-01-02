@@ -14,7 +14,7 @@ export function RecordingPanel() {
         <h3 className="mb-1 font-semibold text-strong">Preset</h3>
         <div className="grid grid-cols-2 gap-1.5">
           {PRESET_ORDER.map((key) => (
-            <button key={key} type="button" onClick={() => update(applyPreset(key))} aria-pressed={settings.preset === key} title={PRESETS[key].description} className={cn("rounded-lg border p-2 text-left hover:border-brand-500/50", settings.preset === key ? "border-brand-500 bg-brand-50 dark:bg-brand-900/30" : "border-border")}>
+            <button key={key} type="button" onClick={() => update(applyPreset(key))} aria-pressed={settings.preset === key} title={PRESETS[key].description} className={cn("rounded-lg border p-2 text-left hover:border-brand-500/50", settings.preset === key ? "border-brand-500 bg-brand-950 dark:bg-brand-900/30" : "border-border")}>
               <span className="block font-medium text-strong">{PRESETS[key].label}</span>
               <span className="mt-0.5 block text-2xs text-muted-foreground">{PRESETS[key].description}</span>
             </button>

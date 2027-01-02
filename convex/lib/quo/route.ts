@@ -3,16 +3,19 @@
  *
  * Routing is deterministic and sticky:
  *  1. A conversation that already exists keeps its provider and number. Only an authorized person changes it.
- *  2. A new conversation uses the company's Quo connection when the Owner chose it for new conversations and
- *     a number is selected; otherwise the company's own Selestial number (Telnyx).
+ *  2. A new conversation uses the connection the Owner chose for new conversations (Quo or HighLevel); otherwise the
+ *     company's own Selestial number (Telnyx); and when it has none that can text, a Quo or HighLevel account it has
+ *     connected (`newTextRoute`; the Owner's choice, December 30, 2026).
  *  3. A failure never moves a conversation to another provider or number. A blocked route is reported as
  *     blocked, with the reason, and nothing is sent.
  *
  * Ownership is the conversation's: the agents answer (each in its own workflow) unless a person took it over,
  * someone answered from the Quo app, it is in the review queue, or agent replies are paused here.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { readProfile } from "../compliance/profile";
 import { normalAddress } from "../compliance/recipients";
 import type { Category, Origin } from "../compliance/schema";
 import type { Agent } from "../statuses";
@@ -55,11 +58,56 @@ export async function smsRouteFor(ctx: Ctx, companyId: Id<"companies">, address:
     // A connection that is gone (or not this company's) leaves the conversation where it is, reported blocked.
     return { kind: "quo", connection: connection && connection.companyId === companyId ? connection : null, senderId: conversation.senderId ?? "", sender: conversation.sender, sticky: true };
   }
-  const connection = await quoConnectionOf(ctx, companyId);
-  if (connection && connection.useForNew && connection.status !== "disconnected" && connection.selected.length > 0) {
-    return { kind: "quo", connection, senderId: connection.selected[0].id, sender: connection.selected[0].phoneNumber, sticky: false };
-  }
-  return { kind: "native" };
+  const route = await newTextRoute(ctx, companyId);
+  if (route.kind === "highlevel" && route.connection) return { ...route, contactId: await highlevelContactAt(ctx, route.connection, address) };
+  return route;
+}
+
+/** The company's HighLevel connection when it can carry a text to someone new: turned on, and allowed to send. */
+async function highlevelForNew(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"highlevelConnections"> | null> {
+  const rows = await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10);
+  const connection = rows.find((c) => c.status !== "disconnected");
+  if (!connection || connection.setup.activatedAt === undefined || !connection.scopes.includes("conversations/message.write")) return null;
+  // Known to have no number that can text: nothing could go through it.
+  return connection.numbers?.length === 0 ? null : connection;
+}
+
+/** The number new HighLevel conversations use: the Owner's pick while the sub-account still has it, else its main one. */
+export function highlevelNumber(connection: Doc<"highlevelConnections">): string {
+  const numbers = connection.numbers ?? [];
+  const picked = numbers.find((n) => n.number === connection.setup.textFrom) ?? numbers.find((n) => n.main) ?? numbers[0];
+  return picked?.number ?? connection.locationPhone ?? `highlevel:${connection.locationId}`;
+}
+
+/**
+ * Which provider carries a text to someone the company has no text conversation with. The connection the Owner chose for
+ * new conversations comes first, then the company's own Selestial number. With no Selestial number that can text yet, a
+ * connected Quo account and then a connected HighLevel sub-account carry it. Not when the carriers rejected or suspended
+ * the company's own registration: another number is never a way around that.
+ */
+export async function newTextRoute(ctx: Ctx, companyId: Id<"companies">): Promise<SmsRoute> {
+  const quo = await quoConnectionOf(ctx, companyId);
+  const viaQuo = (connection: Doc<"quoConnections">): SmsRoute => ({ kind: "quo", connection, senderId: connection.selected[0].id, sender: connection.selected[0].phoneNumber, sticky: false });
+  if (quo && quo.useForNew && quo.status !== "disconnected" && quo.selected.length > 0) return viaQuo(quo);
+  const hl = await highlevelForNew(ctx, companyId);
+  const viaHighLevel = (connection: Doc<"highlevelConnections">): SmsRoute => ({ kind: "highlevel", connection, contactId: null, sender: highlevelNumber(connection) });
+  if (hl?.setup.newTexts) return viaHighLevel(hl);
+  const { smsNumber, registration } = (await readProfile(ctx, companyId)).messaging;
+  if ((smsNumber && registration.status === "approved") || registration.status === "rejected" || registration.status === "suspended") return { kind: "native" };
+  if (quo && quo.status === "ready" && quo.selected.length > 0) return viaQuo(quo);
+  return hl ? viaHighLevel(hl) : { kind: "native" };
+}
+
+/** The HighLevel contact last seen with this number on this connection, or null: the send then finds or adds them. */
+async function highlevelContactAt(ctx: Ctx, connection: Doc<"highlevelConnections">, address: string): Promise<string | null> {
+  const to = normalAddress("sms", address);
+  if (!to) return null;
+  const rows = await ctx.db
+    .query("highlevelMessages")
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", connection.companyId).eq("counterpart", to))
+    .order("desc")
+    .take(20);
+  return rows.find((row) => row.connectionId === connection._id && row.contactId)?.contactId ?? null;
 }
 
 const DAY = 86_400_000;
@@ -106,8 +154,8 @@ export async function highlevelEmailRoute(ctx: Ctx, companyId: Id<"companies">, 
 }
 
 /** Whether an agent's email may go given that a person answered from HighLevel. Operational emails and replies still go. */
-export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
-  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category; conversation?: boolean }): string | null {
+  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || (input.category === "operational" && !input.conversation)) return null;
   return `Someone at the company emailed this person from HighLevel in the last ${HIGHLEVEL_EMAIL_DAYS} days, so agents leave the email conversation to people.`;
 }
 
@@ -126,7 +174,7 @@ export function quoGaps(route: Extract<SmsRoute, { kind: "quo" }>, input: { orig
   if (connection.status !== "ready") gaps.push(connection.problem ? `${STATUS_WORDS[connection.status]} ${connection.problem.words}` : STATUS_WORDS[connection.status]);
   if (!connection.selected.some((row) => row.id === route.senderId)) gaps.push(`${route.sender} is no longer one of the Quo numbers Selestial may use. A person has to choose how to continue this conversation.`);
   if (input.agent && AGENT_ORIGIN.includes(input.origin) && !(connection.agents as readonly string[]).includes(input.agent)) {
-    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to text through your Quo connection. The Owner can allow it in Settings › Integrations › Quo.`);
+    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to text through your Quo connection. The Owner can allow it in Settings › Connected apps › Quo.`);
   }
   return gaps;
 }
@@ -142,11 +190,12 @@ export function highlevelGaps(route: Extract<SmsRoute, { kind: "highlevel" }>, i
   const gaps: string[] = [];
   if (connection.status === "reconnect_required") gaps.push("HighLevel needs reconnecting, so nothing is sent through it until the Owner reconnects.");
   else if (connection.status !== "connected") gaps.push(connection.problem ?? "The HighLevel connection isn't ready, so texts through it wait.");
-  if (connection.setup.activatedAt === undefined) gaps.push("HighLevel isn't turned on yet. The Owner turns it on in Settings › Integrations › HighLevel.");
+  if (connection.setup.activatedAt === undefined) gaps.push("HighLevel isn't turned on yet. The Owner turns it on in Settings › Connected apps › HighLevel.");
   if (!connection.scopes.includes("conversations/message.write")) gaps.push("Selestial's HighLevel install doesn't allow sending. The Owner has to install the app again to allow it.");
-  if (!route.contactId) gaps.push("Selestial doesn't know this person's HighLevel contact, so it can't send through HighLevel.");
+  // Without a known contact, the send finds them in HighLevel by number, or adds them (lib/highlevel/send.ts).
+  if (!route.contactId && !connection.scopes.includes("contacts.write")) gaps.push("Selestial doesn't know this person's HighLevel contact and this install doesn't allow adding one, so it can't send through HighLevel.");
   if (input.agent && AGENT_ORIGIN.includes(input.origin) && !(connection.setup.agents as readonly string[]).includes(input.agent)) {
-    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to use HighLevel. The Owner can allow it in Settings › Integrations › HighLevel.`);
+    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to use HighLevel. The Owner can allow it in Settings › Connected apps › HighLevel.`);
   }
   return gaps;
 }
@@ -168,9 +217,13 @@ const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruit
  * Whether an automated send may go to this conversation given who owns it. Operational texts (a job offer, a
  * reminder, a confirmation) are standardized and still go; anything an agent writes in conversation waits for
  * the person who has it. A person's own send always goes.
+ *
+ * `conversation` marks an agent's own words whose permission is still operational: every reply, quote and reminder
+ * Sales writes to someone who asked about service. On December 28, 2026 those went out over an owner who had already
+ * answered from their phone, because the category alone decided.
  */
-export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
-  if (!conversation || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input: { origin: Origin; agent?: Agent; category: Category; conversation?: boolean }): string | null {
+  if (!conversation || !input.agent || !AGENT_ORIGIN.includes(input.origin) || (input.category === "operational" && !input.conversation)) return null;
   if (conversation.agentsPausedAt !== undefined) return "Agent replies are paused in this conversation. A person can still send.";
   switch (conversation.owner.kind) {
     case "member":
@@ -178,10 +231,27 @@ export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input:
     case "external":
       return `Someone answered this conversation from ${conversation.provider === "highlevel" ? "HighLevel" : "Quo"}, so agents stepped back until a person returns it to them.`;
     case "review":
-      return "This conversation is waiting in the review queue for a person.";
+      // The queue asks who a number belongs to. A message that names its customer has the answer, so it may go.
+      return input.category === "operational" ? null : "This conversation is waiting in the review queue for a person.";
     default:
       return null;
   }
+}
+
+/**
+ * Why Sales leaves a customer's text conversation alone now, or null: a person took it, someone answered from Quo or
+ * HighLevel, or agent replies are paused in it. Read before Sales reads, writes or spends anything.
+ */
+export async function salesHold(ctx: Ctx, opportunity: Pick<Doc<"salesOpportunities">, "companyId" | "customerId" | "channel">): Promise<string | null> {
+  if ((opportunity.channel ?? "sms") !== "sms" || !opportunity.customerId) return null;
+  const customer = await ctx.db.get(opportunity.customerId);
+  if (!customer?.phone) return null;
+  return ownerBlocks(await conversationAt(ctx, opportunity.companyId, customer.phone), { origin: "agent", agent: "sales", category: "operational", conversation: true });
+}
+
+/** A person answered or took a text conversation: what Sales had waiting for it is withdrawn (convex/salesConversations.ts). */
+export async function salesStepsBack(ctx: MutationCtx, companyId: Id<"companies">, address: string): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.salesConversations.stepBack, { companyId, address });
 }
 
 /**
@@ -239,6 +309,8 @@ export async function textingProvider(ctx: Ctx, companyId: Id<"companies">, to?:
     if (route.kind === "highlevel") return route.connection ? { name: "highlevel" } : null;
     return messagingProvider();
   }
+  const route = await newTextRoute(ctx, companyId);
+  if (route.kind !== "native") return { name: route.kind };
   const own = messagingProvider();
   if (own) return own;
   const connection = await quoConnectionOf(ctx, companyId);
@@ -246,13 +318,38 @@ export async function textingProvider(ctx: Ctx, companyId: Id<"companies">, to?:
 }
 
 /**
- * Why the company can't text new conversations yet, in words. A Quo connection that is ready and used for new
- * conversations answers for it; otherwise the company's own Selestial number's gaps (lib/messaging/policy.ts).
+ * Why the company can't text new conversations yet, in words: what is wrong with the Quo or HighLevel connection that
+ * carries them (`newTextRoute`), otherwise the company's own Selestial number's gaps (lib/messaging/policy.ts).
  */
 export async function newConversationGaps(ctx: Ctx, companyId: Id<"companies">, nativeGaps: { key: string; words: string }[]): Promise<{ key: string; words: string }[]> {
   const connection = await quoConnectionOf(ctx, companyId);
   if (connection && connection.useForNew && connection.status !== "disconnected") {
     return connection.status === "ready" ? [] : [{ key: "quo", words: connection.problem?.words ?? "The Quo connection's setup isn't finished." }];
   }
+  const route = await newTextRoute(ctx, companyId);
+  if (route.kind === "quo") return [];
+  if (route.kind === "highlevel") return highlevelGaps(route, { origin: "manual" }).map((words) => ({ key: "highlevel", words }));
   return nativeGaps;
+}
+
+/**
+ * Pins every number the company has texted from its own Selestial number to that number, before another connection takes
+ * new conversations: nobody already in a conversation is moved without a person deciding. Returns how many.
+ */
+export async function pinToOwnNumber(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
+  const own = (await readProfile(ctx, companyId)).messaging.smsNumber;
+  if (!own) return 0;
+  const sent = await ctx.db
+    .query("messages")
+    .withIndex("by_company_queued", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .take(5000);
+  let pinned = 0;
+  for (const message of sent) {
+    if ((message.channel ?? "sms") !== "sms" || !message.to || message.provider === "quo" || message.provider === "highlevel") continue;
+    if (await conversationAt(ctx, companyId, message.to)) continue;
+    await ensureConversation(ctx, companyId, message.to, { provider: "native", sender: own });
+    pinned += 1;
+  }
+  return pinned;
 }

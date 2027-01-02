@@ -30,7 +30,7 @@ export type OverviewData = {
   timezone: string;
   today?: { lastChangeAt: number | null; briefing: Statement[]; indicators: Indicators };
   decisions?: Decision[];
-  schedule?: { visits: Visit[]; dayStarts: number[] };
+  schedule?: { visits: Visit[]; dayStarts: number[]; truncated?: boolean };
   team?: TeamDepartment[];
   activity?: Described[];
   week?: Measure[];
@@ -84,6 +84,7 @@ export function OverviewView({
   objectives,
   setup,
   footer,
+  activityNote,
   connected = false,
   recruiterOnly = false,
   access,
@@ -112,6 +113,8 @@ export function OverviewView({
   objectives?: React.ReactNode;
   /** Below everything else: the occasional Refer & earn invitation (components/app/referrals/invitation.tsx). */
   footer?: React.ReactNode;
+  /** A line under Recent activity, such as the way in to the agents' shared work. The view asks for nothing itself. */
+  activityNote?: React.ReactNode;
   /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
   recruiterOnly?: boolean;
   connected?: boolean;
@@ -183,14 +186,21 @@ export function OverviewView({
                 {view !== "week" && schedule?.visits.length === 0 ? null : (
                   <Panel flush>
                     {schedule ? (
-                      <ScheduleTable
-                        visits={schedule.visits}
-                        dayStarts={schedule.dayStarts}
-                        now={now}
-                        timezone={timezone}
-                        onOpen={onOpen}
-                        emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
-                      />
+                      <>
+                        <ScheduleTable
+                          visits={schedule.visits}
+                          dayStarts={schedule.dayStarts}
+                          now={now}
+                          timezone={timezone}
+                          onOpen={onOpen}
+                          emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
+                        />
+                        {schedule.truncated ? (
+                          <p className="px-5 py-3 text-xs text-muted-foreground">
+                            Showing the first {schedule.visits.length} visits. <NavLink to="dispatch.schedule">Open Schedule</NavLink> to see every visit.
+                          </p>
+                        ) : null}
+                      </>
                     ) : (
                       <div className="grid gap-2 p-5">
                         <Skeleton className="h-10" />
@@ -250,6 +260,7 @@ export function OverviewView({
       {/* The full history, people included; the side column's preview links here. */}
       <section id="activity" tabIndex={-1} className="scroll-mt-20" aria-labelledby="activity-title">
         <SectionHeading id="activity-title" title="Recent activity" detail="Everything that happened recently, by people and agents." />
+        {activityNote}
         <Panel>{events ? <ActivityFeed events={events} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
       </section>
 

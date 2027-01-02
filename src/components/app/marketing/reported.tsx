@@ -1,5 +1,6 @@
 "use client";
 
+import { listText, SPREADSHEET_ACCEPT } from "@/lib/app/spreadsheet";
 import { InputNotice } from "@/lib/app/request-error";
 
 /**
@@ -16,6 +17,7 @@ import { Trash2, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { centsFrom, longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { calendarDate } from "@/lib/app/finance";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -81,7 +83,7 @@ export function ReportedResults({ campaignId, canRead }: { campaignId: Id<"marke
               {data.rows.map((row) => (
                 <tr key={row.id}>
                   <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-strong">
-                    {row.day}
+                    {calendarDate(row.day)}
                   </th>
                   <td className="px-3 py-2 text-xs whitespace-nowrap text-muted-foreground">{SOURCE[row.source] ?? row.source}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{dollars(row.spendCents)}</td>
@@ -90,7 +92,7 @@ export function ReportedResults({ campaignId, canRead }: { campaignId: Id<"marke
                   <td className="px-3 py-2 text-right tabular-nums">{row.platformLeads}</td>
                   <td className="px-3 py-2 text-right">
                     {data.canEdit && (row.source === "manual" || row.source === "import") ? (
-                      <Button size="xs" variant="ghost" aria-label={`Remove ${row.day} (${SOURCE[row.source]})`} loading={removing.busy} onClick={() => void removing.run(() => remove({ companyId, resultId: row.id }))}>
+                      <Button size="xs" variant="ghost" aria-label={`Remove ${calendarDate(row.day)} (${SOURCE[row.source]})`} loading={removing.busy} onClick={() => void removing.run(() => remove({ companyId, resultId: row.id }))}>
                         <Trash2 className="size-3.5" aria-hidden />
                       </Button>
                     ) : null}
@@ -142,13 +144,13 @@ function EnterDay({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           const spendCents = spend.trim() ? centsFrom(spend) : 0;
           if (spendCents === null) throw new InputNotice("Spend: write an amount, like 42.50.");
           const out = await enter({ companyId, campaignId, day, spendCents, impressions: whole(impressions), clicks: whole(clicks), platformLeads: whole(leads) });
-          setSaved(out.created ? `Saved ${day}.` : `Replaced what was entered for ${day}.`);
+          setSaved(out.created ? `Saved ${calendarDate(day)}.` : `Replaced what was entered for ${calendarDate(day)}.`);
         });
       }}
     >
       <p className="text-sm font-medium text-strong">Enter a day by hand</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Field label="Day" className="col-span-2 sm:col-span-1">
+      <div className="grid grid-cols-2 gap-2 @2xl/main:grid-cols-4">
+        <Field label="Day" className="col-span-2 @2xl/main:col-span-4">
           <TextInput type="date" value={day} onChange={(event) => setDay(event.target.value)} required />
         </Field>
         <Field label="Spend">
@@ -189,14 +191,14 @@ function ImportFile({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
   return (
     <div className="grid content-start gap-2 rounded-xl border border-border p-3">
       <p className="text-sm font-medium text-strong">Import a results file</p>
-      <p className="text-xs text-muted-foreground">Export this campaign by day from Meta Ads Manager or Google Ads as CSV, with Day, Amount spent or Cost, Impressions, Clicks and Results or Conversions. Only dates and numbers are read.</p>
+      <p className="text-xs text-muted-foreground">Export this campaign by day from Meta Ads Manager or Google Ads as Excel or CSV, with Day, Amount spent or Cost, Impressions, Clicks and Results or Conversions. Only dates and numbers are read.</p>
       <Button size="sm" variant="outline" className="justify-self-start" loading={busy} onClick={() => file.current?.click()}>
-        <Upload className="size-4" aria-hidden /> Choose a CSV file
+        <Upload className="size-4" aria-hidden /> Choose an Excel or CSV file
       </Button>
       <input
         ref={file}
         type="file"
-        accept=".csv,text/csv,text/plain"
+        accept={SPREADSHEET_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -207,7 +209,7 @@ function ImportFile({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           setOutcome(null);
           void run(async () => {
             if (chosen.size > 512 * 1024) throw new InputNotice("The file is larger than 512 KB. Export fewer days or columns.");
-            const text = await chosen.text();
+            const text = await listText(chosen);
             setOutcome(await importResults({ companyId, campaignId, fileName: chosen.name, text }));
           });
         }}

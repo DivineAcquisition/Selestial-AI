@@ -159,6 +159,8 @@ export const PURPOSE_WORDS: Partial<Record<Doc<"messages">["purpose"], string>> 
   after_photos: "After-photos link",
   checklist_link: "Checklist link",
   check_in_nudge: "Check-in nudge",
+  reconfirm: "Reconfirmation request",
+  departure_check: "On-the-way question",
   offer_withdrawn: "Offer withdrawn",
   assignment_ended: "Assignment ended",
   portal_invitation: "Portal invitation",
@@ -166,4 +168,5 @@ export const PURPOSE_WORDS: Partial<Record<Doc<"messages">["purpose"], string>> 
   availability_check: "Availability check",
   idle_check_in: "Check-in",
   verification_code: "Sign-in code",
+  crew_notice: "Notice",
 };

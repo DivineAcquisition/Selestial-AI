@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { BrandMark, IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -47,6 +48,7 @@ export function PublishResults({ results }: { results: readonly PublishResult[] 
     <ul className="grid gap-1 text-xs">
       {results.map((r) => (
         <li key={r.target} className="flex flex-wrap items-center gap-1.5">
+          <BrandMark words={TARGET_WORDS[r.target]} className="mr-1.5 -mt-0.5 inline-flex align-middle" />
           <span className="font-medium text-strong">{TARGET_WORDS[r.target]}:</span>
           <span className={r.state === "published" ? "text-success-foreground" : r.state === "failed" ? "text-destructive" : "text-warning-foreground"}>{RESULT_WORDS[r.state]}</span>
           {r.url ? (
@@ -144,18 +146,18 @@ export function PublishingView() {
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-strong" aria-hidden />
         <span>Only approved posts are published, exactly as approved, to places you connected. Whether Marketing may publish or schedule on its own is set in Agent Controls; it starts on Ask me first. Anywhere not connected, copy the post and post it yourself.</span>
       </p>
-      {pending ? <PagesConfirm token={pending} /> : outcome && META_OUTCOME[outcome] ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{META_OUTCOME[outcome]}</p> : null}
+      {pending ? <PagesConfirm token={pending} /> : outcome && META_OUTCOME[outcome] ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">{META_OUTCOME[outcome]}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <MetaPublishingCard connection={connection} />
-        <section aria-labelledby="gbp-publishing" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
+        <section aria-labelledby="gbp-publishing" className="grid content-start gap-2 rounded-2xl white-box p-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 id="gbp-publishing" className="text-sm font-semibold text-strong">
-              Google Business Profile
+            <h3 id="gbp-publishing" className="flex items-center gap-2 text-sm font-semibold text-strong">
+              <IntegrationMark id="google-business-profile" size="sm" /> Google Business Profile
             </h3>
             <span className="text-xs font-medium text-muted-foreground">{overview.targets.google_business.ok ? "Ready" : "Not ready"}</span>
           </div>
           <p className="text-sm text-muted-foreground">{overview.targets.google_business.ok ? "Posts go to your connected Business Profile location as updates." : overview.targets.google_business.why}</p>
-          <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/integrations" />}>
+          <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/connected-apps" />}>
             Google connections
           </Button>
         </section>
@@ -183,7 +185,7 @@ function PostStep({ step, timezone, now }: { step: StepRow; timezone: string; no
   const unschedule = useMutation(api.marketingExecution.unschedule);
   const { busy, error, run } = useRun();
   return (
-    <li className="grid gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm">
+    <li className="grid gap-1 rounded-xl white-box px-3.5 py-2.5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-strong">{step.targets.map((t) => TARGET_WORDS[t]).join(", ")}</span>
         <span className="text-xs font-medium text-muted-foreground">
@@ -210,10 +212,10 @@ function MetaPublishingCard({ connection }: { connection: FunctionReturnType<typ
   const connected = connection.status === "connected" || connection.status === "needs_attention";
   const state = !connection.available ? "Not available yet" : connection.status === "connected" ? "Connected" : connection.status === "needs_attention" ? "Needs attention" : "Not connected";
   return (
-    <section aria-labelledby="meta-publishing" className="grid content-start gap-2 rounded-2xl border border-border bg-card p-4">
+    <section aria-labelledby="meta-publishing" className="grid content-start gap-2 rounded-2xl white-box p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 id="meta-publishing" className="text-sm font-semibold text-strong">
-          Facebook Page and Instagram
+        <h3 id="meta-publishing" className="flex items-center gap-2 text-sm font-semibold text-strong">
+          <IntegrationMark id="meta" size="sm" /> Facebook Page and Instagram
         </h3>
         <span className="text-xs font-medium text-muted-foreground">{state}</span>
       </div>
@@ -226,7 +228,7 @@ function MetaPublishingCard({ connection }: { connection: FunctionReturnType<typ
       ) : (
         <p className="text-sm text-muted-foreground">{connection.available ? "Asks Meta for permission to publish to one Page you manage, and to its linked Instagram account. It asks for nothing about ads." : "Publishing to Facebook and Instagram needs Meta's approval of Selestial first. Until then, copy approved posts and post them yourself."}</p>
       )}
-      {connection.problem ? <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">{connection.problem}</p> : null}
+      {connection.problem ? <p className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">{connection.problem}</p> : null}
       <div className="flex flex-wrap gap-2">
         {connection.canConnect && connection.available ? (
           <Button
@@ -272,7 +274,7 @@ function PagesConfirm({ token }: { token: string }) {
   const [pageId, setPageId] = useState<string | null>(null);
   const done = () => router.replace("/app/agents/marketing/content-creative?view=publishing", { scroll: false });
   if (pending === undefined) return <Skeleton className="h-28 rounded-2xl" />;
-  if (pending === null) return <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">That Meta sign-in isn&apos;t waiting any more, or someone else started it. Nothing was connected.</p>;
+  if (pending === null) return <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">That Meta sign-in isn&apos;t waiting any more, or someone else started it. Nothing was connected.</p>;
   const chosen = pageId ?? (pending.pages.length === 1 ? pending.pages[0].id : null);
   return (
     <section aria-labelledby="pages-confirm" className="grid gap-3 rounded-2xl border border-brand-500/40 bg-brand-500/[0.04] p-4">

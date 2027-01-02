@@ -86,7 +86,11 @@ describe("commercial cleaning", () => {
       expect(page.content.sites[0]!.matrix.map((row) => row.frequency)).toEqual(["Every visit", "Every visit", "Monday and Friday", "Wednesday", "First Friday of each month", "First Friday of each quarter", "Quoted separately"]);
       expect(JSON.stringify(page)).not.toMatch(/2400|margin|overhead|internal|scopeTasks|bidId|Priced from|Lobby doors/i);
       const agreement = await t.run((ctx) => ctx.db.get(agreementId));
-      expect(JSON.stringify(agreement)).toMatch(/Clean glass \(wednesday\)/);
+      // The document itself, not only the answers behind it, says what the client accepted.
+      const text = await t.run(async (ctx) => (await ctx.db.query("agreementVersions").collect()).find((row) => row.agreementId === agreementId)!.markdown);
+      expect(text).toContain("Tasks and frequencies: Empty trash, Offices (every visit); Clean restrooms, Restrooms (every visit); Dust surfaces (Monday and Friday); Clean glass (Wednesday); Detail floors (first Friday of each month); Extract carpet (first Friday of each quarter).");
+      expect(text).toContain("Not included: Exterior windows (quoted separately).");
+      expect(JSON.stringify(agreement)).not.toMatch(/TO CONFIRM: (Task frequencies|Exclusions)/);
 
       const planId = await begin(s, setupId, "hq");
       expect(await refusal(begin(s, setupId, "hq"))).toMatch(/already started/);
@@ -95,6 +99,9 @@ describe("commercial cleaning", () => {
       expect(days["2027-03-31"]!.tasks).toEqual(["Empty trash", "Clean restrooms", "Clean glass"]);
       expect(days["2027-04-02"]!.tasks).toEqual(["Empty trash", "Clean restrooms", "Dust surfaces", "Detail floors", "Extract carpet"]);
       expect(days["2027-04-09"]!.tasks).toEqual(["Empty trash", "Clean restrooms", "Dust surfaces"]);
+      // The offer and the crew's page say the same as the checklist, not the service's own list.
+      const words = async (date: string) => (await t.run((ctx) => ctx.db.get(days[date]!.jobId)))!.scope;
+      expect(await words("2027-03-31")).toBe("Nightly office cleaning.\n- Offices: Empty trash\n- Restrooms: Clean restrooms\n- Clean glass\nNot included: Window exteriors.");
       // Booked for the time that was priced, and longer the day the floors and carpet are due.
       expect(days["2027-03-31"]!.minutes).toBe(120);
       expect(days["2027-04-02"]!.minutes).toBe(120 + 180 / 2);
@@ -157,12 +164,25 @@ describe("commercial cleaning", () => {
       const [floors, carpet] = await view();
       expect([floors!.state, carpet!.state]).toEqual(["needs_decision", "needs_decision"]);
       const days = await shifts(s, planId);
+      const asks = () => t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => /^(scope-owed|plan-exception):/.test(row.key ?? "") && row.dueAt).map((row) => [row.title, row.status]));
+      const open = async () => (await asks()).filter(([, status]) => status === "open").map(([title]) => title);
+      expect(await open()).toEqual(expect.arrayContaining(["Detail floors has no visit to be done on", "Extract carpet has no visit to be done on", "A recurring visit falls on a closed day"]));
       // It never slid to another day by itself.
       expect(Object.values(days).some((day) => day.tasks.includes("Detail floors"))).toBe(false);
-      await as.mutation(api.commercialContracts.decideOwed, { companyId, obligationId: floors!._id, decision: { kind: "move", jobId: days["2027-04-05"]!.jobId }, reason: "Closed Fridays" });
+      const moved = await as.mutation(api.commercialContracts.decideOwed, { companyId, obligationId: floors!._id, decision: { kind: "move", jobId: days["2027-04-05"]!.jobId }, reason: "Closed Fridays" });
+      // An hour of work makes the visit an hour longer, as on the day it is usually done.
+      expect(moved.longer).toEqual({ minutes: 60, booked: false });
+      expect((await shifts(s, planId))["2027-04-05"]!.minutes).toBe(days["2027-04-05"]!.minutes + 60);
+      expect((await t.run((ctx) => ctx.db.get(days["2027-04-05"]!.jobId)))!.scope).toContain("- Detail floors");
       await as.mutation(api.commercialContracts.decideOwed, { companyId, obligationId: carpet!._id, decision: { kind: "waive" }, reason: "Client agreed by email" });
       expect((await shifts(s, planId))["2027-04-05"]!.tasks).toContain("Detail floors");
       expect((await view()).map((row) => row.state).sort()).toEqual(["moved", "waived"]);
+      // What was decided is nobody's to-do any more, and neither is a closed day once its visit is skipped.
+      expect((await open()).filter((title) => /has no visit/.test(title))).toEqual([]);
+      const before = (await open()).length;
+      const closed = await t.run(async (ctx) => (await ctx.db.query("planVisits").collect()).find((row) => row.planId === planId && row.state === "exception")!);
+      await as.mutation(api.plans.skipVisit, { companyId, visitId: closed._id, reason: "Client agreed" });
+      expect(await open()).toHaveLength(before - 1);
     });
   });
 
@@ -181,6 +201,14 @@ describe("commercial cleaning", () => {
       // Dropping Wednesdays would leave the glass on no visit at all.
       expect(await refusal(as.mutation(api.plans.changeFuture, { companyId, planId, effectiveFrom: "2027-04-12", cadence: { kind: "weekly", weekdays: [1, 5] }, reason: "Two evenings" }))).toMatch(/no longer come: Clean glass/);
       const change = { companyId, contractId: contract._id, siteKey: "hq", rows, effectiveFrom: "2027-04-12" };
+      // Ana already has the first visit the change reaches. Her page must not go on naming the glass.
+      const ana = await t.run(async (ctx) => (await ctx.db.query("cleaners").collect()).find((row) => row.name === "Ana")!._id);
+      const wednesday = before["2027-04-14"]!.jobId;
+      const booked = await t.run(async (ctx) => {
+        const job = (await ctx.db.get(wednesday))!;
+        return ctx.db.insert("assignments", { companyId, jobId: wednesday, cleanerId: ana, status: "accepted", scope: job.scope, payCents: 4_000, offeredAt: Date.now(), respondBy: Date.now(), jobStartsAt: job.startsAt });
+      });
+      expect((await t.run((ctx) => ctx.db.get(booked)))!.scope).toContain("Clean glass");
       expect(await manager.query(api.commercialContracts.previewAmendment, change)).toMatchObject({ added: [], removed: [], changed: [{ task: "Clean glass", from: "Wednesday", to: "Friday" }] });
       const { version } = await manager.mutation(api.commercialContracts.proposeAmendment, { ...change, reason: "The client asked for Fridays" });
       expect((await shifts(s, planId))["2027-04-14"]!.tasks).toContain("Clean glass");
@@ -190,6 +218,14 @@ describe("commercial cleaning", () => {
       const after = await shifts(s, planId);
       expect(after["2027-04-07"]).toEqual(before["2027-04-07"]);
       expect(after["2027-04-14"]!.tasks).toEqual(["Empty trash", "Clean restrooms"]);
+      for (const row of await t.run(async (ctx) => [await ctx.db.get(wednesday), await ctx.db.get(booked)])) expect(row!.scope).not.toContain("Clean glass");
+      const agreed = (await as.query(api.commercialContracts.forSetup, { companyId, setupId }))!.changes[0]!;
+      expect(agreed).toMatchObject({ state: "active", upcoming: true, effectiveFrom: "2027-04-12" });
+      // Work moved onto a visit someone already accepted leaves its hours as agreed, and says so.
+      const floors = (await as.query(api.commercialContracts.forSetup, { companyId, setupId }))!.owed.find((row) => row.task === "Detail floors")!;
+      expect(await as.mutation(api.commercialContracts.decideOwed, { companyId, obligationId: floors._id, decision: { kind: "move", jobId: wednesday }, reason: "Client's request" })).toEqual({ longer: { minutes: 60, booked: true } });
+      expect((await shifts(s, planId))["2027-04-14"]!.minutes).toBe(after["2027-04-14"]!.minutes);
+      expect((await t.run((ctx) => ctx.db.get(booked)))!.scope).toContain("Detail floors");
       expect(after["2027-04-16"]!.tasks).toEqual(["Empty trash", "Clean restrooms", "Dust surfaces", "Clean glass"]);
       // The same visits, with the same crew: only their tasks changed.
       expect(after["2027-04-16"]!.jobId).toBe(before["2027-04-16"]!.jobId);

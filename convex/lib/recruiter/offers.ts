@@ -17,6 +17,10 @@ import { issueApplicantLink, revokeApplicationLinks } from "./links";
 import { queueApplicantMessage } from "./outbox";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { offerEmail, partsFor } from "./words";
+import { openingsOf } from "./match/capacity";
+import { fillSoon, isLive, lookAgain, routeOf } from "./match/route";
+import { syncSearch } from "./match/search";
+import { policyFor } from "./match/policy";
 
 export const SEND_OFFER = "recruiter.send_offer";
 
@@ -44,7 +48,7 @@ export async function prepareOffer(ctx: MutationCtx, application: Doc<"applicati
   if (decisions[0]?.decision !== "offer" || !decisions[0].decidedBy) return { ok: false, why: "No person has decided to make this applicant an offer." };
   const need = application.needId ? await ctx.db.get(application.needId) : null;
   if (!need) return { ok: false, why: "The application is not matched to a role." };
-  if (!need.compensation) return { ok: false, why: "The Owner has not approved pay for this role. Recruiter does not set or change pay." };
+  if (!need.compensation) return { ok: false, why: "The Owner has not approved pay for this role. Recruiter does not set or change pay: the Owner says what it pays, and set_role_pay records it here." };
   const existing = await liveOffer(ctx, application);
   if (existing) return { ok: true, offerId: existing._id };
   const offerId = await ctx.db.insert("hiringOffers", {
@@ -101,6 +105,11 @@ async function sendOffer(ctx: MutationCtx, approval: Doc<"approvals">, offerId: 
     await ctx.db.patch(offer._id, { status: "withdrawn" });
     return { ok: false, detail: "The role's approved pay or worker type changed after this offer was drafted. Draft it again." };
   }
+  // A role whose hiring path also sends offers has one count of openings for both. Other roles are as they were.
+  if (await policyFor(ctx, need)) {
+    const { left, hired, offered } = await openingsOf(ctx, need, Date.now(), application._id);
+    if (left <= 0) return { ok: false, detail: `${need.title} has ${need.openings} opening${need.openings === 1 ? "" : "s"}, with ${hired} filled and ${offered} offered. Withdraw an offer or add an opening first.` };
+  }
   const settings = recruiterSettings(company);
   const expiresAt = Date.now() + settings.offerTtlDays * DAY;
   const link = await issueApplicantLink(ctx, { application, purpose: "hiring-offer", expiresAt, actor });
@@ -114,6 +123,7 @@ async function sendOffer(ctx: MutationCtx, approval: Doc<"approvals">, offerId: 
   await recordEvent(ctx, { companyId: company._id, type: "offer.sent", actor, subject: { table: "hiringOffers", id: offer._id }, data: { applicationId: application._id } });
   await settleTask(ctx, application, "decision", "An offer was sent.");
   await setStage(ctx, application, "offer_sent", actor, { nextAction: { what: "Accept or decline the offer", by: "applicant", dueAt: expiresAt } });
+  await lookAgain(ctx, application._id);
   return { ok: true, detail: "The offer was handed to the email service." };
 }
 
@@ -128,6 +138,24 @@ export async function afterOfferDecision(ctx: MutationCtx, approval: Doc<"approv
   return null;
 }
 
+/** The hiring path ends here for this person: what they answered is theirs, and what comes next is a person's. */
+async function routeAnswered(ctx: MutationCtx, application: Doc<"applications">, words: string, code: string): Promise<void> {
+  const route = await routeOf(ctx, application._id);
+  if (!route || !isLive(route)) return;
+  await ctx.db.patch(route._id, { state: "ended", what: words, who: "nobody", code, blocker: undefined, checkedAt: Date.now(), updatedAt: Date.now() });
+  await settleTask(ctx, application, "route", words);
+  await syncSearch(ctx, application._id);
+}
+
+/** Nobody decided in time: the offer is a draft again, so it can be asked for again, and the applicant is not left waiting on an approval that is gone. */
+export async function afterOfferExpiry(ctx: MutationCtx, approval: Pick<Doc<"approvals">, "_id">, offerId: Id<"hiringOffers">): Promise<void> {
+  const offer = await ctx.db.get(offerId);
+  if (!offer || offer.status !== "awaiting_approval" || offer.approvalId !== approval._id) return;
+  await ctx.db.patch(offer._id, { status: "draft", approvalId: undefined });
+  const application = await ctx.db.get(offer.applicationId);
+  if (application && isActive(application)) await setNextAction(ctx, application, { what: "Nobody decided on the offer in time, so it was not sent. Ask to send it again, or decide what happens to this applicant.", by: "owner", dueAt: Date.now() + DAY });
+}
+
 /** Acceptance starts onboarding; it never signs an agreement or authorizes work. */
 export async function answerOffer(ctx: MutationCtx, application: Doc<"applications">, accept: boolean, actor: Actor, options: { onboardingEmailConsent?: boolean } = {}): Promise<{ status: "accepted" | "declined"; onboardingUrl?: string | null }> {
   const offer = await liveOffer(ctx, application);
@@ -138,10 +166,13 @@ export async function answerOffer(ctx: MutationCtx, application: Doc<"applicatio
   await revokeApplicationLinks(ctx, application, accept ? "The offer was accepted." : "The offer was declined.", actor, "hiring-offer");
   if (!accept) {
     await setStage(ctx, application, "decision_pending", actor, { nextAction: { what: "The applicant declined the offer. Close the application, or talk to them.", by: "owner", dueAt: Date.now() + 2 * DAY } });
+    await routeAnswered(ctx, application, "They declined the offer.", "offer_declined");
+    await fillSoon(ctx, offer.needId);
     return { status: "declined" };
   }
   const accepted = await setStage(ctx, application, "accepted", actor, { nextAction: { what: "Start onboarding", by: "recruiter", dueAt: Date.now() + DAY } });
   const handoffId = await createHandoff(ctx, accepted, (await ctx.db.get(offer._id))!, actor, options);
   const handoff = handoffId ? await ctx.db.get(handoffId) : null;
+  await lookAgain(ctx, application._id);
   return { status: "accepted", onboardingUrl: handoff ? await onboardingContinuation(ctx, handoff) : null };
 }

@@ -28,12 +28,14 @@ import { exampleQuote } from "@/components/marketing/scenario-outputs";
 import { BrowserWindow, Phone } from "@/components/marketing/phone";
 import { Face } from "@/components/marketing/showcase";
 import { QuotePreview } from "@/components/sales/quote-preview";
-import { Check, Mail } from "@/components/icons";
+import { Check, ListChecks } from "@/components/icons";
 import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
 import { price, quoteInputFor, sizePlan, stepsFor } from "../../../convex/lib/booking/logic";
+import { describeOutcome } from "../../../convex/lib/booking/outcome";
+import { bookingSummary } from "../../../convex/lib/booking/summary";
 import { candidateStarts, slotOf } from "../../../convex/lib/booking/capacity";
 import { SCHEDULING_DEFAULTS } from "../../../convex/lib/booking/settings";
 import { localParts } from "../../../convex/lib/availability";
@@ -115,12 +117,12 @@ export function OfferScreen({ company = EXAMPLE_COMPANY }: { company?: string })
   );
 }
 
-function OwnerEmail() {
+function OwnerActivity() {
   return (
     <div className="flex h-full flex-col bg-[#F7F6FA]">
       <p className="flex items-center justify-center gap-1.5 border-b border-border bg-background px-4 pt-3 pb-2.5 text-[13px] font-semibold">
-        <Mail className="size-3.5" aria-hidden />
-        Inbox
+        <ListChecks className="size-3.5" aria-hidden />
+        {COVER_TEXTS.ownerChannel}
       </p>
       <div className="m-3 rounded-2xl bg-background p-4 shadow-sm ring-1 ring-black/5">
         <div className="flex items-center gap-2.5">
@@ -128,7 +130,7 @@ function OwnerEmail() {
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-semibold">{COVER_TEXTS.ownerFrom}</p>
             <p className="text-[11px] text-muted-foreground">
-              {COVER_TEXTS.ownerChannel} · {COVER_TEXTS.ownerWhen}
+              {COVER_TEXTS.ownerWhen}
             </p>
           </div>
         </div>
@@ -223,6 +225,8 @@ function bookingView(step: BookingStep): SessionView {
   // From her time onward she has chosen the clean and a time is held.
   const chosen = step === "time" || booked;
   const { firstName, lastName, email, phone, postalCode } = BOOKING.customer;
+  // The same words the live page's server gives for a time that is held with nothing due today.
+  const outcome = describeOutcome({ reason: null, pendingDate: false, reserves: chosen, quote: { outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, balanceTerms: "" } });
   return {
     status: booked ? "confirmed" : "active",
     test: false,
@@ -230,6 +234,7 @@ function bookingView(step: BookingStep): SessionView {
     steps: stepsFor(BOOKING_DEFINITION, { mode: BOOKING_DEFINITION.behavior.mode, sizeNeeded: plan.needed, outOfArea: false, request: false, pays: false }),
     request: false,
     requestWords: null,
+    outcome: chosen ? outcome : null,
     outOfArea: false,
     postalCode,
     contact: { firstName, lastName, email, phone, textOk: false, textVersion: null },
@@ -237,6 +242,10 @@ function bookingView(step: BookingStep): SessionView {
     home,
     offers: [
       {
+        id: BOOKING.service.key,
+        pair: null,
+        plan: null,
+        firsts: [],
         serviceKey: BOOKING.service.key,
         serviceName: spec.name,
         summary: spec.summary,
@@ -255,20 +264,24 @@ function bookingView(step: BookingStep): SessionView {
         fromCents: null,
         reasons: priced.quote.reasons,
         missing: priced.quote.missing,
+        pendingDate: false,
+        outcomeFor: outcome,
         request: null,
-        extras: [],
-        conditions: [],
-        frequencies: [],
-        questions: [],
-        unitWord: null,
+        spaces: [],
+        needs: [],
+        savings: null,
       },
     ],
     selection: chosen ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
     quote: chosen ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.time.elapsedMinutes, windowMinutes: WINDOW_MINUTES, crew: priced.quote.time.crewSize, inputHash: "example" } : null,
     schedule: chosen ? { ...BOOKING.when, windowMinutes: WINDOW_MINUTES, preferredOnly: false } : null,
     address: booked ? BOOKING.place : null,
-    payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null },
-    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
+    eligible: { ok: true },
+    summary: chosen ? bookingSummary(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }) : null,
+    payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null, belowMinimum: false, paidCents: 0 },
+    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked, visits: booked ? [{ visit: 1, of: 1, startsAt: BOOKING.when.startsAt, endsAt: BOOKING.when.startsAt + 2 * HOUR }] : [], money: null, signed: null, savedCard: null, share: null },
+    credit: null,
+    referral: null,
     versionNotice: null,
   } as unknown as SessionView;
 }
@@ -558,7 +571,7 @@ function screensFor(tab: SeenTab): Screen[] {
       return [
         { key: "text", label: "The text", caption: `The text Priya gets from ${EXAMPLE_COMPANY}, with a link to the offer.`, node: <PriyaThread />, height: 420 },
         { key: "offer", label: "The offer", caption: "The offer page: when, the place, her role and the pay. She accepts or declines with one tap.", node: <OfferScreen /> },
-        { key: "owner", label: "Your email", caption: "Your email once she accepts: the visit is covered, and which setting let Dispatch act.", node: <OwnerEmail />, height: 420 },
+        { key: "owner", label: "What you see", caption: "Your Activity once Priya accepts: the visit is covered, and which setting let Dispatch act.", node: <OwnerActivity />, height: 420 },
       ];
     case "quote":
       return [

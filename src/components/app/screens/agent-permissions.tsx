@@ -398,7 +398,7 @@ export function AgentPermissions() {
         <h2 id="your-agents" className="font-heading text-lg tracking-tight text-strong">
           Your agents
         </h2>
-        <details className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm">
+        <details className="rounded-xl white-box px-4 py-2.5 text-sm">
           <summary className="cursor-pointer font-medium text-strong">What pausing does</summary>
           <ul className="mt-2 grid list-disc gap-1 pl-5 text-muted-foreground">
             <li>A paused agent starts nothing new and sends nothing. A message it had planned is stopped at the moment it would have gone.</li>
@@ -410,7 +410,7 @@ export function AgentPermissions() {
         </details>
         {/* One row per agent: its state, what it may do without asking, and Manage, which opens that agent's own
             editor (agent-operations/controls.tsx). No agent's full list of actions is drawn here. */}
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-2xl white-box">
           {workspace.agents.map((agent) => {
             const modeActions = toModeActions((permissions.actions as Action[]).filter((action) => action.agent === agent.agent));
             const mode = modeSentence(modeOf(modeActions), AGENT_NAME[agent.agent]);
@@ -438,7 +438,7 @@ export function AgentPermissions() {
         </ul>
       </section>
 
-      <section aria-labelledby="reports" className="grid gap-2 rounded-2xl border border-border bg-card p-4 text-sm sm:p-5">
+      <section aria-labelledby="reports" className="grid gap-2 rounded-3xl white-box p-4 text-sm sm:p-5">
         <h2 id="reports" className="font-heading text-base tracking-tight text-strong">
           Who is told when an agent acts
         </h2>
@@ -465,7 +465,7 @@ export function AgentPermissions() {
       {manages ? <TestRules /> : null}
       {manages ? <ControlHistory owner={owner} /> : null}
 
-      <details className="group rounded-2xl border border-border bg-card">
+      <details className="group rounded-2xl white-box">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-2">
             <Info aria-hidden className="size-4 text-muted-foreground" />

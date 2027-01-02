@@ -110,6 +110,8 @@ export const clientsTables = {
     .index("by_company_view_created", ["companyId", "view", "createdAt"])
     .index("by_company_view_updated", ["companyId", "view", "updatedAt"])
     .index("by_company_customer", ["companyId", "customerId"])
+    // The few that are not set up yet, without reading every client to find them.
+    .index("by_company_view_setup", ["companyId", "view", "needsSetup"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["companyId", "view"] }),
 
   /**
@@ -141,6 +143,26 @@ export const clientsTables = {
     scopeNote: v.string(),
     preferredCleanerIds: v.array(v.id("cleaners")),
     agreementId: v.optional(v.id("agreements")),
+    /**
+     * How a plan's later visits or months are paid, agreed when it started. Absent on a plan set up before this existed:
+     * its visits are invoiced one by one, by hand, as they always were.
+     */
+    billing: v.optional(
+      v.object({
+        kind: v.union(v.literal("per_visit"), v.literal("monthly")),
+        /** Each later visit, or each month, before tax. */
+        cents: v.number(),
+        /** card: the customer's saved card. link: an invoice with a pay link. draft: an invoice the Owner looks at first. */
+        collect: v.union(v.literal("card"), v.literal("link"), v.literal("draft")),
+        /** Monthly: the next day a month is charged, and the day of the month the plan began on. */
+        nextOn: v.optional(v.string()),
+        anchorDay: v.optional(v.number()),
+        /** What the customer agreed to, word for word, when, and in which booking. */
+        words: v.optional(v.string()),
+        agreedAt: v.optional(v.number()),
+        sessionId: v.optional(v.id("bookingSessions")),
+      }),
+    ),
     /** Visits are booked through this day. */
     bookedThrough: v.optional(v.string()),
     /** The first day of a pause, and the day it ends (exclusive), if set. */
@@ -158,7 +180,8 @@ export const clientsTables = {
   })
     .index("by_company_customer", ["companyId", "customerId"])
     .index("by_company_property", ["companyId", "propertyId"])
-    .index("by_company_state", ["companyId", "state"]),
+    .index("by_company_state", ["companyId", "state"])
+    .index("by_next_charge", ["billing.nextOn"]),
 
   /** Internal notes about a client. Never sent and never shown to a client. */
   clientNotes: defineTable({

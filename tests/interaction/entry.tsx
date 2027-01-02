@@ -23,6 +23,7 @@ import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/scree
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
 import { QualityStandardsScreen } from "@/components/app/screens/quality/standards";
 import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
+import { QuickBooksSetupScreen } from "@/components/app/screens/quickbooks-setup";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,9 @@ import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
 import { TestingCenterView } from "@/components/staff/testing-center";
 import { prepareSidebar, SidebarDemo } from "./sidebar";
 import { prepareStudio, StudioDemo } from "./studio";
+import { prepareSupportEmail, SupportEmailDemo } from "./support-email";
+import { prepareReleases, ReleasesDemo } from "./releases";
+import { prepareSupport, SupportHelpDemo } from "./support-help";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
 function ReasonDemo() {
@@ -88,7 +92,7 @@ function FinanceDemo({ kind }: { kind: "payment" | "refund" }) {
         {kind === "payment" ? "Record a payment" : "Refund"}
       </Button>
       {kind === "payment" ? (
-        <RecordPaymentDialog invoiceId={"inv" as never} number="INV-1042" owedCents={18000} open={open} onClose={() => setOpen(false)} />
+        <RecordPaymentDialog invoiceId={"inv" as never} number="INV-1042" owedCents={18000} booking={{ neededCents: 9000, times: [Date.UTC(2099, 2, 2, 15)], detailsMissing: false }} open={open} onClose={() => setOpen(false)} />
       ) : (
         <RefundDialog paymentId={"pay" as never} refundableCents={18000} open={open} onClose={() => setOpen(false)} />
       )}
@@ -142,9 +146,13 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   workflows: () => <StudioDemo />,
   sidebar: () => <SidebarDemo />,
   testing: () => <TestingCenterView />,
+  support: () => <SupportHelpDemo />,
+  "support-email": () => <SupportEmailDemo />,
+  releases: () => <ReleasesDemo />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
+  quickbooks: () => <QuickBooksSetupScreen />,
   leave: () => <LeaveDemo />,
   "credit-checkout": () => <CreditCheckoutDemo />,
   "credit-checkout-form": () => <CreditCheckoutDemo />,
@@ -167,6 +175,9 @@ if (screen === "sidebar") {
   document.body.replaceChildren(host);
   prepareSidebar();
 }
+if (screen === "support") prepareSupport();
+if (screen === "support-email") prepareSupportEmail();
+if (screen === "releases") prepareReleases();
 if (screen === "workspace") {
   document.body.replaceChildren(host);
   prepareWorkspace();

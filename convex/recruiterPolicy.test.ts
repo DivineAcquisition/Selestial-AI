@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
+import { withoutEmailAddress } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { readProfile, writeProfile } from "./lib/compliance/profile";
@@ -102,6 +103,7 @@ describe("Recruiter on the shared sending policy", () => {
   it("nothing goes while the company is suspended or its email setup is unfinished, and the reason is on the record", async () => {
     const s = await setup();
     await setMessaging(s, { emailFromAddress: undefined });
+    await withoutEmailAddress(s.t, s.companyId);
     await s.receive(indeedApplication());
     await s.approveAll();
     expect(mockEmails).toEqual([]);

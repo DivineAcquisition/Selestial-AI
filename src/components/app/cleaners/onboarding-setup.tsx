@@ -13,9 +13,10 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { useBottomBar } from "@/components/app/layout";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { SaveIndicator } from "@/components/app/save-indicator";
@@ -251,7 +252,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl white-box px-4 py-3">
         <div className="min-w-0 text-sm">
           <p className="font-medium text-strong">{data.published.version === 0 ? "Using Selestial's starting onboarding" : `Version ${data.published.version} is what new hires see`}</p>
           <p className="text-xs text-muted-foreground">{hasDraft ? "Your draft reaches nobody until you publish it." : editable ? "Edit any step: a draft starts and saves itself." : "Only the Owner changes onboarding. You can read and preview it."}</p>
@@ -280,9 +281,9 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
       </div>
 
       {draft.conflict ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/60 bg-warning/8 px-4 py-3 text-sm">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm">
           <span className="flex items-start gap-2">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
             <span>
               <span className="font-medium text-strong">{data.draft ? `${data.draft.updatedBy ?? "Another owner"} changed this draft while you were editing.` : "This draft was published or discarded while you were editing."}</span> Your edits are still here and haven&apos;t been saved.
             </span>
@@ -297,7 +298,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
           </span>
         </div>
       ) : null}
-      {data.draft?.stale ? <p className="rounded-xl border border-warning/50 bg-warning/8 px-4 py-2.5 text-sm">A new version was published, or the live checklist changed, after this draft started. Publishing is refused until you start a new draft from what&apos;s live, so nothing is undone.</p> : null}
+      {data.draft?.stale ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2.5 text-sm">A new version was published, or the live checklist changed, after this draft started. Publishing is refused until you start a new draft from what&apos;s live, so nothing is undone.</p> : null}
       {legacy && editable ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-info/30 bg-info/5 px-4 py-3 text-sm">
           <span>Your company uses Selestial&apos;s earlier checklist. Compare it with the suggested guided checklist and copy what fits into this draft; you review every change before anything is published.</span>
@@ -308,7 +309,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
       ) : null}
       <FormError message={error} />
       {draft.problems.length ? (
-        <div role="status" className="rounded-xl border border-warning/50 bg-warning/8 px-4 py-2.5 text-sm">
+        <div role="status" className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-2.5 text-sm">
           <p className="font-medium text-strong">Fix before publishing</p>
           <ul className="mt-1 list-disc ps-5 text-muted-foreground">
             {draft.problems.map((p) => (
@@ -375,7 +376,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
       </div>
 
       {/* Phone: sticky back and next. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 py-2 backdrop-blur md:hidden">
+      <PhoneBar>
         <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => onStep(STEPS[index - 1].id)}>
           <ArrowLeft aria-hidden /> Back
         </Button>
@@ -385,7 +386,7 @@ export function OnboardingEditor({ step: asked, onStep }: { step: string | null;
         <Button variant="ghost" size="sm" disabled={index === STEPS.length - 1} onClick={() => onStep(STEPS[index + 1].id)}>
           Next <ArrowRight aria-hidden />
         </Button>
-      </div>
+      </PhoneBar>
 
       {previewOpen ? (
         <Modal open onClose={() => setPreviewOpen(false)} title="Preview" description="Exactly what a new worker's page shows, from this draft. Nothing is sent.">
@@ -429,7 +430,7 @@ function StepContent({ step, data, content, editable, company, setContent }: { s
       return (
         <Section title="Welcome and support" description="Shown at the top of every new worker's setup.">
           <Field label="Welcome message (optional)">
-            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company}.`} />
+            <TextArea value={content.welcome ?? ""} disabled={!owner} onChange={(event) => set("welcome", event.target.value || undefined)} placeholder={`A few short steps to get you ready to work with ${company.replace(/\.$/, "")}.`} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Support phone">
@@ -538,7 +539,7 @@ function StepContent({ step, data, content, editable, company, setContent }: { s
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div>
         <h2 className="text-base font-semibold text-strong">{title}</h2>
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
@@ -662,7 +663,7 @@ function StepRules({ step, rules, all, data, editable, onChange, onAdd }: { step
   if (step === "welcome") return null;
   const shown = rulesOfStep(step, rules);
   return (
-    <section aria-label="What this step holds up" className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-label="What this step holds up" className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
       <div>
         <h3 className="text-base font-semibold text-strong">Who it&apos;s for and what it holds up</h3>
         <p className="mt-0.5 text-sm text-muted-foreground">Set once for everyone, then differently for one kind of worker where needed. A change for one kind never reaches another.</p>
@@ -839,7 +840,7 @@ export function previewView(content: Content, data: Setup, company: string, role
     journey: preview.journey,
     readiness: { state: "onboarding", summary: preview.summary },
     verified: false,
-    agreement: { title: role === "employee" ? "Employment agreement" : "Independent Contractor Agreement", workflow: "sent", role: ROLES.find((r) => r.id === role)!.label, pay: "Your pay terms, from your agreement", markdown: "Sample agreement text for the preview.", version: 1, hash: "", hosted: true, canSign: false, signedAt: null, typedName: null, others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
+    agreement: { title: role === "employee" ? "Employment agreement" : "Independent Contractor Agreement", workflow: "sent", role: ROLES.find((r) => r.id === role)!.label, pay: "Your pay terms, from your agreement", markdown: "Sample agreement text for the preview.", version: 1, hash: "", hosted: true, canSign: false, signedAt: null, typedName: null, signedAhead: false, others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
     contact: { phone: "+1 512 555 0142", email: "maria@example.com", phoneVerifiedAt: null, textsWording: `${company} work texts`, windows: [], areas: [], asksHours: true, asksAreas: true },
     supplies: { key: "equipment", items: content.supplies.items, answers: {}, submittedAt: null, rule: content.supplies.rule },
     guides: [
@@ -1047,5 +1048,16 @@ function History({ data }: { data: Setup }) {
         ))}
       </ol>
     </Disclosure>
+  );
+}
+
+/** The step's back and next on a phone. The chat button rises above it. */
+function PhoneBar({ children }: { children: React.ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useBottomBar(bar);
+  return (
+    <div ref={bar} className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-border bg-card/95 px-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+      {children}
+    </div>
   );
 }

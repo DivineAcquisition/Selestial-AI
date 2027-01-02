@@ -7,6 +7,7 @@
  * Nothing about a plan changes a booked visit silently. Pausing, ending or changing the series lists
  * the visits it would cancel first, and the change names the visits it was shown.
  */
+import { holdPlanVisit } from "../finance/holds";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addDays } from "../agreements/store";
@@ -19,6 +20,7 @@ import type { Schedule } from "../services/spec";
 import { publishedSpec } from "../services/store";
 import { liveTaskByKey, openTask } from "../taskState";
 import { refreshClient } from "./directory";
+import type { Pause } from "./pauses";
 
 /** How far ahead a running plan keeps its visits booked. */
 export const HORIZON_DAYS = 28;
@@ -47,6 +49,15 @@ export function seriesDays(plan: Pick<Doc<"servicePlans">, "cadence" | "startsOn
     if (plan.pausedFrom && day >= plan.pausedFrom && (!plan.pausedUntil || day < plan.pausedUntil)) return false;
     return true;
   });
+}
+
+/**
+ * What a plan holds once it is paused. A pause until resumed that starts later than the visits booked so far leaves the
+ * plan running, so the days before it are still booked as they come up; bookAhead stops it when it reaches the pause.
+ */
+export function pausedNow(plan: Pick<Doc<"servicePlans">, "bookedThrough">, pause: Pause): { state: "active" | "paused"; pausedFrom: string; pausedUntil: string | undefined } {
+  const reached = plan.bookedThrough !== undefined && pause.from <= addDays(plan.bookedThrough, 1);
+  return { state: pause.until || !reached ? "active" : "paused", pausedFrom: pause.from, pausedUntil: pause.until };
 }
 
 /** A day on the plan's own schedule at or shortly before `from` (or its first day), and its days of the month. */
@@ -167,7 +178,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
     const startsAt = instantOn(day, plan.startTime, company.timezone);
     const { durationMinutes: duration, priceCents: price } = await visitTerms(ctx, plan, service, day, isFirst);
     try {
-      await createVisit(
+      const jobId = await createVisit(
         scoped,
         actor,
         {
@@ -183,6 +194,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
         },
         { planId: plan._id, planDate: day, priceSource: "plan" },
       );
+      await holdPlanVisit(ctx, plan, jobId);
       booked += 1;
       isFirst = false;
     } catch (error) {
@@ -190,7 +202,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
       problems.push(`${day}: ${why}`);
     }
   }
-  await ctx.db.patch(plan._id, { bookedThrough: through, updatedAt: Date.now() });
+  await ctx.db.patch(plan._id, { ...(plan.pausedFrom && !plan.pausedUntil ? pausedNow({ bookedThrough: through }, { from: plan.pausedFrom }) : {}), bookedThrough: through, updatedAt: Date.now() });
   if (problems.length) {
     const key = `plan.booking:${plan._id}`;
     if (!(await liveTaskByKey(ctx, plan.companyId, key))) {

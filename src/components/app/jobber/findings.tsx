@@ -132,7 +132,7 @@ export function FindingsPanel() {
       ) : (
         <ul className="grid gap-3">
           {shown.map((finding) => (
-            <li key={finding.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <li key={finding.id} className="rounded-3xl white-box p-4 sm:p-5">
               <div className="flex items-start gap-3">
                 {finding.agent ? <AgentAvatar agent={AGENT[finding.agent].avatar} size="sm" /> : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground"><CircleHelp className="size-4" aria-hidden /></span>}
                 <div className="min-w-0 flex-1">

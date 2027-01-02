@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { agentName } from "@/components/app/agent-runtime/settings";
+import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
 import { ArrowDown, Brain, CheckCircle2, ChevronDown, CircleDashed, Eye, Hand, LightningIcon, LoaderCircle, XCircle } from "@/components/icons";
 import { LiveList, LiveRow, LiveStatus, useTransition } from "@/components/motion/live";
@@ -22,6 +23,7 @@ const STATUS: Record<string, { words: string; variant: "success" | "info" | "war
   queued: { words: "Queued", variant: "outline" },
   running: { words: "Working", variant: "info" },
   waiting_approval: { words: "Waiting for you", variant: "warning" },
+  waiting_reply: { words: "Waiting for an agent", variant: "outline" },
   done: { words: "Done", variant: "success" },
   failed: { words: "Failed", variant: "error" },
   stopped: { words: "Stopped", variant: "outline" },
@@ -52,6 +54,7 @@ export function runOutcome(from: string, to: string): { tone: "done" | "failed" 
   if (to === "failed") return { tone: "failed", words: "Stopped with an error just now." };
   if (to === "stopped") return { tone: "info", words: "Stopped just now." };
   if (to === "waiting_approval") return { tone: "info", words: "Now waiting for your decision in Approvals." };
+  if (to === "waiting_reply") return { tone: "info", words: "Now waiting for another agent's answer. The work goes on in a run of its own." };
   if (to === "running" && from === "waiting_approval") return { tone: "info", words: "Your decision is in. It carried on." };
   return null;
 }
@@ -80,6 +83,10 @@ const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", 
 function startedBy(trigger: { kind: string; name: string }): string {
   if (trigger.kind === "event") return `a change in the records (${trigger.name.replace(/[._]+/g, " ")})`;
   if (trigger.kind === "schedule") return "the daily check";
+  if (trigger.name === "agent.reply") return "another agent's answer";
+  if (trigger.name === "agent.clarify") return "a detail another agent needed";
+  if (trigger.name === "agent.ask") return "another agent";
+  if (trigger.name === "agent.watch") return "a change it asked to hear about";
   if (trigger.kind === "resume") return "a decision on its proposal";
   if (trigger.name === "chat") return "a chat with the agent";
   if (trigger.name === "selestial_ai") return "Selestial AI";
@@ -102,6 +109,7 @@ export function RunList() {
               Agent settings
             </Link>
           </p>
+          <ConversationsLine className="mt-1" />
         </div>
         <div className="w-48">
           <Select aria-label="Agent" value={agent} onValueChange={(value) => setAgent((value ?? "all") as typeof agent)} options={[{ value: "all", label: "All agents" }, ...AGENT_FILTER.map((a) => ({ value: a, label: agentName(a) }))]} />
@@ -115,7 +123,7 @@ export function RunList() {
         <LiveList as="ul" ids={runs.map((run) => run.runId)} className="grid gap-2">
           {(arrived) => runs.map((run) => (
             <LiveRow key={run.runId} arrived={arrived.has(run.runId)}>
-              <Link href={`/app/agents/runs/${run.runId}`} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl border bg-card px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500", arrived.has(run.runId) ? "border-brand-500/40" : "border-(--panel-border)")}>
+              <Link href={`/app/agents/runs/${run.runId}`} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl white-box px-4 py-3 hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500", arrived.has(run.runId) ? "border-brand-500/40" : "")}>
                 <AgentAvatar agent={run.agent as AgentId} size="md" className="row-span-2 mt-0.5" />
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="font-medium text-strong">{agentName(run.agent)}</span>
@@ -163,7 +171,7 @@ export function AgentRunList({ agent, limit = 50 }: { agent: (typeof AGENT_FILTE
       ) : runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">No runs yet. When {agentName(agent)} works, each step shows here as it happens.</p>
       ) : (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-2xl white-box">
           {runs.map((run) => (
             <li key={run.runId}>
               <Link href={`/app/agents/runs/${run.runId}`} className="grid gap-1 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
@@ -230,7 +238,7 @@ function Facts({ title, rows }: { title: string; rows: readonly { label: string;
   );
 }
 
-/** One step. Its evidence is the readable facts the server drew from it (stepWords): never the raw call or its answer. */
+/** One step. Its evidence is the readable facts the server drew from it (stepFacts): never the raw call or its answer. */
 function StepBody({ step, mark, name, timezone }: { step: Step; mark: Mark; name: string; timezone: string }) {
   const time = (
     <time dateTime={new Date(step.at).toISOString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -368,7 +376,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
       <Link href="/app/agents/runs" className="inline-flex min-h-8 w-fit items-center text-sm font-medium text-brand-600 underline-offset-2 hover:underline">
         All runs
       </Link>
-      <header className="grid gap-3 rounded-2xl border border-(--panel-border) bg-card p-4 shadow-(--panel-shadow) sm:p-5">
+      <header className="grid gap-3 rounded-3xl white-box p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <AgentAvatar agent={run.agent as AgentId} size="lg" />
           <div className="min-w-0 flex-1">
@@ -391,7 +399,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
       </header>
       <p role="status" aria-live="polite" className="empty:hidden">
         {outcome ? (
-          <span key={changedAt} data-run-outcome={outcome.tone} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none", outcome.tone === "done" ? "border-success/40 bg-success/10 text-success-foreground" : outcome.tone === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive-foreground" : "border-border bg-muted/60 text-strong")}>
+          <span key={changedAt} data-run-outcome={outcome.tone} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none", outcome.tone === "done" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : outcome.tone === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive-foreground" : "border-border bg-muted/60 text-strong")}>
             {outcome.tone === "done" ? <CheckCircle2 aria-hidden className="size-4" /> : outcome.tone === "failed" ? <XCircle aria-hidden className="size-4" /> : null}
             {outcome.words}
           </span>
@@ -416,7 +424,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
                       <mark.Icon aria-hidden className="size-4" />
                       <span className="sr-only">{mark.words}</span>
                     </span>
-                    <div className={cn("grid min-w-0 flex-1 gap-1.5 text-sm", plain ? "py-0.5" : "rounded-2xl border bg-card px-4 py-3", !plain && (fresh ? "border-brand-500/40" : "border-(--panel-border)"))}>
+                    <div className={cn("grid min-w-0 flex-1 gap-1.5 text-sm", plain ? "py-0.5" : "rounded-2xl white-box px-4 py-3", !plain && (fresh ? "border-brand-500/40" : ""))}>
                       <StepBody step={step} mark={mark} name={name} timezone={timezone} />
                     </div>
                   </LiveRow>

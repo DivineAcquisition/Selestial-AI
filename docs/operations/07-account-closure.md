@@ -69,6 +69,7 @@ suspended, connections removed, and a note on the request.
         abandoned).
       - **No unsettled messaging charges**: charges still estimated, reserving, reserved or pending. Waivable
         the same way.
+      - **No contractor pay in progress or owed**: a run over Stripe Connect that isn't finished, or money the company owes because its bank took it back (docs/finance/connect-pay.md). Never waivable
       - **Texting number released or transferred**: no request with status active or interrupted
         (`docs/texting/03-offboarding.md`). Cannot be waived.
       - **Google, inboxes and Jobber disconnected**: not blocking; the run disconnects them and revokes the
@@ -93,6 +94,18 @@ suspended, connections removed, and a note on the request.
    belong to other companies. If the person asks for their own account to be deleted, that is a separate
    privacy request.
 6. Backups and any test or restored backend are not reached by the run (gap list, item 6).
+
+## Selestial's own leftover test companies
+
+22 empty companies that browser tests left on the live backend in November 2026. Their Owners are made-up example.com
+accounts, so nobody can ask for the deletion. An admin with Destructive actions deletes them at once from Staff ›
+Companies › Leftover test companies (`companyDeletion.deleteTests`). The list is fixed in
+`convex/lib/trust/companyDeletion.ts` (`OLD_TEST_COMPANIES`); one that holds a real email address, a plan or any records
+is left alone. Each goes through the run above, with its own request and audit record.
+
+Three test companies made by hand are on a second list (`NAMED_TEST_COMPANIES`), named by Selestial's owner on December 28,
+2026. They have real sign-ins, so they are checked for an active plan, clients, cleaners, visits, invoices and payments
+instead. One with an active plan is left alone until the plan is cancelled.
 
 ## Retention table: what a company deletion does to each table
 
@@ -147,7 +160,7 @@ Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from
 | `messagingAttention` | Selestial staff's review of the company's messaging balance. | detail, note |  |
 | `aiUsage` | AI usage counted against the plan, kept for billing reconciliation with the AI providers. | raw |  |
 | `teamSetups` | Whether Selestial set up the company's team for the holiday offer, and when. Selestial's own record of a promise made with a purchase. A staff email still scheduled for it is never sent once the company is closing. | note |  |
-| `earlyOffers` | The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data. | switchProblem |  |
+| `earlyOffers` | The early-user plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data. | switchProblem |  |
 | `chatUsage` | Monthly AI chat usage counted against the plan. Numbers only. | none |  |
 | `mediaAllowances` | Monthly image and video usage counted against the plan. Numbers only. | none |  |
 | `trustRequests` | Privacy requests, including this one: kept three years after closing, then deleted (convex/retention.ts). | none |  |
@@ -177,7 +190,7 @@ Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from
 `textingSetups`, `textingNotes`, `textingRecommendations`, `numberSearches`, `complianceProfiles`, `financeMessages`, `financeSettings`, `statementLinks`, `expenses`, `expenseReceipts`, `expenseRules`, `expenseImports`, `payArrangements`, `applicants`, `members`, `invitations`, `notificationPreferences`, `memberNotices`, `tutorialProgress`, `tutorialReports`, `tutorialEvents`, `integrationRequests`, `agentAccessRequests`, `dataExports`, `availabilityWindows`, `timeOff`, `tasks`, `permissions`, `approvals`, `actionLinks`, `coverageRequests`, `checklistItems`, `checklistTemplates`, `evidence`, `jobReports`, `replyReadings`, `toolRuns`, `hiringNeeds`, `mailboxConnections`, `mailboxCredentials`, `oauthStates`, `sourceMessages`, `applicantLinks`, `formSessions`, `applicantAttachments`, `screenings`, `interviewSlots`, `interviews`, `hiringOffers`, `onboardingHandoffs`, `conversations`, `chatMessages`, `chatRuns`, `chatActionSteps`, `chatArtifacts`, `chatArtifactVersions`, `companyKnowledge`, `chatUploads`, `knowledgeChunks`, `agreements`, `agreementVersions`, `agreementLinks`, `agreementComments`, `agreementTemplates`, `agreementTemplateVersions`, `agreementFiles`, `agreementSignatureRequests`, `agreementSigningLinks`, `googleConnections`, `googleCredentials`, `googleOAuthStates`, `googleResources`, `googleJobs`, `googleCalendarLinks`, `googleWatches`, `googleReviews`, `googleLeads`, `googleLeadKeys`, `googleConversions`, `googleAdDrafts`, `googleChoices`, `googleBusy`, `googleAdsSnapshots`, `googleTravel`, `googleDriveTexts`, `googleSettings`, `connectorConnections`, `connectorCredentials`, `connectorStates`, `connectorReads`, `subcontractors`, `workerAffiliations`, `requirementDefinitions`, `workerRequirements`, `availabilityExceptions`, `skillClaims`, `crews`, `crewMemberships`, `portalLinks`, `portalCodes`, `followUps`, `coachingNotes`, `recordDisputes`, `personnelRequests`, `clientContacts`, `clientViews`, `servicePlans`, `clientNotes`, `inboundMessages`, `mediaAssets`, `mediaJobs`, `services`, `serviceVersions`, `serviceDrafts`, `serviceChanges`, `propertyPrices`, `pricingProfiles`, `serviceQuotes`, `serviceImports`, `researchBriefs`, `researchSources`, `bookingSettings`, `bookingExperiences`, `bookingExperienceVersions`, `bookingSessions`, `bookingHolds`, `bookingImages`, `bookingAcceptances`, `bookingEvents`, `salesOpportunities`, `salesDrafts`, `salesQuotes`, `bookings`, `capacityHolds`, `recurringPlans`, `recurringPlanVersions`, `planVisits`, `proposals`, `proposalVersions`, `proposalResponses`, `assessments`, `serviceSetups`, `salesMessages`, `salesActions`, `salesRuns`, `salesFollowUps`, `salesBatches`, `companySetups`, `setupWork`, `websiteReads`, `clientImportRuns`, `importedRecords`, `companyFacts`, `activations`, `activationTasks`, `retentionSignals`, `retentionCases`, `retentionEntries`, `retentionActions`, `retentionFeedback`, `retentionLinks`, `retentionRuns`, `migrationRecords`, `migrationImportRuns`
 
 Not company tables, and not touched: `staffAudit`, `incidentUpdates`, `providerReceipts`,
-`agreementProviderEvents`, `telnyxEvents`, `noticeSuppressions`, `opsSignals`. The companies row itself becomes a
+`agreementProviderEvents`, `telnyxEvents`, `noticeSuppressions`, `opsSignals`, `releaseDeliveries` (product news: an address and no company, deleted after 180 days). The companies row itself becomes a
 tombstone: name "Deleted company", `deletedAt` set, settings cleared, id kept. What it clears and what it keeps are
 two lists in `convex/lib/trust/companyDeletion.ts` (`COMPANY_TOMBSTONE_CLEARS`, and `COMPANY_TOMBSTONE_KEEPS` with the
 reason for each kept field: the redacted name, time zone, deletion, suspension and billing bookkeeping, the plan, and

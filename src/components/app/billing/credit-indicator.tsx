@@ -1,10 +1,10 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import Link from "next/link";
 
 import { useCompany } from "@/components/app/company";
 import { cn } from "@/lib/utils";
+import { useFrameRead } from "@/lib/app/frame-read";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -14,7 +14,7 @@ import { api } from "../../../../convex/_generated/api";
  */
 export function CreditIndicator({ className }: { className?: string }) {
   const { companyId, role } = useCompany();
-  const credits = useQuery(api.billing.creditIndicator, { companyId });
+  const credits = useFrameRead(api.billing.creditIndicator, { companyId });
   if (!credits) return null;
   const where = role === "owner" ? (
     <Link href="/app/settings/billing?tab=usage" className="underline underline-offset-2">

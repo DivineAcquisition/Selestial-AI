@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Selestial demo film</title>
+<link rel="stylesheet" href="../intro/style.css"><link rel="stylesheet" href="../vsl/style.css"><link rel="stylesheet" href="style.css">
+<body><div id="stage"></div>
+<script src="../intro/assets.js"></script><script src="../intro/engine.js"></script><script src="../vsl/stage.js"></script><script src="vo.js"></script><script>if (new URLSearchParams(location.search).get("cut") === "2") document.write(`<script src="vo2.js"><\/script><script src="cut2.js"><\/script>`);</script><script src="kit.js"></script><script>for (const n of (window.PARTS = (new URLSearchParams(location.search).get("acts") ?? "1,2,3,4").split(","))) document.write(`<script src="act${n}.js"><\/script>`);</script><script>if (window.CUT2) document.write(`<script src="plans.js"><\/script>`);</script><script src="film.js"></script>
+</body></html>

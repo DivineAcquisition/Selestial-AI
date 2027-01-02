@@ -321,7 +321,7 @@ export function MyWorkVisit({ companyId, assignmentId, view }: { companyId: Id<"
   if (!signedIn) return <SignedOut />;
   if (data === undefined) return <Loading what="your visit" />;
   const back = (
-    <Link href={`/work/${companyId}`} className="text-sm font-semibold text-brand-600">
+    <Link href={`/work/${companyId}`} className="text-sm font-semibold text-brand-300">
       ← My Work
     </Link>
   );

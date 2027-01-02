@@ -7,7 +7,9 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { AGENT_AREAS } from "./agents/runtime/person";
 import { owned } from "./lib/access";
+import { LOOK_ONLY_WORDS, memberMayChange, refuseChange } from "./lib/areas";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { departmentOf } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
@@ -19,6 +21,13 @@ import { instant, text } from "./lib/text";
 import { aboutValidator } from "./schema";
 
 export { checkAbout, openTask } from "./lib/taskState";
+
+/** A task this person may act on: an agent's work outside the areas the Owner gave them can be read, and not changed. */
+async function changeable(ctx: MutationCtx & MemberAccess, taskId: Id<"tasks">): Promise<Doc<"tasks">> {
+  const task = await visible(ctx, taskId);
+  refuseChange(ctx.member, ctx.role, AGENT_AREAS[task.agent]);
+  return task;
+}
 
 async function move(ctx: MutationCtx & MemberAccess, task: Doc<"tasks">, to: TaskStatus, fields: TaskStateFields) {
   await setTaskState(ctx, task, to, fields, byMember(ctx));
@@ -81,6 +90,7 @@ export const get = companyQuery({
 });
 
 export const create = companyMutation({
+  anyArea: true,
   args: {
     agent: agentValidator,
     title: v.string(),
@@ -92,6 +102,7 @@ export const create = companyMutation({
     clientKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    refuseChange(ctx.member, ctx.role, AGENT_AREAS[args.agent]);
     const { clientKey, ...input } = args;
     const key = clientKey?.trim() ? `person:${clientKey.trim().slice(0, 80)}` : undefined;
     if (key) {
@@ -104,10 +115,11 @@ export const create = companyMutation({
 
 /** Back to work, or a new next step: the next action and its deadline are both required. */
 export const setNextAction = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "updated a task's next step" },
   args: { taskId: v.id("tasks"), nextAction: v.string(), dueAt: v.number() },
   handler: async (ctx, args) => {
-    const task = await visible(ctx, args.taskId);
+    const task = await changeable(ctx, args.taskId);
     const fields = { nextAction: text(args.nextAction, "The next action", 500), dueAt: instant(args.dueAt, "The deadline") };
     if (task.status === "open") {
       await ctx.db.patch(task._id, fields);
@@ -120,10 +132,11 @@ export const setNextAction = companyMutation({
 });
 
 export const wait = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "marked a task as waiting" },
   args: { taskId: v.id("tasks"), waitingOn: waitingOnValidator, followUpAt: v.number() },
   handler: async (ctx, args) => {
-    const task = await visible(ctx, args.taskId);
+    const task = await changeable(ctx, args.taskId);
     const followUpAt = instant(args.followUpAt, "The follow-up time");
     if (followUpAt <= Date.now()) throw userError("The follow-up time must be in the future.");
     await move(ctx, task, "waiting", { waitingOn: args.waitingOn, followUpAt });
@@ -133,20 +146,22 @@ export const wait = companyMutation({
 
 /** Hands the task to a person with the open question and the time a decision is needed by. */
 export const escalate = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "escalated a task" },
   args: { taskId: v.id("tasks"), openQuestion: v.string(), decideBy: v.number() },
   handler: async (ctx, args) => {
-    const task = await visible(ctx, args.taskId);
+    const task = await changeable(ctx, args.taskId);
     await move(ctx, task, "needs_decision", { openQuestion: text(args.openQuestion, "The open question", 1000), dueAt: instant(args.decideBy, "The decision deadline") });
     return null;
   },
 });
 
 export const complete = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "completed a task" },
   args: { taskId: v.id("tasks"), outcome: v.string() },
   handler: async (ctx, args) => {
-    const task = await visible(ctx, args.taskId);
+    const task = await changeable(ctx, args.taskId);
     await move(ctx, task, "done", { outcome: text(args.outcome, "The outcome", 1000), closedAt: Date.now() });
     return null;
   },
@@ -205,6 +220,7 @@ export type CloseResult = { id: Id<"tasks">; ok: boolean; message?: string };
 
 /** Closes up to 25 handed-over tasks with one reason. One that is no longer waiting on a person is reported, not closed. */
 export const closeMany = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "closed handed-over tasks in bulk" },
   args: { taskIds: v.array(v.id("tasks")), reason: v.string() },
   handler: async (ctx, args): Promise<CloseResult[]> => {
@@ -221,6 +237,10 @@ export const closeMany = companyMutation({
         out.push({ id, ok: false, message: "Already handled." });
         continue;
       }
+      if (!memberMayChange(ctx.member, ctx.role, AGENT_AREAS[task.agent])) {
+        out.push({ id, ok: false, message: LOOK_ONLY_WORDS });
+        continue;
+      }
       await move(ctx, task, "cancelled", { outcome: reason, closedAt: Date.now() });
       out.push({ id, ok: true });
     }
@@ -229,10 +249,11 @@ export const closeMany = companyMutation({
 });
 
 export const cancel = companyMutation({
+  anyArea: true,
   support: { capability: "records.edit", summary: "cancelled a task" },
   args: { taskId: v.id("tasks"), reason: v.string() },
   handler: async (ctx, args) => {
-    const task = await visible(ctx, args.taskId);
+    const task = await changeable(ctx, args.taskId);
     await move(ctx, task, "cancelled", { outcome: text(args.reason, "The reason", 1000), closedAt: Date.now() });
     return null;
   },

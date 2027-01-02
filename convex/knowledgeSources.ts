@@ -13,6 +13,7 @@
  */
 import { v } from "convex/values";
 
+import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -610,7 +611,7 @@ export const readWithModel = internalAction({
         return null;
       }
       const url = address.url;
-      const heard = await transcribe({ url, mimeType });
+      const heard = await transcribe(paidAi(ctx, { payer: { executionId: job.executionId }, agent: "knowledge", what: "knowledge.transcription", leaseMs: 15 * 60_000 }), { url, mimeType }, () => ctx.runAction(internal.recordings.measure, { url }));
       if (!heard.ok) {
         // A timeout may still be finished and billed by ElevenLabs, so it is metered even though nothing is charged.
         await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: heard.note, retryable: heard.kind !== "rejected_input", providerMayHaveBilled: heard.kind === "timeout" || heard.kind === "uncertain" });
@@ -630,7 +631,7 @@ export const readWithModel = internalAction({
       await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: "The file couldn't be opened. Nothing was charged.", retryable: false });
       return null;
     }
-    const outcome = await readDocument({ bytes, mimeType: detected.mimeType as DocumentFile["mimeType"] });
+    const outcome = await readDocument(paidAi(ctx, { payer: { executionId: job.executionId }, agent: "knowledge", what: "knowledge.document_read" }), { bytes, mimeType: detected.mimeType as DocumentFile["mimeType"] });
     if (!outcome.ok) {
       await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: outcome.note, retryable: outcome.state !== "refused", model: outcome.model ? { provider: outcome.model.provider, model: outcome.model.model } : undefined });
       return null;
@@ -924,7 +925,7 @@ export const organizeRun = internalAction({
     const usage = { inputTokens: 0, outputTokens: 0 };
     let model: { provider: string; model: string } | null = null;
     for (const [index, part] of parts.entries()) {
-      const outcome = await organize({ text: part, sourceLabel: parts.length > 1 ? `${job.sourceLabel} (part ${index + 1} of ${parts.length})` : job.sourceLabel, collections: job.collections, existingTitles: [...job.existingTitles, ...entries.map((e) => e.title)] });
+      const outcome = await organize(paidAi(ctx, { payer: { executionId: job.executionId }, agent: "knowledge", what: "knowledge.document_draft" }), { text: part, sourceLabel: parts.length > 1 ? `${job.sourceLabel} (part ${index + 1} of ${parts.length})` : job.sourceLabel, collections: job.collections, existingTitles: [...job.existingTitles, ...entries.map((e) => e.title)] });
       if (!outcome.ok) {
         await ctx.runMutation(internal.knowledgeSources.organizeEnded, { extractionId: args.extractionId, note: outcome.note, model: outcome.model ? { provider: outcome.model.provider, model: outcome.model.model } : undefined, usage });
         return null;

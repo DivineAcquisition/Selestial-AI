@@ -7,9 +7,13 @@
  */
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Phone } from "@phosphor-icons/react";
 import { createContext, useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { useStill } from "@/components/still";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
+
+import { useBooking } from "./context";
 
 // ── Editing hooks: the builder's preview makes regions selectable; the live page ignores them ──────
 
@@ -77,7 +81,7 @@ export function BookingHeader({ company, progress, header }: { company: CompanyF
             {header.showPhone && tel ? (
               <a href={tel} aria-label={`${header.helpLabel || "Call"} ${company.phone}`} className="inline-flex items-center gap-1.5 rounded-[9px] border border-[color:var(--bk-hairline)] bg-white px-3 py-1.5 text-[13.5px] font-medium hover:bg-[var(--bk-muted)]">
                 <Phone className="h-4 w-4 text-[color:var(--bk-brand-text)]" aria-hidden weight="duotone" />
-                <span className="hidden @2xl:inline">{company.phone}</span>
+                <span className="hidden @2xl:inline">{phoneWords(company.phone)}</span>
                 <span className="@2xl:hidden">Call</span>
               </a>
             ) : null}
@@ -121,14 +125,17 @@ export function StepHeading({ id, title, subtitle, icon, size = "md", eyebrow }:
 
 // ── Mobile bottom bar ───────────────────────────────────────────────────────────────────────────
 
-export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, busy }: { onBack?: () => void; onContinue?: () => void; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; busy?: boolean }) {
-  if (!onBack && !onContinue) return null;
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl @3xl:hidden">
+export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCents, priceLabel, priceNote, busy, form }: { onBack?: () => void; onContinue?: () => void; /** Sends this form instead of calling `onContinue`. */ form?: string; continueLabel: string; disabled?: boolean; priceCents?: number | null; priceLabel?: string; /** What is due today, beside the total. */ priceNote?: string | null; busy?: boolean }) {
+  const { bar } = useBooking();
+  if (!bar || (!onBack && !onContinue && !form)) return null;
+  return createPortal(
+    <div className="border-t border-[color:var(--bk-hairline)] bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(var(--bk-brand-rgb)/0.18)] backdrop-blur-xl">
       {priceCents !== undefined && priceCents !== null ? (
-        <div className="flex items-baseline justify-between px-4 pt-2 text-[13px]">
-          <span className="text-[color:var(--bk-muted-text)]">{priceLabel ?? "Total"}</span>
-          <span className="font-semibold tabular-nums">${(priceCents / 100).toFixed(2)}</span>
+        <div className="flex items-baseline justify-between gap-3 px-4 pt-2 text-[13px]">
+          <span className="text-[color:var(--bk-muted-text)]">
+            {priceLabel ?? "Total"} <span className="font-semibold tabular-nums text-[color:var(--bk-ink)]">${(priceCents / 100).toFixed(2)}</span>
+          </span>
+          {priceNote ? <span className="text-right font-medium tabular-nums">{priceNote}</span> : null}
         </div>
       ) : null}
       <div className="flex gap-2 p-3">
@@ -137,23 +144,24 @@ export function BottomBar({ onBack, onContinue, continueLabel, disabled, priceCe
             <ArrowLeft className="h-5 w-5" aria-hidden />
           </button>
         ) : null}
-        {onContinue ? (
-          <button type="button" onClick={onContinue} disabled={disabled || busy} className="bk-btn h-12 flex-1 text-base">
+        {onContinue || form ? (
+          <button type={form ? "submit" : "button"} form={form} onClick={onContinue} disabled={disabled || busy} className="bk-btn h-12 flex-1 text-base">
             {busy ? "Working…" : continueLabel}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
       </div>
-    </div>
+    </div>,
+    bar,
   );
 }
 
 // ── Footer ───────────────────────────────────────────────────────────────────────────────────────
 
-export function BookingFooter({ company, note, clearBar }: { company: CompanyFace; note: string; clearBar?: boolean }) {
+export function BookingFooter({ company, note }: { company: CompanyFace; note: string }) {
   const Footer = useStill() ? "div" : "footer";
   return (
-    <Footer className={cn("mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8", clearBar && "pb-36 @3xl:pb-8")}>
+    <Footer className="mt-auto border-t border-[color:var(--bk-hairline)] bg-white px-4 pb-8 pt-8">
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-3 text-center">
         <p className="text-sm font-semibold">{company.name}</p>
         <p className="text-xs leading-5 text-zinc-700">
@@ -184,7 +192,7 @@ const GRIDS: Array<readonly [number, number]> = [
   [4, 3],
 ];
 
-export function HomeSizePlan({ index, total, selected }: { index: number; total: number; selected: boolean }) {
+export function HomeSizePlan({ index, total, selected, small = false }: { index: number; total: number; selected: boolean; small?: boolean }) {
   const t = total <= 1 ? 1 : index / Math.max(1, total - 1);
   const [cols, rows] = GRIDS[Math.min(index, GRIDS.length - 1)];
   const lot = { x: 16, y: 8, w: 128, h: 86 };
@@ -201,7 +209,7 @@ export function HomeSizePlan({ index, total, selected }: { index: number; total:
   for (let c = 1; c < cols; c += 1) interior.push(`M ${x + c * cellW} ${y} V ${y + h}`);
   for (let r = 1; r < rows; r += 1) interior.push(`M ${x} ${y + r * cellH} H ${x + w}`);
   return (
-    <svg viewBox="0 0 160 108" className="mx-auto h-[4.75rem] w-full max-w-[11rem]" style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
+    <svg viewBox="0 0 160 108" className={cn("mx-auto w-full max-w-[11rem] @3xl:h-[4.75rem]", small ? "h-12" : "h-[4.75rem]")} style={{ color: selected ? "var(--bk-brand)" : "rgb(var(--bk-brand-rgb) / 0.75)" }} aria-hidden>
       <rect x={lot.x} y={lot.y} width={lot.w} height={lot.h} rx="6" fill="none" stroke="#e9e7ee" strokeWidth="1" strokeDasharray="3 3" />
       <rect x={x} y={y} width={w} height={h} rx="1.5" fill="currentColor" opacity={selected ? 0.2 : 0.1} />
       <path d={[`M ${x} ${y + h}`, `V ${y}`, `H ${x + w}`, `V ${y + h}`, `H ${doorX + door}`, `M ${doorX} ${y + h}`, `H ${x}`].join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
@@ -230,6 +238,17 @@ export function Pill({ children, tone = "brand", className }: { children: ReactN
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider", tones[tone], className)}>{children}</span>;
 }
 
+/** Puts the person at the first thing to fix. A group of choices takes focus on its first choice. */
+export function focusField(id: string) {
+  window.setTimeout(() => {
+    const field = document.getElementById(id);
+    if (!field) return;
+    const target = field.matches("input, textarea, select, button, [tabindex]") ? field : field.querySelector<HTMLElement>("input, textarea, select, button, [tabindex]");
+    field.scrollIntoView({ block: "center", behavior: "auto" });
+    (target ?? field).focus({ preventScroll: true });
+  }, 0);
+}
+
 export function Field({ id, label, required, help, error, children }: { id: string; label: string; required?: boolean; help?: string; error?: string | null; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -240,7 +259,7 @@ export function Field({ id, label, required, help, error, children }: { id: stri
       {children}
       {help ? <p className="text-left text-xs text-[color:var(--bk-muted-text)]">{help}</p> : null}
       {error ? (
-        <p role="alert" className="text-left text-xs text-red-700">
+        <p id={`${id}-error`} role="alert" className="text-left text-xs text-red-700">
           {error}
         </p>
       ) : null}

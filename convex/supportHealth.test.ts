@@ -170,6 +170,69 @@ describe("Account health", () => {
   });
 });
 
+describe("What account health found, as a code", () => {
+  const texting = async (as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">) => (await as.query(api.supportHealth.overview, { companyId })).rows.find((row) => row.key === "texting")!;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  test("a registration is only called rejected when its record says so, with the reason or that none was recorded", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-rej", "Alpha Cleaning");
+    expect((await texting(owner, companyId)).finding).toBeNull();
+    const member = await t.run((ctx) => ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first());
+    const id = await t.run((ctx) => ctx.db.insert("textingRequests", { companyId, status: "requested", phoneNumber: "+15125550100", brand: { displayName: "Alpha", companyName: "Alpha LLC", phone: "+15125550100", street: "1 Main", city: "Austin", state: "TX", postalCode: "78701", email: "owner@alpha.example", website: "https://alpha.example", vertical: "PROFESSIONAL" }, consentWording: "Reply STOP to opt out.", requestedBy: member!._id, requestedAt: NOW - HOUR }));
+    const set = (patch: object) => t.run((ctx) => ctx.db.patch(id, patch));
+
+    // In review, however long, and an unanswered or old check: never a rejection.
+    expect(await texting(owner, companyId)).toMatchObject({ tone: "working", finding: null });
+    await set({ status: "waiting_on_carriers", lastCheckedAt: NOW - HOUR });
+    expect(await texting(owner, companyId)).toMatchObject({ tone: "working", finding: null });
+    await set({ lastCheckedAt: NOW - 20 * HOUR });
+    expect(await texting(owner, companyId)).toMatchObject({ tone: "attention", finding: "texting_stale" });
+    // The carriers sending it back asks for a correction; it isn't Selestial's review turning it down.
+    await set({ status: "needs_you", needs: { kind: "correction", words: "Fix the sample message.", fields: [], at: NOW } });
+    expect((await texting(owner, companyId)).finding).toBe("texting_needs_you");
+
+    await set({ status: "rejected", needs: undefined });
+    expect(await texting(owner, companyId)).toMatchObject({ tone: "problem", finding: "texting_rejected", details: ["No reason was recorded."] });
+    await set({ note: "The website has no privacy page." });
+    expect((await texting(owner, companyId)).details).toEqual(["Reason: The website has no privacy page."]);
+    // Submitted again and approved: nothing left to say.
+    await set({ status: "active", activeAt: NOW, lastCheckedAt: NOW });
+    expect(await texting(owner, companyId)).toMatchObject({ tone: "good", finding: null });
+  });
+
+  test("an inbox and a locked account name what is wrong, and clear with it", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-find", "Alpha Cleaning");
+    const found = async (key: string) => (await owner.query(api.supportHealth.overview, { companyId })).rows.find((row) => row.key === key)!.finding;
+    const box = await inbox(t, companyId, { status: "expired" });
+    expect(await found("email")).toBe("email_reconnect");
+    await t.run((ctx) => ctx.db.patch(box, { status: "error", lastSyncAt: NOW }));
+    expect(await found("email")).toBe("email_unreadable");
+    await t.run((ctx) => ctx.db.patch(box, { status: "connected", lastSyncAt: NOW, failures: 2 }));
+    expect(await found("email")).toBe("email_retrying");
+    await t.run((ctx) => ctx.db.patch(box, { failures: 0 }));
+    expect(await found("email")).toBeNull();
+
+    await t.run((ctx) => ctx.db.patch(companyId, { billingLockedAt: NOW }));
+    expect(await found("billing")).toBe("account_locked");
+  });
+
+  test("an open issue raises the part's tone but isn't its finding: it has its own card", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-inc", "Alpha Cleaning");
+    await inbox(t, companyId, { lastSyncAt: NOW });
+    await t.run((ctx) => ctx.db.insert("incidents", { key: `mailbox:${companyId}`, check: "mailboxes", kind: "mailbox_reconnect", area: "connections", companyId, severity: "high", state: "waiting_owner", title: "Inbox", impact: "x", nextAction: "x", related: [], occurrences: 1, recoveryAttempts: 0, firstSeenAt: NOW, lastSeenAt: NOW, lastCheckedAt: NOW, resolvedAt: 0, updatedAt: NOW }));
+    const row = (await owner.query(api.supportHealth.overview, { companyId })).rows.find((item) => item.key === "email")!;
+    expect(row).toMatchObject({ tone: "problem", finding: null });
+    expect(row.issues).toHaveLength(1);
+  });
+});
+
 describe("Account status on a request", () => {
   beforeEach(() => {
     process.env.EMAIL_PROVIDER = "mock";

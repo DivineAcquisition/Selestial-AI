@@ -3,6 +3,8 @@
  * Capacity on synthetic data (docs/launch/capacity.md). Seeds one company on a throwaway backend at two sizes
  * and times the reads a team opens all day, as a signed-in Owner with a real development sign-in token.
  *
+ *   operate: 200 customers, 25 cleaners, 800 visits over 90 days
+ *   expand: 600 customers, 75 cleaners, 2,400 visits over 90 days
  *   small: 500 customers, 50 cleaners, 2,000 visits over 90 days (a single-location company)
  *   large: 5,000 customers, 400 cleaners, 20,000 visits over 90 days (a larger, multi-location company)
  *
@@ -25,6 +27,8 @@ const ADMIN_KEY = process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim() ?? "";
 if (!["127.0.0.1", "localhost", "::1"].includes(new URL(URL_).hostname) || !ADMIN_KEY) throw new Error("A throwaway backend on this machine only (CONVEX_SELF_HOSTED_URL, CONVEX_SELF_HOSTED_ADMIN_KEY).");
 
 const SIZES = {
+  operate: { customers: 200, cleaners: 25, jobs: 800 },
+  expand: { customers: 600, cleaners: 75, jobs: 2400 },
   small: { customers: 500, cleaners: 50, jobs: 2000 },
   large: { customers: 5000, cleaners: 400, jobs: 20000 },
 };
@@ -66,11 +70,16 @@ function reads(companyId, now) {
     ["Dispatch: board (week)", "dispatchViews:board", { companyId, ...week }],
     ["Dispatch: overview (week)", "dispatchViews:overview", { companyId, ...week }],
     ["Dispatch: board page (week)", "dispatchViews:boardPage", { companyId, ...week, paginationOpts: { numItems: 50, cursor: null } }],
+    ["Clients: who needs you", "clients:needYou", { companyId, view: "all" }],
+    ["Clients: view counts", "clients:overview", { companyId }],
     ["Clients: directory, first page", "clients:directory", { companyId, view: "all", paginationOpts: { numItems: 50, cursor: null } }],
     ["Cleaners: directory", "workforce:directory", { companyId, asOf: now }],
     ["Customers: list", "customers:list", { companyId }],
     ["Cleaners: list", "cleaners:list", { companyId }],
     ["Visits: next 30 days", "jobs:list", { companyId, from: now, to: now + 30 * DAY }],
+    ["Visits: next 30 days, first page", "jobs:listPage", { companyId, from: now, to: now + 30 * DAY, paginationOpts: { numItems: 100, cursor: null } }],
+    ["Schedule: week, first page", "overview:schedulePage", { companyId, asOf: now, view: "week", paginationOpts: { numItems: 100, cursor: null } }],
+    ["Cleaners: week", "workforce:week", { companyId, from: now, asOf: now }],
   ];
 }
 
@@ -99,7 +108,7 @@ async function time(person, name, args) {
 
 async function main() {
   await assertDevelopment();
-  const wanted = (process.env.CAPACITY_SIZES ?? "small,large").split(",").map((s) => s.trim()).filter((s) => s in SIZES);
+  const wanted = (process.env.CAPACITY_SIZES ?? "operate,expand,large").split(",").map((s) => s.trim()).filter((s) => s in SIZES);
   const report = { ranAt: new Date().toISOString(), backend: URL_, note: "Synthetic data on a self-hosted backend on one machine; production adds network distance and runs on Convex's own hardware.", sizes: {} };
   const now = Date.now();
   for (const label of wanted) {

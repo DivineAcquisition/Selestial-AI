@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { AgentAvatar } from "@/components/app/agent";
+import { agentTint } from "@/components/app/agent-panel";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
@@ -68,7 +69,7 @@ export function DecisionCard({
       data-decision={decision.ref.id}
       aria-current={focused || undefined}
       className={cn(
-        "live-enter relative overflow-hidden rounded-2xl border bg-card shadow-(--panel-shadow)",
+        "live-enter relative overflow-hidden rounded-2xl white-box",
         compact ? "p-4" : "p-4 sm:p-5",
         // Urgency is the deadline badge's words. Only a missed deadline repeats it on the edge; a coming one is the badge
         // alone, so a page of decisions isn't a page of orange frames.
@@ -88,7 +89,7 @@ export function DecisionCard({
             <span className="block">{decision.department} · waiting on you</span>
           </span>
         </span>
-        <Badge variant={due.late ? "error" : due.soon ? "warning" : "outline"} size="sm">
+        <Badge variant={due.late ? "error" : "outline"} size="sm" style={due.soon && !due.late ? agentTint(decision.agent, true) : undefined}>
           <Clock aria-hidden />
           {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
         </Badge>
@@ -135,7 +136,7 @@ export function DecisionCard({
             <ShieldCheck className="size-3.5" aria-hidden />
             Approving authorizes
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</p>
+          <p className="mt-1 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-strong">{decision.authorizes ?? `${decision.agentName} to carry out the proposal above. Nothing else.`}</p>
         </div>
       ) : null}
 

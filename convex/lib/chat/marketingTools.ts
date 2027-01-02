@@ -13,6 +13,7 @@ import { authorityFor, pausedWords } from "../authority";
 import type { Actor } from "../events";
 import { rank } from "../permissionCatalog";
 import { pricing } from "../billing/access";
+import { learned } from "../creative/learn";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "../marketing/opportunities";
 import { measure, readFunnel } from "../marketing/funnel";
 import { ownedCampaign, problemsFor, versionOf, writableStages } from "../marketing/campaigns";
@@ -23,6 +24,10 @@ import { servicesOf } from "../marketing/records";
 import { startCampaignDraft, startContentPlan } from "../marketing/runs";
 import { CAMPAIGN_STATE_WORDS, CHANNEL_WORDS, CHANNELS, CONTENT_CHANNELS, GOAL_WORDS, GOALS, HANDOFF_AGENTS, SERVICE_KINDS, STAGE_WORDS, STAGES, type Channel, type ContentChannel, type Goal, type HandoffAgent, type ServiceKind, type Stage } from "../marketing/spec";
 import { createCampaignFor, handOffFor } from "../marketing/workspace";
+import { reviseLaunch, sendLaunch, stopLaunch } from "../../marketingLaunches";
+import { dayIn, channelsOf, plannedInstructions, readinessOf, startLaunch, wholeProblems, type Launch } from "../marketing/launches";
+import { channelName, PLATFORM_NAME } from "../marketing/instructions";
+import { dayCount, dayWords, planned, usd } from "../marketing/launchPlan";
 import { stableHash, type Field } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
@@ -36,9 +41,9 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): T | unde
 async function agentMay(ctx: ToolCtx, action: string): Promise<Outcome | null> {
   const authority = await authorityFor(ctx, ctx.company._id, action);
   if (authority.kind === "paused" && authority.by) return refused(`${pausedWords("Marketing", authority.by)} ${authority.by === "run" ? "Ask Marketing in its own chat, or edit" : "You can still edit"} campaigns yourself.`);
-  if (authority.kind === "paused") return refused("Marketing is paused, so it cannot do this now. You can still edit campaigns yourself.");
+  if (authority.kind === "paused") return refused("Marketing is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.");
   if (authority.kind === "unavailable") return refused(authority.why);
-  if (authority.kind !== "level" || authority.level === "off") return refused("Marketing is not allowed to do this (the permission is off in Agent permissions).");
+  if (authority.kind !== "level" || authority.level === "off") return refused(`Marketing is not allowed to do this: the permission is off (${action}). The Owner can change it with set_agent_permission.`);
   return null;
 }
 
@@ -93,9 +98,9 @@ async function campaignStepOf(ctx: ToolCtx, args: Record<string, unknown>): Prom
 async function previewStep(ctx: ToolCtx, input: StepInput, summary: string): Promise<Outcome> {
   const permission = permissionFor(input.kind, input.scheduledFor, Date.now());
   const authority = await authorityFor(ctx, ctx.company._id, permission);
-  if (authority.kind === "paused" && input.kind !== "pause") return refused("Marketing is paused, so it cannot do this now.");
+  if (authority.kind === "paused" && input.kind !== "pause") return refused("Marketing is paused, so it cannot do this now. The Owner can turn it back on with resume_agent.");
   if (authority.kind === "unavailable") return refused(authority.why);
-  if (authority.kind === "level" && authority.level === "off") return refused(`This is Off for Marketing in Agent Controls (${permission}).`);
+  if (authority.kind === "level" && authority.level === "off") return refused(`This is Off for Marketing (${permission}). The Owner can change it with set_agent_permission.`);
   const checked = await checkStep(ctx, input, Date.now());
   if (!checked.ok) return refused(checked.why);
   const waits = authority.kind !== "level" || rank(authority.level) <= rank("propose");
@@ -122,7 +127,129 @@ async function runStep(ctx: ToolCtx, input: StepInput): Promise<Outcome> {
   return { status: prepared.state === "awaiting_approval" ? "proposed" : "done", summary: words[prepared.state] ?? `Step is ${prepared.state}.`, data: { actionId: prepared.actionId, state: prepared.state, repeated: prepared.existing }, link: input.campaignId ? { href: `/app/agents/marketing/campaigns/${input.campaignId}?stage=launch`, label: "Open the Launch page" } : { href: "/app/agents/marketing/content-creative?view=publishing", label: "Open publishing" } };
 }
 
+// ── Launching ads: the same draft the screens use (lib/marketing/launches.ts) ────────────────────
+
+const launchPath = (id: string, step = "plan") => ({ href: `/app/agents/marketing/launch/${id}?step=${step}`, label: step === "review" ? "Review the ads" : "Open the plan" });
+/** The launch named, else the newest one still open. Another company's is simply not found. */
+async function launchFrom(ctx: ToolCtx, value: unknown): Promise<Launch | null> {
+  const id = typeof value === "string" && value ? ctx.db.normalizeId("marketingLaunches", value) : null;
+  const row = id ? await ctx.db.get(id) : typeof value === "string" && value ? null : await ctx.db.query("marketingLaunches").withIndex("by_company_state", (q) => q.eq("companyId", ctx.company._id).eq("state", "open")).order("desc").first();
+  return row && row.companyId === ctx.company._id ? row : null;
+}
+/** The plan as Chat says it: the same figures and checks the screen shows. */
+async function planData(ctx: ToolCtx, launch: Launch) {
+  const { channels } = await plannedInstructions(ctx, launch);
+  const days = dayCount(launch.brief.startOn, launch.brief.endOn);
+  const plan = planned(channels.map((c) => ({ channel: c.channel, dailyCents: c.version.stages.channel.dailyBudgetCents ?? 0 })), days);
+  const rows = [];
+  for (const told of channels) {
+    const ready = await readinessOf(ctx, ctx.company, launch, told);
+    const s = told.version.stages;
+    const ex = told.campaign.execution;
+    rows.push({ channel: channelName(told.channel), perDay: usd(s.channel.dailyBudgetCents ?? 0), total: usd((s.channel.dailyBudgetCents ?? 0) * days), area: s.audience.cities.length ? s.audience.cities : `${s.audience.postalCodes.length} ZIP codes you serve`, headline: s.creative.headlines[0] ?? "", stands: !ex ? "Nothing made yet" : ex.state === "active" ? (ex.pauseWantedAt ? `Pause asked for, not confirmed by ${PLATFORM_NAME[ex.platform]}` : `On. ${ex.observed?.words ?? "Not seen yet."}`) : ex.state === "paused" ? "Made, paused" : ex.state, needs: ready.checks.filter((c) => c.state === "blocked").map((c) => c.words), notKnown: ready.checks.filter((c) => c.state === "unknown").map((c) => c.words) });
+  }
+  return { launchId: launch._id, name: launch.name, goal: launch.brief.capacityGoal ? `${launch.brief.capacityGoal} new clients: a goal, not a promise` : null, dates: `${dayWords(launch.brief.startOn)} to ${dayWords(launch.brief.endOn)}`, days, perDayTogether: usd(plan.dailyCents), plannedTotal: usd(plan.totalCents), peopleGoTo: launch.brief.destination.label, leadsGoTo: "Sales", why: launch.recommendation.why, assumed: launch.brief.notes, questions: launch.brief.questions.map((q) => ({ ask: q.words, choices: q.options.map((o) => o.label) })), problems: await wholeProblems(ctx, ctx.company, launch, channels), channels: rows, note: "Planned amounts are daily averages unless the plan says maximum. Nothing runs until the Owner approves the ads and then authorizes the spending on the launch page. Never promise bookings." };
+}
+
+const LAUNCH_TOOLS: ChatTool[] = [
+  {
+    name: "prepare_ad_launch",
+    label: "Planning the ads",
+    description: "Plan ads from what the person asked for, in their own words: the work, the money, how long, where. It reads the company's services, prices, service area, pages and photos, recommends Google Search, Facebook and Instagram, or both, and saves one draft with the combined budget split between them. Free. Nothing is made in an ad account and nothing is spent. Pass the person's words unchanged. If the answer has questions, ask the first one. Use this for any request to run, set up or launch ads.",
+    kind: "draft",
+    minimumRole: "manager",
+    specialist: "marketing",
+    input: { type: "object", properties: { request: { type: "string", max: 1000, description: "What the person asked for, word for word." } } },
+    run: async (ctx, args) => {
+      try {
+        const id = await startLaunch({ ...ctx, companyId: ctx.company._id }, { request: String(args.request ?? ""), origin: "chat" });
+        const data = await planData(ctx, (await ctx.db.get(id))!);
+        return { status: "proposed", summary: `Planned: ${data.plannedTotal} over ${data.days} days on ${data.channels.map((c) => c.channel).join(" and ")}`, data, link: launchPath(id) };
+      } catch (error) {
+        return refused(say(error, "The ads could not be planned."));
+      }
+    },
+  },
+  {
+    name: "revise_ad_launch",
+    label: "Changing the plan",
+    description: "Change a planned launch in the person's words: \"only target Towson\", \"use our office photo\", \"remove the discount\", \"Google only\", \"change the total to $250\", \"start Monday\". Changes only what they said and keeps words a person wrote. A changed plan needs the Owner's approval again. Ads that already ran can't be changed here.",
+    kind: "draft",
+    minimumRole: "manager",
+    specialist: "marketing",
+    input: { type: "object", properties: { launchId: { ...ID("The launch, from prepare_ad_launch. The newest open one when left out."), optional: true }, change: { type: "string", max: 1000, description: "What to change, word for word." } } },
+    run: async (ctx, args) => {
+      const launch = await launchFrom(ctx, args.launchId);
+      if (!launch) return refused("There is no open launch to change. Plan one first.");
+      try {
+        const out = await reviseLaunch({ ...ctx, companyId: ctx.company._id }, launch, String(args.change ?? ""));
+        return { status: "proposed", summary: out.changes.length ? `Changed: ${out.changes.map((c) => c.label.toLowerCase()).slice(0, 4).join(", ")}` : "Nothing needed changing", data: { changes: out.changes.map((c) => ({ what: c.label, channel: c.channel ? channelName(c.channel) : null, before: c.before, after: c.after })), plan: await planData(ctx, (await ctx.db.get(launch._id))!) }, link: launchPath(launch._id) };
+      } catch (error) {
+        return refused(say(error, "That change could not be made."));
+      }
+    },
+  },
+  {
+    name: "ad_launch_status",
+    label: "Checking the ads",
+    description: "A launch as it stands: the plan, what each ad platform was last seen doing, what it still needs, and what isn't known. An ad is only said to be showing when the platform reported that people saw it.",
+    kind: "read",
+    minimumRole: "office",
+    specialist: "marketing",
+    input: { type: "object", properties: { launchId: { ...ID("The launch. The newest open one when left out."), optional: true } } },
+    run: async (ctx, args) => {
+      const launch = await launchFrom(ctx, args.launchId);
+      if (!launch) return refused("There is no open launch.");
+      const today = dayIn(Date.now(), ctx.company.timezone);
+      return { status: "done", summary: `${launch.name}${launch.brief.endOn < today ? ", past its last day" : ""}`, data: { ...(await planData(ctx, launch)), approved: launch.approval?.version === launch.version, authorized: launch.authorization ? launch.authorization.summary : null, needsDecision: launch.attention?.words ?? null }, link: launchPath(launch._id, launch.authorization ? "live" : "plan") };
+    },
+  },
+  {
+    name: "send_ad_launch_to_owner",
+    label: "Sending it to the Owner",
+    description: "Put a planned launch in front of the Owner, with a link straight to its review page. It approves nothing and allows no spending.",
+    kind: "write",
+    minimumRole: "manager",
+    specialist: "marketing",
+    input: { type: "object", properties: { launchId: { ...ID("The launch. The newest open one when left out."), optional: true } } },
+    run: async (ctx, args) => {
+      const launch = await launchFrom(ctx, args.launchId);
+      if (!launch) return refused("There is no open launch to send.");
+      try {
+        await sendLaunch({ ...ctx, companyId: ctx.company._id }, launch);
+        return { status: "done", summary: "Sent to the Owner to review", data: { launchId: launch._id, note: "The Owner approves and authorizes on the launch page. Nothing runs until then." }, link: launchPath(launch._id, "review") };
+      } catch (error) {
+        return refused(say(error, "It could not be sent."));
+      }
+    },
+  },
+  {
+    name: "stop_ad_launch",
+    label: "Stopping the ads",
+    description: "Stop advertising for one launch: its permission to spend ends at once, anything waiting to start is cancelled, and each ad is paused. Say it is stopped only when the status says each platform confirmed the pause. Turning it back on is the Owner's, on the launch page.",
+    kind: "write",
+    minimumRole: "manager",
+    specialist: "marketing",
+    confirm: true,
+    input: { type: "object", properties: { launchId: { ...ID("The launch. The newest open one when left out."), optional: true } } },
+    preview: async (ctx, args) => {
+      const launch = await launchFrom(ctx, args.launchId);
+      if (!launch) return refused("There is no open launch to stop.");
+      const on = (await channelsOf(ctx, launch)).filter((c) => c.campaign.execution?.state === "active").map((c) => channelName(c.channel));
+      return { status: "needs_approval", preview: { summary: `Stop advertising: ${launch.name}`, lines: [on.length ? `Pauses ${on.join(" and ")}.` : "No ad is on now. Anything waiting to start is cancelled.", "Its permission to spend ends at once. Only the Owner can give a new one."], bindsTo: stableHash({ launch: launch._id, on, authorization: launch.authorization?.at ?? null }) } };
+    },
+    run: async (ctx, args) => {
+      const launch = await launchFrom(ctx, args.launchId);
+      if (!launch) return refused("There is no open launch to stop.");
+      const out = await stopLaunch(ctx, launch, { kind: "member", memberId: ctx.member._id }, "Stop advertising, asked for in Chat.");
+      await ctx.db.patch(launch._id, { stoppedAt: Date.now(), updatedAt: Date.now() });
+      return { status: "done", summary: out.paused ? "Pausing. Not confirmed yet" : "Nothing was on. Nothing can start", data: { pausesAsked: out.paused, cancelled: out.cancelled, note: "Each pause is confirmed by the ad platform. Check ad_launch_status before saying it has stopped." }, link: launchPath(launch._id, "live") };
+    },
+  },
+];
+
 export const MARKETING_TOOLS: ChatTool[] = [
+  ...LAUNCH_TOOLS,
   {
     name: "marketing_overview",
     label: "Reading Marketing",
@@ -306,7 +433,7 @@ export const MARKETING_TOOLS: ChatTool[] = [
   {
     name: "marketing_results",
     label: "Reading campaign results",
-    description: "Results for launched campaigns: what the ad platform (or a person) reported, kept apart from what Selestial's own records matched by tracking code (visits, inquiries, qualified, booked, completed, revenue), with cost per booked job and per qualified lead. Says when it is too early to judge.",
+    description: "Results for launched campaigns: what the ad platform (or a person) reported, kept apart from what Selestial's own records matched by tracking code (visits, inquiries, qualified, booked, completed, revenue), with cost per booked job and per qualified lead. Also how each finished ad did by its own code, and one change worth testing next. Says when it is too early to judge.",
     kind: "read",
     minimumRole: "office",
     specialist: "marketing",
@@ -318,7 +445,11 @@ export const MARKETING_TOOLS: ChatTool[] = [
         const m = measure({ ...(await readFunnel(ctx, ctx.company._id, row._id as Id<"marketingCampaigns">)), launchedAt: row.launch!.at, now: Date.now() });
         out.push({ campaignId: row._id, name: row.name, status: CAMPAIGN_STATE_WORDS[row.state], reported: m.reported, matched: m.matched, costPerBookedJob: dollars(m.costPerBookedCents), costPerQualifiedLead: dollars(m.costPerQualifiedCents), judged: m.readiness.judged, why: m.readiness.why, notes: m.notes });
       }
-      return { status: "done", summary: out.length ? `Results for ${out.length} launched campaign${out.length === 1 ? "" : "s"}` : "No launched campaigns yet", data: { campaigns: out, note: "Reported and matched figures are never added together." }, link: { href: "/app/agents/marketing/results", label: "Open Results" } };
+      // Finished ads from Creative Studio, each on its own, and the one thing worth changing next (lib/creative/learn.ts).
+      const creative = await learned(ctx, ctx.company, 28, Date.now());
+      const ads = creative.rows.slice(0, 20).map((row) => ({ title: row.title, code: row.code, tracked: row.attribution === "tracked", spend: dollars(row.spendCents), leads: row.leads, booked: row.booked, costPerBooking: dollars(row.costPerBookingCents), judged: row.judged, words: row.words }));
+      const nextAd = creative.next ? { ad: creative.next.title, change: creative.next.change, from: creative.next.from, to: creative.next.to, why: creative.next.why, how: "A person starts it under Creative Studio, Create a set. Nothing is made or charged until they approve its price." } : null;
+      return { status: "done", summary: out.length ? `Results for ${out.length} launched campaign${out.length === 1 ? "" : "s"}` : "No launched campaigns yet", data: { campaigns: out, ...(ads.length ? { ads, adsFrom: creative.from, adsTo: creative.to, nextAd, nextAdWhy: creative.why } : {}), note: "Reported and matched figures are never added together. An ad that isn't tracked has no known results; that is not the same as none." }, link: { href: "/app/agents/marketing/results", label: "Open Results" } };
     },
   },
   {

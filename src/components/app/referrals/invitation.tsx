@@ -63,7 +63,7 @@ export function ReferInvitation() {
     setHidden(true);
   }
   return (
-    <aside aria-label="Refer & earn" className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-brand-500/20 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+    <aside aria-label="Refer & earn" className="relative flex flex-col gap-3 overflow-hidden rounded-2xl white-box border-brand-500/20 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div aria-hidden className="pointer-events-none absolute -top-16 -left-10 size-48 rounded-full bg-brand-500/10 blur-3xl" />
       <div className="relative flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">

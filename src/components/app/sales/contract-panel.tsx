@@ -23,12 +23,13 @@ import { Chip, fieldClass } from "./kit";
 import { ScopeBuilder } from "./scope-builder";
 import { ScopeCalendar } from "./scope-calendar";
 
-type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
-type Site = Contract["sites"][number];
-type Owed = Contract["owed"][number];
+export type Contract = NonNullable<FunctionReturnType<typeof api.commercialContracts.forSetup>>;
+export type ContractSite = Contract["sites"][number];
+type Site = ContractSite;
+export type Owed = Contract["owed"][number];
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const period = (key: string) => (key.includes("Q") ? `${key.slice(5)} ${key.slice(0, 4)}` : new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
+export const period = (key: string) => (key.includes("Q") ? `${key.slice(5)} ${key.slice(0, 4)}` : new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }));
 const TONE = { scheduled: "neutral", done: "success", moved: "neutral", waived: "neutral", needs_decision: "warning" } as const;
 
 function rowsOf(site: Site): ScopeRow[] {
@@ -47,7 +48,14 @@ function rowsOf(site: Site): ScopeRow[] {
   }));
 }
 
-function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
+/** What moving the work did to the visit's length. A crew that already has the visit agreed to its hours. */
+function roomWords(longer: { minutes: number; booked: boolean } | null): string {
+  if (!longer) return "";
+  return longer.booked ? ` It needs about ${longer.minutes} more minutes. Someone was already asked or booked for that visit, so its time didn't change: move the visit if they need longer.` : ` That visit is now ${longer.minutes} minutes longer.`;
+}
+
+/** When monthly or quarterly work that lost its visit should happen, or that the client agreed to skip it. */
+export function DecideOwed({ owed, site, onDone }: { owed: Owed; site: Site | undefined; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.commercialContracts.decideOwed);
   const [jobId, setJobId] = useState("");
@@ -57,7 +65,7 @@ function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; on
   const run = (kind: "move" | "waive") => {
     setError(null);
     decide({ companyId, obligationId: owed._id, reason, decision: kind === "move" ? { kind, jobId: jobId as Id<"jobs"> } : { kind } })
-      .then(() => onDone(kind === "move" ? `${owed.task} is on another visit.` : `${owed.task} isn't owed for ${period(owed.period)}.`))
+      .then((result) => onDone(kind === "move" ? `${owed.task} is on another visit.${roomWords(result.longer)}` : `${owed.task} isn't owed for ${period(owed.period)}.`))
       .catch((caught: unknown) => setError(messageOf(caught)));
   };
   return (
@@ -79,7 +87,8 @@ function Decide({ owed, site, onDone }: { owed: Owed; site: Site | undefined; on
   );
 }
 
-function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onDone: (words: string) => void }) {
+/** Changes what gets done from a day on: the preview comes first, and it waits for the Owner. */
+export function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const propose = useMutation(api.commercialContracts.proposeAmendment);
   const [rows, setRows] = useState<ScopeRow[]>(() => rowsOf(site));
@@ -89,7 +98,7 @@ function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onD
   const [error, setError] = useState<string | null>(null);
   const days = [...new Set(site.visits.map((visit) => weekdayOf(visit.date)))].sort();
   return (
-    <div className="grid gap-3 border-t border-border pt-3">
+    <div className="grid gap-3">
       <ScopeBuilder rows={rows} days={days} included={[]} onChange={(next) => { setRows(next); setAsked(null); }} />
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid gap-1.5 text-sm">
@@ -127,7 +136,7 @@ function Amend({ contract, site, onDone }: { contract: Contract; site: Site; onD
 function AmendPreview({ contract, site, rows, from }: { contract: Contract; site: Site; rows: ScopeRow[]; from: string }) {
   const { companyId } = useCompany();
   const preview = useQuery(api.commercialContracts.previewAmendment, { companyId, contractId: contract._id, siteKey: site.key, rows, effectiveFrom: from });
-  if (!preview) return <p className="text-xs text-muted-foreground">Checking the change…</p>;
+  if (!preview) return <p data-loading className="text-xs text-muted-foreground">Checking the change…</p>;
   const lines = [...preview.added.map((t) => `Added: ${t.task} (${t.when})`), ...preview.removed.map((t) => `Removed: ${t.task} (${t.when})`), ...preview.changed.map((t) => `Changed: ${t.task}${t.from === t.to ? "" : `, ${t.from} → ${t.to}`}`)];
   return (
     <div className="rounded-xl bg-muted/40 p-3 text-sm">
@@ -147,7 +156,8 @@ function AmendPreview({ contract, site, rows, from }: { contract: Contract; site
   );
 }
 
-function Proposed({ contract, change, onDone }: { contract: Contract; change: Contract["changes"][number]; onDone: (words: string) => void }) {
+/** A change waiting for the Owner, with how the client agreed. */
+export function Proposed({ contract, change, onDone }: { contract: Contract; change: Contract["changes"][number]; onDone: (words: string) => void }) {
   const { companyId } = useCompany();
   const decide = useMutation(api.commercialContracts.decideAmendment);
   const [agreed, setAgreed] = useState("");
@@ -211,6 +221,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
   const manager = contract.role !== "office";
   const mine = (key: string) => siteKey === undefined || key === siteKey;
   const waiting = contract.changes.filter((change) => change.state === "proposed" && mine(change.siteKey));
+  const agreed = contract.changes.filter((change) => change.upcoming && mine(change.siteKey));
   const owed = contract.owed.filter((row) => mine(row.siteKey));
   const done = (words: string) => {
     setSaid(words);
@@ -220,7 +231,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
   return (
     <div className="mt-4 grid gap-4">
       {said ? (
-        <p role="status" className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
+        <p role="status" className="rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3 py-2 text-sm text-strong">
           {said}
         </p>
       ) : null}
@@ -246,6 +257,11 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
             ) : undefined
           }
         >
+          {agreed.filter((change) => change.siteKey === site.key).map((change) => (
+            <p key={change.version} className="mb-3 text-sm text-muted-foreground">
+              <span className="font-medium text-strong">Changes from {day(change.effectiveFrom)}</span> · {change.reason.replace(/[.\s]+$/, "")}. The calendar shows it from that day; the list beside it is what applies today.
+            </p>
+          ))}
           {site.started ? (
             <SiteMonth contract={contract} site={site} />
           ) : (
@@ -265,7 +281,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
             </>
           )}
           {amending === site.key ? (
-            <div className="mt-4">
+            <div className="mt-4 border-t border-border pt-3">
               <Amend contract={contract} site={site} onDone={done} />
             </div>
           ) : null}
@@ -294,7 +310,7 @@ export function ContractPanel({ setupId, siteKey }: { setupId: Id<"serviceSetups
                     ) : null}
                   </span>
                 </div>
-                {deciding === row._id ? <Decide owed={row} site={contract.sites.find((site) => site.key === row.siteKey)} onDone={done} /> : null}
+                {deciding === row._id ? <DecideOwed owed={row} site={contract.sites.find((site) => site.key === row.siteKey)} onDone={done} /> : null}
               </li>
             ))}
           </ul>

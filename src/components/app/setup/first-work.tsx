@@ -13,6 +13,8 @@ import { useCompany } from "@/components/app/company";
 import { ArrowRight, ArrowUpRight, CheckCircle2, Hourglass, SendIcon as Send, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BIG } from "@/components/app/white-glass";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
@@ -42,7 +44,7 @@ export function FirstWork() {
         <LaunchArt className="size-24 shrink-0" />
         <div className="grid min-w-0 flex-1 gap-2">
           <p className="text-xs font-medium text-brand-300">Your first work</p>
-          <h1 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">{info ? info.title : "Your workspace is ready"}</h1>
+          <h1 className={cn(BIG, "sm:text-[2rem]")}>{info ? info.title : "Your workspace is ready"}</h1>
           <p className="text-sm text-muted-foreground">Everything here is counted from your records right now.</p>
         </div>
       </header>
@@ -126,7 +128,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Row({ label, detail, href }: { label: string; detail: string; href: string }) {
   return (
-    <Link href={href} className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+    <Link href={href} className="flex min-w-0 items-start gap-3 rounded-xl white-box px-3.5 py-3 text-sm hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-strong">{label}</span>
         <span className="block text-muted-foreground">{detail}</span>

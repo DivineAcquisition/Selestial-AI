@@ -21,6 +21,7 @@ import type { Requirement } from "./billing/entitledModules";
 import { applicantLinkForToken, applicantLinkState, noteApplicantAction, type ApplicantAction, type ApplicantLinkPurpose } from "./recruiter/links";
 import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
+import { linkForProtectToken } from "./finance/protectLinks";
 import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
@@ -31,7 +32,9 @@ import { hasCapability, type Capability as InternalCapability, type InternalRole
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
-import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { memberMayUse, outsideAreaWords, refuseChange, type Area } from "./areas";
+import { audited } from "./audit/record";
+import { holds } from "./finance/authority";
 import { placingDb, reachOf, Reach, readingDb, WHOLE_WORDS, writingDb } from "./branches/scope";
 import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
@@ -123,6 +126,11 @@ type MutationDef<V extends AnyValidators, R> = {
   windDown?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
+  /**
+   * Open whatever areas the Owner gave this person (convex/lib/areas.ts): it is their own (notifications, chat, drafts, help), only
+   * reads, or judges the area itself. Without it, a change in a module with no area needs day-to-day work. convex/areaAccess.test.ts lists every one.
+   */
+  anyArea?: true;
   /** Opens this change to Supervisors (convex/lib/roles.ts). Without it they are refused. */
   supervisor?: true;
   /** A change to the whole company's work, which someone limited to some branches can't make. */
@@ -236,9 +244,39 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
 }
 
+/** Everything a member's write passes before its handler, the same whether they pressed it on a screen or asked for it in chat. */
+async function runAsMember<V extends AnyValidators, R>(def: MutationDef<V, R>, ctx: MutationCtx, access: Omit<MemberAccess, "role" | "support">, rest: Record<string, unknown>, viewBranchId?: Id<"branches">): Promise<R> {
+  const { companyId } = access;
+  // No write runs for a company being deleted, not even one allowed while locked.
+  refuseWhileClosing(access.company, false);
+  refuseWhileLocked(access.company, def.whileLocked);
+  refuseOutsidePlan(access.company, def.fullPlan);
+  refuseSupervisor(roleOf(access.member.role), def.supervisor);
+  if (!def.anyArea) refuseChange(access.member, roleOf(access.member.role), def.area);
+  const reach = reachOf(ctx.db, access.member);
+  if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
+  await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
+  await reach?.checkArgs(rest);
+  const db = reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {};
+  // Every change a person makes leaves a line saying who (lib/audit/record.ts).
+  return audited(ctx, { companyId, memberId: access.member._id, via: access.identity.issuer === "chat" ? "chat" : "app" }, rest, () => def.handler({ ...ctx, ...db, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>));
+}
+
+/** A member's write as chat runs it, kept on the registered function by `companyMutation`. */
+export type AsMember = (ctx: MutationCtx, access: { member: Doc<"members">; company: Doc<"companies"> }, args: Record<string, unknown>) => Promise<unknown>;
+
+/**
+ * The screen's own write, for a member chat already knows (convex/chatScreens.ts): the same refusals and the same
+ * handler. There is no sign-in to read there, so `identity` names the member and nothing that needs a fresh sign-in
+ * may be opened this way.
+ */
+export function asMemberOf(registered: unknown): AsMember | null {
+  return (registered as { asMember?: AsMember }).asMember ?? null;
+}
+
 /** A write inside a company. Any active member: Office works the queue, so day-to-day records are theirs too. */
 export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, R>): RegisteredMutation<"public", CompanyArgs<V>, R> {
-  return mutation({
+  const registered = mutation({
     args: { companyId: v.id("companies"), ...SUPPORT_ARG, ...VIEW_ARG, ...def.args },
     handler: async (ctx: MutationCtx, args: { companyId: Id<"companies">; supportSessionId?: Id<"supportSessions">; viewBranchId?: Id<"branches"> }) => {
       const { companyId, supportSessionId, viewBranchId, ...rest } = args;
@@ -252,24 +290,18 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         refuseOutsidePlan(access.company, def.fullPlan);
         await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
         // Support works as a Manager, never as the Owner: owner-only changes stay closed unless opened by name.
-        const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
-        await recordSupportChange(ctx, support, def.support, rest);
-        return result;
+        const opened = def.support;
+        return audited(ctx, { companyId, via: "support" }, rest, async () => {
+          const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
+          await recordSupportChange(ctx, support, opened, rest);
+          return result;
+        });
       }
-      const access = await requireMember(ctx, companyId);
-      // No write runs for a company being deleted, not even one allowed while locked.
-      refuseWhileClosing(access.company, false);
-      refuseWhileLocked(access.company, def.whileLocked);
-      refuseOutsidePlan(access.company, def.fullPlan);
-      refuseSupervisor(roleOf(access.member.role), def.supervisor);
-      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
-      const reach = reachOf(ctx.db, access.member);
-      if (reach && def.wholeCompany) throw userError(WHOLE_WORDS, "not_allowed");
-      await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
-      await reach?.checkArgs(rest);
-      return def.handler({ ...ctx, ...(reach ? { db: writingDb(ctx.db, reach) } : viewBranchId ? { db: await placingDb(ctx.db, companyId, viewBranchId) } : {}), ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
+      return runAsMember(def, ctx, await requireMember(ctx, companyId), rest, viewBranchId);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
+  const asMember: AsMember = (ctx, { member, company }, args) => runAsMember(def, ctx, { identity: { subject: `chat:${member._id}`, issuer: "chat", tokenIdentifier: `chat|${member._id}`, email: member.email, name: member.name } as UserIdentity, member, company, companyId: company._id }, args);
+  return Object.assign(registered, { asMember });
 }
 
 /**
@@ -336,6 +368,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     requires: def.requires,
     windDown: def.windDown,
     area: def.area,
+    anyArea: def.anyArea,
     supervisor: def.supervisor,
     wholeCompany: def.wholeCompany,
     handler: async (ctx, args) => {
@@ -373,6 +406,31 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+
+/**
+ * The books: the Owner, and anyone the Owner gave Revenue by name (lib/finance/authority.ts). Being let in is only
+ * reading; each function still names the capability it uses with requireFinance.
+ */
+export function booksQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
+  return companyQuery({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!holds(ctx, "read")) notAllowed();
+      return def.handler(ctx, args);
+    },
+  });
+}
+export function booksMutation<V extends AnyValidators, R>(def: MutationDef<V, R>) {
+  return companyMutation({
+    ...def,
+    area: "finance",
+    handler: async (ctx, args) => {
+      if (!ctx.support && !holds(ctx, "read")) notAllowed();
       return def.handler(ctx, args);
     },
   });
@@ -932,6 +990,52 @@ export function payMutation<V extends AnyValidators, R>(def: {
   } as any);
 }
 
+// ── Card links: a customer agreeing to a hold for one visit, or giving another card, without signing in ─────────
+
+export type ProtectAccess = {
+  /** The invoice this link was made for, or null when the token names nothing that still works. */
+  protect: { invoice: Doc<"invoices">; company: Doc<"companies">; link: Doc<"protectionLinks"> } | null;
+};
+
+async function protectAccess(ctx: QueryCtx | MutationCtx, token: string): Promise<ProtectAccess> {
+  const link = await linkForProtectToken(ctx, token);
+  const invoice = link ? await ctx.db.get(link.invoiceId) : null;
+  const company = link ? await ctx.db.get(link.companyId) : null;
+  refuseGone(company);
+  // The link was made for this customer. An invoice that has since moved to somebody else's record isn't shown to them.
+  return { protect: link && invoice && company && invoice.companyId === company._id && invoice.customerId === link.customerId ? { invoice, company, link } : null };
+}
+
+/** A read through a card link. Everything shown must hang off `ctx.protect`. An ended link and an unknown one look the same. */
+export function protectQuery<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: QueryCtx & ProtectAccess, args: ObjectType<V>) => R;
+}): RegisteredQuery<"public", ObjectType<V> & { token: string }, R> {
+  return query({
+    args: { token: v.string(), ...def.args },
+    handler: async (ctx: QueryCtx, args: { token: string }) => {
+      const { token, ...rest } = args;
+      return def.handler({ ...ctx, ...(await protectAccess(ctx, token)) }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
+/** One action through a card link. Refused once the link ended or was taken back. */
+export function protectMutation<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: MutationCtx & { invoice: Doc<"invoices">; company: Doc<"companies">; companyId: Id<"companies">; link: Doc<"protectionLinks"> }, args: ObjectType<V>) => R;
+}): RegisteredMutation<"public", ObjectType<V> & { token: string }, R> {
+  return mutation({
+    args: { token: v.string(), ...def.args },
+    handler: async (ctx: MutationCtx, args: { token: string }) => {
+      const { token, ...rest } = args;
+      const { protect } = await protectAccess(ctx, token);
+      if (!protect) notFound();
+      return def.handler({ ...ctx, invoice: protect.invoice, company: protect.company, companyId: protect.company._id, link: protect.link }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
 // ── Statement links: a cleaner reading their own earnings without signing in ────────────────────
 
 export type StatementAccess = {
@@ -1076,7 +1180,7 @@ export function providerWebhook(def: {
     }
     let status: void | number;
     try {
-      status = await def.handler(ctx, body, request);
+      status = await unlessRaced(() => def.handler(ctx, body, request));
     } catch (error) {
       // A verified callback that could not be processed: noted for the operations checks (convex/operations.ts),
       // never with the request's contents, then answered 500 so the provider sends it again.
@@ -1089,6 +1193,22 @@ export function providerWebhook(def: {
     else await acceptedWebhook(ctx, request);
     return new Response(null, { status: typeof status === "number" ? status : 200 });
   });
+}
+
+/**
+ * Runs a webhook's work again, a moment later, when Convex gave up on it because others were writing the same rows. A
+ * provider may deliver anything twice, so every handler already takes the same event once.
+ */
+async function unlessRaced<R>(work: () => Promise<R>): Promise<R> {
+  for (const wait of [200, 1_000]) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes("OptimisticConcurrencyControlFailure")) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait + Math.random() * wait));
+    }
+  }
+  return work();
 }
 
 const webhookRoute = (request: Request) => `/${new URL(request.url).pathname.split("/").filter(Boolean).slice(0, 2).join("/")}`;
@@ -1116,11 +1236,12 @@ async function refusedWebhook(ctx: ActionCtx, request: Request): Promise<void> {
 /**
  * A GET endpoint a provider sends a person's browser back to after they agreed to something (OAuth).
  * The handler gets only the query parameters and answers with a redirect; it carries no session and must
- * prove who started the request from the state it was given.
+ * prove who started the request from the state it was given. `neverMoved`: no provider was ever given this address on a backend
+ * that used to be live, so there it is the test backend's own, and a sign-in that began there ends there.
  */
-export function oauthCallback(def: { handler: (ctx: ActionCtx, params: URLSearchParams) => Promise<string> }): PublicHttpAction {
+export function oauthCallback(def: { neverMoved?: true; handler: (ctx: ActionCtx, params: URLSearchParams) => Promise<string> }): PublicHttpAction {
   return httpAction(async (ctx, request) => {
-    const moved = await forwardIfMoved(request);
+    const moved = def.neverMoved ? null : await forwardIfMoved(request);
     if (moved) return moved;
     const params = new URL(request.url).searchParams;
     const location = await def.handler(ctx, params);
@@ -1283,6 +1404,21 @@ export function sharedSecretRoute(def: { secretEnv: string; open: () => boolean;
  * A public GET that says whether THIS backend is alive (GET /health). It is never passed on to another
  * backend, takes nothing from the request, and its handler must answer with reason codes only.
  */
+/**
+ * GET /status, what the public status page shows (convex/operations.ts publicStatus): a state for each part of Selestial
+ * and nothing else. Open to anyone, so the handler returns fixed codes and times, never a company, a count or a detail.
+ */
+export function publicStatusRoute(def: { handler: (ctx: ActionCtx) => Promise<{ parts: Record<string, { state: "ok" | "trouble"; since: number | null }> }> }): PublicHttpAction {
+  return httpAction(async (ctx) => {
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    try {
+      return new Response(JSON.stringify(await def.handler(ctx)), { status: 200, headers });
+    } catch {
+      return new Response(JSON.stringify({ parts: null }), { status: 503, headers });
+    }
+  });
+}
+
 export function selfCheckRoute(def: { handler: (ctx: ActionCtx) => Promise<{ ok: boolean; reasons: string[] }> }): PublicHttpAction {
   return httpAction(async (ctx) => {
     const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };

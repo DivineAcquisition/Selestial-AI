@@ -11,6 +11,7 @@ import { useState } from "react";
 import { HoldRing } from "@/components/art/hold-ring";
 import { THREAD } from "@/components/art/threads";
 import type { AgentId } from "@/components/app/agent";
+import { agentTint } from "@/components/app/agent-panel";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { RunTrace } from "@/components/app/run-trace";
@@ -44,7 +45,7 @@ export function DecisionFocus({ decisions, now, timezone, approving, error, onAp
   if (!decision) return null;
   const left = decisions.length - 1;
   return (
-    <div className="rounded-3xl border border-(--panel-border) bg-card shadow-(--panel-shadow)">
+    <div className="rounded-3xl white-box">
       <Focus key={decision.ref.id} decision={decision} now={now} timezone={timezone} busy={approving?.has(decision.ref.id)} error={error?.id === decision.ref.id ? error.message : null} onApprove={onApprove} onSkip={onSkip} onOpen={onOpen} />
       {left > 0 ? (
         <nav aria-label="Decisions" className="flex items-center justify-center gap-3 border-t border-line-subtle px-4 py-2.5">
@@ -77,7 +78,7 @@ function Focus({ decision, now, timezone, busy, error, onApprove, onSkip, onOpen
   const point = decision.recommended ?? firstSentence(decision.situation);
   return (
     <article data-decision={decision.ref.id} className="live-enter grid justify-items-center px-4 pt-6 pb-5 text-center sm:px-8 sm:pt-8 sm:pb-7">
-      <Badge variant={due.late ? "error" : due.soon ? "warning" : "outline"} size="sm">
+      <Badge variant={due.late ? "error" : "outline"} size="sm" style={due.soon && !due.late ? agentTint(decision.agent, true) : undefined}>
         <Clock aria-hidden />
         {due.late ? due.text : `Decide ${whenLabel(decision.deadline, now, timezone)}`}
       </Badge>
@@ -128,7 +129,7 @@ function Focus({ decision, now, timezone, busy, error, onApprove, onSkip, onOpen
         ) : null}
       </div>
       {proposal ? (
-        <p data-authorizes className="mt-3 max-w-lg text-sm text-pretty text-muted-foreground">
+        <p data-authorizes className="mt-3 max-w-lg whitespace-pre-line [overflow-wrap:anywhere] text-sm text-pretty text-muted-foreground">
           <span className="font-medium text-strong">A yes means:</span> {decision.authorizes ?? `${decision.agentName} carries out this proposal, and nothing else.`}
         </p>
       ) : null}

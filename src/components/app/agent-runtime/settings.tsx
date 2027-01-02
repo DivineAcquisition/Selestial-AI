@@ -31,7 +31,7 @@ function AgentCard({ row, owner, readiness }: { row: AgentRow; owner: boolean; r
   const dirty = budget !== (row.dailyBudgetDollars === null ? "" : String(row.dailyBudgetDollars)) || cap !== (row.dailySendCap === null ? "" : String(row.dailySendCap)) || tone !== row.toneNotes;
   const sends = row.tools.filter((t) => t.risk === "external_send").length;
   return (
-    <li className="grid gap-3 rounded-xl border border-border bg-card p-4">
+    <li className="grid gap-3 rounded-xl white-box p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-strong">{agentName(row.agent)}</p>
@@ -257,7 +257,7 @@ function Routines({ agent }: { agent?: string } = {}) {
 /**
  * One agent's runtime, inside its Controls (agent-operations/controls.tsx): whether it works on its own, its daily
  * model budget, send cap and tone, and its repeating tasks. Owners change it; Managers read it; Office doesn't see it.
- * The team-wide stop stays on Settings › Agents, apart from any one agent's Pause.
+ * The team-wide stop stays on Settings › Agent permissions, apart from any one agent's Pause.
  */
 export function AgentRuntimeFor({ agent }: { agent: string }) {
   const { companyId, role } = useCompany();
@@ -267,7 +267,7 @@ export function AgentRuntimeFor({ agent }: { agent: string }) {
   const row = overview.agents.find((item) => item.agent === agent);
   return (
     <div className="grid gap-4">
-      {overview.killed ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">Every agent is stopped by the team-wide stop in Settings › Agents. Pausing or resuming one agent doesn&apos;t lift it.</p> : null}
+      {overview.killed ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">Every agent is stopped by the team-wide stop in Settings › Agent permissions. Pausing or resuming one agent doesn&apos;t lift it.</p> : null}
       {row ? (
         <ul className="grid">
           <AgentCard row={row} owner={role === "owner"} />
@@ -281,7 +281,7 @@ export function AgentRuntimeFor({ agent }: { agent: string }) {
 }
 
 /**
- * The team-wide part of agent runtime, for Settings › Agents: the Owner's emergency stop for every agent (which is
+ * The team-wide part of agent runtime, for Settings › Agent permissions: the Owner's emergency stop for every agent (which is
  * not Pause), routines across agents, usage and company memory. Each agent's own card is in its Controls
  * (AgentRuntimeFor), so no agent's details are repeated here.
  */
@@ -294,7 +294,7 @@ export function TeamRuntime() {
   if (!overview) return <Skeleton className="h-40" />;
   const owner = role === "owner";
   return (
-    <section aria-labelledby="team-runtime" className="grid gap-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section aria-labelledby="team-runtime" className="grid gap-5 rounded-3xl white-box p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-2xl">
           <h2 id="team-runtime" className="text-base font-semibold text-strong">

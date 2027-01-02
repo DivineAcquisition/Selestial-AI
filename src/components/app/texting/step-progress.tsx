@@ -150,7 +150,7 @@ function Needs() {
 
   if (needs.kind === "code") {
     return (
-      <div className="grid gap-3 rounded-xl border border-warning/50 bg-warning/5 p-4">
+      <div className="grid gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4">
         <p className="text-sm font-semibold text-strong">Confirm it&apos;s you</p>
         <p className="text-sm text-strong">{needs.words}</p>
         <form
@@ -187,7 +187,7 @@ function Needs() {
   // Carriers name business fields when the business itself needs correcting; otherwise it's how the company texts.
   const target = needs.kind === "number" ? "number" : needs.fields.length ? "business" : "permission";
   return (
-    <div className="grid gap-3 rounded-xl border border-warning/50 bg-warning/5 p-4">
+    <div className="grid gap-3 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-4">
       <p className="text-sm font-semibold text-strong">{needs.kind === "number" ? "Choose another number" : "A correction is needed"}</p>
       <p className="text-sm text-strong">{needs.words}</p>
       {needs.kind === "number" ? <p className="text-xs text-muted-foreground">The carriers approved everything else as you filed it, so only the number can change now. Search for a number, choose one, then send it from Review: it&apos;s bought straight away, with no second review. Nothing is filed with the carriers again and there&apos;s no correction fee.</p> : null}

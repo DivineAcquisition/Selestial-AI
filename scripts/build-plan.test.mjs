@@ -28,6 +28,13 @@ describe("what each kind of build checks", () => {
     expect(buildPlan(productionEnv({ NEXT_PUBLIC_PRESENTER_DEMO: "on" }))).toMatchObject({ kind: "demo", typecheck: "run" });
   });
 
+  it("the sandbox leaves types to CI, and its switch never loosens a build that holds a deploy key", () => {
+    expect(buildPlan({ VERCEL_ENV: "production", NEXT_PUBLIC_SANDBOX: "on" })).toMatchObject({ kind: "sandbox", typecheck: "skip" });
+    expect(buildPlan({ VERCEL_ENV: "production", NEXT_PUBLIC_SANDBOX: "off" })).toMatchObject({ kind: "production-no-key", typecheck: "run" });
+    expect(buildPlan(productionEnv({ NEXT_PUBLIC_SANDBOX: "on" }))).toEqual(buildPlan(productionEnv()));
+    expect(buildPlan({ VERCEL_ENV: "production", NEXT_PUBLIC_SANDBOX: "on", NEXT_PUBLIC_PRESENTER_DEMO: "on" })).toMatchObject({ kind: "demo", typecheck: "run" });
+  });
+
   it("keeps previews apart from production: no backend, type check opt-in", () => {
     expect(buildPlan({ VERCEL_ENV: "preview", CONVEX_DEPLOY_KEY: "prod:x|y" })).toMatchObject({ kind: "preview", typecheck: "skip" });
     expect(buildPlan({ VERCEL_ENV: "preview", SELESTIAL_PREVIEW_TYPECHECK: "on" })).toMatchObject({ typecheck: "run" });

@@ -44,9 +44,10 @@ export const STAGE_WORDS: Record<Stage, string> = {
 };
 
 export const STAGE_CHANGES: Record<Stage, readonly Stage[]> = {
-  new: ["qualifying", "quote_ready", "deferred", "closed_lost"],
-  qualifying: ["quote_ready", "deferred", "closed_lost"],
-  quote_ready: ["quote_sent", "qualifying", "deferred", "closed_lost"],
+  // A customer can accept the quote they hold wherever the deal was moved back to since: `entryProblem` asks for their yes.
+  new: ["qualifying", "quote_ready", "booking_pending", "deferred", "closed_lost"],
+  qualifying: ["quote_ready", "booking_pending", "deferred", "closed_lost"],
+  quote_ready: ["quote_sent", "booking_pending", "qualifying", "deferred", "closed_lost"],
   quote_sent: ["booking_pending", "quote_ready", "qualifying", "deferred", "closed_lost"],
   booking_pending: ["won", "quote_ready", "deferred", "closed_lost"],
   won: [],
@@ -348,4 +349,27 @@ export async function handBackConversation(ctx: MutationCtx, opportunity: Opp, m
     await enqueueRun(ctx, fresh, unanswered ? { trigger: "reply", key: `resume:${fresh._id}:${fresh.agent.revision}`, messageId: unanswered._id } : { trigger: "resume", key: `resume:${fresh._id}:${fresh.agent.revision}` });
   }
   return fresh;
+}
+
+/**
+ * A visit was booked for this customer outside the request Sales is working: on the booking page, or by the office. What
+ * Sales had planned for them stops, or it would keep asking for details of a visit they already have. Whether the visit is
+ * what this request was about is a person's to say, so the request stays open with that question and nothing is closed.
+ */
+export async function bookedAnotherWay(ctx: MutationCtx, input: { companyId: Id<"companies">; customerIds: readonly Id<"customers">[]; words: string; except?: Id<"salesOpportunities">; actor: Actor }): Promise<void> {
+  for (const customerId of new Set(input.customerIds)) {
+    const rows = await ctx.db
+      .query("salesOpportunities")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", input.companyId).eq("customerId", customerId))
+      .order("desc")
+      .take(50);
+    for (const row of rows) {
+      const stage = agentStage(row);
+      // A deal a person runs by hand, or holds, has nothing planned to stop.
+      if (row._id === input.except || !row.intake || row.followUps === "paused" || (!isOpen(stage) && stage !== "deferred")) continue;
+      const opportunity = await load(ctx, row._id);
+      await quiet(ctx, opportunity, `${input.words}.`, input.actor);
+      await setNext(ctx, opportunity, { what: `${input.words}. If that is what they asked for here, close this request. If not, reply to them about the rest.`, by: "owner", dueAt: Date.now() + 24 * HOUR }, input.actor);
+    }
+  }
 }

@@ -45,7 +45,7 @@ export function ContactFix({ detail }: { detail: Detail }) {
   const board = BOARDS[detail.source];
   const candidates = [...new Set(detail.contactEvidence.map((row) => row.address))].filter((value) => value !== detail.contact.address || detail.contact.status === "conflict");
   return (
-    <section aria-labelledby="contact-fix" className="grid gap-2.5 rounded-xl border border-warning/40 bg-warning/5 p-3.5">
+    <section aria-labelledby="contact-fix" className="grid gap-2.5 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5">
       <h3 id="contact-fix" className="text-sm font-semibold text-strong">
         {detail.contact.bounced ? "The last email to this person didn't go through" : "Recruiter needs a way to reach this person"}
       </h3>
@@ -78,7 +78,7 @@ export function ContactFix({ detail }: { detail: Detail }) {
       </form>
       {detail.contact.status === "relay_unverified" && board ? (
         role === "owner" ? (
-          <div className="grid gap-1.5 border-t border-warning/30 pt-2.5">
+          <div className="grid gap-1.5 border-t border-brand-500/25 pt-2.5">
             <p className="text-xs text-muted-foreground">
               Or, if you&apos;ve checked that {board}&apos;s forwarding address reaches your applicants, confirm it once. Recruiter then writes through it for this applicant and every other {board} applicant waiting on the same thing. You can take it back in Recruiter&apos;s Playbook.
             </p>
@@ -110,7 +110,7 @@ export function RoleFix({ detail }: { detail: Detail }) {
   if (detail.role || detail.completion.submittedAt || detail.stage === "closed" || detail.stage === "withdrawn") return null;
   const choices = (roles ?? []).filter((row) => row.status !== "closed");
   return (
-    <section aria-labelledby="role-fix" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/5 p-3.5">
+    <section aria-labelledby="role-fix" className="grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3.5">
       <h3 id="role-fix" className="text-sm font-semibold text-strong">
         Which role is this for?
       </h3>
@@ -213,7 +213,7 @@ export function MoreActions({ detail, doNotContact }: { detail: Detail; doNotCon
         </div>
         {copied ? <p role="status" className="break-all text-xs text-muted-foreground">{copied}</p> : null}
         {confirm ? (
-          <div role="alertdialog" aria-label="Confirm" className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/8 p-2.5 text-xs text-warning-foreground">
+          <div role="alertdialog" aria-label="Confirm" className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-2.5 text-xs text-strong">
             <span className="min-w-0 flex-1">{confirm === "withdraw" ? "Close this application as withdrawn. Recruiter stops every message about it." : "Remove their name, contact details, answers and files. A line with no person in it stays for your records. This can't be undone."}</span>
             <Button
               size="xs"

@@ -45,7 +45,7 @@ export const AGENT_CHOICES: { id: JobberAgent; avatar: AgentId; name: string; us
 
 const STEPS = ["Connect Jobber", "Confirm your business", "Choose what to bring over", "Your AI team's role", "Review your setup", "Start syncing"] as const;
 
-const card = "rounded-2xl border border-border bg-card p-5 sm:p-6";
+const card = "rounded-3xl white-box p-5 sm:p-6";
 const choice = "flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 
 function Steps({ at }: { at: number }) {
@@ -288,7 +288,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
           <h2 className="font-heading text-xl tracking-tight text-strong">Ready to bring Jobber in</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">This runs in the background. Large accounts can take a while; you can leave this page.</p>
           {!status.planReady ? (
-            <p className="mx-auto mt-4 max-w-md rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm text-strong">
+            <p className="mx-auto mt-4 max-w-md rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3 text-sm text-strong">
               Keeping Jobber in sync is part of Operate. <a href="/app/settings/billing" className="font-medium text-brand-500 dark:text-brand-300 underline-offset-4 hover:underline">Choose Operate in Plan &amp; Usage</a> to start.
             </p>
           ) : null}

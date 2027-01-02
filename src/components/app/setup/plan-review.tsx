@@ -49,7 +49,7 @@ export function PlanReview({ review, busy, onChoose, children }: { review: Revie
       {!review.billingReady ? <p className="rounded-xl bg-muted/50 px-3 py-2.5 text-sm text-strong">Plans can’t be bought right now. Your answers and preview are saved.</p> : null}
       <ul className="grid gap-3 sm:grid-cols-2">
         {[...review.options].sort((a, b) => Number(b.recommended) - Number(a.recommended)).map((option) => (
-          <li key={option.plan} className={cn("grid content-start gap-2.5 rounded-2xl border bg-card p-4", option.recommended ? "border-brand-500" : "border-border")}>
+          <li key={option.plan} className={cn("grid content-start gap-2.5 rounded-2xl white-box p-4", option.recommended ? "border-brand-500" : "")}>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-display text-lg font-semibold text-strong">{option.name}</h3>
               {option.recommended ? <span className="rounded-full bg-state-selected px-2.5 py-0.5 text-xs font-semibold text-brand-700">Covers everything</span> : null}

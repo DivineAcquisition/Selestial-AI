@@ -9,6 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, Circle, CircleSlash, Clock, ListChecks, Loader2, PenLine, TriangleAlert, X, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
@@ -125,7 +126,7 @@ function StepRow({ plan, step, checked, onToggle }: { plan: Plan; step: Step; ch
   const ownerOnly = step.approverRole === "owner" && !step.mayApprove && (step.state === "proposed" || step.state === "failed");
   const needs = step.dependsOn.map((key) => plan.steps.find((row) => row.key === key)).filter((row): row is Step => Boolean(row));
   return (
-    <li className={cn("rounded-xl border bg-card", checked ? "border-brand-500/50" : "border-border")}>
+    <li className={cn("rounded-xl white-box", checked ? "border-brand-500/50" : "")}>
       <div className="flex items-start gap-3 px-3.5 py-3">
         {can ? (
           <input id={id} type="checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand-500" />
@@ -160,12 +161,12 @@ function StepRow({ plan, step, checked, onToggle }: { plan: Plan; step: Step; ch
             </p>
           ) : null}
           {step.why && step.state !== "done" ? (
-            <p role={step.state === "failed" || step.state === "blocked" ? "alert" : undefined} className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
+            <p role={step.state === "failed" || step.state === "blocked" ? "alert" : undefined} className="mt-2 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-1.5 text-xs text-strong">
               {step.why}
             </p>
           ) : null}
           {step.result ? (
-            <div className="mt-2 grid gap-1 rounded-lg border border-success/30 bg-success/5 px-2.5 py-2 text-xs">
+            <div className="mt-2 grid gap-1 rounded-lg border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-2.5 py-2 text-xs">
               <p className="font-medium text-strong">{step.result.summary}</p>
               {step.result.verified ? (
                 <p className={step.result.verified.ok ? "text-success" : "text-destructive"}>
@@ -222,7 +223,7 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
   const defaults = useMemo(() => (plan ? plan.steps.filter((step) => selectable(plan, step)).map((step) => step.key) : []), [plan]);
   const keys = plan && picked?.version === plan.version ? picked.keys : defaults;
 
-  if (plan === undefined) return <div className="p-6 text-sm text-muted-foreground">Opening the plan…</div>;
+  if (plan === undefined) return <div data-loading className="p-6 text-sm text-muted-foreground">Opening the plan…</div>;
   if (plan === null)
     return (
       <div className="flex items-start justify-between gap-3 p-6 text-sm text-muted-foreground">
@@ -456,6 +457,7 @@ export function PlanCard({ planId, onOpen }: { planId: string; onOpen: () => voi
     companyId,
     planId: planId as Id<"configurationPlans">,
   });
+  if (plan === undefined) return <Skeleton className="h-16 rounded-xl" />;
   if (!plan) return null;
   const done = plan.steps.filter((step) => step.state === "done").length;
   const action = plan.state === "ready_for_review" || plan.state === "needs_information" ? "Review changes" : "Open";
@@ -463,7 +465,7 @@ export function PlanCard({ planId, onOpen }: { planId: string; onOpen: () => voi
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-3 rounded-xl border border-brand-500/30 bg-card px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500"
+      className="group flex w-full items-center gap-3 rounded-xl white-box border-brand-500/30 px-3.5 py-3 text-left hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-brand-500/30 bg-brand-500/10 text-brand-600" aria-hidden>
         <ListChecks className="size-4.5" />

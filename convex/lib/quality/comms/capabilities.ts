@@ -38,7 +38,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
       { label: "Transcripts", state: "unavailable", note: "No calls, so no transcripts." },
       { label: "Send", state: number && texting ? "available" : "unavailable", note: "Quality's requests to cleaners go through it, under every sending rule." },
     ],
-    action: number ? null : { label: "Set up texting", href: "/app/settings/texting" },
+    action: number ? null : { label: "Set up texting", href: "/app/texting" },
   });
   const mailer = emailProvider() !== null;
   out.push({ id: "email", name: "Email from Selestial", state: mailer ? "connected" : "not_connected", detail: "Email sent for the company. Sending is not reading.", lastSuccessAt: null, capabilities: [{ label: "Send", state: mailer ? "available" : "unavailable", note: "Used by Retention for customer messages." }, { label: "Read replies", state: "limited", note: "Only replies to Sales conversations come back here." }], action: null });
@@ -56,7 +56,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
         { label: "Read for quality", state: care ? "limited" : "unavailable", note: care ? "Customers' own new lines reach Retention, which opens cases Quality investigates. The emails are not stored." : purposes.includes("hiring") && purposes.length === 1 ? "Connected for hiring only: never read for anything else." : "Not read for quality evidence." },
         { label: "Send", state: m.canSend ? "available" : "unavailable", note: m.canSend ? "The Owner allowed sending from it." : "Read-only." },
       ],
-      action: m.status === "connected" ? null : { label: "Reconnect", href: "/app/settings/integrations" },
+      action: m.status === "connected" ? null : { label: "Reconnect", href: "/app/settings/connected-apps" },
     });
   }
   // Quo: the company's one Quo connection (convex/quo.ts), which Quality reads when the Owner turns it on.
@@ -64,7 +64,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
   const live = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", company._id).eq("provider", "quo")).take(5)).find((c) => c.status !== "disconnected");
   const reading = qualitySettings(company).readPhonePlatform;
   if (!shared || shared.status === "disconnected") {
-    out.push({ id: "quo", name: "Quo (formerly OpenPhone)", state: "not_connected", detail: "Not connected. Without it, calls and their transcripts are not available to Quality. It is the same connection agents text through.", lastSuccessAt: null, capabilities: [{ label: "Call details", state: "unavailable", note: "Connect Quo to read calls." }, { label: "Transcripts", state: "unavailable", note: "Depends on the Quo plan once connected." }], action: { label: "Connect Quo", href: "/app/settings/integrations/quo" } });
+    out.push({ id: "quo", name: "Quo (formerly OpenPhone)", state: "not_connected", detail: "Not connected. Without it, calls and their transcripts are not available to Quality. It is the same connection agents text through.", lastSuccessAt: null, capabilities: [{ label: "Call details", state: "unavailable", note: "Connect Quo to read calls." }, { label: "Transcripts", state: "unavailable", note: "Depends on the Quo plan once connected." }], action: { label: "Connect Quo", href: "/app/settings/connected-apps/quo" } });
   } else if (!live) {
     out.push({ id: "quo", name: "Quo (formerly OpenPhone)", state: "needs_attention", detail: `Connected for texting${shared.selected.length ? ` on ${shared.selected.length} ${shared.selected.length === 1 ? "number" : "numbers"}` : ""}. Quality isn't reading its calls yet.`, lastSuccessAt: null, capabilities: [{ label: "Call details", state: "unknown", note: "Checked when you turn call reading on." }, { label: "Transcripts", state: "unknown", note: "Checked when you turn call reading on." }, { label: "Recordings", state: "not_used", note: "Selestial never copies recordings or changes recording settings." }], action: { label: "Turn on call reading", href: "/app/agents/quality/playbook" } });
   } else {
@@ -83,7 +83,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
         { label: "Recordings", state: "not_used", note: "Selestial never copies recordings or changes recording settings." },
         { label: "Send", state: "not_used", note: "Reading sends nothing. Quality's requests to cleaners follow each conversation's own route, which is your Quo number only where you allowed Quality on it." },
       ],
-      action: live.status === "expired" ? { label: "Check Quo", href: "/app/settings/integrations/quo" } : !reading ? { label: "Turn on reading", href: "/app/agents/quality/playbook" } : null,
+      action: live.status === "expired" ? { label: "Check Quo", href: "/app/settings/connected-apps/quo" } : !reading ? { label: "Turn on reading", href: "/app/agents/quality/playbook" } : null,
     });
   }
   // HighLevel: the company's shared connection (convex/highlevel.ts); Quality's row exists while Quality may read it.
@@ -93,7 +93,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
     out.push({ id: "highlevel", name: "HighLevel", state: "not_available", detail: "Not available yet: Selestial's HighLevel app isn't registered on this deployment.", lastSuccessAt: null, capabilities: [{ label: "Texts and emails", state: "unavailable", note: "Available once the Selestial app is in HighLevel's Marketplace." }, { label: "Call transcriptions", state: "unavailable", note: "Available once the Selestial app is in HighLevel's Marketplace." }], action: null });
   } else if (!hl && sharedHl) {
     const waiting = sharedHl.setup.activatedAt === undefined;
-    out.push({ id: "highlevel", name: "HighLevel", state: "needs_attention", detail: waiting ? "HighLevel is connected but setup isn't finished, so nothing is read yet." : "HighLevel is connected, but Quality isn't one of the agents allowed to read it.", lastSuccessAt: sharedHl.lastSuccessAt ?? null, capabilities: [{ label: "Texts and emails", state: "not_used", note: "Read once Quality is allowed in HighLevel's setup." }, { label: "Call transcriptions", state: "not_used", note: "Read once Quality is allowed in HighLevel's setup." }], action: { label: waiting ? "Finish HighLevel setup" : "Allow Quality", href: "/app/settings/integrations/highlevel" } });
+    out.push({ id: "highlevel", name: "HighLevel", state: "needs_attention", detail: waiting ? "HighLevel is connected but setup isn't finished, so nothing is read yet." : "HighLevel is connected, but Quality isn't one of the agents allowed to read it.", lastSuccessAt: sharedHl.lastSuccessAt ?? null, capabilities: [{ label: "Texts and emails", state: "not_used", note: "Read once Quality is allowed in HighLevel's setup." }, { label: "Call transcriptions", state: "not_used", note: "Read once Quality is allowed in HighLevel's setup." }], action: { label: waiting ? "Finish HighLevel setup" : "Allow Quality", href: "/app/settings/connected-apps/highlevel" } });
   } else if (!hl) {
     out.push({ id: "highlevel", name: "HighLevel", state: "not_connected", detail: "Not connected. Install Selestial's HighLevel app so Quality can read the sub-account's texts, emails and call transcriptions.", lastSuccessAt: null, capabilities: [{ label: "Texts and emails", state: "unavailable", note: "Install the app to read them." }, { label: "Call transcriptions", state: "unavailable", note: "Depends on the HighLevel account once installed." }], action: { label: "Connect HighLevel", href: "/app/agents/quality/playbook" } });
   } else {
@@ -112,7 +112,7 @@ export async function communicationSources(ctx: QueryCtx, company: Doc<"companie
         { label: "Recordings", state: "not_used", note: "Selestial never fetches call recordings." },
         { label: "Send", state: "not_used", note: "Quality reads only. Sending through HighLevel belongs to the agents you allow, at your permission levels." },
       ],
-      action: hl.status === "expired" ? { label: "Reconnect HighLevel", href: "/app/settings/integrations/highlevel" } : !reading ? { label: "Turn on reading", href: "/app/agents/quality/playbook" } : null,
+      action: hl.status === "expired" ? { label: "Reconnect HighLevel", href: "/app/settings/connected-apps/highlevel" } : !reading ? { label: "Turn on reading", href: "/app/agents/quality/playbook" } : null,
     });
   }
   return out;

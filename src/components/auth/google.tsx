@@ -10,7 +10,7 @@
  * agree on `/auth/continue` before the account is made.
  */
 import { HandleSSOCallback, useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ConsentField, Notice, QuietButton, SubmitButton, TextField } from "@/components/auth/fields";
@@ -18,7 +18,7 @@ import { enter, goOn, useNext } from "@/components/auth/flow";
 import { LooseEnd, TeamGathers, YourLine } from "@/components/art/arrive";
 import { AuthLink, AuthShell } from "@/components/auth/shell";
 import { problemOf, type AuthProblem } from "@/lib/auth/errors";
-import { splitName } from "@/lib/auth/password";
+import { nameProblem, splitName } from "@/lib/auth/password";
 import { asksPhone, onlyPhoneLeft } from "@/lib/auth/phone";
 import { AUTH, withNext, withParam } from "@/lib/auth/routes";
 
@@ -113,17 +113,18 @@ export function GoogleButton({ mode, next, disabled, onProblem, onStart, dateOfB
   );
 }
 
-/** Google's return. The service finishes what it can; this page only decides where the person goes next. */
+/** Google's return, and a company's own sign-in's (`via=sso`). The service finishes what it can; this page only decides where the person goes next. */
 export function SsoCallbackScreen() {
   const router = useRouter();
   const next = useNext();
+  const company = useSearchParams().get("via") === "sso";
   return (
-    <AuthShell eyebrow="Signing in" title="Finishing with Google." art={<TeamGathers given={2} running />} status="Confirming your Google sign-in.">
+    <AuthShell eyebrow="Signing in" title={company ? "Finishing with your company." : "Finishing with Google."} art={<TeamGathers given={2} running />} status={company ? "Confirming your company sign-in." : "Confirming your Google sign-in."}>
       <HandleSSOCallback
         navigateToApp={goOn(router, withNext(AUTH.callback, next))}
         // A second step (a code on a new device), or a security check that did not pass: the sign-in page takes it from here.
-        navigateToSignIn={() => router.replace(withParam(withNext(AUTH.login, next), "reason", "google"))}
-        // A first sign-in with Google that still needs an agreement or a name.
+        navigateToSignIn={() => router.replace(withParam(withNext(AUTH.login, next), "reason", company ? "sso" : "google"))}
+        // A first sign-in with either that still needs an agreement or a name.
         navigateToSignUp={() => router.replace(withNext(AUTH.continue, next))}
       />
     </AuthShell>
@@ -142,6 +143,7 @@ export function ContinueScreen() {
   const { isLoaded, isSignedIn } = useAuth();
   const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState<string | null>(null);
+  const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [entering, setEntering] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
@@ -157,9 +159,11 @@ export function ContinueScreen() {
   }, [phoneNext, next, router]);
   const shownName = name ?? [signUp?.firstName, signUp?.lastName].filter(Boolean).join(" ");
 
+  const nameMissing = needsName ? nameProblem(shownName) : null;
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !signUp || !agreed) return;
+    if (busy || !signUp || !agreed || nameMissing !== null) return;
     setBusy(true);
     setProblem(null);
     const { firstName, lastName } = splitName(shownName);
@@ -206,7 +210,7 @@ export function ContinueScreen() {
       <AuthShell
         eyebrow="Create account"
         title={unaskable.length > 0 ? "Sign-up isn’t available right now" : "There is nothing to finish here"}
-        lead={unaskable.length > 0 ? "Nothing was created. Please try again later, or create your account with your email address." : "This page finishes a sign-up started with Google in this browser. Start again from the sign-up page, or sign in."}
+        lead={unaskable.length > 0 ? "Nothing was created. Please try again later, or create your account with your email address." : "This page finishes a sign-up started in this browser. Start again from the sign-up page, or sign in."}
         art={<LooseEnd />}
       >
         <div className="grid gap-3">
@@ -224,7 +228,7 @@ export function ContinueScreen() {
       lead={
         signUp?.emailAddress ? (
           <>
-            For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{signUp.emailAddress}</span>, with Google.
+            For <span className="inline-block max-w-full font-semibold break-words text-[#211a35]">{signUp.emailAddress}</span>.
           </>
         ) : (
           "Loading your sign-up."
@@ -239,11 +243,11 @@ export function ContinueScreen() {
       }
     >
       <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
-        {needsName ? <TextField label="Full name" name="name" value={shownName} onChange={(event) => setName(event.target.value)} autoComplete="name" required maxLength={120} /> : null}
+        {needsName ? <TextField label="Full name" name="name" value={shownName} onChange={(event) => setName(event.target.value)} onBlur={() => setNameTouched(shownName.trim() !== "")} autoComplete="name" required maxLength={120} error={nameTouched || (name === null && shownName !== "") ? nameMissing : null} /> : null}
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy || entering} />
         {problem ? <Notice tone="error">{problem.message}</Notice> : null}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || (needsName && shownName.trim() === "")}>
+        <SubmitButton busy={busy || entering} busyLabel={entering ? "Opening your workspace" : working} disabled={!pending || !agreed || nameMissing !== null} hint={nameMissing ? (shownName.trim() === "" ? "Enter your name to continue." : "Add your last name to continue.") : !agreed ? "Agree to the terms to continue." : undefined}>
           {stops === 3 ? "Continue" : "Create account"}
         </SubmitButton>
       </form>

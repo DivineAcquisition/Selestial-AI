@@ -30,6 +30,7 @@ import { DAY } from "./lib/cleaners/settings";
 import { cleanTin, sealTin, taxKeyConfigured, taxPlan, TIN_WORDS, unsealTin, US_STATES, W9_CERTIFICATION, w9Markdown } from "./lib/cleaners/tax";
 import { ENGAGEMENT_WORDS } from "./lib/cleaners/enroll";
 import { setPermission } from "./lib/compliance/permissions";
+import { cleanerNumberChanged } from "./lib/dispatch/numberChange";
 import { userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { payMethodWords } from "./lib/finance/teamPay";
@@ -125,6 +126,8 @@ export const view = portalQuery({
           canSign: g.facts.agreementToSign,
           signedAt: a.signer?.signature?.at ?? null,
           typedName: a.signer?.signature?.typedName ?? null,
+          /** The company's Owner approved these words and signed them ahead: said before the worker signs, not after. */
+          signedAhead: a.agreement.standing !== undefined && a.agreement.workflow !== "signed",
           others: a.request ? a.request.signers.filter((s) => s.email !== a.signer?.signerEmail).map((s) => ({ name: s.name, role: s.role, signed: s.status === "signed" })) : [],
           expiresAt: a.request?.expiresAt ?? null,
           consent: CONSENT,
@@ -254,7 +257,8 @@ export const signedCopy = portalQuery({
       complete: a.agreement.workflow === "signed",
       signatures: a.request.signers.map((s) => {
         const sig = links.find((row) => row.signerEmail === s.email)?.signature;
-        return { name: s.name, role: s.role, typedName: sig?.typedName ?? null, at: sig?.at ?? s.signedAt ?? null };
+        /** `ahead`: when the company's Owner approved these words and typed that name, before it was added here. */
+        return { name: s.name, role: s.role, typedName: sig?.typedName ?? null, at: sig?.at ?? s.signedAt ?? null, ahead: sig?.standing?.approvedAt ?? null };
       }),
     };
   },
@@ -272,7 +276,7 @@ export const signAgreement = portalMutation({
     if (!a?.request || !a.signer) throw userError("There is no agreement waiting for your signature here. The office will send it.");
     const result = await recordHostedSignature(ctx, { link: a.signer, request: a.request, agreement: a.agreement }, { typedName: args.typedName, hash: args.hash, agreed: args.agreed, userAgent: args.userAgent, via: "worker_portal" });
     if (!result.already) await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.agreement_signed", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { agreementId: a.agreement._id, version: a.request.version, complete: result.completed } });
-    if (result.completed) await syncHandoffRequirement(ctx, cleaner, def.key, true, actorOf(ctx), "Signed in Selestial by every signer.");
+    if (result.completed && !result.already) await syncHandoffRequirement(ctx, cleaner, def.key, true, actorOf(ctx), "Signed in Selestial by every signer.");
     else if (!result.already) await askOfficeToReview(ctx, ctx.company, cleaner, { key: def.key, label: "Agreement countersignature", where: `They signed ${a.agreement.title}. Open their profile in Team › Cleaners and countersign it.` }, actorOf(ctx));
     return { complete: result.completed };
   },
@@ -331,6 +335,7 @@ export const verifyPhone = portalMutation({
     // They proved they hold this number: it is the number on file now, everywhere in Selestial.
     const changed = sendablePhone(cleaner.phone) !== latest.to;
     await ctx.db.patch(cleaner._id, { phone: latest.to, phoneVerified: { phone: latest.to, at: now }, updatedAt: now });
+    await cleanerNumberChanged(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, name: cleaner.name, before: cleaner.phone, after: latest.to, actor: actorOf(ctx) });
     // Holding the phone is also what unlocks pay and tax details on this link for a while.
     await ctx.db.patch(ctx.link._id, { verifiedUntil: now + VERIFIED_FOR });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.phone_verified", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { changed } });
@@ -538,7 +543,7 @@ export const prepareTaxDocument = internalAction({
     if (!data) return null;
     const tin = data.doc.tinSealed ? await unsealTin(data.doc.tinSealed, data.doc.cleanerId) : null;
     if (!tin || !data.doc.certification || !data.doc.address || !data.doc.tinType) {
-      await ctx.runMutation(internal.cleanerOnboarding.taxPrepared, { docId: args.docId, problem: tin ? "Details are missing from the form." : "The taxpayer number could not be read with the current TAX_ID_KEY." });
+      await ctx.runMutation(internal.cleanerOnboarding.taxPrepared, { docId: args.docId, problem: tin ? "Details are missing from the form." : "The taxpayer number could not be read. Ask for it again." });
       return null;
     }
     const bytes = markdownToPdf(w9Markdown({ company: data.company, doc: data.doc, tin, timezone: data.timezone }), { title: "Substitute Form W-9", footer: `${data.company} · confidential` });

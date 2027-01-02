@@ -7,6 +7,7 @@
  * Preparing never sends. A draft holds the words, the channel and what the invoice said when the words
  * were written; approving it is a separate, person-only step (convex/financeMessages.ts).
  */
+import { agentName } from "../messaging/sender";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
@@ -14,6 +15,7 @@ import { amountRequested, inDepositStage, invoiceState } from "./invoiceState";
 import { addressFor, type Channel } from "./outbox";
 import type { FinanceMessageStage } from "./schema";
 import { emailFor, textFor, type TemplateInput } from "./templates";
+import { customerFacingName } from "../booking/settings";
 
 const DAY = 86_400_000;
 
@@ -22,15 +24,25 @@ export const SCHEDULE: readonly FinanceMessageStage[] = ["before_due", "overdue_
 export const LAST_STEP_AFTER_DAYS = 14;
 
 /** The step of the schedule this invoice is due for now, or null. */
-export function stageDue(invoice: Pick<Doc<"invoices">, "status" | "dueAt" | "issuedAt" | "totals" | "depositCents" | "balanceRequestedAt">, now: number): FinanceMessageStage | null {
+export function stageDue(invoice: Pick<Doc<"invoices">, "status" | "dueAt" | "issuedAt" | "totals" | "depositCents" | "balanceRequestedAt" | "protection">, now: number): FinanceMessageStage | null {
   if (invoice.status !== "open" || invoice.dueAt === undefined || amountRequested(invoice) <= 0) return null;
   const late = now - invoice.dueAt;
   if (late >= 14 * DAY) return "overdue_14";
   if (late >= 7 * DAY) return "overdue_7";
   if (late >= 1 * DAY) return "overdue_1";
-  // Before the due date: only once inside the last 3 days, and not for an invoice issued inside them (it was just sent).
-  if (late < 0 && -late <= 3 * DAY && (invoice.issuedAt ?? 0) < invoice.dueAt - 3 * DAY) return "before_due";
+  // Before the due date: only once inside the last 3 days, and not when it was asked for inside them (it was just sent).
+  const asked = invoice.balanceRequestedAt ?? invoice.issuedAt ?? 0;
+  if (late < 0 && -late <= 3 * DAY && asked < invoice.dueAt - 3 * DAY) return "before_due";
   return null;
+}
+
+/**
+ * Whether this is a step of the schedule for what the invoice asks for now. A deposit and the balance after it are asked
+ * for with due dates of their own, and each has its own steps: a reminder about the deposit never stands in for one
+ * about the balance.
+ */
+export function stepOfNow(row: Pick<Doc<"financeMessages">, "stage" | "basis">, invoice: Pick<Doc<"invoices">, "dueAt">): boolean {
+  return SCHEDULE.includes(row.stage) && row.basis.dueAt === (invoice.dueAt ?? null);
 }
 
 export function basisOf(invoice: Doc<"invoices">, now: number) {
@@ -53,9 +65,11 @@ function dueWords(at: number | undefined, timezone: string): string | null {
   return new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long", month: "short", day: "numeric" }).format(new Date(at));
 }
 
-export function templateInput(company: Doc<"companies">, customer: Doc<"customers">, invoice: Doc<"invoices">, now: number): TemplateInput {
+/** `from` is the name customers know the company by (lib/booking/settings.ts customerFacingName). */
+export function templateInput(company: Doc<"companies">, from: string, customer: Doc<"customers">, invoice: Doc<"invoices">, now: number, assistant?: string | null): TemplateInput {
   return {
-    company: company.name,
+    company: from,
+    assistant,
     customer: customer.name,
     invoice,
     requestedCents: amountRequested(invoice),
@@ -93,8 +107,8 @@ export async function prepareDraft(
   const { invoice, stage } = input;
   const existing = await invoiceDrafts(ctx, invoice);
   if (SCHEDULE.includes(stage)) {
-    // A step of the schedule is prepared once per invoice, whatever became of it.
-    const same = existing.find((row) => row.stage === stage);
+    // A step of the schedule is prepared once for each due date, whatever became of it.
+    const same = existing.find((row) => row.stage === stage && stepOfNow(row, invoice));
     if (same) return { draftId: same._id, created: false };
   } else {
     // The invoice itself, or a reminder a person asked for: one waiting draft at a time; asked again later, a new one.
@@ -105,7 +119,7 @@ export async function prepareDraft(
   const customer = (await ctx.db.get(invoice.customerId))!;
   const now = Date.now();
   const channel = input.channel ?? defaultChannel(customer);
-  const words = wordsFor(stage, channel, templateInput(company, customer, invoice, now));
+  const words = wordsFor(stage, channel, templateInput(company, await customerFacingName(ctx, company), customer, invoice, now, await agentName(ctx, company)));
   for (const row of existing) {
     if (row.status === "draft" && row.kind === "reminder" && stage !== "invoice") {
       await ctx.db.patch(row._id, { status: "stale", closedReason: "A newer reminder replaced it.", updatedAt: now });
@@ -136,7 +150,7 @@ export async function refreshDraft(ctx: MutationCtx, draft: Doc<"financeMessages
   const company = (await ctx.db.get(invoice.companyId))!;
   const customer = (await ctx.db.get(invoice.customerId))!;
   const now = Date.now();
-  const words = wordsFor(draft.stage, channel, templateInput(company, customer, invoice, now));
+  const words = wordsFor(draft.stage, channel, templateInput(company, await customerFacingName(ctx, company), customer, invoice, now, await agentName(ctx, company)));
   await ctx.db.patch(draft._id, { channel, subject: words.subject, body: words.body, basis: basisOf(invoice, now), edited: false, updatedAt: now });
 }
 
@@ -146,5 +160,6 @@ export function noLongerNeeded(draft: Doc<"financeMessages">, invoice: Doc<"invo
   if (invoice.status === "void") return "The invoice was voided.";
   if (invoice.status === "paid") return "The invoice was paid.";
   if (draft.kind === "reminder" && amountRequested(invoice) === 0) return invoice.totals.processingCents > 0 ? "A payment is on its way." : "Nothing is being asked for right now.";
+  if (SCHEDULE.includes(draft.stage) && !stepOfNow(draft, invoice)) return "The invoice has a new due date.";
   return null;
 }

@@ -9,7 +9,7 @@
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_FOUND } from "./lib/errors";
@@ -252,6 +252,22 @@ describe("uploads", () => {
     expect(execution.state).toBe("failed");
     const view = await s.as.query(api.knowledgeSources.source, { companyId: s.companyId, sourceId: added.sourceId });
     expect(view.extraction?.draftError).toMatch(/Nothing was charged/);
+  });
+
+  it("lets go of drafting that stopped part way: nothing is charged and it can be asked for again", async () => {
+    const s = await setup();
+    const added = await upload(s, strToU8("Some notes about supplies we bring."), "notes.txt", "text/plain");
+    const draft = () => s.as.mutation(api.knowledgeSources.draft, { companyId: s.companyId, sourceId: added.sourceId, how: "selestial" });
+    await draft();
+    await loseJob(s.t, "knowledgeSources:organizeRun");
+    expect(await refusal(draft())).toContain("already drafting");
+    await sweepAfter(s.t, 25 * 60_000);
+    const view = await s.as.query(api.knowledgeSources.source, { companyId: s.companyId, sourceId: added.sourceId });
+    expect(view.extraction?.draftError).toContain("stopped part way");
+    const [execution] = await executions(s);
+    expect(execution).toMatchObject({ state: "failed" });
+    expect(execution.charged ?? 0).toBe(0);
+    expect((await draft()).ok).toBe(true);
   });
 
   it("waits for a go-ahead before reading a PDF with AI, and charges by the pages read", async () => {

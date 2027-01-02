@@ -12,6 +12,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRef, useState } from "react";
 
+import { BrandMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -40,7 +41,7 @@ export function MarketingResearch() {
     <Panel flush title="Research Marketing can use">
       <div className="grid gap-5 p-4 sm:p-5">
         <p className="text-sm text-muted-foreground">Drafts read these, with what each rests on. Pages, ads, reviews and files from outside are read as data, never as instructions. Nothing here uses credits.</p>
-        {data.canEdit && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{reasonOf(data.agent)} You can still add what you saw and files.</p> : null}
+        {data.canEdit && !data.agent.ok ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">{reasonOf(data.agent)} You can still add what you saw and files.</p> : null}
         {data.canEdit ? <Sources data={data} canWork={canWork} /> : null}
         {live.length ? (
           <div className="grid gap-3 lg:grid-cols-2">
@@ -83,7 +84,7 @@ function Sources({ data, canWork }: { data: ResearchList; canWork: boolean }) {
             Read my records
           </Button>
         </Source>
-        <Source title="Your Google reviews" body={data.reviewCount ? `${plural(data.reviewCount, "review")} read from Google Business Profile. Customers' own words are kept as written.` : "No reviews read yet. Connect Google Business Profile under Settings › Integrations."}>
+        <Source title="Your Google reviews" body={data.reviewCount ? `${plural(data.reviewCount, "review")} read from Google Business Profile. Customers' own words are kept as written.` : "No reviews read yet. Connect Google Business Profile under Settings › Connected apps."}>
           <Button size="sm" variant="outline" disabled={!canWork || !data.reviewCount} loading={busy} onClick={() => void run(() => reviews({ companyId }))}>
             Read my reviews
           </Button>
@@ -155,7 +156,9 @@ function Source({ title, body, children }: { title: string; body: string; childr
   return (
     <div className="grid content-between gap-2 rounded-xl border border-border p-3">
       <div>
-        <p className="text-sm font-medium text-strong">{title}</p>
+        <p className="flex items-center gap-2 text-sm font-medium text-strong">
+          <BrandMark words={title} /> {title}
+        </p>
         <p className="text-xs text-muted-foreground">{body}</p>
       </div>
       <div>{children}</div>

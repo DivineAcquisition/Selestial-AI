@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { IntegrationMark } from "@/components/app/integration-mark";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
@@ -21,11 +22,12 @@ import { ChoiceChips } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
+import { BIG } from "@/components/app/white-glass";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Blocked, GoodToKnow, Missing, NobodyYet } from "./calls";
-import { BuildingThumb, Street, Through, TripSketch, wayPaint, wayPress } from "./look";
+import { BuildingThumb, Street, Through, TripSketch } from "./look";
 import { HowItWent, WithSales } from "./outcome";
 import { doorHref, plural, VISITS_PATH, type StartedVisits } from "./shared";
 
@@ -95,7 +97,7 @@ export function VisitList() {
         {first ? (
           <div className={cn("grid min-w-0 gap-4 @3xl/main:gap-5", mapped > 0 && "@3xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]")}>
             {mapped > 0 ? <TripSketch stops={stops} className="aspect-[6/5] w-full @3xl/main:aspect-auto @3xl/main:min-h-[30rem]" /> : null}
-            <section aria-label="Stops in order" className="flex min-w-0 flex-col rounded-[1.75rem] border border-border bg-card p-4 shadow-(--elevation-xs) sm:p-5">
+            <section aria-label="Stops in order" className="flex min-w-0 flex-col rounded-3xl white-box p-4 sm:p-5">
               <ol className="grid divide-y divide-border">
                 {stops.map((stop, i) => (
                   <li key={stop.id} className="flex min-w-0 items-center gap-3 py-3 first:pt-1">
@@ -119,11 +121,11 @@ export function VisitList() {
               </ol>
               {changing ? <p className="pt-3 text-sm text-muted-foreground">Take one off here, or add one from the doors nearby.</p> : null}
               <div className="mt-auto grid gap-2 pt-5">
-                <button type="button" disabled={busy} onClick={() => void start()} className={cn(wayPress, "w-full")} style={wayPaint("visit")}>
-                  <MapPin className="size-5 shrink-0" aria-hidden /> <span className="truncate">Start with {first.name}</span>
-                </button>
-                <a href={tripDirections(stops)} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center justify-center rounded-2xl text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-                  Open the whole trip in Google Maps
+                <Button size="xl" variant="primary" disabled={busy} onClick={() => void start()} className="w-full">
+                  <MapPin aria-hidden /> <span className="truncate">Start with {first.name}</span>
+                </Button>
+                <a href={tripDirections(stops)} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <IntegrationMark id="google-maps" size="xs" /> Open the whole trip in Google Maps
                 </a>
                 {mapped < stops.length && !trip.planned && may ? (
                   <button type="button" disabled={busy} onClick={() => void keep(ids)} className="min-h-11 rounded-2xl text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
@@ -215,7 +217,7 @@ export function VisitOne({ id }: { id: string }) {
         {at >= 0 ? `Stop ${done + at + 1} of ${done + stops.length}` : "Visits"}
       </Link>
       <span className="flex items-center gap-4">
-        {at >= 0 ? <span className="max-sm:hidden"><Through at={done + at + 1} of={done + stops.length} way="visit" /></span> : null}
+        {at >= 0 ? <span className="max-sm:hidden"><Through at={done + at + 1} of={done + stops.length} /></span> : null}
         {address && !sold ? (
           <a href={directions(address)} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-brand-soft px-4 text-base font-semibold text-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
             <MapPin className="size-5" aria-hidden /> Directions
@@ -228,7 +230,7 @@ export function VisitOne({ id }: { id: string }) {
     return (
       <div className="grid min-w-0 gap-5">
         {head}
-        <WithSales name={sold.name} opportunityId={sold.opportunityId} next={nextPress} way="visit" />
+        <WithSales name={sold.name} opportunityId={sold.opportunityId} next={nextPress} />
       </div>
     );
   if (brief === undefined)
@@ -251,14 +253,14 @@ export function VisitOne({ id }: { id: string }) {
       {head}
       <div className="grid min-w-0 items-start gap-4 @3xl/main:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] @3xl/main:gap-5">
         <Street target={brief.target} className="min-h-64 @3xl/main:min-h-[22rem]">
-          <h1 className="font-heading text-[1.9rem] leading-[1.05] font-semibold tracking-[-0.045em] text-balance @3xl/main:text-[2.3rem]">{brief.name}</h1>
+          <h1 className={BIG}>{brief.name}</h1>
           <p className="mt-1 text-base font-medium">{address.street}</p>
           <p className="text-sm">{address.town}</p>
         </Street>
         <div className="grid min-w-0 content-start gap-4">
-          <section className="min-w-0 rounded-[1.75rem] border border-border bg-card p-6 shadow-(--elevation-xs)">
+          <section className="min-w-0 rounded-3xl white-box p-6">
             <p className="text-sm font-medium text-muted-foreground">Ask for</p>
-            <h2 className="mt-1 font-heading text-[2rem] leading-[1.05] font-semibold tracking-[-0.045em] text-strong @3xl/main:text-[2.5rem]">{brief.askFor.name}</h2>
+            <h2 className={cn(BIG, "mt-1")}>{brief.askFor.name}</h2>
             {brief.askFor.title ? <p className="mt-1 text-base text-muted-foreground">{brief.askFor.title}</p> : null}
             <div className="mt-5 border-t border-border pt-5">
               <p className="text-sm font-medium text-muted-foreground">Open with</p>
@@ -270,7 +272,7 @@ export function VisitOne({ id }: { id: string }) {
               </a>
             ) : null}
           </section>
-          <section aria-labelledby="look-for" className="min-w-0 rounded-[1.75rem] border border-border bg-card p-5 shadow-(--elevation-xs) sm:p-6">
+          <section aria-labelledby="look-for" className="min-w-0 rounded-3xl white-box p-5 sm:p-6">
             <h2 id="look-for" className="text-sm font-medium text-muted-foreground">
               Look for
             </h2>
@@ -290,8 +292,8 @@ export function VisitOne({ id }: { id: string }) {
           else router.push(next ? doorHref(next.id) : VISITS_PATH);
         }}
       />
-      <section className="min-w-0 rounded-[1.75rem] border border-border bg-card p-6">
-        <GoodToKnow brief={brief} way="visit" />
+      <section className="min-w-0 rounded-3xl white-box p-6">
+        <GoodToKnow brief={brief} />
       </section>
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * Settings › Integrations › Google Sheets: import business records from a spreadsheet the Owner chooses.
+ * Settings › Connected apps › Google Sheets: import business records from a spreadsheet the Owner chooses.
  *
  * The first release is one-time, reviewed imports. There is no live sync and nothing is written back to a sheet.
  *
@@ -28,36 +28,19 @@ import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { admitFile } from "./lib/files/intake";
-import { activeConnection, requireFeature } from "./lib/google/connection";
+import { requireFeature } from "./lib/google/connection";
 import { GOOGLE_SHEET } from "./lib/google/drive";
-import { enabledFeatures } from "./lib/google/features";
+import { MAX_SOURCES, sheetsState } from "./lib/google/sheetsState";
 import { googleApp } from "./lib/google/oauth";
 import { trustHolds } from "./lib/knowledge/trust";
 import { isSpreadsheetId, SHEET_LIMITS, sheetProblem, spreadsheetMeta, tableToCsv, toTable, worksheetValues } from "./lib/google/sheets";
 import { allow } from "./lib/rateLimit";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { roleOf } from "./lib/roles";
-import { editable, ensureMigration, LIMITS } from "./migration";
+import { editable, ensureMigration, LIMITS, migrationOf } from "./migration";
 
-/** How many spreadsheets a company keeps chosen at once. Choosing one more replaces the oldest. */
-const MAX_SOURCES = 20;
 /** A staging that hasn't finished in this long is treated as stopped, so the Owner can try again. */
 const STAGING_STALE_MS = 3 * 60 * 1000;
-
-export type SheetsState = "not_connected" | "connected" | "reconnect_required" | "access_removed" | "disconnected";
-
-/** Where Google Sheets stands for a company, for its card on the Integrations page and for its own page. */
-export async function sheetsState(ctx: QueryCtx, companyId: Id<"companies">): Promise<{ state: SheetsState; connection: Doc<"googleConnections"> | null; sources: Doc<"googleSheetSources">[] }> {
-  const connection = await activeConnection(ctx, companyId, "sheets");
-  if (!connection) {
-    const before = await ctx.db.query("googleConnections").withIndex("by_company_feature", (q) => q.eq("companyId", companyId).eq("feature", "sheets")).first();
-    return { state: before ? "disconnected" : "not_connected", connection: null, sources: [] };
-  }
-  const sources = await ctx.db.query("googleSheetSources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(MAX_SOURCES + 5);
-  if (connection.status === "expired" || !enabledFeatures(connection.grantedScopes).includes("sheets")) return { state: "reconnect_required", connection, sources };
-  if (sources.some((s) => s.status === "access_removed")) return { state: "access_removed", connection, sources };
-  return { state: "connected", connection, sources };
-}
 
 /** Where a spreadsheet stands as Company Knowledge: not sent, being read, ready (with its status), or unreachable. */
 function knowledgeOf(resource: Doc<"googleResources"> | undefined, read: Doc<"knowledgeSources">[], trusted: Set<string>) {
@@ -80,7 +63,7 @@ export const status = companyQuery({
     const role = roleOf(ctx.member.role);
     const canImport = !ctx.support && (role === "owner" || role === "manager");
     const { state, connection, sources } = await sheetsState(ctx, ctx.companyId);
-    const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+    const migration = await migrationOf(ctx, ctx.companyId);
     // Which chosen spreadsheets are also Company Knowledge, and how far that got.
     const knowledge = new Map<string, Doc<"googleResources">>();
     const trusted = new Set<string>();
@@ -378,7 +361,7 @@ export const staged = internalMutation({
     const member = await ctx.db.get(source.staging.by);
     const role = member ? roleOf(member.role) : "office";
     if (!member || member.status !== "active" || member.companyId !== source.companyId || (role !== "owner" && role !== "manager")) return fail("The person who started this can no longer import for this company.");
-    const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", source.companyId)).first();
+    const migration = await migrationOf(ctx, source.companyId);
     if (!migration) return fail("Open Move to Selestial and try again.");
     if (migration.status === "importing") return fail("An import is running. Add this worksheet once it finishes.");
     const meta = await ctx.db.system.get(args.storageId);
@@ -449,13 +432,13 @@ export const readWorksheet = internalAction({
       return null;
     }
     if (table.rows.length > LIMITS.rowsPerFile || worksheet.rows - 1 > LIMITS.rowsPerFile + 25) {
-      await failed(`“${worksheet.title}” has more than ${LIMITS.rowsPerFile.toLocaleString()} rows. Split it into worksheets of up to ${LIMITS.rowsPerFile.toLocaleString()} rows and add each one.`);
+      await failed(`“${worksheet.title}” has more than ${LIMITS.rowsPerFile.toLocaleString()} rows. In Google Sheets, choose File › Download › Microsoft Excel, and add that file under Files instead: Selestial splits a long list for you.`);
       return null;
     }
     const csv = tableToCsv(table);
     const blob = new Blob([csv], { type: "text/csv" });
     if (blob.size > LIMITS.bytes) {
-      await failed(`“${worksheet.title}” is larger than 5 MB as a file. Split it into smaller worksheets and add each one.`);
+      await failed(`“${worksheet.title}” is larger than 5 MB as a file. In Google Sheets, choose File › Download › Microsoft Excel, and add that file under Files instead: Selestial splits a long list for you.`);
       return null;
     }
     const storageId = await ctx.storage.store(blob);

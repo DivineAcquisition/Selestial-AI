@@ -13,6 +13,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { routeFor, type Reasoning } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
+import { joinRestrictions } from "../collab/restrictions";
+import type { Restriction, RunCollab } from "../collab/schema";
 import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
 import { personStopReason } from "./person";
@@ -23,7 +25,7 @@ const MINUTE = 60_000;
 export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
 
 /** Steps for work a person asked for, and the asks and follow-ups that come from it, as an agent chat gets. */
-export const PERSON_STEPS = 24;
+export const PERSON_STEPS = 60;
 /**
  * Model spend and time for work a person asked for (the Owner's decision of December 11, 2026): long requests with
  * photos and several actions finish instead of stopping at the event budget. The company's $20 a day still applies.
@@ -83,6 +85,12 @@ export async function enqueueAgentRun(
     reasoning?: Reasoning;
     /** The objective step this run works for. Its own stop is checked at every step (lib/objectives/guard.ts). */
     objective?: Doc<"agentRuns">["objective"];
+    /** What the run is to agents' shared work (agents/collab/deliver.ts). Never from a tool's input. */
+    collab?: RunCollab;
+    /** What the person said not to do. Added to a run already working, never taken from it. */
+    restrictions?: readonly Restriction[];
+    /** The business record the work is about, when entityKey names something else. */
+    subjectKey?: string;
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
@@ -107,7 +115,7 @@ export async function enqueueAgentRun(
   if (active) {
     const inbox = active.inbox ?? [];
     if (inbox.some((entry) => entry.startsWith(`[${dedupKey}]`))) return { runId: active._id, outcome: "duplicate" };
-    await ctx.db.patch(active._id, { inbox: [...inbox, inboxEntry(dedupKey, input.goal, input.untrusted)].slice(-20), untrusted: [...(active.untrusted ?? []), ...(input.untrusted ?? [])].slice(-10) });
+    await ctx.db.patch(active._id, { inbox: [...inbox, inboxEntry(dedupKey, input.goal, input.untrusted)].slice(-20), untrusted: [...(active.untrusted ?? []), ...(input.untrusted ?? [])].slice(-10), ...(input.restrictions?.length ? { restrictions: joinRestrictions(active.restrictions, input.restrictions) } : {}) });
     return { runId: active._id, outcome: "merged" };
   }
 
@@ -126,6 +134,9 @@ export async function enqueueAgentRun(
     ...(input.allowedActions ? { allowedActions: input.allowedActions.slice(0, 50) } : {}),
     ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}),
     ...(input.objective ? { objective: input.objective } : {}),
+    ...(input.collab ? { collab: input.collab } : {}),
+    ...(input.restrictions?.length ? { restrictions: joinRestrictions(input.restrictions) } : {}),
+    ...(input.subjectKey ? { subjectKey: input.subjectKey.slice(0, 200) } : {}),
     status: "queued",
     transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted), ...(input.images?.length ? { images: input.images.map((storageId) => ({ storageId })) } : {}) }]),
     steps: 0,

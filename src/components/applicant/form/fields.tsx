@@ -1,14 +1,14 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { AddressSearchInput } from "@/components/address-search";
 import { Check } from "@/components/icons";
 import { Checkbox, RadioButtonGroup, Select } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
 
-import { ADDRESS_PARTS } from "../../../../convex/lib/recruiter/formDefinition";
-import type { Field } from "../../../../convex/lib/recruiter/form";
+import { ADDRESS_PARTS, WEEKDAYS } from "../../../../convex/lib/recruiter/formDefinition";
+import { hoursWords, type Field } from "../../../../convex/lib/recruiter/form";
 
 export type Answer = string | number | boolean | string[];
 export type Answers = Record<string, Answer>;
@@ -178,6 +178,8 @@ export function FieldInput({ field, value, onChange, large, files }: { field: Fi
     );
   }
 
+  if (field.kind === "hours") return <HoursInput field={field} value={Array.isArray(value) ? value : []} onChange={onChange} large={large} />;
+
   if (field.kind === "file") {
     const mine = files?.files.filter((file) => file.field === field.key) ?? [];
     return (
@@ -255,9 +257,81 @@ export function FieldInput({ field, value, onChange, large, files }: { field: Fi
   );
 }
 
+type HoursRow = { day: string; from: string; to: string };
+const rowsOf = (value: string[]): HoursRow[] => value.map((entry) => ({ day: entry.slice(0, -12), from: entry.slice(-11, -6), to: entry.slice(-5) }));
+const complete = (row: HoursRow) => Boolean(row.from && row.to && row.from !== row.to);
+
+/**
+ * The days someone can work, each with the earliest they can start and the latest they must finish. A day counts only
+ * once both times are in: nothing is filled in for them. A finish before the start is an overnight shift, and says so.
+ */
+function HoursInput({ field, value, onChange, large }: { field: Field; value: string[]; onChange: (value: string[] | undefined) => void; large?: boolean }) {
+  const id = `field-${field.key}`;
+  const [rows, setRows] = useState<HoursRow[]>(() => rowsOf(value));
+  // The answers can also change underneath (saved in another window). Only then are the rows here replaced.
+  const incoming = value.join("|");
+  const [known, setKnown] = useState(incoming);
+  if (incoming !== known) {
+    setKnown(incoming);
+    if (incoming !== rows.filter(complete).map((row) => `${row.day} ${row.from}-${row.to}`).join("|")) setRows(rowsOf(value));
+  }
+  const save = (next: HoursRow[]) => {
+    const sorted = [...next].sort((a, b) => WEEKDAYS.indexOf(a.day as never) - WEEKDAYS.indexOf(b.day as never));
+    setRows(sorted);
+    const done = sorted.filter(complete).map((row) => `${row.day} ${row.from}-${row.to}`);
+    onChange(done.length ? done : undefined);
+  };
+  const edit = (day: string, part: Partial<HoursRow>) => save(rows.map((row) => (row.day === day ? { ...row, ...part } : row)));
+  const unfinished = rows.filter((row) => !complete(row));
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm">
+      <legend className="mb-1">
+        <Label field={field} large={large} />
+      </legend>
+      <Help field={field} />
+      <div className="grid gap-2">
+        {WEEKDAYS.map((day) => {
+          const row = rows.find((entry) => entry.day === day);
+          return (
+            <div key={day} className={cn("grid gap-2 rounded-xl border px-3 py-2", row ? "border-[var(--apply-accent)]" : "border-border")}>
+              <label className="flex min-h-11 items-center gap-3 text-base font-medium">
+                <Checkbox data-testid={`${id}-${day}`} checked={Boolean(row)} onCheckedChange={(checked) => save(checked ? [...rows, { day, from: "", to: "" }] : rows.filter((entry) => entry.day !== day))} />
+                {day}
+              </label>
+              {row ? (
+                <div className="grid grid-cols-2 gap-2 pb-1">
+                  <label className="grid gap-1 text-xs text-muted-foreground">
+                    From
+                    <input type="time" data-testid={`${id}-${day}-from`} aria-label={`${day}, earliest start`} className={inputClass} value={row.from} onChange={(event) => edit(day, { from: event.target.value })} />
+                  </label>
+                  <label className="grid gap-1 text-xs text-muted-foreground">
+                    Must finish by
+                    <input type="time" data-testid={`${id}-${day}-to`} aria-label={`${day}, must finish by`} className={inputClass} value={row.to} onChange={(event) => edit(day, { to: event.target.value })} />
+                  </label>
+                  {complete(row) && row.to < row.from ? <p className="col-span-2 text-xs text-muted-foreground">Finishes the next day.</p> : null}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {unfinished.length ? (
+        <p role="status" className="text-xs font-medium text-warning-foreground">
+          Add both times for {unfinished.map((row) => row.day).join(", ")}, or untick {unfinished.length === 1 ? "it" : "them"}. Days without times aren’t sent.
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 export function answerText(field: Field, value: Answer | undefined): string {
   if (value === undefined || value === "") return "Not answered";
   if (typeof value === "boolean") return field.kind === "consent" ? (value ? "Agreed" : "Did not agree") : value ? "Yes" : "No";
-  if (Array.isArray(value)) return (field.kind === "address" ? value.filter(Boolean).join(", ") : value.join(", ")) || "Not answered";
-  return String(value);
+  if (Array.isArray(value)) return (field.kind === "address" ? value.filter(Boolean).join(", ") : field.kind === "hours" ? value.map(hoursWords).join("; ") : value.join(", ")) || "Not answered";
+  // Kept as digits, with or without the country's 1. Read back the way people write it.
+  const digits = field.kind === "phone" ? /^\+?1?(\d{3})(\d{3})(\d{4})$/.exec(String(value)) : null;
+  return digits ? `(${digits[1]}) ${digits[2]}-${digits[3]}` : String(value);
 }
+
+/** A question and its answer share a line on a phone only while both fit: the answer goes under it otherwise. */
+export const fitsBeside = (label: string, answer: string) => label.length + answer.length <= 40;

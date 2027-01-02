@@ -13,6 +13,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import type { Actor } from "../events";
 import { atSiteClock } from "../commercial/facilities";
 import { messageByKey, originOf, queueMessage } from "../messaging/outbox";
@@ -21,6 +22,7 @@ import { sendablePhone } from "../messaging/provider";
 import { textingProvider } from "../quo/route";
 import { issueLink, liveLink, revokeLink, type PhotoKind } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
+import { elapsed } from "./residential";
 import { afterPhotosSms, beforePhotoLinkSms, beforePhotosSms, checklistSms } from "./sms";
 
 const MINUTE = 60_000;
@@ -46,7 +48,7 @@ const MAX_TRIES = 10;
  * The text already planned under this key, or the key a send goes under now. A text that was not sent is tried
  * again only once a text to the cleaner could go: until then the refused one stands and nothing new is planned.
  */
-async function claim(ctx: MutationCtx, visit: Visit, key: string, actor: Actor): Promise<{ planned: Doc<"messages"> } | { key: string }> {
+export async function claimText(ctx: MutationCtx, visit: Pick<Visit, "company" | "cleaner">, key: string, actor: Actor): Promise<{ planned: Doc<"messages"> } | { key: string }> {
   let row = await messageByKey(ctx, visit.company._id, key);
   if (!row) return { key };
   for (let tries = 1; row.status === "not_sent" && tries < MAX_TRIES; tries += 1) {
@@ -67,7 +69,7 @@ async function couldText(ctx: MutationCtx, companyId: Id<"companies">, cleaner: 
 }
 
 function stillOn({ job, assignment }: Visit): boolean {
-  return assignment.status === "accepted" && !assignment.completion && (job.status === "scheduled" || job.status === "in_progress");
+  return assignment.status === "accepted" && !assignment.completion && !job.migration?.held && (job.status === "scheduled" || job.status === "in_progress");
 }
 
 /** When this cleaner's visit is expected to finish: their check-in plus the visit's length, or the planned end. */
@@ -78,13 +80,13 @@ export function expectedFinish(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, as
 /** Texts the checklist link once, if the job has a checklist. Returns the message, or null when there is nothing to send. */
 export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const claimed = await claim(ctx, visit, checklistKey(assignment._id), actor);
+  const claimed = await claimText(ctx, visit, checklistKey(assignment._id), actor);
   if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
-  const items = await ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(300);
+  // Taken shortly before it starts: the confirmation's own link opens the checklist too, so one text says it all.
+  const policy = dispatchPolicy(company);
+  if (elapsed(company, assignment, null, job.startsAt - policy.reminderLeadMinutes * MINUTE)) return null;
+  const items = await jobChecklist(ctx, job);
   if (items.length === 0) return null;
   const link = (await liveLink(ctx, assignment, "checklist")) ?? (await issueLink(ctx, { assignment, purpose: "checklist", expiresAt: focusExpiry(company, job), actor }));
   return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company: await atSiteClock(ctx, company, job), job, items: items.length }), dedupeKey: claimed.key, actor });
@@ -92,21 +94,18 @@ export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: A
 
 /** Whether the company asks for this kind of photo at all. */
 export function wantsPhotos(policy: DispatchPolicy, kind: PhotoKind): boolean {
-  return kind === "before" ? policy.beforePhotosRequired > 0 || policy.sendBeforePhotoLink : policy.afterPhotosRequired > 0;
+  return kind === "before" ? policy.beforePhotosRequired > 0 || policy.sendBeforePhotoLink : policy.afterPhotosRequired > 0 || policy.sendAfterPhotoLink;
 }
 
 /** Texts one photos link once. Nothing goes out when that kind of photo is already on the job from this cleaner. */
 export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoKind, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const claimed = await claim(ctx, visit, photoKey(assignment._id, kind), actor);
+  const claimed = await claimText(ctx, visit, photoKey(assignment._id, kind), actor);
   if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
   const policy = dispatchPolicy(company);
   if (!wantsPhotos(policy, kind)) return null;
-  const has = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(500);
+  const has = await jobEvidence(ctx, job);
   if (has.some((row) => row.kind === kind && row.assignmentId === assignment._id)) return null;
   const link = (await liveLink(ctx, assignment, "photos", kind)) ?? (await issueLink(ctx, { assignment, purpose: "photos", photoKind: kind, expiresAt: focusExpiry(company, job), actor }));
   const count = kind === "before" ? policy.beforePhotosRequired : policy.afterPhotosRequired;
@@ -142,10 +141,7 @@ export async function reissueFocusLinks(ctx: MutationCtx, visit: Visit, old: Doc
     if (!fresh) continue;
     let body: string;
     if (link.purpose === "checklist") {
-      const items = await ctx.db
-        .query("checklistItems")
-        .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-        .take(300);
+      const items = await jobChecklist(ctx, job);
       body = checklistSms({ company: await atSiteClock(ctx, company, job), job, items: items.length });
     } else if (kind === "after") body = afterPhotosSms({ company, count: policy.afterPhotosRequired });
     else body = assignment.checkIn ? beforePhotosSms({ company, count: policy.beforePhotosRequired }) : beforePhotoLinkSms({ company, count: policy.beforePhotosRequired });
@@ -165,6 +161,8 @@ export async function photoCadence(ctx: MutationCtx, visit: Visit, now: number, 
   // A checklist added after the cleaner accepted still gets its text, while the visit is ahead or under way.
   if (now < job.endsAt) await sendChecklistLink(ctx, visit, actor);
   const finish = expectedFinish(job, assignment);
-  if (now >= job.startsAt - PHOTO_LEAD_MINUTES * MINUTE && now < finish) await sendPhotoLink(ctx, visit, "before", actor);
+  // Someone who took the visit minutes before it gets the photos link when they check in, not on top of the confirmation.
+  const justTaken = !assignment.checkIn && elapsed(company, assignment, null, job.startsAt - PHOTO_LEAD_MINUTES * MINUTE);
+  if (!justTaken && now >= job.startsAt - PHOTO_LEAD_MINUTES * MINUTE && now < finish) await sendPhotoLink(ctx, visit, "before", actor);
   if (now >= finish - PHOTO_LEAD_MINUTES * MINUTE) await sendPhotoLink(ctx, visit, "after", actor);
 }

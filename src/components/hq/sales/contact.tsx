@@ -942,9 +942,10 @@ function Timeline({ data }: { data: Data }) {
 
 function Owner({ data }: { data: Data }) {
   const setOwner = useMutation(api.growth.setOwner);
-  const { run, busy } = useRun();
+  const { run, busy, error, again } = useRun({ repeatable: true });
   if (!data.can.edit) return data.owner.name ? <Badge variant="outline">Owner: {data.owner.name}</Badge> : null;
   return (
+    <div className="grid gap-2">
     <select aria-label="Owner" className={cn(selectClass, "h-8 text-xs")} disabled={busy} value={data.owner.id ?? ""} onChange={(e) => void run(() => setOwner({ prospectId: data.id, ownerStaffId: (e.target.value || null) as Id<"staff"> | null }))}>
       <option value="">No owner</option>
       {data.staff.map((s) => (
@@ -953,6 +954,8 @@ function Owner({ data }: { data: Data }) {
         </option>
       ))}
     </select>
+    <FormError message={error} onRetry={again} busy={busy} />
+    </div>
   );
 }
 

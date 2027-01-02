@@ -24,7 +24,7 @@ const PURPOSES = ["photos", "resumes", "agreements", "reports", "creative", "doc
 
 /** What Google sent the Owner back with, in words. */
 export function googleResultWords(result: string): string {
-  if (result === "connected") return "Connected. Now choose what Selestial may use below.";
+  if (result === "connected") return "Connected. Choose what Selestial may use below.";
   if (result === "confirm") return "Google answered. Confirm the account below to finish connecting.";
   if (result.startsWith("partial:")) return "Google granted only part of what this tool needs, so it stays off. Reconnect and allow everything Google asks for.";
   if (result === "different_account") return "You signed in with a different Google account than the one this tool uses. Nothing changed. To switch, choose “Use a different Google account”.";
@@ -44,6 +44,7 @@ const USE_WORDS: Record<string, (purpose: string | null) => string> = {
   drive_output: (purpose) => (purpose ? `${purpose} are saved here` : "files are saved here"),
   calendar_sync: () => "visits, interviews and Calendar events go here",
   calendar_busy: () => "busy times are respected",
+  calendar_show: () => "events show on Calendar",
   business_location: () => "reviews",
   ads_account: () => "ads and leads",
   conversion_destination: () => "booked visits are reported here",
@@ -158,6 +159,7 @@ function ToolConnection({ tool, owner, ready, companyId }: { tool: Tool; owner: 
 function Resources({ tool, owner, companyId }: { tool: Tool; owner: boolean; companyId: Id<"companies"> }) {
   const remove = useMutation(api.google.removeResource);
   const { busy, error, run } = useRun();
+  if (tool.feature === "calendar" && owner) return <CalendarChoices tool={tool} companyId={companyId} />;
   return (
     <div className="grid gap-3">
       <span className="text-sm font-medium text-strong">What Selestial uses</span>
@@ -182,7 +184,6 @@ function Resources({ tool, owner, companyId }: { tool: Tool; owner: boolean; com
       {owner ? (
         <>
           {tool.feature === "drive" ? <ChooseDrive companyId={companyId} email={tool.connection?.email} /> : null}
-          {tool.feature === "calendar" ? <ChooseFromList companyId={companyId} kind="calendars" title="Your calendars" empty="No calendars found." options={[{ kind: "calendar_sync", label: "Put visits, interviews and Calendar events here" }, { kind: "calendar_busy", label: "Respect busy times here" }]} /> : null}
           {tool.feature === "business_profile" ? <ChooseFromList companyId={companyId} kind="locations" title="Your locations" empty="No locations found." options={[{ kind: "business_location", label: "Reviews" }]} /> : null}
           {tool.feature === "ads" ? <ChooseFromList companyId={companyId} kind="ads_accounts" title="Your ad accounts" empty="No ad accounts found." options={[{ kind: "ads_account", label: "Ads and leads" }]} /> : null}
           {tool.feature === "conversions" ? <ChooseFromList companyId={companyId} kind="conversion_actions" title="Where to report booked visits" empty="Add a Google Ads account first, then pick a conversion here." options={[{ kind: "conversion_destination", label: "Booked visits" }]} /> : null}
@@ -239,6 +240,92 @@ function ChooseDrive({ companyId, email }: { companyId: Id<"companies">; email?:
           Find it in Google Drive
         </Button>
       </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+/**
+ * Every calendar in the Owner's Google account, and what each is for: as many as they like shown on Calendar or respected as
+ * busy, and one that visits go to. Each tick is saved as it is made, and checked with Google.
+ */
+function CalendarChoices({ tool, companyId }: { tool: Tool; companyId: Id<"companies"> }) {
+  const quietly = useQuietly();
+  const choices = useQuery(api.google.choices, { companyId, kind: "calendars" });
+  const refresh = useMutation(api.google.refreshChoices);
+  const add = useMutation(api.google.addResource);
+  const remove = useMutation(api.google.removeResource);
+  const { busy, error, run } = useRun();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (choices === null && !asked.current) {
+      asked.current = true;
+      quietly(refresh({ companyId, kind: "calendars" }), "integrations.google.refresh");
+    }
+  }, [choices, companyId, refresh, quietly]);
+  const used = (kind: "calendar_show" | "calendar_busy" | "calendar_sync", id: string) => tool.resources.find((row) => row.kind === kind && row.externalId === id) ?? null;
+  const listed = choices?.items ?? [];
+  // One that was chosen and Google no longer lists stays here, so it can be turned off.
+  const gone = [...new Map(tool.resources.filter((row) => !listed.some((item) => item.id === row.externalId)).map((row) => [row.externalId, { id: row.externalId, label: row.label, detail: undefined as string | undefined }])).values()];
+  const calendars = [...listed].sort((a, b) => Number(b.detail?.includes("primary") ?? false) - Number(a.detail?.includes("primary") ?? false)).concat(gone as typeof listed);
+  const writable = listed.filter((item) => /^(owner|writer)\b/.test(item.detail ?? ""));
+  const sync = tool.resources.find((row) => row.kind === "calendar_sync") ?? null;
+  const set = (kind: "calendar_show" | "calendar_busy", item: { id: string; label: string }, on: boolean) =>
+    void run(async () => {
+      const row = used(kind, item.id);
+      if (on) await add({ companyId, kind, externalId: item.id, label: item.label });
+      else if (row) await remove({ companyId, resourceId: row.id });
+    });
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-strong">Your Google calendars</span>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => refresh({ companyId, kind: "calendars" }))}>
+            Refresh list
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Turn on as many as you like. Owners and Managers see the events on the calendars you show, by name and place. Events marked private in Google appear only as Busy.</p>
+        {!choices ? <p className="text-xs text-muted-foreground">Looking in your Google account…</p> : choices.problem ? <p className="text-xs text-muted-foreground">{choices.problem}</p> : calendars.length === 0 ? <p className="text-xs text-muted-foreground">No calendars found.</p> : null}
+        {calendars.length ? (
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {calendars.map((item) => {
+              const trouble = tool.resources.find((row) => row.externalId === item.id && row.access === "lost");
+              return (
+                <li key={item.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5" data-calendar={item.id}>
+                  <span className="grid min-w-40 flex-1 gap-0.5">
+                    <span className="truncate text-sm font-medium text-strong">{item.label}</span>
+                    {trouble ? <span className="text-xs text-destructive-foreground">{trouble.accessNote ?? ACCESS_WORDS.lost}</span> : item.detail?.includes("primary") ? <span className="text-xs text-muted-foreground">Your main calendar</span> : null}
+                  </span>
+                  <label className="flex min-h-6 items-center gap-2 text-sm">
+                    <Checkbox checked={used("calendar_show", item.id) !== null} disabled={busy} onCheckedChange={(on) => set("calendar_show", item, on)} aria-label={`Show ${item.label} on Calendar`} /> Show on Calendar
+                  </label>
+                  <label className="flex min-h-6 items-center gap-2 text-sm">
+                    <Checkbox checked={used("calendar_busy", item.id) !== null} disabled={busy} onCheckedChange={(on) => set("calendar_busy", item, on)} aria-label={`Avoid busy times on ${item.label}`} /> Avoid its busy times
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
+      {writable.length || sync ? (
+        <Field label="Put visits, interviews and Calendar events on" hint="One calendar in Google. It is kept up to date for you.">
+          <Select
+            value={sync?.externalId ?? ""}
+            disabled={busy}
+            onValueChange={(next) => void run(async () => {
+              const item = writable.find((row) => row.id === next);
+              if (item) await add({ companyId, kind: "calendar_sync", externalId: item.id, label: item.label });
+              else if (sync) await remove({ companyId, resourceId: sync.id });
+            })}
+            options={[...writable, ...(sync && !writable.some((item) => item.id === sync.externalId) ? [{ id: sync.externalId, label: sync.label }] : [])].map((item) => ({ value: item.id, label: item.label }))}
+            emptyLabel="None"
+            placeholder="None"
+            searchable="auto"
+          />
+        </Field>
+      ) : null}
       <FormError message={error} />
     </div>
   );
@@ -342,7 +429,7 @@ function CalendarPanel({ companyId, manager }: { companyId: Id<"companies">; man
   return (
     <Panel flush title="Your calendar">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
-        <p className="text-sm text-muted-foreground">Visits, interviews and Calendar’s own events stay up to date on your calendar; a private event shows only as Busy. If one is moved or deleted in Google, Selestial asks you before changing anything. Busy times on the calendars you chose are avoided when Selestial offers times, and flagged when someone schedules over them.</p>
+        <p className="text-sm text-muted-foreground">Visits, interviews and Calendar’s own events stay up to date on your calendar; a private event shows only as Busy. If one is moved or deleted in Google, Selestial asks you before changing anything. Events on the calendars shown appear on Calendar and are read again every ten minutes. Busy times on the calendars you chose are avoided when Selestial offers times, and flagged when someone schedules over them.</p>
         {(busyTimes ?? []).some((row) => row.problem) ? <p className="text-xs text-muted-foreground">One of your calendars couldn’t be read. Check it’s still shared with this Google account.</p> : null}
         {overBusy && overBusy.length > 0 ? (
           <div className="grid gap-1 rounded-lg border border-border p-3">
@@ -385,7 +472,7 @@ function CalendarPanel({ companyId, manager }: { companyId: Id<"companies">; man
         ) : null}
         {manager ? (
           <div>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { const r = await sync({ companyId }); setNote(r.repeated ? "Already updating." : "Updating your calendar now."); })}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { const r = await sync({ companyId }); setNote(r.repeated ? "Already updating." : "Updating both ways now."); })}>
               Update now
             </Button>
           </div>

@@ -11,10 +11,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { entitledBuilders, type MemberAccess } from "./lib/builders";
-import { activeVersions, addItems, contractOfSetup, itemsOf, OWED_WORDS, owedState, recordOwed, scopeAt, visitScope } from "./lib/commercial/contracts";
+import { activeVersions, addItems, closeOwedTask, contractOfSetup, followChecklist, itemsOf, OWED_WORDS, owedState, recordOwed, scopeAt, visitScope } from "./lib/commercial/contracts";
 import { scopeRowValidator } from "./lib/commercial/schema";
 import { neverDue, readScope, recurrenceWords, type ScopeRow, type ScopeTask } from "./lib/commercial/scope";
 import { siteUsage } from "./lib/commercial/sites";
+import { requiredCrew } from "./lib/dispatch/crew";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { cadenceDates, dayNumber, dayString, type Cadence } from "./lib/sales/cadence";
@@ -81,7 +82,7 @@ export const forSetup = companyQuery({
       version: contract.currentVersion,
       sites,
       owed: owed.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.task.localeCompare(b.task)),
-      changes: all.filter((row) => row.change).map((row) => ({ version: row.version, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null })),
+      changes: await Promise.all(all.filter((row) => row.change).map(async (row) => ({ version: row.version, by: row.createdBy ? ((await ctx.db.get(row.createdBy))?.name ?? null) : null, state: row.state, effectiveFrom: row.effectiveFrom, siteKey: row.change!.siteKey, reason: row.change!.reason, clientAgreed: row.decision?.clientAgreed ?? null, upcoming: row.state === "active" && row.effectiveFrom > today }))),
       /** A Supervisor reads what was agreed, as the office does, and changes none of it. */ role: ctx.role === "supervisor" ? ("office" as const) : ctx.role,
     };
   },
@@ -236,7 +237,11 @@ async function rescope(ctx: MutationCtx, plan: Doc<"recurringPlans">, from: stri
     .query("scopeObligations")
     .withIndex("by_plan_due", (q) => q.eq("planId", plan._id).gte("dueDate", from))
     .take(200);
-  for (const row of stale) if (!row.decision && (await owedState(ctx, row)) !== "done") await ctx.db.delete(row._id);
+  for (const row of stale) {
+    if (row.decision || (await owedState(ctx, row)) === "done") continue;
+    await closeOwedTask(ctx, plan.companyId, row._id, "The scope of work changed.", actor, "cancelled");
+    await ctx.db.delete(row._id);
+  }
   const versions = await versionsOf(ctx, plan._id);
   const booked = (await futureVisits(ctx, plan, from)).sort((a, b) => a.visit.date.localeCompare(b.visit.date));
   let changed = 0;
@@ -251,10 +256,27 @@ async function rescope(ctx: MutationCtx, plan: Doc<"recurringPlans">, from: stri
     for (const item of items) if (!kept.includes(item)) await ctx.db.delete(item._id);
     const there = new Set(kept.map((item) => item.scopeTaskId));
     await addItems(ctx, plan.companyId, job._id, scope.items.filter((item) => !there.has(item.scopeTaskId)), kept.reduce((max, item) => Math.max(max, item.order + 1), 0));
+    await followChecklist(ctx, job._id, items);
     await recordOwed(ctx, plan, scope, visit.date, job._id, actor);
     changed += 1;
   }
   return changed;
+}
+
+/**
+ * Moved work takes its time with it, as it does on the day it normally falls on (lib/sales/plans.ts). Somebody asked or
+ * booked agreed to the visit's hours, so theirs aren't changed under them: the person moving the work is told instead.
+ */
+async function makeRoom(ctx: MutationCtx, job: Doc<"jobs">, personMinutes: number): Promise<{ minutes: number; booked: boolean }> {
+  const minutes = Math.ceil(personMinutes / requiredCrew(job));
+  const crew = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+    .take(50);
+  const endsAt = job.endsAt + minutes * 60_000;
+  const booked = crew.some((row) => row.status === "offered" || row.status === "accepted") || (job.hardDeadlineAt !== undefined && job.hardDeadlineAt < endsAt);
+  if (!booked) await ctx.db.patch(job._id, { endsAt });
+  return { minutes, booked };
 }
 
 /** Monthly or quarterly work without a visit: put it on another visit, or record that it isn't owed this period. */
@@ -268,6 +290,7 @@ export const decideOwed = managerMutation({
     if (state === "done" || state === "waived") throw userError(state === "done" ? "This is already done." : "This was already waived.");
     const now = Date.now();
     const from = row.jobId ? await ctx.db.get(row.jobId) : null;
+    let longer: { minutes: number; booked: boolean } | null = null;
     if (args.decision.kind === "move") {
       const { jobId } = args.decision;
       const visit = await ctx.db
@@ -280,12 +303,22 @@ export const decideOwed = managerMutation({
       const task = scopeAt(versions, row.siteKey, row.dueDate)?.find((t) => t.id === row.taskId);
       const items = await itemsOf(ctx, ctx.companyId, jobId);
       if (!items.some((item) => item.scopeTaskId === row.taskId)) await addItems(ctx, ctx.companyId, jobId, [{ ...(task?.zone ? { section: task.zone } : {}), label: row.task, requiresPhoto: task?.requiresPhoto ?? false, scopeTaskId: row.taskId, ...(task?.instruction ? { instruction: task.instruction } : {}) }], items.reduce((max, item) => Math.max(max, item.order + 1), 0));
+      await followChecklist(ctx, jobId, items);
       await ctx.db.patch(row._id, { jobId, dueDate: visit.date, decision: { kind: "moved", reason, by: ctx.member._id, at: now }, updatedAt: now });
-    } else await ctx.db.patch(row._id, { decision: { kind: "waived", reason, by: ctx.member._id, at: now }, updatedAt: now });
+      if (task?.minutes && from?._id !== jobId) longer = await makeRoom(ctx, job, task.minutes);
+      await closeOwedTask(ctx, ctx.companyId, row._id, `Moved to the ${visit.date} visit. ${reason}`, byMember(ctx));
+    } else {
+      await ctx.db.patch(row._id, { decision: { kind: "waived", reason, by: ctx.member._id, at: now }, updatedAt: now });
+      await closeOwedTask(ctx, ctx.companyId, row._id, `Not owed this period. ${reason}`, byMember(ctx));
+    }
     // It leaves the visit it was on, unless the crew already recorded it there.
-    if (from && from.status === "scheduled" && (args.decision.kind === "waive" || from._id !== args.decision.jobId)) for (const item of await itemsOf(ctx, ctx.companyId, from._id)) if (item.scopeTaskId === row.taskId && item.state === "pending") await ctx.db.delete(item._id);
+    if (from && from.status === "scheduled" && (args.decision.kind === "waive" || from._id !== args.decision.jobId)) {
+      const items = await itemsOf(ctx, ctx.companyId, from._id);
+      for (const item of items) if (item.scopeTaskId === row.taskId && item.state === "pending") await ctx.db.delete(item._id);
+      await followChecklist(ctx, from._id, items);
+    }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "service_contract.owed_decided", actor: byMember(ctx), subject: { table: "serviceContracts", id: row.contractId }, data: { taskId: row.taskId, period: row.period, decision: args.decision.kind } });
-    return null;
+    return { longer };
   },
 });
 

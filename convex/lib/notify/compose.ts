@@ -4,32 +4,44 @@
  * thing it's about still true (an approval still undecided, an inbox still disconnected). Otherwise the
  * notice isn't sent, and the row says why.
  */
+import { requestTaskKey } from "../notices/officeKeys";
+import { liveTaskByKey } from "../taskState";
 import { recipientsAt } from "../compliance/recipients";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
 import { roleFacts } from "../recruiter/roleSets";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentApprovalEmail, agentRecapEmail, approvalsWaitingEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportAiEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, ROLE_WORDS, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { staffing } from "../dispatch/crew";
+import { jobChecklist, jobEvidence } from "../checklist/records";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
 import { mayDecide, OWNER_DECIDES } from "../controls/readiness";
+import { earnedTrust } from "../controls/trust";
+import { reachOf } from "../branches/scope";
+import { AGENT_PROFILES } from "../departments";
 import { readProfile } from "../compliance/profile";
 import { appOrigin } from "../invitations";
 import { quietUntil } from "../messaging/policy";
 import { roleOf } from "../roles";
 import { lockDueAt, stopDueAt } from "../billing/lock";
-import { EARLY_OFFER, PLANS } from "../billing/catalog";
+import { EARLY_OFFER, earlyCentsOf, PLANS } from "../billing/catalog";
 import { CATEGORY_INFO, EVENT_INFO, NIGHT, type NoticeFacts } from "./catalog";
 import { emailOn, noticeSuppression, preferencesOf, SUPPRESSION_WORDS } from "./preferences";
 import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
+import type { NoticeItem } from "./gather";
 import { waitingMessages } from "../inbox/events";
+import { bookingSettingsOf } from "../booking/settings";
+import { workingSupportAddress } from "../email/support";
+import { liveStandards } from "../quality/live";
 import { OUTCOME_WORDS } from "../retention/cases";
 import { SUPPORT_NAME } from "../support/catalog";
+import { caseFor, isAiNotice, noticeNow } from "../support/emailCase";
+import { AI_NAME } from "../support/emailPolicy";
 import { CUSTOMER_STATUS_WORDS, customerStatusOf } from "../support/requestCatalog";
 import { replyAddressFor, supportDomain } from "../support/requests";
 
@@ -38,7 +50,7 @@ export type Composed =
   | { ok: false; problem: string; refusal?: string; retryAt?: number };
 
 type Context = { companyName: string; timezone: string; role: MemberRole; origin: string | null; unsubscribeUrl: string | null };
-type Built = Email | { problem: string };
+type Built = Email | { problem: string; refusal?: string };
 
 const str = (facts: NoticeFacts | undefined, key: string): string | null => {
   const value = facts?.[key];
@@ -89,6 +101,11 @@ function securityChange(facts: NoticeFacts | undefined): SecurityChange | null {
       return num(facts, "deleteAfter") ? { kind: "deletion_requested", deleteAfter: num(facts, "deleteAfter")! } : null;
     case "export_ready":
       return num(facts, "expiresAt") ? { kind: "export_ready", expiresAt: num(facts, "expiresAt")! } : null;
+    case "sso_on":
+    case "sso_off":
+      return str(facts, "domain") ? { kind: str(facts, "kind") as "sso_on" | "sso_off", domain: str(facts, "domain")! } : null;
+    case "sso_certificate":
+      return str(facts, "domain") && num(facts, "endsAt") ? { kind: "sso_certificate", domain: str(facts, "domain")!, endsAt: num(facts, "endsAt")! } : null;
     default:
       return null;
   }
@@ -97,14 +114,58 @@ function securityChange(facts: NoticeFacts | undefined): SecurityChange | null {
 /** Words for what an approval is about, from the record it names. */
 async function aboutRows(ctx: MutationCtx, about: Doc<"approvals">["about"]): Promise<{ label: string; value: string | null }[]> {
   if (!about) return [];
-  if (about.table === "customers") return [{ label: "Customer", value: (await ctx.db.get(about.id))?.name ?? null }];
+  if (about.table === "customers") return [{ label: "Client", value: (await ctx.db.get(about.id))?.name ?? null }];
   if (about.table === "cleaners") return [{ label: "Cleaner", value: (await ctx.db.get(about.id))?.name ?? null }];
   if (about.table === "jobs") {
     const job = await ctx.db.get(about.id);
     const customer = job ? await ctx.db.get(job.customerId) : null;
-    return [{ label: "Visit", value: job ? (job.serviceSnapshot?.name ?? job.serviceType) : null }, { label: "Customer", value: customer?.name ?? null }];
+    return [{ label: "Visit", value: job ? (job.serviceSnapshot?.name ?? job.serviceType) : null }, { label: "Client", value: customer?.name ?? null }];
   }
   return [];
+}
+
+async function decidesOn(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, row: Doc<"approvals">): Promise<boolean> {
+  return OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
+}
+
+/** The most waiting decisions read for one email; the page behind it has them all. */
+const WAITING_READ = 200;
+
+/**
+ * An email about waiting decisions (lib/notify/gather.ts): everything this person decides that is undecided now. A
+ * single one is shown in full. It goes only if something it hasn't told them about is still waiting.
+ */
+async function gatheredApprovals(ctx: MutationCtx, message: Doc<"messages">, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
+  const now = Date.now();
+  const firstId = message.notice!.ref ? ctx.db.normalizeId("approvals", message.notice!.ref) : null;
+  const first = firstId ? await ctx.db.get(firstId) : null;
+  const since = first?.createdAt ?? message.queuedAt;
+  const pending = await ctx.db
+    .query("approvals")
+    .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now))
+    .take(WAITING_READ);
+  const reach = reachOf(ctx.db, member);
+  const rows: Doc<"approvals">[] = [];
+  for (const row of pending) {
+    if (reminder && row.expiryRemindedAt === undefined) continue;
+    if (reach && !(await reach.sees("approvals", row))) continue;
+    if (await decidesOn(ctx, company, member, row)) rows.push(row);
+  }
+  const fresh = reminder ? rows.length > 0 : rows.some((row) => row.createdAt >= since);
+  if (!fresh) {
+    const why = await approval(ctx, message.notice!.ref, reminder, company, member, c);
+    return "problem" in why ? why : { problem: "Nothing new was waiting on them by the time this notice went." };
+  }
+  if (rows.length === 1) return approval(ctx, rows[0]._id, reminder, company, member, c);
+  const groups = new Map<AgentId | "prospector", { agent: string; items: { summary: string; decideBy: number; approvalId: string }[] }>();
+  for (const row of rows) {
+    const group = groups.get(row.agent) ?? { agent: AGENT_PROFILES[row.agent].name, items: [] };
+    group.items.push({ summary: row.summary, decideBy: row.decideBy, approvalId: row._id });
+    groups.set(row.agent, group);
+  }
+  // Only the Owner can let an agent stop asking, so only the Owner is told it may be time.
+  const trusted = roleOf(member.role) === "owner" ? (await earnedTrust(ctx, company, now)).slice(0, 2) : [];
+  return approvalsWaitingEmail({ ...c, reminder, total: rows.length, groups: [...groups.values()], trusted: trusted.map((row) => ({ agent: row.agentName, label: row.label, approved: row.approvedInARow })) });
 }
 
 async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
@@ -115,8 +176,7 @@ async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boo
   if (row.decideBy <= Date.now()) return { problem: "The proposal's deadline passed before this notice went." };
   // Checked again when it goes: a person moved to Office, or no longer chosen to decide this, since it was planned
   // isn't sent the proposal (platform review P4-070).
-  const decides = OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
-  if (!decides) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
+  if (!(await decidesOn(ctx, company, member, row))) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
   return agentApprovalEmail({ ...c, agent: row.agent as AgentId, approvalId: row._id, summary: row.summary, reason: row.reason, authorizes: row.authorizes, ifWaiting: row.ifWaiting, decideBy: row.decideBy, about: await aboutRows(ctx, row.about), reminder });
 }
 
@@ -150,10 +210,10 @@ async function inboxReconnect(ctx: MutationCtx, ref: string | undefined, facts: 
 }
 
 /** What an agent did on its own, in its permission's own words, about the record it touched. */
-async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, at: number, c: Context): Promise<Built> {
-  const agent = str(facts, "agent") as AgentId | null;
-  // Every agent that can act and notify, Care and Quality included: their reports were planned and never sent.
-  if (!agent || !(agent in AGENT_FACES)) return { problem: "The notice didn't say which agent acted." };
+async function agentWork(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined) {
+  const agent = str(facts, "agent") as AgentId | "prospector" | null;
+  // Every agent that can act and notify, Care, Quality and Prospector included.
+  if (!agent || !(agent in AGENT_PROFILES)) return { problem: "The notice didn't say which agent acted." };
   const def = str(facts, "action") ? actionDef(str(facts, "action")!) : undefined;
   const kind = str(facts, "kind")?.replace(/_/g, " ");
   const did = def?.label ?? (kind ? `Sent a ${kind}` : null);
@@ -164,7 +224,7 @@ async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: No
   const job = jobId ? await ctx.db.get(jobId) : null;
   if (job && job.companyId === company._id) {
     const customer = await ctx.db.get(job.customerId);
-    about.push({ label: "Visit", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "Customer", value: customer?.name ?? null });
+    about.push({ label: "Visit", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "Client", value: customer?.name ?? null });
     path = `/app/schedule?open=job:${job._id}`;
   }
   const cleanerId = str(facts, "cleanerId") ? ctx.db.normalizeId("cleaners", str(facts, "cleanerId")!) : null;
@@ -174,14 +234,14 @@ async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: No
   const opportunity = opportunityId ? await ctx.db.get(opportunityId) : null;
   if (opportunity && opportunity.companyId === company._id) {
     const customer = opportunity.customerId ? await ctx.db.get(opportunity.customerId) : null;
-    about.push({ label: "Customer", value: customer?.name ?? null });
+    about.push({ label: "Client", value: customer?.name ?? null });
     path ??= "/app/agents/sales";
   }
   const caseId = str(facts, "caseId") ? ctx.db.normalizeId("retentionCases", str(facts, "caseId")!) : null;
   const careCase = caseId ? await ctx.db.get(caseId) : null;
   if (careCase && careCase.companyId === company._id) {
     const customer = await ctx.db.get(careCase.customerId);
-    about.push({ label: "Customer", value: customer?.name ?? null }, { label: "Case", value: careCase.title });
+    about.push({ label: "Client", value: customer?.name ?? null }, { label: "Case", value: careCase.title });
     path ??= casePath(careCase);
   }
   const applicationId = str(facts, "applicationId") ? ctx.db.normalizeId("applications", str(facts, "applicationId")!) : null;
@@ -191,11 +251,59 @@ async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: No
     about.push({ label: "Applicant", value: applicant?.name ?? null });
     path ??= `/app/agents/recruiter/applicants?open=${application._id}`;
   }
+  return { agent, did, about, path };
+}
+
+async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, at: number, c: Context): Promise<Built> {
+  const work = await agentWork(ctx, company, facts);
+  if ("problem" in work) return { problem: work.problem! };
+  const { agent, did, path } = work;
+  if (!(agent in AGENT_FACES)) return recap(ctx, company, [{ event: "agent_acted", ...(facts ? { facts } : {}) }], 0, c);
+  const about = [...work.about];
   // How far it got, so the email never claims more than happened (convex/lib/controls/report.ts).
   const STAGE: Record<string, string> = { prepared: "Prepared, not sent", queued: "Queued to send; it is checked again before it goes", submitted: "Accepted by the provider", delivered: "Delivered", completed: "Done" };
   const stage = str(facts, "stage");
   if (stage && STAGE[stage]) about.push({ label: "Where it stands", value: STAGE[stage] });
-  return agentActedEmail({ ...c, agent, did, at: num(facts, "at") ?? at, about, path });
+  return agentActedEmail({ ...c, agent: agent as AgentId, did, at: num(facts, "at") ?? at, about, path });
+}
+
+/**
+ * The daily recap (lib/notify/gather.ts): what agents did on their own, counted by agent and kind of work, each read
+ * again now. Names come from the records; nobody's words are in it.
+ */
+async function recap(ctx: MutationCtx, company: Doc<"companies">, items: NoticeItem[], more: number, c: Context): Promise<Built> {
+  type Line = { did: string; count: number; who: string[]; path: string | null };
+  const agents = new Map<string, Map<string, Line>>();
+  const add = (agent: string, did: string, count: number, who: string | null, path: string | null) => {
+    const lines = agents.get(agent) ?? new Map<string, Line>();
+    agents.set(agent, lines);
+    const line = lines.get(did) ?? { did, count: 0, who: [], path };
+    line.count += count;
+    if (who && !line.who.includes(who)) line.who.push(who);
+    lines.set(did, line);
+  };
+  for (const item of items) {
+    if (item.event === "agent_acted") {
+      const work = await agentWork(ctx, company, item.facts);
+      if ("problem" in work) continue;
+      // Prepared and not sent is never counted as done.
+      const did = str(item.facts, "stage") === "prepared" ? `${work.did} (prepared, not sent)` : work.did;
+      const who = work.about.find((row) => ["Customer", "Applicant", "Cleaner"].includes(row.label) && row.value)?.value ?? null;
+      add(AGENT_PROFILES[work.agent].name, did, 1, who, work.path);
+    } else if (item.event === "retention_outcome") {
+      const id = item.ref ? ctx.db.normalizeId("retentionCases", item.ref) : null;
+      const row = id ? await ctx.db.get(id) : null;
+      if (!row || row.companyId !== company._id || row.status !== "closed" || !row.outcome) continue;
+      add(AGENT_PROFILES.retention.name, `Case closed: ${OUTCOME_WORDS[row.outcome.code].replace(/\.$/, "")}`, 1, (await ctx.db.get(row.customerId))?.name ?? null, casePath(row));
+    } else if (item.event === "recruiter_activity") {
+      const applied = num(item.facts, "applied") ?? 0;
+      const asked = num(item.facts, "asked") ?? 0;
+      if (applied) add(AGENT_PROFILES.recruiter.name, "New applicants", applied, null, "/app/agents/recruiter");
+      if (asked) add(AGENT_PROFILES.recruiter.name, "People asking about work", asked, null, "/app/agents/recruiter");
+    }
+  }
+  if (!agents.size) return { problem: "Nothing in this recap was still there to report." };
+  return agentRecapEmail({ ...c, more, agents: [...agents].map(([agent, lines]) => ({ agent, lines: [...lines.values()].sort((x, y) => y.count - x.count) })) });
 }
 
 const CASE_PAGE = { follow_through: "needs-attention", recovery: "recovery", continuity: "continuity-renewals", renewal: "continuity-renewals", reactivation: "re-engagement" } as const;
@@ -252,6 +360,56 @@ async function recruiterNotice(ctx: MutationCtx, company: Doc<"companies">, even
  * Prospector's notices. Each opens the account it is about. Read again now: a task someone already closed, or an
  * account Sales no longer has, sends nothing. The business's name is the only thing from outside; nobody's words.
  */
+/** What the Owner's approved standards now check, read as they are when it goes (lib/launch/publish/quality.ts). */
+async function launchQuality(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const live = await liveStandards(ctx, company._id);
+  if (!live.length) return { problem: "No standard is live any more, so there was nothing to confirm." };
+  const services = live.filter((row) => row.level === "service");
+  const lineOfStandard = (row: Doc<"qualityStandards">) => (row.template === "office" || row.template === "commercial" ? "commercial" : "residential");
+  const list = (line: "residential" | "commercial") => services.filter((row) => lineOfStandard(row) === line).map((row) => row.name.replace(/ standard$/i, "")).join(", ");
+  const base = live.find((row) => row.level === "company") ?? live[0];
+  const sample = base.requirements.slice(0, 3).map((row) => `${row.level === "required" ? "Must" : "Check"}: ${row.label}`);
+  const launchId = ref ? ctx.db.normalizeId("launches", ref) : null;
+  const open = launchId ? (await ctx.db.query("launchItems").withIndex("by_launch_order", (q) => q.eq("launchId", launchId)).take(300)).filter((row) => row.companyId === company._id && row.kind === "standard" && !["done", "private", "not_on_plan"].includes(row.state)) : [];
+  return alertEmail({
+    ...c,
+    eyebrow: "Quality",
+    subject: "Your cleaning standards are ready for review",
+    heading: "Your cleaning standards are live",
+    body: `Every visit from now on is checked against ${live.length === 1 ? "one standard" : `${live.length} standards`}. Read them and change anything that doesn't match how you work.`,
+    tone: "info",
+    note: "If a visit misses a must, Quality opens a case and brings you what happened and a correction to approve. Nothing goes to the customer without you.",
+    facts: [
+      { label: "Homes", value: list("residential") || "None yet" },
+      { label: "Businesses", value: list("commercial") || "None yet" },
+      ...sample.map((value, i) => ({ label: i ? "" : "Sample inspection", value })),
+      ...(open.length ? [{ label: "Still open", value: open.map((row) => row.title).join(", ") }] : []),
+    ],
+    button: { label: "Open your standards", path: "/app/agents/quality/standards" },
+    reason: "You asked Selestial to publish these standards, and this confirms it once.",
+  });
+}
+
+/** The working support address, read from its own record. An address that stopped being verified announces nothing. */
+async function launchCare(ctx: MutationCtx, company: Doc<"companies">, c: Context): Promise<Built> {
+  const launch = await ctx.db.query("launches").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+  const address = await workingSupportAddress(ctx, company, launch?.approved?.decisions.support ?? "selestial");
+  if (!address) return { problem: "The support address isn't verified, so it wasn't announced." };
+  const profile = (await bookingSettingsOf(ctx, company)).profile;
+  return alertEmail({
+    ...c,
+    eyebrow: "Care",
+    subject: "Your customer support email is live",
+    heading: "Your customer support email is live",
+    body: `Use ${address} for customer questions, changes and service concerns. We tested it, and email to it reaches your Inbox.`,
+    tone: "info",
+    note: company.pausedAgents.includes("customer-care") ? "Care is paused, so a person answers for now." : "Care answers clients it recognizes, within your Playbook. Anyone else waits for a person to reply.",
+    facts: [{ label: "Support address", value: address }, { label: "Phone on your pages", value: profile.phone ?? null }, { label: "Email on your pages", value: profile.email ?? null }],
+    button: { label: "Open your inbox", path: "/app/inbox" },
+    reason: "You asked Selestial to set up this address, and this confirms it once.",
+  });
+}
+
 async function prospectorNotice(ctx: MutationCtx, company: Doc<"companies">, event: "prospector_attention" | "prospector_handoff", ref: string | undefined, c: Context): Promise<Built> {
   if (event === "prospector_attention") {
     const id = ref ? ctx.db.normalizeId("tasks", ref) : null;
@@ -389,7 +547,7 @@ async function retentionCase(ctx: MutationCtx, company: Doc<"companies">, event:
   const customer = await ctx.db.get(row.customerId);
   const who = customer?.name ?? "A customer";
   const about = [
-    { label: "Customer", value: customer?.name ?? null },
+    { label: "Client", value: customer?.name ?? null },
     { label: "Case", value: row.title },
   ];
   const button = { label: "Open the case", path: casePath(row) };
@@ -462,7 +620,7 @@ async function quoAttention(ctx: MutationCtx, company: Doc<"companies">, ref: st
   if (!connection || connection.companyId !== company._id) return { problem: "The Quo connection no longer exists." };
   const kind = str(facts, "kind");
   const base = { ...c, eyebrow: "Quo", essential: true, because: "you're the Owner, and the Quo connection is part of your account" };
-  const button = { label: "Open the Quo connection", path: "/app/settings/integrations/quo" };
+  const button = { label: "Open the Quo connection", path: "/app/settings/connected-apps/quo" };
   if (kind === "disconnected") {
     if (connection.status !== "disconnected") return { problem: "Quo was connected again." };
     return alertEmail({ ...base, tone: "warning", subject: "Quo was disconnected from Selestial", heading: "Quo was disconnected", body: "Nothing is sent through your Quo numbers now. Conversations and history are kept, and texts that were waiting won't be sent later. Connect again whenever you're ready.", button });
@@ -526,7 +684,7 @@ async function highlevelAttention(ctx: MutationCtx, company: Doc<"companies">, r
     heading: removed ? "Selestial was removed from HighLevel" : "HighLevel stopped working with Selestial",
     body: `${connection.problem ?? "HighLevel ended Selestial's access."} Until then your agents don't see new HighLevel texts, emails or calls, and nothing is sent through HighLevel. Your HighLevel inbox and its workflows keep working as before.`,
     note: "What Selestial already read stays on your records. Nothing is sent another way instead.",
-    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/integrations/highlevel" },
+    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/connected-apps/highlevel" },
   });
 }
 
@@ -569,11 +727,22 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
   const cleaner = id ? await ctx.db.get(id) : null;
   if (!cleaner || cleaner.companyId !== company._id) return { problem: "The worker is no longer in the record." };
   if (cleaner.status !== "ready") return { problem: "The worker isn't active any more, so the notice wasn't sent." };
-  const handoffs = await ctx.db
-    .query("onboardingHandoffs")
-    .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "complete"))
-    .take(500);
-  if (!handoffs.some((row) => row.cleanerId === cleaner._id)) return { problem: "Their onboarding isn't recorded as complete." };
+  const handoff = (await ctx.db.query("onboardingHandoffs").withIndex("by_cleaner", (q) => q.eq("cleanerId", cleaner._id)).order("desc").take(20)).find((row) => row.companyId === company._id && row.status === "complete");
+  if (!handoff) return { problem: "Their onboarding isn't recorded as complete." };
+  // Made active under a role's hiring path: said plainly, with where it was approved, never as if someone approved this person.
+  if (handoff.readyBy?.kind === "policy") {
+    return alertEmail({
+      ...c,
+      eyebrow: "Recruiter",
+      subject: `${cleaner.name} is active`,
+      heading: `${cleaner.name} finished onboarding and is active`,
+      body: `They met every requirement for ${handoff.terms.role}, accepted your approved offer and finished every check needed before work, so the hiring path you approved for the role made them active. Dispatch can now consider them for visits that match their availability, skills and service area. Payment and optional onboarding steps keep their own status on the record.`,
+      tone: "info",
+      note: "Being active doesn't guarantee work: Dispatch still checks each visit.",
+      button: { label: "Open their record", path: `/app/cleaners/${encodeURIComponent(cleaner._id)}` },
+      because: "notices about what your agents and team did are on",
+    });
+  }
   return alertEmail({
     ...c,
     eyebrow: "Team",
@@ -645,14 +814,8 @@ async function visitReported(ctx: MutationCtx, company: Doc<"companies">, messag
   const job = await ctx.db.get(assignment.jobId);
   if (!job || job.status === "cancelled") return { problem: "The visit was cancelled before this notice went." };
   const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(assignment.cleanerId)]);
-  const items = await ctx.db
-    .query("checklistItems")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(300);
-  const evidence = await ctx.db
-    .query("evidence")
-    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-    .take(500);
+  const items = await jobChecklist(ctx, job);
+  const evidence = await jobEvidence(ctx, job);
   const done = items.filter((item) => item.state === "done").length;
   const skipped = items.filter((item) => item.state === "skipped").length;
   const who = cleaner?.name ?? "A cleaner";
@@ -674,6 +837,87 @@ async function visitReported(ctx: MutationCtx, company: Doc<"companies">, messag
     facts,
     button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
     because: "notices about what your agents and team did are on",
+  });
+}
+
+/**
+ * A request from a booking page. It names who, which service and when they would like it, and nothing they wrote: their own
+ * words are on the request, for the people who may open it. A request somebody finished with meanwhile sends nothing.
+ */
+async function bookingRequest(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"messages">, c: Context): Promise<Built> {
+  const ref = message.notice?.ref;
+  const id = ref ? ctx.db.normalizeId("bookingSessions", ref) : null;
+  const session = id ? await ctx.db.get(id) : null;
+  if (!session || session.companyId !== company._id || session.test) return { problem: "The request no longer exists." };
+  if (session.status !== "requested") return { problem: "The request was already dealt with before this notice went." };
+  const task = await liveTaskByKey(ctx, company._id, requestTaskKey(session._id));
+  if (!task) return { problem: "Someone finished with this request before this notice went." };
+  const urgent = message.notice?.event === "urgent_request";
+  const unclaimed = urgent && message.dedupeKey.includes(":unclaimed:");
+  if (unclaimed && (task.status !== "open" || task.withPersonSince !== undefined)) return { problem: "Someone picked this request up before this notice went." };
+  const who = [session.contact?.firstName, session.contact?.lastName].filter(Boolean).join(" ") || "Someone";
+  const service = task.title.includes(" \u00b7 ") ? task.title.slice(task.title.indexOf(" \u00b7 ") + 3) : null;
+  const facts = [
+    { label: "From", value: who },
+    ...(service ? [{ label: "For", value: service }] : []),
+    ...(session.schedule ? [{ label: "Would like", value: when(session.schedule.startsAt, c.timezone) }] : []),
+    ...(session.inArea === false ? [{ label: "Area", value: "Outside the area you serve" }] : []),
+  ];
+  return alertEmail({
+    ...c,
+    eyebrow: "Sales",
+    subject: unclaimed ? `Nobody has picked up ${who}'s request yet` : urgent ? `Urgent request from ${who}` : `New request from ${who}`,
+    heading: unclaimed ? "An urgent request is still waiting" : urgent ? "Someone wants a visit today or tomorrow" : "A new booking request",
+    body: unclaimed ? "It asks for today or tomorrow and nobody has started on it. No time is reserved." : "It came from your booking page. No time is reserved and nothing was charged.",
+    tone: urgent ? "warning" : "info",
+    facts,
+    button: { label: "Open the request", path: `/app/agents/sales?open=task:${encodeURIComponent(task._id)}` },
+    because: urgent ? "notices about urgent operations are on" : "notices about what your agents and team did are on",
+  });
+}
+
+/** A booking a customer finished online. One email, whatever a payment provider repeats. */
+async function bookingConfirmedOnline(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("bookingSessions", ref) : null;
+  const session = id ? await ctx.db.get(id) : null;
+  const job = session?.jobId ? await ctx.db.get(session.jobId) : null;
+  if (!session || session.companyId !== company._id || session.status !== "confirmed" || !job || job.status === "cancelled") return { problem: "The booking was cancelled before this notice went." };
+  const customer = await ctx.db.get(job.customerId);
+  return alertEmail({
+    ...c,
+    eyebrow: "Sales",
+    subject: `${customer?.name ?? "A customer"} booked online`,
+    heading: "A booking was confirmed online",
+    body: "The visit is on the schedule and Dispatch is finding its crew.",
+    tone: "info",
+    facts: [{ label: "Client", value: customer?.name ?? null }, { label: "Service", value: job.serviceSnapshot?.name ?? job.serviceType }, { label: "When", value: when(job.startsAt, c.timezone) }],
+    button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
+/** A client who may not know: a late cleaner's message waiting for somebody, or a change nobody could tell them of. */
+async function customerNotice(ctx: MutationCtx, company: Doc<"companies">, event: "customer_update_due" | "customer_notice_attention", facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const raw = str(facts, "obligationId");
+  const id = raw ? ctx.db.normalizeId("noticeObligations", raw) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "What this was about no longer exists." };
+  const waiting = row.state === "awaiting_approval" || row.state === "blocked" || row.state === "failed" || row.state === "unknown";
+  if (!waiting) return { problem: "The client was told before this notice went." };
+  const customer = row.customerId ? await ctx.db.get(row.customerId) : null;
+  const job = row.jobId ? await ctx.db.get(row.jobId) : null;
+  const who = customer?.name ?? "a client";
+  const late = event === "customer_update_due";
+  return alertEmail({
+    ...c,
+    eyebrow: "Dispatch",
+    subject: late ? `${who} hasn't been told their cleaner is late` : `${who} may not know about a change`,
+    heading: late ? "A client is waiting to hear" : "A client may not know",
+    body: late ? "A cleaner said they will arrive after the promised window. The message to the client is still waiting for someone to approve it." : `${row.why ?? "The message to them didn't go."} The change itself stands.`,
+    tone: "warning",
+    facts: [{ label: "Client", value: customer?.name ?? null }, ...(job ? [{ label: "Visit", value: when(job.startsAt, c.timezone) }] : []), ...(row.etaAt !== undefined ? [{ label: "New arrival time", value: when(row.etaAt, c.timezone) }] : [])],
+    button: { label: late ? "Review the message" : "Open the visit", path: job ? `/app/agents/dispatch/live-jobs?visit=${encodeURIComponent(job._id)}` : customer ? `/app/clients/${encodeURIComponent(customer._id)}` : "/app/agents/dispatch/live-jobs" },
+    because: "notices about urgent operations are on",
   });
 }
 
@@ -737,7 +981,7 @@ async function customerPaymentFailed(ctx: MutationCtx, ref: string | undefined, 
     body: `${who}'s ${money(payment.amountCents)} card payment was declined. Nothing was charged, and the invoice is still open.`,
     tone: "warning",
     facts: [
-      { label: "Customer", value: customer?.name ?? null },
+      { label: "Client", value: customer?.name ?? null },
       { label: "Amount", value: money(payment.amountCents) },
       { label: "Invoice", value: invoice?.number ?? null },
       { label: "Reason", value: payment.problem ?? null },
@@ -818,6 +1062,9 @@ async function siteShort(ctx: MutationCtx, ref: string | undefined, c: Context):
   });
 }
 
+/** The texts that show what was already tried, and the word for each. */
+const ESCALATION_TEXTS: Partial<Record<Doc<"messages">["purpose"], string>> = { assignment_confirmed: "Confirmed with", reconfirm: "Asked to reconfirm:", reminder: "Reminded", departure_check: "Asked if on the way:", check_in_nudge: "Asked" };
+
 /** What Dispatch already did about this visit, from the texts it recorded. */
 async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kind: "no_check_in" | "no_show", c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
@@ -834,11 +1081,11 @@ async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kin
       .withIndex("by_company_assignment", (q) => q.eq("companyId", assignment.companyId).eq("assignmentId", assignment._id))
       .take(50)
   )
-    .filter((m) => m.purpose === "reminder" || m.purpose === "check_in_nudge" || m.purpose === "assignment_confirmed")
+    .filter((m) => ESCALATION_TEXTS[m.purpose] !== undefined)
     .sort((a, b) => a.queuedAt - b.queuedAt);
   const first = cleaner?.name.split(" ")[0] ?? "the cleaner";
   const tried = texts.map((m) => {
-    const what = m.purpose === "check_in_nudge" ? "Asked" : m.purpose === "reminder" ? "Reminded" : "Confirmed with";
+    const what = ESCALATION_TEXTS[m.purpose]!;
     const at = timeOf(m.sentAt ?? m.queuedAt, c.timezone);
     const delivered = m.status === "delivered" || m.status === "sent";
     return { text: `${what} ${first} by text at ${at}${delivered ? "." : ` (${m.status === "failed" ? "it didn't arrive" : "not sent"}).`}`, state: (delivered ? "done" : "failed") as "done" | "failed" };
@@ -953,7 +1200,7 @@ async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, 
       { label: `${role.title}: ${role.engagement === "employee" ? "offer letter" : "contractor agreement"}`, value: role.agreement ? "Draft ready for review in Selestial. Sign in to see it; nothing is signed or sent until you choose." : "Not drafted yet" },
     ]),
     note: "Nothing was sent to applicants. Agreements are never attached to this email or reachable from an application link.",
-    button: { label: "Open your roles", path: "/app/agents/recruiter/hiring-setup#roles" },
+    button: { label: "Open your roles", path: "/app/agents/recruiter/playbook#roles" },
     reason: recruiterReason(company, member, set.createdBy, c.role),
   });
 }
@@ -961,6 +1208,7 @@ async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, 
 async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
   const notice = message.notice!;
   const facts = notice.facts;
+  if (notice.items && notice.items.length > 1) return recap(ctx, company, notice.items, notice.more ?? 0, c);
   switch (notice.event) {
     case "welcome":
       return welcome(ctx, company, member, c);
@@ -970,9 +1218,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return securityEmail({ ...c, change, byName: str(facts, "byName") ?? "Someone in your company", at: num(facts, "at") ?? message.queuedAt });
     }
     case "approval_needed":
-      return approval(ctx, notice.ref, false, company, member, c);
+      return notice.gathered ? gatheredApprovals(ctx, message, false, company, member, c) : approval(ctx, notice.ref, false, company, member, c);
     case "approval_expiring":
-      return approval(ctx, notice.ref, true, company, member, c);
+      return notice.gathered ? gatheredApprovals(ctx, message, true, company, member, c) : approval(ctx, notice.ref, true, company, member, c);
     case "agent_acted":
       return agentActed(ctx, company, facts, message.queuedAt, c);
     case "plan_payment_failed":
@@ -1011,6 +1259,14 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return workerReady(ctx, company, notice.ref, c);
     case "visit_reported":
       return visitReported(ctx, company, message, c);
+    case "booking_request":
+    case "urgent_request":
+      return bookingRequest(ctx, company, message, c);
+    case "booking_confirmed_online":
+      return bookingConfirmedOnline(ctx, company, notice.ref, c);
+    case "customer_update_due":
+    case "customer_notice_attention":
+      return customerNotice(ctx, company, notice.event, facts, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
     case "highlevel_attention":
@@ -1053,6 +1309,10 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return activation(ctx, company, "first", notice.ref, c);
     case "activation_summary":
       return activation(ctx, company, "summary", notice.ref, c);
+    case "launch_quality":
+      return launchQuality(ctx, company, notice.ref, c);
+    case "launch_care":
+      return launchCare(ctx, company, c);
     case "recruiter_ready":
       return recruiterReady(ctx, company, member, notice.ref, c, typeof facts?.followUp === "string" ? facts.followUp : null);
     case "service_attention": {
@@ -1127,6 +1387,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "support_needs_info":
     case "support_resolved":
       return supportNotice(ctx, company, member, notice.event, notice.ref, facts, c);
+    case "support_ai_answer":
+    case "support_ai_followup":
+      return supportAiNotice(ctx, message, c);
     case "weekly_digest": {
       const weekStart = num(facts, "weekStart");
       if (weekStart === null) return { problem: "The notice didn't say which week it was for." };
@@ -1171,6 +1434,16 @@ async function supportNotice(ctx: MutationCtx, company: Doc<"companies">, member
     return supportEmail({ ...base, subject: `We need something from you (${request.reference})`, heading: "We need something from you", body: "To carry on with your request, Selestial Support needs the details below.", quote: { by, text: message.body }, facts: rows, tone: "warning", note: "Your request waits on you until you answer." });
   }
   return supportEmail({ ...base, subject: `Re: ${request.subject} (${request.reference})`, heading: "Selestial Support replied", body: "Here's the reply to your request.", quote: { by, text: message.body }, facts: rows });
+}
+
+/**
+ * A reply from the email support agent, asked again as it goes (lib/support/emailCase.ts noticeNow). The words were checked
+ * when they were written; the sender, the links and where replies go are only ever decided here.
+ */
+async function supportAiNotice(ctx: MutationCtx, message: Doc<"messages">, c: Context): Promise<Built> {
+  const now = await noticeNow(ctx, message, Date.now());
+  if (!now.ok) return { problem: now.problem, ...(now.refusal ? { refusal: now.refusal } : {}) };
+  return supportAiEmail({ ...c, subject: now.subject, text: now.text, reference: now.request.reference, step: now.step, requestPath: `/app/help/requests/${now.request._id}`, replyByEmail: supportDomain() !== null, checkIns: now.reminder });
 }
 
 /**
@@ -1367,6 +1640,7 @@ async function planPriceChange(ctx: MutationCtx, company: Doc<"companies">, ref:
   if (!account?.plan || account.subscription.endsAt !== null) return { problem: "The plan is ending, so its price won't change." };
   const date = dateOnly(row.offerEndsAt, c.timezone);
   const full = money(EARLY_OFFER_FULL_CENTS);
+  const early = money(earlyCentsOf(account.autumnPlanId));
   return alertEmail({
     ...c,
     eyebrow: "Billing",
@@ -1375,11 +1649,11 @@ async function planPriceChange(ctx: MutationCtx, company: Doc<"companies">, ref:
     because: "you're the Owner, and the plan price is part of your account",
     subject: `Your Selestial price changes to ${full} a month on ${date}`,
     heading: `Your early-user price ends on ${date}`,
-    body: `Your first 12 months of Operate at ${money(EARLY_OFFER_CENTS)} a month end on ${date}. From that date Operate is ${full} a month, charged on your usual billing day. Nothing else changes: the same agents, features and monthly credits.`,
+    body: `Your first 12 months of Operate at ${early} a month end on ${date}. From that date Operate is ${full} a month, charged on your usual billing day. Nothing else changes: the same agents, features and monthly credits.`,
     note: "You don't need to do anything. If you'd rather not continue, you can cancel in Plan & usage before that date and the plan stays active until it.",
     facts: [
       { label: "Changes on", value: date },
-      { label: "Price until then", value: `${money(EARLY_OFFER_CENTS)} a month` },
+      { label: "Price until then", value: `${early} a month` },
       { label: "Price from then", value: `${full} a month` },
     ],
     button: { label: "Open Plan & Usage", path: "/app/settings/billing" },
@@ -1391,6 +1665,11 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
   const id = ref ? ctx.db.normalizeId("earlyOffers", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id || row.state !== "claimed" || !row.offerEndsAt) return { problem: "The founding price is no longer on this plan." };
+  const account = await ctx.db
+    .query("billingAccounts")
+    .withIndex("by_company_env", (q) => q.eq("companyId", company._id).eq("env", row.env))
+    .unique();
+  const early = money(earlyCentsOf(account?.autumnPlanId));
   const date = dateOnly(row.offerEndsAt, c.timezone);
   return alertEmail({
     ...c,
@@ -1400,10 +1679,10 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
     because: "you're the Owner, and the plan price is part of your account",
     subject: "Your Selestial founding access is confirmed",
     heading: "Welcome, founding customer",
-    body: `Your first payment went through, so your founding price of ${money(EARLY_OFFER_CENTS)} a month applies until ${date}. From then Operate is ${money(EARLY_OFFER_FULL_CENTS)} a month. Sales, Recruiter, Dispatch and Retention are on your plan, and Quality is included for as long as you keep a plan.`,
-    note: "Next: setup. Tell Selestial about your services, prices and how you book, and bring over your customer records when you're ready. Nothing goes live until you release it.",
+    body: `Your first payment went through, so your founding price of ${early} a month applies until ${date}. From then Operate is ${money(EARLY_OFFER_FULL_CENTS)} a month. Sales, Recruiter, Dispatch and Retention are on your plan, and Quality is included for as long as you keep a plan.`,
+    note: "Next: setup. Tell Selestial about your services, prices and how you book, and bring over your client records when you're ready. Nothing goes live until you release it.",
     facts: [
-      { label: "Founding price", value: `${money(EARLY_OFFER_CENTS)} a month` },
+      { label: "Founding price", value: `${early} a month` },
       { label: "Until", value: date },
       { label: "Then", value: `${money(EARLY_OFFER_FULL_CENTS)} a month` },
     ],
@@ -1486,7 +1765,6 @@ async function planSubscription(ctx: MutationCtx, company: Doc<"companies">, ref
   return { problem: "Unknown subscription notice." };
 }
 
-const EARLY_OFFER_CENTS = EARLY_OFFER.monthlyCents;
 const EARLY_OFFER_FULL_CENTS = PLANS[EARLY_OFFER.plan].monthlyCents;
 
 function dateOnly(at: number, timezone: string): string {
@@ -1495,6 +1773,13 @@ function dateOnly(at: number, timezone: string): string {
   } catch {
     return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
   }
+}
+
+/** Keeps support mail in the thread it answers, for a request that began as an email. Automatic replies say that they are. */
+async function supportThread(ctx: MutationCtx, ref: string | undefined, automatic: boolean): Promise<Record<string, string>> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const answers = id ? (await caseFor(ctx, id))?.thread?.messageId : undefined;
+  return { ...(answers ? { "In-Reply-To": answers, References: answers } : {}), ...(automatic ? { "Auto-Submitted": "auto-replied" } : {}) };
 }
 
 async function supportReplyTo(ctx: MutationCtx, ref: string | undefined): Promise<string | null> {
@@ -1521,15 +1806,16 @@ export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, 
     const until = quietUntil(now, company.timezone, NIGHT);
     if (until !== null) return { ok: false, problem: "Waiting for the morning: only critical notices go overnight.", retryAt: until };
   }
-  const sender = platformSender();
+  const automatic = isAiNotice(message);
+  const sender = platformSender(automatic ? AI_NAME : undefined);
   if (!sender.ok) return { ok: false, problem: sender.words };
   const unsubscribe = CATEGORY_INFO[info.category].unsubscribable && unsubscribable(message.notice.event) ? await unsubscribeFor(message._id) : null;
   const context: Context = { companyName: company.name, timezone: company.timezone, role, origin: appOrigin(), unsubscribeUrl: unsubscribe?.pageUrl ?? null };
   const built = await build(ctx, message, company, member, context);
-  if ("problem" in built) return { ok: false, problem: built.problem };
+  if ("problem" in built) return { ok: false, problem: built.problem, ...(built.refusal ? { refusal: built.refusal } : {}) };
   // A support update's replies go to its request's own address, so a reply finds the request (never by subject).
   const supportReply = message.notice.event.startsWith("support_") && message.notice.event !== "support_summary" ? await supportReplyTo(ctx, message.notice.ref) : null;
   const replyTo = supportReply ?? sender.replyTo;
-  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: unsubscribe?.headers ?? {} };
+  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: { ...(unsubscribe?.headers ?? {}), ...(message.notice.event.startsWith("support_") ? await supportThread(ctx, message.notice.ref, automatic) : {}) } };
 }
 

@@ -11,10 +11,13 @@ import { reconcilable } from "./reconcile";
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
+import { earlyCentsOf, isEarlyAutumnPlan, PLANS } from "../billing/catalog";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { setupHealth } from "./setupHealth";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
+import { accountState, WATCHED_ACCOUNTS } from "../ai/account";
+import { PROVIDER_NAMES } from "../ai/registry";
 import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
 import { blocksOnePerson, parseFingerprint, WATCHED_KINDS } from "../failures";
@@ -342,13 +345,22 @@ const SENDING_STUCK = 20 * MINUTE;
  */
 export const QUEUED_STUCK = 2 * HOUR;
 
-/** Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index. */
+const QUEUED_READ = 2000;
+
+/**
+ * Messages queued longer than QUEUED_STUCK, oldest first. Queued rows that were never attempted sort first in the index.
+ * One planned for a later time (Recruiter's sending hours, a follow-up someone scheduled) is stuck only once that time
+ * is as long past: until then it waits as it should, and calling it lost would have someone send it a second time.
+ */
 export async function stuckQueued(ctx: QueryCtx, now: number, limit = 20): Promise<Doc<"messages">[]> {
-  const rows = await ctx.db
-    .query("messages")
-    .withIndex("by_status_attempted", (q) => q.eq("status", "queued"))
-    .take(200);
-  return rows.filter((row) => Math.max(row.queuedAt, row.attemptedAt ?? 0) < now - QUEUED_STUCK).slice(0, limit);
+  const out: Doc<"messages">[] = [];
+  let read = 0;
+  for await (const row of ctx.db.query("messages").withIndex("by_status_attempted", (q) => q.eq("status", "queued"))) {
+    if (Math.max(row.queuedAt, row.attemptedAt ?? 0, row.scheduledFor ?? 0) < now - QUEUED_STUCK) out.push(row);
+    read += 1;
+    if (out.length >= limit || read >= QUEUED_READ) break;
+  }
+  return out;
 }
 
 const stuckSends: Detector = {
@@ -623,6 +635,52 @@ const connectors: Detector = {
 };
 
 /** QuickBooks Online: Intuit ended the authorization (convex/quickbooks.ts), so only the Owner reconnecting helps. */
+/** What the Owner does about each Quo problem only they can fix. The rest clear by themselves or have their own notice. */
+const QUO_STOPPED: Partial<Record<string, { title: string; nextAction: string }>> = {
+  key_rejected: { title: "Quo no longer accepts the company's key", nextAction: "The owner pastes a new Quo key." },
+  no_credits: { title: "The company's Quo account is out of credits", nextAction: "The owner adds credits in Quo." },
+  subscription_expired: { title: "The company's Quo subscription ended", nextAction: "The owner renews it in Quo." },
+};
+
+/**
+ * The company's own HighLevel, Quo or Square account stopped accepting Selestial. The provider breaker doesn't cover
+ * these on purpose (one company's account says nothing about anyone else's), so this is where staff see it: that
+ * company's agents can't text, or its customers can't pay, until the Owner acts.
+ */
+const companyAccounts: Detector = {
+  check: "company_accounts",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const highlevel = await ctx.db.query("highlevelConnections").withIndex("by_status", (q) => q.eq("status", "reconnect_required")).take(200);
+    const square = await ctx.db.query("squareConnections").withIndex("by_status_expires", (q) => q.eq("status", "needs_reconnect")).take(200);
+    const quo: Doc<"quoConnections">[] = [];
+    // A refused key reads "disconnected", as one the Owner disconnected does, so both are read and told apart below.
+    for (const status of ["disconnected", "degraded"] as const) quo.push(...(await ctx.db.query("quoConnections").withIndex("by_status", (q) => q.eq("status", status)).order("desc").take(1000)));
+    return [
+      ...highlevel.map((row) => ref("highlevelConnections", row._id)),
+      ...quo.filter((row) => row.disconnectedAt === undefined && row.problem && QUO_STOPPED[row.problem.kind]).map((row) => ref("quoConnections", row._id)),
+      ...square.map((row) => ref("squareConnections", row._id)),
+    ];
+  },
+  async evaluate(ctx, source) {
+    const base = { kind: "company_account_stopped" as const, area: "connections" as const, severity: "medium" as const, state: "waiting_owner" as const, source, attempts: 0 };
+    if (source.table === "highlevelConnections") {
+      const row = await load(ctx, "highlevelConnections", source);
+      if (!row || row.status !== "reconnect_required") return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "highlevel", title: "HighLevel needs reconnecting", impact: "Agents can't read or send messages through this company's HighLevel account. What was already read is saved.", nextAction: "The owner reconnects HighLevel.", diagnostics: row.problem?.slice(0, 200), since: row.lastSuccessAt ?? row.connectedAt };
+    }
+    if (source.table === "quoConnections") {
+      const row = await load(ctx, "quoConnections", source);
+      const stopped = row?.problem && row.disconnectedAt === undefined ? QUO_STOPPED[row.problem.kind] : undefined;
+      if (!row?.problem || !stopped) return null;
+      return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "quo", title: stopped.title, impact: "Agents can't text from this company's Quo numbers. Conversations already here are saved.", nextAction: stopped.nextAction, diagnostics: row.problem.words.slice(0, 200), since: row.problem.at };
+    }
+    const row = await load(ctx, "squareConnections", source);
+    if (!row || row.status !== "needs_reconnect") return null;
+    return { ...base, key: `company_account:${row._id}`, companyId: row.companyId, provider: "square", severity: "high", title: "Square needs reconnecting", impact: "Customers can't pay this company by card through Square. Payments already recorded are safe.", nextAction: "The owner reconnects Square.", diagnostics: row.problem?.slice(0, 200), since: row.updatedAt };
+  },
+};
+
 const quickbooks: Detector = {
   check: "quickbooks",
   everyMinutes: 15,
@@ -653,8 +711,8 @@ const UNMATCHED_PLAN_FAILURE = "stripe.invoice.payment_failed.unmatched";
 const EARLY_SWITCH_DUE = 7 * DAY;
 
 /**
- * An early-user company whose move from $199 to $349 is failing, not yet on Autumn's record a week before
- * month 12 ends, or past month 12 and still on $199. Never silent: the company would otherwise keep paying
+ * An early-user company whose move to the full price is failing, not yet on Autumn's record a week before
+ * month 12 ends, or past month 12 and still on the early-user price. Never silent: the company would otherwise keep paying
  * a price the offer does not give.
  */
 async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
@@ -664,12 +722,15 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     .query("billingAccounts")
     .withIndex("by_company_env", (q) => q.eq("companyId", row.companyId).eq("env", row.env))
     .unique();
-  // Ending anyway (cancelled), or no longer on the $199 plan: nothing to move.
-  if (!account || account.autumnPlanId !== "operate_early" || account.subscription.endsAt !== null) return null;
+  // Ending anyway (cancelled), or no longer on an early-user plan: nothing to move.
+  if (!account || !isEarlyAutumnPlan(account.autumnPlanId) || account.subscription.endsAt !== null) return null;
   const late = now > row.offerEndsAt + DAY;
   const due = now > row.offerEndsAt - EARLY_SWITCH_DUE && !row.switchConfirmedAt;
   if (!row.switchProblem && !due && !late) return null;
   const endsOn = new Date(row.offerEndsAt).toISOString().slice(0, 10);
+  // Companies are on two early-user prices: the one this company bought at is the one named.
+  const early = `$${earlyCentsOf(account.autumnPlanId) / 100}`;
+  const full = `$${PLANS.operate.monthlyCents / 100}`;
   return {
     key: `early_offer_switch:${row.companyId}`,
     kind: "early_offer_switch",
@@ -678,8 +739,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     provider: "autumn",
     severity: late ? "critical" : "high",
     state: row.switchProblem || late ? "needs_staff" : "recovering",
-    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $349",
-    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $349 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $349 at the end of that billing period is not on Autumn's record yet.`,
+    title: late ? `Early-user company is still on ${early} after month 12` : `Early-user price is not yet set to move to ${full}`,
+    impact: late ? `The 12 months at ${early} ended on ${endsOn}, and Autumn still bills ${early}. The Owner was told the price would be ${full} from that date.` : `The 12 months at ${early} end on ${endsOn}. The move to ${full} at the end of that billing period is not on Autumn's record yet.`,
     nextAction: row.switchProblem ? "Read the problem, then check the customer in Autumn: the plan should show Operate scheduled for the end of the 12th period. The hourly sweep asks again." : "Check that the “early-user offer” job is running, and the customer in Autumn.",
     diagnostics: [row.switchProblem, `attempts ${row.switchAttempts ?? 0}`, row.switchRequestedAt ? `asked ${new Date(row.switchRequestedAt).toISOString()}` : "not asked yet"].filter(Boolean).join(" · "),
     source,
@@ -897,6 +958,45 @@ const messagingAttention: Detector = {
   },
 };
 
+/**
+ * Contractor pay over Stripe Connect (convex/connectPay.ts). The first two are money that is really out of place in the
+ * account Selestial keeps for it, so a person has to act; the third is a run that should have moved and hasn't.
+ */
+const contractorPay: Detector = {
+  check: "contractor_pay",
+  everyMinutes: 10,
+  async scan(ctx) {
+    const banks = (await ctx.db.query("connectBanks").withIndex("by_owed", (q) => q.gt("owedCents", 0)).take(100)).map((row) => ref("connectBanks", row._id));
+    const runs = [];
+    const now = Date.now();
+    // One stopped because the account pays out by itself: nobody was charged, and nobody can be until it is put right.
+    for (const row of await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", "failed")).order("desc").take(100)) if (row.stopped?.code === "payouts_automatic" && now - row.stopped.at < 3 * DAY) runs.push(row);
+    for (const state of ["asked", "processing", "held", "paying", "returning"] as const) runs.push(...(await ctx.db.query("payReleaseBatches").withIndex("by_collection", (q) => q.eq("collection.state", state)).take(100)));
+    return [...banks, ...runs.map((row) => ref("payReleaseBatches", row._id))];
+  },
+  async evaluate(ctx, source, now) {
+    const bank = await load(ctx, "connectBanks", source);
+    if (bank) {
+      if (!bank.owedCents) return null;
+      return { key: `contractor_pay_owed:${bank.companyId}`, kind: "contractor_pay_owed", area: "billing", companyId: bank.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "A bank took back contractor pay after it was paid", impact: `Selestial's contractor pay account is short ${centsText(bank.owedCents)}, which this company owes. Contractors keep their pay, and the company can't start another run.`, nextAction: "Agree with the company how it settles this, then record it with connectPay:settleOwed (docs/finance/connect-pay.md).", source, since: bank.updatedAt, attempts: 0 };
+    }
+    const run = await load(ctx, "payReleaseBatches", source);
+    const c = run?.collection;
+    if (!run || !c) return null;
+    if ((c.payoutsAutoAt !== undefined && c.state !== "done" && c.state !== "failed") || (run.stopped?.code === "payouts_automatic" && now - run.stopped.at < 3 * DAY))
+      return { key: "contractor_pay_payouts_automatic", kind: "contractor_pay_payouts_automatic", area: "billing", companyId: run.companyId, provider: "stripe", severity: "critical", state: "needs_staff", title: "Contractors' money could leave Selestial's Stripe account by itself", impact: "Stripe says this account pays out automatically, so money waiting for contractors could go to Selestial's bank. No new pay run can charge a bank until this is fixed.", nextAction: "In Stripe, open Settings, Payouts, and set the schedule to manual. Then check that no payout has gone out since contractors' money arrived.", source: ref("payReleaseBatches", run._id), since: c.payoutsAutoAt ?? run.stopped!.at, attempts: 0 };
+    if (c.state === "returning" && c.returned?.state === "failed" && !c.bounced)
+      return { key: `contractor_pay_return_failed:${run._id}`, kind: "contractor_pay_return_failed", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "needs_staff", title: "Money collected for contractor pay wasn't returned", impact: `${centsText(c.returned.cents)} belongs to this company and is still in Selestial's contractor pay account.`, nextAction: "Check the charge's refunds in Stripe. If none is there, return it by hand and tell the company (docs/finance/connect-pay.md).", source, since: c.returned.at, attempts: 1 };
+    // Money that should have moved: no answer about the charge for an hour, about ten bank days on its way, or two days past the day contractors were due.
+    const since = c.state === "asked" ? c.askedAt! + HOUR : c.state === "processing" ? c.askedAt! + 14 * DAY : c.state === "held" || c.state === "paying" ? (c.payFrom ?? now) + 2 * DAY : c.state === "returning" ? c.returned!.at + 10 * DAY : now;
+    if (now > since && c.own)
+      return { key: `contractor_pay_stuck:${run._id}`, kind: "contractor_pay_stuck", area: "billing", companyId: run.companyId, provider: "stripe", severity: "high", state: "waiting_owner", title: "A contractor pay run isn't moving", impact: `${centsText(c.cents)} was approved from the company's own Stripe balance and the run hasn't finished. Who was paid and who wasn't is on the run.`, nextAction: "Check that COMPANY_STRIPE_PAY_SEND is still set. If it is, the company's Stripe key was most likely removed or changed: ask the Owner to open Bank transfers and connect the same account again (docs/finance/own-stripe-pay.md).", diagnostics: `state=${c.state}`, source, since, attempts: 1 };
+    if (now > since)
+      return { key: `contractor_pay_stuck:${run._id}`, kind: "contractor_pay_stuck", area: "billing", companyId: run.companyId, provider: "stripe", severity: c.state === "asked" ? "medium" : "high", state: c.state === "asked" ? "recovering" : "needs_staff", title: "A contractor pay run isn't moving", impact: c.state === "asked" ? "The company's bank may or may not have been charged. Nobody is paid until it is known, and it is never charged twice." : `${centsText(c.cents)} was collected for this run and it hasn't finished.`, nextAction: "Check that CONNECT_PAY_SEND and CONNECT_PAY_KEY are still set, and Stripe's status page. Then look for the run's ID in Stripe (docs/finance/connect-pay.md).", diagnostics: `state=${c.state}`, source, since, attempts: 1 };
+    return null;
+  },
+};
+
 // ── Company deletion (convex/companyDeletion.ts) ──────────────────────────────────────────────────
 
 /** A deletion request this close to its due date and not completed needs a person. */
@@ -1048,6 +1148,29 @@ async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Prom
   };
 }
 
+/** An AI provider refusing Selestial's requests because of the account. Open until a request goes through again. */
+async function exhaustedAccount(ctx: QueryCtx, source: Related): Promise<Finding | null> {
+  const provider = WATCHED_ACCOUNTS.find((name) => name === source.id);
+  const row = provider ? await accountState(ctx, provider) : null;
+  if (!provider || row?.outcome !== "refused") return null;
+  const name = PROVIDER_NAMES[provider];
+  return {
+    key: `provider:${provider}:account`,
+    kind: "ai_account_exhausted",
+    area: "platform",
+    provider,
+    severity: "high",
+    state: "needs_staff",
+    title: `${name} is out of credit or over a limit`,
+    impact: "No company can make or edit images in Creative Studio until this is fixed. Chat can't search a person's drafts, and agents work without related memories. No company is charged for an image that failed.",
+    nextAction: `In ${name}'s billing settings, for the organization that owns this backend's key, add credit or raise the spend limit, and turn on auto-recharge. The next hourly check, or the next image that works, clears this.`,
+    diagnostics: "The exact code is in the backend logs, on the line \"AI provider refused a request\".",
+    source,
+    since: row.at,
+    attempts: 0,
+  };
+}
+
 /**
  * Selestial's own provider accounts, from the hourly read-only probe (convex/providerHealth.ts). The source
  * is the provider, not one probe, so the incident always reads the latest answer and clears once Telnyx
@@ -1067,11 +1190,12 @@ const providerHealth: Detector = {
       .query("providerBreakers")
       .withIndex("by_state", (q) => q.eq("state", "open"))
       .take(20);
-    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider)), ...(await checkedScenarios(ctx)).map((key) => ref("testRuns", key))];
+    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider)), ...WATCHED_ACCOUNTS.map((name) => ref("aiAccounts", name)), ...(await checkedScenarios(ctx)).map((key) => ref("testRuns", key))];
   },
   evaluate: async (ctx, source, now) => {
     if (source.table === "providerBreakers") return pausedProvider(ctx, source, now);
     if (source.table === "testRuns") return failedCheck(ctx, source);
+    if (source.table === "aiAccounts") return exhaustedAccount(ctx, source);
     if (source.table !== "opsSignals" || source.id !== "telnyx") return null;
     const recent = (
       await ctx.db
@@ -1597,12 +1721,46 @@ const usageCost: Detector = {
       severity: over ? "high" : "medium",
       state: "needs_staff",
       title: over ? `AI cost is past this month's budget (${bpsText(usedBps)})` : `AI cost is at ${bpsText(usedBps)} of this month's budget`,
-      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} Nothing is limited and the company has not been told.`,
+      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} The monthly AI limit still stops it before $50, whatever it pays, and the company has not been told.`,
       nextAction:
-        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a credit pack or a larger plan to the Owner. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
+        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a larger plan to the Owner. Extra credits don't raise the monthly AI limit. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
       diagnostics: `month ${row.month}, ${row.knownMicros} micros known, ${row.unknownCalls} unknown-cost calls, plan revenue ${row.revenueCents ?? "none"} cents, governor threshold ${row.highestThresholdBps ?? "none"} bps. ESTIMATED: list price, discounts not seen.`,
       source,
       since,
+      attempts: 0,
+    };
+  },
+};
+
+/**
+ * What the monthly AI ceiling wants someone to see (convex/aiBudget.ts): an open row there is an incident here, once for each
+ * company, month and condition, and it closes when that row does. The page to act on it is Staff › Platform economics.
+ */
+const aiCeiling: Detector = {
+  check: "ai_ceiling",
+  everyMinutes: 15,
+  async scan(ctx) {
+    const rows = await ctx.db.query("aiBudgetIncidents").withIndex("by_state_last", (q) => q.eq("state", "open")).order("desc").take(200);
+    return rows.filter((row) => row.severity !== "info").map((row) => ref("aiBudgetIncidents", row._id));
+  },
+  async evaluate(ctx, source) {
+    const row = await load(ctx, "aiBudgetIncidents", source);
+    if (!row || row.state !== "open" || row.severity === "info") return null;
+    if (row.companyId && (await isInternalCompany(ctx, row.companyId))) return null;
+    const stops = row.kind === "overrun" || row.kind === "blocked_adapter" || row.kind === "uncertain_start" || row.kind === "stale_rate";
+    return {
+      key: `ai_ceiling:${row._id}`,
+      kind: "ai_ceiling_alert",
+      area: "billing",
+      ...(row.companyId ? { companyId: row.companyId } : {}),
+      severity: row.severity === "urgent" ? "high" : "medium",
+      state: "needs_staff",
+      title: row.title,
+      impact: `${row.detail} ${stops ? "That AI work doesn't run until this is settled." : ""}`.trim(),
+      nextAction: `${row.next} Then mark it as handled in Staff › Platform economics.`,
+      diagnostics: `${row.kind}, ${row.month}${row.amountMicros !== undefined ? `, ${centsText(microsToCents(row.amountMicros))}` : ""}, seen ${row.count}`,
+      source,
+      since: row.firstAt,
       attempts: 0,
     };
   },
@@ -1671,6 +1829,40 @@ const formVerification: Detector = {
   },
 };
 
+/** Selestial's own website, asked every five minutes (convex/siteWatch.ts). One missed answer is not an outage; two in a row are. */
+const website: Detector = {
+  check: "website",
+  everyMinutes: 5,
+  scan: async (ctx) => {
+    const latest = await ctx.db.query("opsSignals").withIndex("by_kind_at", (q) => q.eq("kind", "site_probe")).order("desc").first();
+    return latest ? [ref("opsSignals", "website")] : [];
+  },
+  evaluate: async (ctx, source, now) => {
+    const recent = await ctx.db
+      .query("opsSignals")
+      .withIndex("by_kind_at", (q) => q.eq("kind", "site_probe").gt("at", now - 6 * HOUR))
+      .order("desc")
+      .take(80);
+    if (recent[0]?.outcome !== "unreachable" || recent[1]?.outcome !== "unreachable") return null;
+    const up = recent.findIndex((row) => row.outcome === "ok");
+    const failing = up === -1 ? recent : recent.slice(0, up);
+    return {
+      key: "platform:website",
+      kind: "website_down",
+      area: "platform",
+      severity: "critical",
+      state: "needs_staff",
+      title: "Selestial's website isn't answering",
+      impact: "Nobody can open Selestial, and customers' and cleaners' links don't open. Agents, texts and incoming messages go on.",
+      nextAction: "Look at Vercel's status page and the latest deployment. If a release just went out, promote the last good one (docs/operations/11-disaster-recovery.md, 2.6).",
+      diagnostics: recent[0].detail.slice(0, 200),
+      source,
+      since: failing[failing.length - 1].at,
+      attempts: failing.length,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1682,10 +1874,12 @@ export const DETECTORS: readonly Detector[] = [
   google,
   connectors,
   quickbooks,
+  companyAccounts,
   texting,
   aiBilling,
   messagingBilling,
   messagingAttention,
+  contractorPay,
   companyDeletions,
   knowledgeErasures,
   providerHealth,
@@ -1696,7 +1890,9 @@ export const DETECTORS: readonly Detector[] = [
   fileChecks,
   scheduledFunctions,
   usageCost,
+  aiCeiling,
   formVerification,
+  website,
 ];
 
 export function detectorFor(check: Check): Detector {

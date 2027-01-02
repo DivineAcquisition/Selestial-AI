@@ -366,7 +366,7 @@ describe("configuration from Recruiter's chat", () => {
     expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, save)).toBeNull();
     expect(authorize({ company: companyDoc, member, role: "office", origin: { kind: "controls" } }, save)).toBe("Only Owners and Managers can do this.");
     expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, publish)).toBe("Only the Owner can do this.");
-    expect(authorize({ company: companyDoc, member: { ...member, areas: ["operations"] }, role: "manager", origin: { kind: "controls" } }, save)).toMatch(/Recruiting/);
+    expect(authorize({ company: companyDoc, member: { ...member, areas: ["operations"] }, role: "manager", origin: { kind: "controls" } }, save)).toMatch(/Hiring/);
     expect(authorize({ company: { ...companyDoc, plan: undefined }, member, role: "owner", origin: { kind: "controls" } }, save)).toMatch(/plan/);
     expect(mockAgentLLM.seen).toHaveLength(0);
   });

@@ -37,7 +37,7 @@ export function OutcomesCard({ agent, className }: { agent: Agent; className?: s
   const list = useHighlights(new Map((rows ?? []).map(row => [row.id, row.id + "/" + row.state])));
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-label="What happened" className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className)}>
+    <section aria-label="What happened" className={cn("rounded-3xl white-box p-4 sm:p-5", className)}>
       <h2 className="font-medium text-strong">What happened</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Each result is checked against your records. A booking after a message is shown as related, not as caused by it.</p>
       <ol ref={list} className="mt-3 grid gap-2.5">

@@ -52,6 +52,7 @@ export function CreditCheckout({ intentId, onClose, onIntentChange }: { intentId
   const switchTo = (next: Id<"billingIntents">) => (onIntentChange ? onIntentChange(next) : setOwnId(next));
   const close = () => {
     // A purchase that may be charging is never put away: it stays in Open purchases and reopens on Billing.
+    // eslint-disable-next-line selestial/no-silent-failure -- closing worked; one not put away is still listed in Open purchases, with Start over
     if (intent && !MOVING.has(intent.checkout.state)) quietly(dismiss({ companyId, intentId: id }), "billing.checkout.dismiss");
     onClose();
   };

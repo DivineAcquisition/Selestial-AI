@@ -2,6 +2,19 @@
 
 **An owner moving from other software or a spreadsheet chooses where their data is now and what to bring, follows that platform's export guide, uploads the files (or adds a Google Sheets worksheet), reviews every record, imports in the background, verifies the result, and releases the imported schedule when ready.**
 
+## December 31, 2026: larger companies
+
+- **Several files of one kind.** A long export is split into parts of 2,000 rows, so one kind of record often comes in several files. Rows
+  are taken by their place in their own file, and a batch that ended between two rows at the same place passed over the other one: 7 of
+  186 clients in three files stayed "Not imported yet". A run now also keeps which of them it did last (`migrationRuns.cursorAt`,
+  `convex/migrationLarge.test.ts`). An import done before this can be finished with Import again: what is already written is left alone.
+- **Columns once.** Confirming the columns of one part confirms the other parts of the same list: same kind, same column names, read the same
+  way until then. A part someone set differently is left alone (`migration.confirmPart`).
+- **Another round.** One round still takes 5,000 rows. When it is imported and nothing of it is held, "Start another round" on Verify opens
+  the next one with the same source, timezone and service names (`migration.another`). Clients are found again by their number in the old
+  system, so years of service history can follow the clients. Everything that asks for "the migration" gets the latest; an undo covers the
+  latest round only, and the screen says so.
+
 ## December 11, 2026: migration hub
 
 - **Where it lives.** Company › Move to Selestial (`/app/migration`, Owners and Managers). Linked from onboarding
@@ -99,7 +112,7 @@ Column recognition for all three comes from the existing `lib/clients/importing.
 1. **Choose your source**: six cards, each listing what works today and what doesn't. Export steps appear for the chosen source. A "What do you want to bring?" picker marks the kinds Selestial doesn't import yet as "Coming next".
 2. **Add your files**: drag-and-drop CSVs (≤12 files, 5 MB and 2,000 rows each, 5,000 rows per migration). Each file is read on the server. Its card says what Selestial thinks it is, which columns told it so, and what's missing (bookings without customers, schedules without live services). Four templates download.
 3. **Organize your information**: each column mapping shows the file's first values beside it; suggested columns are marked. Also: date format (proved from the files when possible, never guessed), timezone confirmation, and matching old service names to live Selestial services.
-4. **Review & fix**: counts (ready, imported before, duplicates, needs review, needs correction, skipped). Commercial-account grouping suggestions sit above tabs per record kind, with filters, search, pagination and bulk actions for rows sharing one problem. Opening a row shows the source row beside the Selestial fields, editable inline with "put back the original". Its matches carry reasons. Choices: keep existing, update selected fields, create separately, skip, review later. Recurring rows preview their next four visits.
+4. **Review & fix**: counts (ready, imported before, duplicates, needs review, needs correction, skipped). Certain duplicates and commercial accounts arrive already settled, each with a way to choose otherwise; only uncertain ones ask. Accounts sit above tabs per record kind, with filters, search, pagination and bulk actions for rows sharing one problem. Opening a row shows the source row beside the Selestial fields, editable inline with "put back the original". Its matches carry reasons. Choices: keep existing, update selected fields, create separately, skip, review later. Recurring rows preview their next four visits.
 5. **Import**: what will happen per kind, what still blocks it, the "nothing goes live yet" guarantees, then a background run with real progress. Stop and re-run are both safe.
 6. **Verify & activate**: per-kind counts that must add up to the file rows, links to records, a downloadable CSV of everything not imported and why, and a "what didn't transfer" list. Then the Owner-only release of held visits and plans, behind an explicit confirmation.
 
@@ -109,9 +122,14 @@ Screenshots are in `docs/screenshots/migration/`: desktop at 1440 wide, phone at
 
 - **No guessing.** Dates, times, lengths, money and frequency are parsed deterministically (`lib/migration/rules.ts`). `03/04/2027` is read only in the order the files prove (any value with a part over 12) or the owner chooses. Missing prices, addresses, times and services stay missing as problems.
 - **Every four weeks ≠ monthly.** `every_28_days` and `once_per_month` stay separate. "Biweekly" is read as every two weeks, with a note. "Bimonthly" requires a choice. Unsupported cadences (every 3 weeks, twice a week) are errors with guidance.
-- **No merging on one shared value.** Matches against existing customers, contacts, properties, plans and visits are shown with their reason ("Same email and same name") and wait for a choice. In-file duplicates are flagged against the earlier row.
+- **Certain duplicates settle themselves** (December 30, 2026, at the owner's request; `Auto` in `lib/migration/analyze.ts`). The owner's own choice always wins, and nothing already in Selestial is overwritten.
+  - The same name with the same email or phone (or the same address) twice in the files: one customer, with every address.
+  - The same name with the same email or phone as one existing customer or cleaner: kept as it is. A customer row with an address Selestial doesn't have still asks.
+  - The same customer's address twice: one property. Door codes, notes and rooms only the later row gives fill what is empty on a property this import made.
+  - A recurring service, booking, past visit or balance repeated exactly, line for line: left out once.
+- **No merging on one shared value.** Any other match is shown with its reason ("Same email") and waits for a choice.
 - **No guessed relationships.** A property, plan or booking links to a customer only when exactly one fits (source ID, or a name matching exactly one customer). When several fit, they are listed for the owner. A customer with several properties needs the address or property ID.
-- **Commercial accounts** are suggested, never applied: rows for one business at different addresses form one account only when the owner clicks "Group them".
+- **Commercial accounts**: rows for one business at different addresses form one account without a click, and "Keep separate" undoes it. Rows whose email and phone both differ from the first one's still ask, because they may have different owners. Filler such as "N/A" or "Residential" in the company column is not a business.
 - **Owner edits are never overwritten.** Corrections live in `migrationRows.edits`, kept across re-checks and re-mappings. A check never writes over a row that changed while it ran (stamps).
 - **Uploaded text is data.** No cell is sent to a model or treated as an instruction.
 
@@ -359,7 +377,7 @@ One fresh scenario with every record kind, an existing client and a commercial a
   - opt-outs, kept with their scope.
 - **Review:**
   - Deterministic dates, times, money and recurrence. Nothing invented.
-  - Duplicates matched with reasons and never merged without a choice. Relationships linked only when certain.
+  - Duplicates matched with reasons; only certain ones settle without a choice. Relationships linked only when certain.
   - Inline corrections the owner owns; bulk actions for similar problems; owner questions from staff.
 - **Import:** background and resumable. Retries and re-uploads never copy anything. Parents come before dependents. Each row gets its own result, and failures are isolated.
 - **After the import:**

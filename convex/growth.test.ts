@@ -13,11 +13,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, refusal, start, type T, readyForGrowthEmail } from "../tests/harness";
+import { company, loseJob, person, refusal, start, sweepAfter, type T, readyForGrowthEmail } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { mapRow, suggestMapping, validateRow } from "./lib/growth/importer";
+import { channelOf } from "./growthCampaigns";
 import { checkSend } from "./lib/growth/outbound";
-import { triggerJourneys } from "./lib/growth/records";
+import { receiveGrowthEmail } from "./lib/growth/inbound";
+import { ensureConversation, triggerJourneys } from "./lib/growth/records";
+import { upsertProspect } from "./lib/prospects/records";
 import { cac, classifyChange, summarizeCash } from "./lib/growth/revenue";
 
 // Thursday 3 December 2026, 11:00 in Chicago: inside the default sending window.
@@ -156,6 +160,37 @@ describe("growth", () => {
     });
   });
 
+  it("keeps an opt-out an imported file states, on a new contact and on one already here", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const lena = await contact(admin, { email: "lena@example.com" });
+    const omar = await contact(admin, { email: "omar@example.com" });
+    for (const id of [lena, omar]) await t.run((ctx) => ctx.db.patch(id, { consent: { email: "granted", sms: "unknown" } }));
+    const csv = ["First Name,Last Name,Email opt-in,Email", "Ana,Reyes,Unsubscribed,ana@example.com", "Bo,Lee,no,bo@example.com", "Cy,Park,,cy@example.com", "Lena,Ortiz,opted out,lena@example.com", "Omar,Diaz,no,omar@example.com"].join("\n");
+    const importId = await admin.mutation(api.growthImports.upload, { name: "Old list", csv, source: "facebook_group" });
+    const mapping = (await admin.query(api.growthImports.get, { importId }))!.mapping;
+    expect(mapping).toEqual({ "First Name": "name", "Last Name": "lastName", "Email opt-in": "emailConsent", Email: "email" });
+    await admin.mutation(api.growthImports.review, { importId, mapping, duplicatePolicy: "skip" });
+    await admin.mutation(api.growthImports.commit, { importId });
+    await settle(t);
+    const all = await t.run((ctx) => ctx.db.query("prospects").collect());
+    expect(Object.fromEntries(all.map((p) => [p.email, p.consent.email]))).toEqual({ "ana@example.com": "revoked", "bo@example.com": "revoked", "cy@example.com": "unknown", "lena@example.com": "revoked", "omar@example.com": "granted" });
+    expect(all.find((p) => p.email === "ana@example.com")!.name).toBe("Ana Reyes");
+    // Nothing is sent to an address whose owner opted out.
+    expect((await t.run((ctx) => ctx.db.query("growthSuppressions").collect())).map((row) => row.address).sort()).toEqual(["ana@example.com", "bo@example.com", "lena@example.com"]);
+  });
+
+  it("reads a list's names, team sizes and columns as they are written", () => {
+    expect(mapRow(["First", "Last", "E"], ["Maria", "Lopez", "m@example.com"], { First: "name", Last: "lastName", E: "email" })).toEqual({ name: "Maria Lopez", email: "m@example.com" });
+    const size = (teamSize: string) => validateRow({ name: "A", email: "a@example.com", teamSize }).teamSize;
+    expect(["5-10", "1,200", "10+", "about 7 cleaners", "five"].map(size)).toEqual([8, 1200, 10, 7, null]);
+    expect(suggestMapping(["Email Consent", "Email Address", "Full Name", "Surname"])).toEqual({ "Email Consent": "emailConsent", "Email Address": "email", "Full Name": "name", Surname: "lastName" });
+    expect(suggestMapping(["Email opt-out", "Email"])).toEqual({ "Email opt-out": "optedOut", Email: "email" });
+    const left = (optedOut: string) => validateRow({ name: "A", email: "a@example.com", emailConsent: "yes", optedOut });
+    expect(left("yes")).toMatchObject({ emailRefused: "opted_out", smsRefused: "opted_out", emailClaimed: false });
+    expect(left("no")).toMatchObject({ emailRefused: null, emailClaimed: true });
+  });
+
   it("merges duplicates with an audit, keeps the most restrictive consent, and never messages the merged record", async () => {
     const t = start();
     const admin = await staffMember(t, ADMIN, "admin");
@@ -181,6 +216,91 @@ describe("growth", () => {
     });
     expect(await auditKinds(t)).toContain("merge");
     expect(await refusal(admin.mutation(api.growthInbox.send, { prospectId: merged, channel: "email", subject: "Hi", body: "Hello" }))).toMatch(/no longer exists/);
+  });
+
+  it("files a reply to an email sent before a merge on the record that was kept, an unsubscribe included", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const first = await contact(admin, { email: "lena@example.com" });
+    const second = await contact(admin, { name: "Lena", email: "lena.o@example.com" });
+    const last = await contact(admin, { name: "Lena O", email: "lena.work@example.com" });
+    const keyOf = (prospectId: Id<"prospects">) => t.run(async (ctx) => (await ensureConversation(ctx, prospectId)).replyKey!);
+    const [, key] = [await keyOf(first), await keyOf(second), await keyOf(last)];
+    await admin.mutation(api.growth.merge, { survivorId: first, mergedId: second, reason: "Same person, second email" });
+    await admin.mutation(api.growth.merge, { survivorId: last, mergedId: first, reason: "Same person, a third email" });
+    const reply = (id: string, text: string) => t.run((ctx) => receiveGrowthEmail(ctx, { providerId: id, from: "Lena <lena.o@example.com>", recipients: [`g-${key}@reply.selestial.test`], subject: "Re: Selestial", text, automatic: false, failedAuthentication: false, receivedAt: NOW }));
+    expect(await reply("in-1", "Sounds good, Tuesday works")).toMatchObject({ taken: true, why: "growth" });
+    expect(await reply("in-2", "Please unsubscribe me")).toMatchObject({ taken: true, why: "growth" });
+    await t.run(async (ctx) => {
+      const messages = await ctx.db.query("growthMessages").withIndex("by_prospect", (q) => q.eq("prospectId", last)).collect();
+      expect(messages.map((message) => message.body)).toEqual(["Sounds good, Tuesday works", "Please unsubscribe me"]);
+      expect(new Set(messages.map((message) => message.conversationId)).size).toBe(1);
+      expect((await ctx.db.query("growthSuppressions").collect()).map((row) => row.address)).toEqual(["lena.o@example.com"]);
+    });
+    // The inbox shows the one record that was kept.
+    const inbox = await admin.query(api.growthInbox.threads, { filter: "all", paginationOpts: { numItems: 20, cursor: null } });
+    expect(inbox.page.map((row) => row.prospectId)).toEqual([last]);
+  });
+
+  it("a yes to texts stays with the number it was given for: through a merge, an edit and a new booking", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const text = (prospectId: Id<"prospects">) => admin.mutation(api.growthInbox.send, { prospectId, channel: "sms", body: "Hello" });
+    const consentOf = (id: Id<"prospects">) => t.run(async (ctx) => (await ctx.db.get(id))!.consent.sms);
+
+    // The other record's number agreed. This one's never did, and it is the one that would be texted.
+    const survivor = await contact(admin, { email: "lena@example.com", phone: "+15125550141" });
+    const merged = await contact(admin, { name: "Lena", email: "lena.o@example.com", phone: "+15125550142", consentSms: true });
+    await admin.mutation(api.growth.merge, { survivorId: survivor, mergedId: merged, reason: "Same person, second number" });
+    expect(await consentOf(survivor)).toBe("unknown");
+    expect(await refusal(text(survivor))).toMatch(/No text consent/);
+
+    // The number that agreed fills an empty one: its yes comes with it.
+    const noPhone = await contact(admin, { email: "kai@example.com" });
+    const agreed = await contact(admin, { name: "Kai", email: "kai.b@example.com", phone: "+15125550150", consentSms: true });
+    await admin.mutation(api.growth.merge, { survivorId: noPhone, mergedId: agreed, reason: "Same person, met twice" });
+    expect(await consentOf(noPhone)).toBe("granted");
+    await text(noPhone);
+
+    // Written another way it is the same number; a different one has to agree for itself.
+    await admin.mutation(api.growth.updateContact, { prospectId: noPhone, phone: "(512) 555-0150" });
+    expect(await consentOf(noPhone)).toBe("granted");
+    await admin.mutation(api.growth.updateContact, { prospectId: noPhone, phone: "+15125550151" });
+    expect(await consentOf(noPhone)).toBe("unknown");
+    expect(await refusal(text(noPhone))).toMatch(/No text consent/);
+    await t.run(async (ctx) => {
+      const events = await ctx.db.query("growthConsentEvents").withIndex("by_prospect", (q) => q.eq("prospectId", noPhone)).collect();
+      expect(events.at(-1)).toMatchObject({ channel: "sms", state: "unknown", note: expect.stringContaining("changed") });
+    });
+
+    // A booking that brings another number for someone who agreed on their old one.
+    const booked = await contact(admin, { email: "ana@example.com", phone: "+15125550160", consentSms: true });
+    await t.run((ctx) => upsertProspect(ctx, { email: "ana@example.com", phone: "+15125550161" }));
+    expect(await consentOf(booked)).toBe("unknown");
+    await settle(t);
+  });
+
+  it("a merge keeps a second number, a pause and a takeover, and an opt-out on either record", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const survivor = await contact(admin, { company: "Ortiz Cleaning", phone: "+15125550141", consentSms: true });
+    const merged = await contact(admin, { name: "Lena", company: "Ortiz Cleaning", phone: "+15125550142" });
+    await admin.mutation(api.growthInbox.note, { prospectId: survivor, body: "Met at the expo" });
+    await admin.mutation(api.growth.pauseAutomation, { prospectId: merged, paused: true, reason: "Asked for no automatic messages" });
+    await admin.mutation(api.growthInbox.takeover, { prospectId: merged, take: true });
+    await admin.mutation(api.growth.recordConsent, { prospectId: merged, channel: "sms", state: "revoked", source: "verbal", note: "Asked on the phone" });
+    await admin.mutation(api.growth.merge, { survivorId: survivor, mergedId: merged, reason: "Same person, second number" });
+    await t.run(async (ctx) => {
+      const kept = (await ctx.db.get(survivor))!;
+      expect(kept).toMatchObject({ automationPausedReason: "Asked for no automatic messages", consent: { sms: "revoked" } });
+      expect(kept.automationPausedAt).toBeTypeOf("number");
+      const contacts = await ctx.db.query("growthContacts").withIndex("by_prospect", (q) => q.eq("prospectId", survivor)).collect();
+      expect(contacts).toMatchObject([{ phone: "+15125550142", consent: { sms: "revoked" } }]);
+      const thread = await ctx.db.query("growthConversations").withIndex("by_prospect", (q) => q.eq("prospectId", survivor)).collect();
+      expect(thread).toHaveLength(1);
+      expect(thread[0]!.takeover).toBeDefined();
+    });
+    await settle(t);
   });
 
   it("never makes a customer from a drag: only verified billing does", async () => {
@@ -210,6 +330,56 @@ describe("growth", () => {
       // The AI reassesses (it may only act within its rules); nothing is sent from here.
       expect(await ctx.db.query("growthAiRuns").collect()).toEqual([expect.objectContaining({ trigger: "reply", sourceMessageId: inbound._id })]);
     });
+  });
+
+  it("hands another contact's message to a person: an AI answer would go to the main contact", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const prospectId = await contact(admin, { phone: "+15125550141", consentSms: true });
+    await admin.mutation(api.growth.addStakeholder, { prospectId, name: "Rosa", phone: "+15125550177" });
+    await t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0177", body: "Does it work with QuickBooks?", receivedAt: NOW });
+    await t.run(async (ctx) => {
+      expect(await ctx.db.query("growthAiRuns").collect()).toEqual([]);
+      expect((await ctx.db.query("prospectTasks").collect()).map((task) => task.title)).toEqual(["Answer Rosa's text"]);
+    });
+    const thread = await admin.query(api.growthInbox.thread, { prospectId });
+    expect(thread!.messages.map((m) => m.other)).toEqual(["Rosa"]);
+  });
+
+  it("hands someone's message to a person when the AI that was to answer it was never heard of again", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    await contact(admin, { phone: "+15125550141", consentSms: true });
+    await t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0141", body: "Does it work with QuickBooks?", receivedAt: NOW });
+    await loseJob(t, "growthAi:assess");
+    await sweepAfter(t, 2 * 60 * 60_000);
+    const [run] = await t.run((ctx) => ctx.db.query("growthAiRuns").collect());
+    expect(run).toMatchObject({ state: "done", decision: "escalate" });
+    expect((await t.run((ctx) => ctx.db.query("prospectTasks").collect())).map((task) => task.title)).toEqual([expect.stringContaining("a person answers")]);
+    // Once: the next look finds nothing.
+    await sweepAfter(t, 60 * 60_000);
+    expect(await t.run((ctx) => ctx.db.query("prospectTasks").collect())).toHaveLength(1);
+  });
+
+  it("keeps a newer message waiting when the AI decides an older one needs no answer", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    await contact(admin, { phone: "+15125550141", consentSms: true });
+    const text = (body: string, receivedAt: number) => t.mutation(internal.inbound.sms, { to: GROWTH_NUMBER, from: "(512) 555-0141", body, receivedAt });
+    await text("Thanks!", NOW);
+    const [first] = await t.run((ctx) => ctx.db.query("growthAiRuns").collect());
+    await t.run((ctx) => ctx.db.patch(first._id, { createdAt: NOW - 60_000 }));
+    await t.mutation(internal.growthAi.finish, { runId: first._id, decision: "no_action", channel: "sms", rules: [], references: [] });
+    expect((await t.run((ctx) => ctx.db.query("growthConversations").first()))!.needsReply).toBe(true);
+  });
+
+  it("keeps the note typed for somebody already on record", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const prospectId = await contact(admin, { email: "lena@example.com" });
+    const again = await admin.mutation(api.growth.create, { email: "lena@example.com", name: "Lena", source: "referral", note: "Met at the Austin expo" });
+    expect(again).toEqual({ prospectId, duplicate: true });
+    expect((await t.run((ctx) => ctx.db.query("prospectNotes").collect())).map((n) => n.body)).toContain("Met at the Austin expo");
   });
 
   it("holds every automated message while a person has the conversation", async () => {
@@ -386,6 +556,42 @@ describe("growth", () => {
     expect(sandbox.newCustomers).toBe(1);
     expect(sandbox.cash.collected).toEqual({ USD: 29_900 });
     expect(production.notes.join(" ")).toMatch(/economics/);
+  });
+
+  it("counts an Enterprise company at its own contract price, and a free trial not at all", async () => {
+    const t = start();
+    const admin = await staffMember(t, ADMIN, "admin");
+    const { companyId: big } = await company(t, "owner-big", "Harbor Facilities");
+    const { companyId: trying } = await company(t, "owner-try", "Fern Cleaning");
+    const account = (companyId: Id<"companies">, plan: "operate" | "expand", autumnPlanId: string, trialEndsAt: number | null = null) => ({ companyId, env: "production" as const, customerId: `company_${companyId}`, plan, autumnPlanId, subscription: { pastDue: false, startedAt: NOW - 86_400_000, periodEnd: NOW + 27 * 86_400_000, endsAt: null, scheduledPlan: null, scheduledAt: null, trialEndsAt }, credits: null, controls: { alertPercents: [50], autoTopUp: { enabled: false } }, alertsSent: { period: "2026-12", percents: [] }, notices: [], invoices: [], syncedAt: NOW });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("enterpriseContracts", { companyId: big, state: "active", monthlyCents: 250_000, includedCredits: 10_000, limits: { office_users: 50, active_cleaners: 500, locations: 50, objectives: 50 }, startsAt: NOW - 86_400_000, autumnPlanId: "enterprise_big_1", history: [], createdAt: NOW, updatedAt: NOW });
+      await ctx.db.insert("billingAccounts", account(big, "expand", "enterprise_big_1"));
+      await ctx.db.insert("billingAccounts", account(trying, "operate", "operate", NOW + 5 * 86_400_000));
+      // What the ledger recorded before: Expand's list price, and a trial as if it paid.
+      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: big, fromCents: 0, toCents: 69_900, kind: "new", autumnPlanId: "enterprise_big_1", at: NOW - 3_600_000 });
+      await ctx.db.insert("growthMrrChanges", { env: "production", companyId: trying, fromCents: 0, toCents: 34_900, kind: "new", autumnPlanId: "operate", at: NOW - 3_600_000 });
+    });
+    const read = () => admin.query(api.growthRevenue.summary, { env: "production", from: NOW - 86_400_000, to: NOW + 86_400_000 });
+    const before = await read();
+    expect(before.mrr).toMatchObject({ cents: 250_000, paying: 1, byPlan: { enterprise: { count: 1, cents: 250_000 } } });
+    expect(before.notes.join(" ")).toContain("1 company is on a free trial");
+    // The ledger is put right, and nobody is said to have grown or left.
+    await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
+    await t.mutation(internal.growthRevenue.mrrSweep, { env: "production" });
+    const { movements } = await read();
+    expect(movements).toMatchObject({ expansion: { count: 0 }, churn: { count: 0 }, baseline: { count: 2, cents: 250_000 - 69_900 - 34_900 } });
+    // A contract that isn't on record is said, never guessed.
+    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query("enterpriseContracts").first())!._id));
+    const missing = await read();
+    expect(missing.mrr).toMatchObject({ cents: 0, paying: 0 });
+    expect(missing.notes.join(" ")).toContain("no contract price on record");
+  });
+
+  it("names a lead's channel from the whole word of its source", () => {
+    const from = (source: string) => channelOf({ first: { source } } as never);
+    expect(["facebook", "fb_ads", "ig", "Instagram", "meta", "fbads", "facebookads"].map(from)).toEqual(Array(7).fill("meta"));
+    expect(["digital-newsletter", "email_signature", "metal-trade-show", "campaigns", "google"].map(from)).toEqual(Array(5).fill("website"));
   });
 });
 

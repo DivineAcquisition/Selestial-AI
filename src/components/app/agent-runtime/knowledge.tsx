@@ -27,7 +27,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
   if (role !== "owner") return null;
   const id = `knowledge-${agent}`;
   return (
-    <section aria-label={`What ${name} knows`} className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className)}>
+    <section aria-label={`What ${name} knows`} className={cn("rounded-3xl white-box p-4 sm:p-5", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
         <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-300">
           <BookOpen className="size-4" />
@@ -40,7 +40,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
       </button>
       {open ? (
         <div id={id} className="mt-4 grid gap-4 border-t border-border pt-3 text-sm">
-          {!data ? <p className="text-muted-foreground">Loading…</p> : null}
+          {!data ? <p data-loading className="text-muted-foreground">Loading…</p> : null}
           {data?.sections.map((section) => (
             <div key={section.section}>
               <h3 className="text-xs font-medium text-muted-foreground">{section.label}</h3>
@@ -78,7 +78,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
           {data ? (
             <div>
               <h3 className="text-xs font-medium text-muted-foreground">Remembered for the whole business</h3>
-              {data.memories.length === 0 ? <p className="mt-1.5 text-muted-foreground">Nothing yet. Tell {name} in chat, or add it in Settings › Agents.</p> : null}
+              {data.memories.length === 0 ? <p className="mt-1.5 text-muted-foreground">Nothing yet. Tell {name} in chat, or add it in Settings › Agent permissions.</p> : null}
               <ul className="mt-1.5 grid gap-1.5">
                 {data.memories.map((memory) => (
                   <li key={memory.memoryId} className="flex items-start gap-2">
@@ -94,7 +94,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
               <p className="mt-2 text-xs text-muted-foreground">
                 Current records (prices, services and your permission levels) always win over anything remembered. Edit memory in{" "}
                 <Link href="/app/settings/agents" className="font-medium text-brand-600 dark:text-brand-300 hover:underline">
-                  Settings › Agents
+                  Settings › Agent permissions
                 </Link>
                 .
               </p>

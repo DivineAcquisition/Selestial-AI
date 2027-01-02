@@ -11,7 +11,7 @@
  *                gmail.send. Recruiter's own rule decides which messages it opens; others are skipped.
  *   Screening    criteria from the hiring need plus form knockouts, each with its evidence (lib/recruiter/screening.ts).
  *   Sending      invitations start on "review"; each kind of message can be switched to automatic; pausing
- *                Recruiter stops its sends (lib/recruiter/act.ts). Hiring decisions are never automatic.
+ *                Recruiter stops its sends (lib/recruiter/act.ts). No AI model makes a hiring decision; an Owner can hand over steps by rule (docs/recruiter/15-screening-and-hiring-path.md).
  *   Fixed reqs   a plainly unmet published fixed requirement is raised and a decline PROPOSED for a person.
  *                Automatic decline exists but is held back pending legal review (lib/recruiter/decisions.ts),
  *                so this page does not offer it.
@@ -19,10 +19,10 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: Recruiter is its own plan ($49/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
+ * BILLING: Recruiter is its own plan ($69/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
  * the page leads with (the owner's brief of December 8, 2026). The introductory month stays configured and is
  * still mentioned, never as the headline price: companies new to Recruiter pay $39 for their first month, then
- * $49 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
+ * $69 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
  * AI work beyond the plan's credit allowance from credit top-ups, so the hero says both are billed separately.
  * Recruiter has a Recruiter-only entry,
  * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
@@ -35,7 +35,7 @@ import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 /** Must match convex/lib/billing/catalog.ts: PLANS.recruiter.monthlyCents and RECRUITER_INTRO.firstMonthCents (tested). */
-export const RECRUITER_PRICE = "$49";
+export const RECRUITER_PRICE = "$69";
 export const RECRUITER_INTRO_PRICE = "$39";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
@@ -149,7 +149,7 @@ export const PROBLEM = {
     { title: "Applicants go quiet", body: "A good cleaner applies on Monday. By the time someone writes back on Thursday, they’ve taken another job." },
     { title: "Onboarding stalls", body: "You said yes, but the agreement, documents, training and supplies live in your head or a spreadsheet." },
   ],
-  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — and keeps your messages consistent, within your sending hours and the permissions you set. Offers and declines stay with you.",
+  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — and keeps your messages consistent, within your sending hours and the permissions you set. Nothing is offered that you haven’t approved.",
 };
 
 export type WorkflowStep = {
@@ -250,7 +250,7 @@ export const CONTROL = {
     { title: "Messages follow your permissions", body: "Invitations start in review. You choose which kinds of message may go by themselves, and within which hours." },
     { title: "Unclear information is flagged", body: "Missing or ambiguous answers are marked unclear and brought to you, not guessed." },
     { title: "You can pause it", body: "Pause Recruiter and it stops sending. Applications keep arriving and stay organized." },
-    { title: "People decide who is hired", body: "If an applicant plainly misses a fixed requirement you published, Recruiter proposes a decline — a person approves it." },
+    { title: "You decide who is hired", body: "You approve what a role requires and what it offers. If an applicant plainly misses a fixed requirement you published, Recruiter proposes a decline, and a person approves it unless you hand that over." },
   ],
   inbox:
     "About your inbox: Google’s permission for reading Gmail covers the whole mailbox, and Selestial asks for read access (plus send access only if you want messages to go from your address). Recruiter applies its own rule to decide which messages it opens — recruiting mail is read, possible hiring mail is held for you to include or ignore, and everything else is skipped without being stored. A dedicated hiring inbox or Gmail label gives the clearest boundary.",
@@ -298,11 +298,11 @@ export const FAQ = {
     },
     {
       q: "Does AI decide who gets hired?",
-      a: "No. Recruiter organizes, checks answers against your requirements and prepares messages, always showing its evidence. Offers, holds and declines are decided by a person. You choose which routine messages may send by themselves.",
+      a: "No AI model decides it. Recruiter organizes, checks answers against your requirements and prepares messages, always showing its evidence. A person decides on offers, holds and declines unless you hand a step over for a role, where that’s offered: then the rules you approved apply, and anyone who doesn’t clearly meet them comes to you. You choose which routine messages may send by themselves.",
     },
     {
       q: "What does Recruiter cost, and what’s included?",
-      a: "Recruiter is $49 a month until you cancel. Companies new to Recruiter pay $39 for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
+      a: `Recruiter is ${RECRUITER_PRICE} a month until you cancel. Companies new to Recruiter pay ${RECRUITER_INTRO_PRICE} for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.`,
     },
     {
       q: "Can I upgrade later?",
@@ -316,7 +316,7 @@ export const FAQ = {
 };
 
 /** The cost answer while Recruiter Free is the offer. The paid answer stays on FAQ.items for when the switch is off. */
-export const FREE_COST_ANSWER = "You can start Recruiter free: 150 Selestial Credits a month, with no charge today. A card is required to verify your account: we place a temporary $1 hold and release it right away. Paid Recruiter is available when you need more credits. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.";
+export const FREE_COST_ANSWER = `You can start Recruiter free: 150 Selestial Credits a month, with no charge today. A card is required to verify your account: we place a temporary $1 hold and release it right away. When you need more credits, paid Recruiter is ${RECRUITER_PRICE} a month. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.`;
 
 export function faqItems(free: boolean) {
   if (!free) return FAQ.items;
@@ -377,9 +377,9 @@ export const PERMISSIONS = {
   note: "An example of the setting, not your account. Messages always follow your sending hours, and anything above your setting waits for you.",
   levels: [
     { id: "off", label: "Off", body: "Recruiter doesn’t do this. It stays a task for your team." },
-    { id: "propose", label: "Propose", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
-    { id: "execute_and_report", label: "Act & report", body: "Recruiter does it within your sending hours and tells you each time." },
-    { id: "execute", label: "Act", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
+    { id: "propose", label: "Ask me first", body: "Recruiter prepares it and waits. Nothing happens until you approve." },
+    { id: "execute_and_report", label: "Act and notify me", body: "Recruiter does it within your sending hours and tells you each time." },
+    { id: "execute", label: "Act automatically", body: "Recruiter does it within your sending hours and records it in the applicant’s history." },
   ],
   actions: [
     { id: "send_invitation", label: "Email an applicant the application link", ceiling: "execute" },

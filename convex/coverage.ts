@@ -15,7 +15,8 @@ import { companyMutation, companyQuery, managerMutation, ownerMutation } from ".
 import { COVERAGE_LIMITS, coverageAnswer, coverageWords, evaluateCoverage, radiusValidator, type Radius } from "./lib/coverage";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { geocodeUS } from "./lib/geocode";
+import { geocodeUS, locateZip } from "./lib/geocode";
+import { finishPaid } from "./lib/booking/handoff";
 import { recalc } from "./lib/booking/session";
 import { locateIfNeeded } from "./lib/locate";
 import { isManager } from "./lib/roles";
@@ -219,23 +220,57 @@ export const locateSession = internalAction({
   handler: async (ctx, args) => {
     const address = await ctx.runQuery(internal.coverage.sessionAddress, args);
     if (!address) return;
-    const result = await geocodeUS(address);
-    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode }, location: result ? { lat: result.lat, lng: result.lng } : null });
+    const [result, zip] = await Promise.all([geocodeUS(address), locateZip(address.postalCode)]);
+    await ctx.runMutation(internal.coverage.saveSessionLocation, { sessionId: args.sessionId, expected: { line1: address.line1, postalCode: address.postalCode, city: address.city, region: address.region }, ...(zip ? { zip } : {}), location: result ? { lat: result.lat, lng: result.lng } : null });
   },
 });
 
 export const saveSessionLocation = internalMutation({
-  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string() }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })) },
+  // `city` and `region` are optional only for a lookup already running when they were added.
+  args: { sessionId: v.id("bookingSessions"), expected: v.object({ line1: v.string(), postalCode: v.string(), city: v.optional(v.string()), region: v.optional(v.string()) }), location: v.union(v.null(), v.object({ lat: v.number(), lng: v.number() })), zip: v.optional(v.object({ lat: v.number(), lng: v.number() })) },
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session?.address || session.address.line1 !== args.expected.line1 || session.address.postalCode !== args.expected.postalCode) return;
+    // The address changed while it was being looked up: the answer is for another place, and its own lookup is running.
+    const { line1, postalCode, city, region } = args.expected;
+    if (!session?.address || session.address.line1 !== line1 || session.address.postalCode !== postalCode || (city !== undefined && session.address.city !== city) || (region !== undefined && session.address.region !== region)) return;
     const company = await ctx.db.get(session.companyId);
     if (!company) return;
-    // Not found: the answer stays unknown and the booking goes to the team as a request ("area_check").
-    if (!args.location) return;
+    // Not found: the ZIP code decides (lib/booking/session.ts currentArea), so the customer can still book and pay.
+    if (!args.location) {
+      if (session.areaLookup?.state !== "pending") return;
+      await ctx.db.patch(session._id, { areaLookup: { state: "not_found", at: Date.now(), ...(args.zip ? { zip: args.zip } : {}) } });
+      await finishPaid(ctx, await recalc(ctx, session._id));
+      return;
+    }
     const address = { ...session.address, lat: args.location.lat, lng: args.location.lng };
-    const answer = coverageAnswer(evaluateCoverage(coverageConfig(businessSettingsOf(company)), address));
-    await ctx.db.patch(session._id, { address, ...(answer !== null ? { inArea: answer } : {}) });
+    await ctx.db.patch(session._id, { address, areaLookup: undefined });
+    // Decides coverage from the located address, by the same rule as every other step.
+    await finishPaid(ctx, await recalc(ctx, session._id));
+  },
+});
+
+/** A ZIP code just typed on a booking form, for a company that serves a distance. Only its five digits are sent. */
+export const locateSessionZip = internalAction({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => {
+    const postalCode = await ctx.runQuery(internal.coverage.sessionZip, args);
+    const zip = postalCode ? await locateZip(postalCode) : null;
+    if (postalCode && zip) await ctx.runMutation(internal.coverage.saveSessionZip, { ...args, postalCode, zip });
+  },
+});
+
+export const sessionZip = internalQuery({
+  args: { sessionId: v.id("bookingSessions") },
+  handler: async (ctx, args) => (await ctx.db.get(args.sessionId))?.postalCode ?? null,
+});
+
+export const saveSessionZip = internalMutation({
+  args: { sessionId: v.id("bookingSessions"), postalCode: v.string(), zip: v.object({ lat: v.number(), lng: v.number() }) },
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    // Another ZIP code was typed meanwhile: its own lookup is running.
+    if (!session || session.status !== "active" || session.postalCode !== args.postalCode) return;
+    await ctx.db.patch(session._id, { zipPlace: { postalCode: args.postalCode, ...args.zip } });
     await recalc(ctx, session._id);
   },
 });

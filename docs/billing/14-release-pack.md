@@ -39,6 +39,12 @@ was decided is the ledger, `12-subscription-architecture-ledger.md`.
 | Dec 17 | Launch $129 → $149 (in place, no subscribers); Operate $299 → $349 (version 2; the one Operate subscription, granted without billing, stays on version 1) | `plans.update`, after the site deployed |
 | Dec 18 | Recruiter $39 → $49 and 650 → 500 credits; Recruiter introductory month $29 → $39; Expand $499 → $699 and 10,000 → 7,500 credits (all in place, no subscribers) | `plans.update`, after #361 merged |
 | Dec 19 | Prospector (`agent_prospector`) added to `operate`, `operate_early` and `operate_founding_partner`, as planned with Prospector's release (in place, prices unchanged; no migration drafted); the Owner's test company's Operate subscription given the same flag at $0 | `plans.update`; `billing.update` with `customize.add_items`, no billing change; Owner approved |
+| Dec 28 | Workflows (`feature_advanced_workflows`) added to `operate`, `operate_early` and `operate_founding_partner` (in place, prices and credits unchanged; no migration; customers' records identical before and after) | `catalog.update` after `catalog.preview_update`, at the Owner's request |
+| Dec 28 | Quality (`agent_quality`) added to `operate` and `operate_founding_partner` (in place, prices and credits unchanged; no migration; customers' records identical before and after) | `catalog.update` after `catalog.preview_update`, at the Owner's request |
+| Dec 30 | `operate_early_249` created: Operate's early-user price at $249 for new companies; `operate_early` stays at $199 for the three companies in trial on it | `plans.create`, at the Owner's request |
+| Dec 30 | Recruiter $49 → $69 (in place, no subscribers; 500 credits and the $39 first month unchanged) | `plans.update`, after #638 was live |
+| Dec 31 | Operate $349 → $299 → $349 the same day (in place, nobody on it at $299) | `plans.update`, after #655 was live |
+| Dec 30 | Descriptions added to the seven live Stripe products Autumn made; no price or subscription changed | Stripe product update, at the Owner's request |
 
 Nothing else in Autumn or Stripe was changed. Stripe prices for the new versions are created by Autumn at the first checkout.
 

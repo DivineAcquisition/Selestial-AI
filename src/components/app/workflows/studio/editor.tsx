@@ -510,7 +510,7 @@ function startersFor(def: Definition): string[] {
 
 function Strip({ tone, words, onClose, children }: { tone: "warning" | "quiet"; words: string; onClose?: () => void; children?: React.ReactNode }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 text-xs text-strong", tone === "warning" ? "bg-warning/10" : "bg-muted/60")}>
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 text-xs text-strong", tone === "warning" ? "bg-brand-500/[.06] dark:bg-brand-500/15" : "bg-muted/60")}>
       <p className="min-w-0 flex-1">{words}</p>
       {children}
       {onClose ? (

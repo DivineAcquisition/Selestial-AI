@@ -22,11 +22,14 @@ class BalancedSequencer extends BaseSequencer {
 export default defineConfig({
   test: {
     environment: "node",
-    exclude: ["node_modules/**", ".claude/**"],
+    exclude: ["node_modules/**", ".claude/**", "mobile/**"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "convex/**/*.test.ts", "scripts/**/*.test.mjs"],
     server: { deps: { inline: ["convex-test"] } },
-    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts"],
+    setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts", "tests/setupReplyPace.ts"],
     sequence: { sequencer: BalancedSequencer },
+    // Only to stop a test that hangs. A file's first test also loads every backend module, which takes 5 to 8 seconds on a
+    // busy machine: under Vitest's own 5 seconds, that alone stopped a release (b0a0026, 29 December 2026).
+    testTimeout: 30_000,
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

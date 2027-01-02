@@ -3,9 +3,11 @@
  *
  * Capacity is counted the way Dispatch staffs a visit (convex/lib/dispatch/eligibility.ts): a cleaner
  * counts for a time when they are ready for work, have the service's skills, work in the postal code,
- * said they can work then, are not off, and hold no offer or job within the travel buffer of it. From
+ * said they can work then, are not off, are not on something else on the Calendar or in Jobber, and hold no
+ * offer or job within the travel buffer of it. From
  * those cleaners, the crew still needed by other visits and by other customers' holds at the same time,
- * or within the travel buffer of it, is taken away. A time is offered only when the service's whole crew
+ * or within the travel buffer of it, is taken away: the holds taken here, and the ones the office and the Sales
+ * agent take for their bookings (lib/sales/capacity.ts). A time is offered only when the service's whole crew
  * is left.
  *
  * Kept apart on purpose: the customer's preferred date, a time that is available, a time this session
@@ -18,8 +20,10 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { localParts, overlaps, withinWeeklyWindows, type Span, type WeeklyWindow } from "../availability";
+import { coversParts, dayParts, localParts, overlaps, type DayPart, type Span, type WeeklyWindow } from "../availability";
+import { calendarEventsAround, cleanerEvents } from "../dispatch/facts";
 import { dispatchSettings } from "../dispatch/settings";
+import { cleanerJobberSpans, jobberVisitsAround } from "../jobber/busy";
 import { normalizePostalCode } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { addLocalDays, atLocalMinute, clock, startOfLocalDay } from "../time";
@@ -39,10 +43,12 @@ export const CALENDAR_VISIT_READ = 2000;
 export const FALLBACK_HOURS: WeeklyWindow[] = [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 18 * 60 }));
 
 export type CleanerSupply = { id: Id<"cleaners">; skills: string[]; areas: string[]; windows: WeeklyWindow[]; off: Span[]; busy: Span[] };
-export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> };
+export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> | Id<"capacityHolds"> };
 
 /** `through`, when a read was cut short: where what was read ends. Nothing reaching past it is offered. */
-export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number };
+export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number;
+  /** No ready cleaner who fits, and the Owner takes bookings anyway: every visit already made, so one more is offered only where there is none. */
+  openTeam?: Span[] };
 
 /**
  * Everything capacity needs for times between two instants, read once, with the visits and holds within the travel
@@ -50,7 +56,7 @@ export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinute
  * its cleaner just the same (platform review P2-086). Only live visits and holds are read, nearest first, up to
  * `visits` of each; when a read is cut short, `through` says where it stopped (platform review P3-066).
  */
-export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number } = {}): Promise<Supply> {
+export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number; openTeam?: boolean; need?: Need | null } = {}): Promise<Supply> {
   const tz = company.timezone;
   const bufferMinutes = dispatchSettings(company).travelBufferMinutes;
   const buffer = bufferMinutes * MINUTE;
@@ -72,15 +78,25 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   }
   const busyByCleaner = new Map<string, Span[]>();
   const demand: Demand[] = [];
-  for (const job of live) {
-    const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
-    // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
-    // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
-    if (span.endsAt + buffer <= from) continue;
-    const assignments = await ctx.db
-      .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-      .take(30);
+  const visits: Span[] = [];
+  const spanOf = (job: Doc<"jobs">): Span => ({ startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE });
+  // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
+  // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
+  const around = live.filter((job) => spanOf(job).endsAt + buffer > from);
+  // Read together, here and for the cleaners below: one after another, a large company's calendar took most of a second, and
+  // the longer choosing a time takes, the more often another customer's choice makes it start again.
+  const crews = await Promise.all(
+    around.map((job) =>
+      ctx.db
+        .query("assignments")
+        .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+        .take(30),
+    ),
+  );
+  for (const [i, job] of around.entries()) {
+    const span = spanOf(job);
+    visits.push(span);
+    const assignments = crews[i]!;
     const active = assignments.filter((a) => ACTIVE_ASSIGNMENT.includes(a.status));
     for (const a of active) busyByCleaner.set(a.cleanerId, [...(busyByCleaner.get(a.cleanerId) ?? []), span]);
     const open = Math.max(0, (job.requiredCrew ?? 1) - active.length);
@@ -97,21 +113,40 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   for (const hold of holds) {
     if (hold.status === "held" && hold.expiresAt > now) demand.push({ span: { startsAt: hold.startsAt, endsAt: hold.endsAt }, crew: hold.crew, holdId: hold._id });
   }
+  // The times the office and the Sales agent hold for bookings that still wait for a payment or a signature.
+  const office = await ctx.db
+    .query("capacityHolds")
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from - DAY).lt("startsAt", to + buffer))
+    .take(limit);
+  if (office.length === limit) through = Math.min(through, office[office.length - 1]!.startsAt);
+  for (const hold of office) if (hold.expiresAt > now) demand.push({ span: { startsAt: hold.startsAt, endsAt: hold.endsAt }, crew: hold.crew, holdId: hold._id });
+  // Training, inspections and Jobber's own visits take a cleaner's time as Dispatch counts it (platform review P2-041).
+  const events = await calendarEventsAround(ctx, { companyId: company._id, startsAt: from, endsAt: to });
+  const jobber = await jobberVisitsAround(ctx, company._id, from, to, limit);
+  if (jobber.limited) through = Math.min(through, jobber.visits.at(-1)?.startsAt ?? from);
   const cleaners: CleanerSupply[] = [];
-  for (const cleaner of ready) {
-    const windows = await ctx.db
-      .query("availabilityWindows")
-      .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
-      .take(28);
+  const today = localParts(from, tz).day;
+  const said = await Promise.all(
+    ready.map((cleaner) =>
+      Promise.all([
+        ctx.db
+          .query("availabilityWindows")
+          .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
+          .take(28),
+        ctx.db
+          .query("timeOff")
+          .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("endsAt", from))
+          .take(50),
+        ctx.db
+          .query("availabilityExceptions")
+          .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("date", today))
+          .take(60),
+      ]),
+    ),
+  );
+  for (const [i, cleaner] of ready.entries()) {
+    const [windows, timeOff, exceptions] = said[i]!;
     if (!windows.length) continue;
-    const timeOff = await ctx.db
-      .query("timeOff")
-      .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("endsAt", from))
-      .take(50);
-    const exceptions = await ctx.db
-      .query("availabilityExceptions")
-      .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).gte("date", localParts(from, tz).day))
-      .take(60);
     const off: Span[] = timeOff.filter((row) => row.startsAt < to).map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt }));
     for (const ex of exceptions) {
       if (ex.kind !== "unavailable") continue;
@@ -120,9 +155,22 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
       // On the company's clock, also on a day the clocks change (platform review P3-060).
       off.push({ startsAt: atLocalMinute(day, ex.startMinute ?? 0, tz), endsAt: ex.endMinute !== undefined ? atLocalMinute(day, ex.endMinute, tz) : addLocalDays(day, 1, tz) });
     }
+    off.push(...[...cleanerEvents(events, cleaner._id), ...cleanerJobberSpans(jobber.visits, cleaner._id)].map(({ startsAt, endsAt }) => ({ startsAt, endsAt })));
     cleaners.push({ id: cleaner._id, skills: cleaner.skills, areas: cleaner.serviceAreas.map(normalizePostalCode), windows: windows.map((w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute })), off, busy: busyByCleaner.get(cleaner._id) ?? [] });
   }
-  return { cleaners, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}) };
+  // A visit this team could never do, on any day, is the same as having nobody: offered as such, not as a full calendar.
+  const staffed = options.need && !canStaff(cleaners, options.need) ? [] : cleaners;
+  return { cleaners: staffed, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}), ...(options.openTeam && !staffed.length ? { openTeam: visits } : {}) };
+}
+
+/**
+ * Whether enough ready cleaners fit this visit at all, before looking at any day: the service's skills, the postal code,
+ * and a working window long enough. When too few do, every day would read as full for good.
+ */
+export function canStaff(cleaners: readonly Pick<CleanerSupply, "skills" | "areas" | "windows">[], need: Need): boolean {
+  const postal = normalizePostalCode(need.postalCode);
+  const minutes = need.windowMinutes + need.elapsedMinutes;
+  return cleaners.filter((c) => need.skills.every((skill) => c.skills.includes(skill)) && c.areas.includes(postal) && c.windows.some((w) => w.endMinute - w.startMinute >= minutes)).length >= need.crew;
 }
 
 /** The local midnight a YYYY-MM-DD names, on the company's clock. */
@@ -143,32 +191,67 @@ export function occupied(startsAt: number, need: Pick<Need, "elapsedMinutes" | "
   return { startsAt, endsAt: startsAt + (need.windowMinutes + need.elapsedMinutes) * MINUTE };
 }
 
-/** How many cleaners are left for this span once other visits and holds take theirs. `except` leaves this session's own hold out. */
-export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"bookingHolds">): number {
+/** How many cleaners are left for this span once other visits and holds take theirs. `except` leaves this session's own holds out. */
+export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"bookingHolds"> | readonly Id<"bookingHolds">[]): number {
+  const own = new Set<string>(except === undefined ? [] : typeof except === "string" ? [except] : except);
   const buffer = supply.bufferMinutes * MINUTE;
   const padded = { startsAt: span.startsAt - buffer, endsAt: span.endsAt + buffer };
   // Past where a read was cut short, what is booked is unknown: a full day was shown as open there (platform review P3-066).
   if (supply.through !== undefined && padded.endsAt > supply.through) return 0;
+  if (supply.openTeam) {
+    const taken = [...supply.openTeam, ...supply.demand.filter((d) => d.holdId !== undefined && !own.has(d.holdId)).map((d) => d.span)];
+    return taken.some((other) => overlaps(other, padded)) ? 0 : need.crew;
+  }
   const postal = normalizePostalCode(need.postalCode);
   let free = 0;
+  // The same for everybody, and slow to work out: once, when the first cleaner who fits is compared with it.
+  let parts: DayPart[] | null | undefined;
   for (const c of supply.cleaners) {
     if (need.skills.some((skill) => !c.skills.includes(skill))) continue;
     if (!c.areas.includes(postal)) continue;
-    if (!withinWeeklyWindows(c.windows, span, supply.timezone)) continue;
+    if (parts === undefined) parts = dayParts(span, supply.timezone);
+    if (!coversParts(c.windows, parts)) continue;
     if (c.off.some((off) => overlaps(off, span))) continue;
     if (c.busy.some((busy) => overlaps(busy, padded))) continue;
     free += 1;
   }
-  // A visit has no hold id; only this session's own hold is left out (comparing undefined to undefined would drop every visit).
+  // A visit has no hold id; only this session's own holds are left out.
   // A visit no one has accepted yet, or another customer's hold, needs a cleaner with the same travel buffer as an
   // accepted visit: one ending or starting within it takes a cleaner from this time too (platform review P2-085).
-  const taken = supply.demand.filter((d) => (d.holdId === undefined || d.holdId !== except) && overlaps(d.span, padded)).reduce((sum, d) => sum + d.crew, 0);
+  const taken = supply.demand.filter((d) => (d.holdId === undefined || !own.has(d.holdId)) && overlaps(d.span, padded)).reduce((sum, d) => sum + d.crew, 0);
   return free - taken;
 }
 
-/** True when anyone at all could be offered work: a ready cleaner who has said when they work. */
+/** True when times can be held: ready cleaners who fit the visit have said when they work, or the Owner takes bookings without them. */
 export function hasSupply(supply: Supply): boolean {
-  return supply.cleaners.length > 0;
+  return supply.cleaners.length > 0 || supply.openTeam !== undefined;
+}
+
+/**
+ * What hasSupply answers for this visit, from the team alone. No visit or hold is read, so another customer's choice that day
+ * doesn't make the one who asks start again.
+ */
+export async function hasTeam(ctx: QueryCtx, companyId: Id<"companies">, need: Need, openTeam: boolean): Promise<boolean> {
+  return openTeam || canStaff(await readyTeam(ctx, companyId), need);
+}
+
+/** Ready cleaners who have said when they work, with what decides whether they fit a visit at all (canStaff). No calendar is read. */
+export async function readyTeam(ctx: QueryCtx, companyId: Id<"companies">): Promise<Pick<CleanerSupply, "skills" | "areas" | "windows">[]> {
+  const ready = await ctx.db
+    .query("cleaners")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "ready"))
+    .take(300);
+  const team = await Promise.all(
+    ready.map(async (cleaner) => ({
+      skills: cleaner.skills,
+      areas: cleaner.serviceAreas.map(normalizePostalCode),
+      windows: await ctx.db
+        .query("availabilityWindows")
+        .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id))
+        .take(50),
+    })),
+  );
+  return team.filter((cleaner) => cleaner.windows.length > 0);
 }
 
 export type Slot = { startsAt: number; label: string; windowLabel: string; period: "morning" | "afternoon" | "evening"; available: boolean };
@@ -212,34 +295,64 @@ export function slotOf(startsAt: number, windowMinutes: number, timezone: string
   return { startsAt, label: clock(startsAt, timezone), windowLabel, period, available };
 }
 
-/** Holds a time for a session, after checking it again inside this transaction. Releases the session's earlier hold. */
-export async function acquireHold(
-  ctx: MutationCtx,
-  input: { company: Doc<"companies">; sessionId: Id<"bookingSessions">; startsAt: number; need: Need; holdMinutes: number; hours: WeeklyWindow[] },
-): Promise<{ ok: true; holdId: Id<"bookingHolds"> } | { ok: false; why: string }> {
-  const span = occupied(input.startsAt, input.need);
-  const existing = await ctx.db
-    .query("bookingHolds")
-    .withIndex("by_company_session", (q) => q.eq("companyId", input.company._id).eq("sessionId", input.sessionId))
-    .take(20);
-  const mine = existing.filter((h) => h.status === "held");
-  const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE);
-  const ownLive = mine.find((h) => h.expiresAt > Date.now());
-  if (spareCrew(supply, span, input.need, ownLive?._id) < input.need.crew) return { ok: false, why: "That time was just taken. Please choose another." };
-  const now = Date.now();
-  for (const hold of mine) await ctx.db.patch(hold._id, { status: "released", updatedAt: now });
-  const holdId = await ctx.db.insert("bookingHolds", { companyId: input.company._id, sessionId: input.sessionId, startsAt: span.startsAt, endsAt: span.endsAt, crew: input.need.crew, status: "held", expiresAt: now + input.holdMinutes * MINUTE, createdAt: now, updatedAt: now });
-  return { ok: true, holdId };
-}
+/** One of the times a session wants kept. `visit` is 2 for the second of two visits sold together. */
+export type Want = { visit?: 1 | 2; startsAt: number; need: Need; serviceKey?: string };
 
-/** Lets go of whatever the session holds. */
-export async function releaseHolds(ctx: MutationCtx, companyId: Id<"companies">, sessionId: Id<"bookingSessions">): Promise<void> {
-  const holds = await ctx.db
+const partOf = (hold: Pick<Doc<"bookingHolds">, "visit">) => hold.visit ?? 1;
+
+async function sessionHolds(ctx: QueryCtx, companyId: Id<"companies">, sessionId: Id<"bookingSessions">): Promise<Doc<"bookingHolds">[]> {
+  // Newest first: a customer who changed their mind many times leaves released rows behind.
+  const rows = await ctx.db
     .query("bookingHolds")
     .withIndex("by_company_session", (q) => q.eq("companyId", companyId).eq("sessionId", sessionId))
-    .take(20);
+    .order("desc")
+    .take(40);
+  return rows.filter((hold) => hold.status === "held");
+}
+
+/**
+ * Holds every time asked for, or none of them, after checking each again inside this transaction. A hold the session had
+ * for the same visit is let go only once all of them are free. Every time a session holds ends at the same moment, so one
+ * of two visits is never still kept after the other has gone.
+ */
+export async function acquireHolds(
+  ctx: MutationCtx,
+  input: { company: Doc<"companies">; sessionId: Id<"bookingSessions">; wants: Want[]; holdMinutes: number; openTeam?: boolean },
+): Promise<{ ok: true; holds: Id<"bookingHolds">[] } | { ok: false; why: string; visit: 1 | 2 }> {
   const now = Date.now();
-  for (const hold of holds) if (hold.status === "held") await ctx.db.patch(hold._id, { status: "released", updatedAt: now });
+  const held = await sessionHolds(ctx, input.company._id, input.sessionId);
+  const replaced = held.filter((hold) => input.wants.some((want) => (want.visit ?? 1) === partOf(hold)));
+  const spans = input.wants.map((want) => occupied(want.startsAt, want.need));
+  for (const [i, want] of input.wants.entries()) {
+    const span = spans[i]!;
+    const supply = await loadSupply(ctx, input.company, span.startsAt - MINUTE, span.endsAt + MINUTE, { openTeam: input.openTeam, need: want.need });
+    // The other time in this same request needs its own crew, though it has no hold yet.
+    supply.demand.push(...input.wants.flatMap((other, k) => (k === i ? [] : [{ span: spans[k]!, crew: other.need.crew, holdId: `want-${k}` as Id<"bookingHolds"> }])));
+    if (spareCrew(supply, span, want.need, replaced.map((hold) => hold._id)) < want.need.crew) return { ok: false, visit: want.visit ?? 1, why: "That time was just taken. Please choose another." };
+  }
+  const expiresAt = now + input.holdMinutes * MINUTE;
+  for (const hold of held) await ctx.db.patch(hold._id, replaced.includes(hold) ? { status: "released", updatedAt: now } : hold.expiresAt > now ? { expiresAt, updatedAt: now } : { status: "expired", updatedAt: now });
+  const holds: Id<"bookingHolds">[] = [];
+  for (const [i, want] of input.wants.entries()) {
+    holds.push(
+      await ctx.db.insert("bookingHolds", { companyId: input.company._id, sessionId: input.sessionId, startsAt: spans[i]!.startsAt, endsAt: spans[i]!.endsAt, crew: want.need.crew, ...(want.serviceKey ? { serviceKey: want.serviceKey } : {}), ...(want.visit === 2 ? { visit: 2 } : {}), status: "held", expiresAt, createdAt: now, updatedAt: now }),
+    );
+  }
+  return { ok: true, holds };
+}
+
+/** Lets go of whatever the session holds, or of one of its two visits' times. */
+export async function releaseHolds(ctx: MutationCtx, companyId: Id<"companies">, sessionId: Id<"bookingSessions">, visit?: 1 | 2): Promise<void> {
+  const now = Date.now();
+  for (const hold of await sessionHolds(ctx, companyId, sessionId)) if (visit === undefined || partOf(hold) === visit) await ctx.db.patch(hold._id, { status: "released", updatedAt: now });
+}
+
+/** Keeps every time the session holds at least until then, all to the same moment. `within`: never more than this long after the last was taken. */
+export async function extendHolds(ctx: MutationCtx, companyId: Id<"companies">, sessionId: Id<"bookingSessions">, until: number, within = Number.POSITIVE_INFINITY): Promise<void> {
+  const now = Date.now();
+  const live = (await sessionHolds(ctx, companyId, sessionId)).filter((hold) => hold.expiresAt > now);
+  const ceiling = Math.max(0, ...live.map((hold) => hold.createdAt)) + within;
+  for (const hold of live) await ctx.db.patch(hold._id, { expiresAt: Math.max(hold.expiresAt, Math.min(ceiling, until)), updatedAt: now });
 }
 
 /** True while the hold still reserves its time. */

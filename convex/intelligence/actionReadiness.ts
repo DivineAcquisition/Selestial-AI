@@ -33,7 +33,7 @@ export type ActionReadiness = {
 /** Doing what a person asks in chat, and changing settings when asked: always there, so never listed as an ability. */
 const BY_REQUEST = /\.(app_action|configure)$/;
 /** Pages a Manager may use to finish a step; every other fix (connecting, texting, billing, identity) is the Owner's. */
-const MANAGER_PAGES = ["/app/services", "/app/pricing", "/app/settings/services"];
+const MANAGER_PAGES = ["/app/services", "/app/settings/services"];
 
 /** The gates kept in a lane's own records, on top of what `effective` reads. */
 async function laneGate(ctx: QueryCtx, company: Doc<"companies">, action: string, now: number): Promise<{ stop?: { words: string; next: ActionReadiness["next"] }; partly?: string }> {

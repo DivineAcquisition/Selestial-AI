@@ -46,10 +46,11 @@ import { Checkbox } from "@/components/ui/selection";
 import type { PickedAddress } from "@/lib/app/address";
 import { firstRows, overnight, windowsOf } from "@/lib/app/week-hours";
 import { cn } from "@/lib/utils";
+import { phoneWords } from "@/lib/app/client-words";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Problem, problemWords } from "./shell";
+import { Problem, problemWords, sendFile } from "./shell";
 import { fmt } from "./time";
 import { TrainingHub } from "./training-hub";
 
@@ -244,7 +245,7 @@ export function GuidedOnboarding({ view, token, onOpenPortal }: { view: GuidedVi
               <h1 id="welcome" className="text-2xl font-semibold tracking-tight">
                 Welcome, {view.firstName}
               </h1>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{view.company.welcome ?? `A few short steps to get you ready to work with ${view.company.name}. Each one saves as you go.`}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{view.company.welcome ?? `A few short steps to get you ready to work with ${view.company.name.replace(/\.$/, "")}. Each one saves as you go.`}</p>
             </div>
           </div>
           <div>
@@ -304,7 +305,7 @@ export function GuidedOnboarding({ view, token, onOpenPortal }: { view: GuidedVi
           <div className="mt-2 flex flex-col gap-1.5 text-muted-foreground">
             {support.phone ? (
               <a href={`tel:${support.phone}`} className="inline-flex items-center gap-2 font-medium text-foreground underline-offset-4 hover:underline">
-                <Phone aria-hidden className="size-4" /> {support.phone}
+                <Phone aria-hidden className="size-4" /> {phoneWords(support.phone)}
               </a>
             ) : null}
             {support.email ? (
@@ -439,7 +440,7 @@ function AgreementStep({ step, view, token }: { step: Step; view: GuidedView; to
     return (
       <>
         {facts}
-        <Aside icon={Clock}>{a.hosted ? "This agreement can no longer be signed here. Ask the office for a new one." : "This agreement is signed through the signing service's email. Look for it in your inbox."}</Aside>
+        <Aside icon={Clock}>{token === null ? "Their agreement shows here, to read and sign." : a.hosted ? "This agreement can no longer be signed here. Ask the office for a new one." : "This agreement is signed through the signing service's email. Look for it in your inbox."}</Aside>
       </>
     );
   }
@@ -452,6 +453,7 @@ function AgreementStep({ step, view, token }: { step: Step; view: GuidedView; to
       <p className="text-xs text-muted-foreground">
         Version {a.version}
         {a.expiresAt ? ` · sign by ${fmt(a.expiresAt, view.timezone, { month: "short", day: "numeric" })}` : ""}. Opening or scrolling this is not signing it.
+        {a.signedAhead ? ` ${view.company.name}'s Owner has approved these words and signed ahead. Their signature is added after yours.` : ""}
       </p>
       <Field label="Type your full legal name to sign" hint="Your typed name is your electronic signature.">
         {(id) => <input id={id} value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" className={cn(inputClass, "font-medium")} data-testid="sign-name" />}
@@ -483,6 +485,7 @@ function SignedCopy({ token }: { token: string }) {
           <p key={`${row.role}-${row.name}`} className="text-muted-foreground">
             {row.name} ({row.role}): {row.typedName ? `signed as "${row.typedName}"` : "not signed yet"}
             {row.at ? `, ${new Date(row.at).toLocaleString()}` : ""}
+            {row.ahead ? `. They approved these words and typed their name on ${new Date(row.ahead).toLocaleDateString()}; it was added after you signed` : ""}
           </p>
         ))}
         <p className="mt-2 text-xs text-muted-foreground">Version {copy.version} · fingerprint {copy.hash.slice(0, 12)}</p>
@@ -985,7 +988,7 @@ function DocumentStep({ step, view, token }: { step: Step; view: GuidedView; tok
       </label>
       <Problem message={problem} />
       {saved ? <Saved>{saved}</Saved> : null}
-      <Button busy={busy === "upload"} disabled={files.length === 0} onClick={() => void act("upload", async () => { const storageIds: Id<"_storage">[] = []; for (const file of files) { const response = await fetch(await uploadUrl({ token: token! }), { method: "POST", headers: { "Content-Type": file.type }, body: file }); storageIds.push(((await response.json()) as { storageId: Id<"_storage"> }).storageId); } await submit({ token: token!, key: step.id, storageIds }); setSaved("Sent. The office will check it."); })}>
+      <Button busy={busy === "upload"} disabled={files.length === 0} onClick={() => void act("upload", async () => { const storageIds: Id<"_storage">[] = []; for (const file of files) storageIds.push(await sendFile(await uploadUrl({ token: token! }), file)); await submit({ token: token!, key: step.id, storageIds }); setSaved("Sent. The office will check it."); })}>
         Send {doc?.label.toLowerCase() ?? "document"}
       </Button>
     </>

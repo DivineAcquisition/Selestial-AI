@@ -1,5 +1,7 @@
 # Release checks, deployment and rollback
 
+What to go through before merging is in [RELEASE_CHECKLIST.md](../../RELEASE_CHECKLIST.md). This page says what each check proves.
+
 ## What runs on every pull request
 
 `.github/workflows/ci.yml`:
@@ -10,14 +12,16 @@ Every job runs in parallel (timings and caches: `docs/foundation/10-delivery-pip
 |---|---|
 | Change scope | Classifies the change (`scripts/change-scope.mjs`): docs, frontend, backend or critical. Unknown is critical. |
 | Lint | `npx eslint --max-warnings 50` |
-| Type-check the app | `npm run typecheck` |
-| Type-check the Convex backend | `npx tsc --noEmit -p convex` (with saved incremental state) |
-| Tests (1/4) … Tests (4/4) | `npx vitest run --shard=N/4` with its JSON report; shards balanced by recorded file times (`scripts/test-shards.mjs`) |
-| Every test file ran | `scripts/test-evidence.mjs` on all four shards' reports together: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
+| Type-check the app | `next typegen`, then TypeScript 7 (`tools/typescript`). `npm run typecheck` is the same check with the site's own TypeScript 5, slower |
+| Type-check the Convex backend | TypeScript 7, `tsc --noEmit -p convex` |
+| Tests (1/8) … Tests (8/8) | `npx vitest run --shard=N/8` with its JSON report; shards balanced by recorded file times (`scripts/test-shards.mjs`) |
+| Every test file ran | `scripts/test-evidence.mjs` on all eight shards' reports together: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys (its type check is the job above) · starts the built site and runs `tests/e2e/smoke.mjs`, which fails if fewer than its 55 checks ran or it found no script to scan for secrets |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`). Fails if fewer checks ran than the file defines; the fixture probe is refused in CI |
+| Browser journeys (owner, 1/4) … (booking, 2/2) | The owner’s journeys and a customer’s booking in a real browser, over the app’s own server functions with stand-in providers (below, "Browser journeys") |
 | Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |
-| Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job, this commit deployed to it, `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, then `journey-evidence.mjs verify` (both reports exist, name this commit, are fresh, finished, and every check the scripts define passed) |
+| Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job (`ghcr.io/convex/convex-backend`, pinned to a commit SHA), this commit deployed to it without regenerating API types (the backend type check is the job above), `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, `customer-links.mjs` in a real browser (below), then `journey-evidence.mjs verify` (every report exists, name this commit, are fresh, finished, and every check the scripts define passed) |
+| A new owner's first day (real app, sign-up and backend) | The whole trial, from the marketing site to an invoice sent (below). Starts and fails closed as the backend journeys do, on the same key |
 | Release readiness | The one aggregate check, and the only one the release gate requires. Runs last, whatever the others did (`scripts/release-readiness.mjs`). Writes a table to the run's summary: each job passed, failed, did not run, was not needed for this change, or is missing configuration, plus what no machine can check (pending manual verification). Fails on a required job that failed, was cancelled, was skipped, or skipped its checks without a planned reason; on journeys that ran and failed; and on journeys missing their key once `REQUIRE_BACKEND_JOURNEYS` is `true`. On pull requests it is named **Pull request readiness** |
 
 On pull requests each job first asks `scripts/change-scope.mjs` whether the change can affect it: a docs-only
@@ -73,18 +77,64 @@ on a backend that is not production by name, so it sends to nobody:
 - staff factor evidence is accepted only from a verified token of the same session;
 - unsigned webhooks get a 4xx.
 
+`tests/backend/customer-links.mjs` then opens a quote, pay, sign and portal link in a real browser on the built site and breaks
+each one inside Convex. The customer sees what happened and can Retry, one report is sent, and it holds no name, contact detail,
+typed words or part of the link. Stripe's script is blocked, not answered, so no card is ever entered.
+
 Last local run: 13 of 13 passed on December 6, 2026, against a self-hosted backend on the session machine.
 
 Provider behaviour (duplicates, out-of-order events, 429s, timeouts) is covered with simulated providers in
 the convex-test suite. That is not a provider sandbox: sandbox acceptance runs are listed under "Before the
 first pilot company".
 
+## Browser journeys
+
+Three browser suites cover what matters most to a new customer. CI runs the first two on every pull request and on `main`, in
+shards, and a failure stops the merge and the release. They use the app's own server functions with stand-ins for Stripe, Square,
+Autumn, texts and email. On a failure the job keeps its screenshots for 14 days.
+
+| Suite | Command | What it covers |
+|---|---|---|
+| Owner journeys | `npm run test:journeys` | First trial, setup, purchase, going live, two tabs, lost answers, phone sizes |
+| Customer booking | `npm run test:booking` | Booking and paying on the real website, plans, pairs, a finished visit |
+| Booking under stress | `npm run test:stress` | Crowds, random walks, bad connections. `STRESS=2` doubles it; `STRESS_SEED=…` repeats one walk |
+
+`npm run test:critical` runs the first two after the one-company journey on the server (`convex/reliabilityBusinessJourney.test.ts`),
+with none of the shell's own keys. The third, and ten thousand applicants at one company, are only on Actions › **Browser
+journeys** › Run workflow. That one is not a required check, so a green Release readiness says nothing about it.
+
+A journey that fails without a cause in the change is **quarantined, never deleted**: skip it with `it.skip`, and put the link of
+its GitHub issue in a comment on the line above. Until the issue is closed, what it covered is not covered.
+
+## A new owner's first day
+
+`tests/trial-owner/` is the whole trial, one step after another, from the marketing site to an invoice sent: sign up, finish setup,
+start the trial, create a service, take a booking, see it on the Calendar on a computer and a phone, post a job, receive an applicant,
+book the interview, send the offer, connect Stripe, send the invoice. The steps are written once (`steps.mjs`) and run twice on every
+pull request and on `main`:
+
+| Where | Real | Stood in for |
+|---|---|---|
+| Browser journeys (`tests/journey/trial-owner.journey.ts`) | The screens and the server functions | Sign-in, Next.js's own server, Convex's runtime, every provider |
+| **A new owner's first day** (`stack.mjs`, `day.ts`) | This commit's built app under `next start`, sign-up on the development instance, this commit's functions and scheduler on a throwaway Convex backend | Billing and Stripe (answered inside the job under their own names); email and texts are the product's own mock |
+
+A step that breaks, a page that throws, or an answer of 400 or more from the app fails the second one, and with it the pull request and
+the release. Its screenshots, the app's log and the backend's are kept for 14 days as the `first-day` artifact. It uses the same
+`CLERK_SECRET_KEY` and the same rules as the backend journeys. **Not covered:** Stripe's own pages and answers. That takes a Stripe test
+key; until then see "Before the first pilot company".
+
+On a machine with Docker and the development key: `CLERK_SECRET_KEY=sk_test_… node tests/trial-owner/stack.mjs`, about four minutes.
+
+## Sign-in settings: development against live
+
+CI signs up in Clerk's development instance, customers in the live one, and each is set by hand. `node scripts/sign-in-parity.mjs`
+compares what the two ask of a new person, from the settings page each publishes (no key), and fails when they differ. The first-day job
+runs it before anything else, so after changing one instance in the Clerk dashboard, change the other the same way.
+
 ## Not in CI yet
 
 - The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`).
-  They need the running app as well as the backend. They can reuse the journeys job's backend once its
-  secret exists.
-- The journeys job uses the `latest` backend image. Pin it to a digest once it has run green.
+  They need the running app as well as the backend, which `tests/trial-owner/stack.mjs` now starts.
 
 ## Branch protection (needs a repository administrator)
 
@@ -116,13 +166,18 @@ or published):
 - **Missing checks** are named: if CI finished on the commit without the required check, or no CI run started
   within 10 minutes, the build stops and says which check is missing. Only runs for the branch being built
   count here, so a pull request's finished run on the same commit cannot make main's check look missing.
-- **Superseded commits** stop: every 30 seconds, and once more just before passing, it checks that the commit is
-  still the head of its branch. An older build never overwrites a newer release. Set
+- **A newer merge does not stop a release** whose own checks passed. Just before passing, if the branch has moved on, it
+  releases the commit unless something newer is live, or a newer merge has passed its checks too (that build contains this
+  commit). An older build never overwrites a newer release. It stops as superseded when the commit has left the branch,
+  or when nothing can say what is live. What is live comes from `VERCEL_GIT_PREVIOUS_SHA` and GitHub's deployments. Set
   `RELEASE_GATE_ALLOW_SUPERSEDED` to the exact SHA to release an older commit on purpose.
+- **CI on `main` runs one commit at a time**, and the newest merge goes next. A merge in between shows its checks as
+  cancelled; its code is checked and released with the newer one.
 - **GitHub problems are told apart:** a rejected token (401/403) stops at once (`credentials`); a rate limit waits
   for the reset if it comes before the deadline, else stops (`rate_limited`); an outage (5xx, timeouts) is
   logged as "state unknown" and retried with backoff up to a minute, never mistaken for "still pending".
-- Polls every 5 seconds with a token (20 without), using conditional requests, which do not count against the
+- Polls every 5 seconds with a token. Without one it asks at 0, 4 and 8 minutes and then once a minute: at most 15 requests
+  a release, of the 60 an hour GitHub allows, where it used up to 34 (`ANONYMOUS` in the script). It uses conditional requests, which do not count against the
   rate limit when nothing changed; it slows down when the remaining limit runs low.
 - A timeout (30 minutes by default, at most 40) stops the build. Whatever stops it, nothing is pushed or
   published, and the previous site and backend stay live. The log says how long it waited, how many polls and
@@ -137,7 +192,7 @@ Settings, all on Vercel's **Production** environment only:
 
 | Setting | Purpose |
 |---|---|
-| `RELEASE_GATE_GITHUB_TOKEN` | Needed for 5-second polling. A fine-grained token on this repository only, read-only **Checks**, **Contents** and **Metadata**. Without it the gate polls every 20 seconds, anonymously: 60 requests an hour per address, shared with other builds on the same machine. The first gate line in the build log says whether it is set; its value never appears. |
+| `RELEASE_GATE_GITHUB_TOKEN` | Needed for 5-second polling. A fine-grained token on this repository only, read-only **Checks**, **Contents** and **Metadata**. Without it, or while its hourly allowance is spent, the gate polls once a minute after a quiet start, anonymously: 60 requests an hour per address, shared with other builds on the same machine. The first gate line in the build log says whether it is set; its value never appears. |
 | `RELEASE_GATE_TIMEOUT_MINUTES` | Optional, default 30, capped at 40 to stay inside Vercel's build limit. |
 | `RELEASE_GATE_CHECKS` | Optional list of required check names (default: **Release readiness**). If it is set to the old names (**Lint, types, tests** …), remove it: those checks no longer exist and the gate would stop every build as missing. |
 | `RELEASE_GATE_ALLOW_SUPERSEDED` | Optional: the exact SHA of an older commit to release even though its branch has moved on (a deliberate redeploy). Matches nothing else. |

@@ -165,7 +165,7 @@ describe("Care: rescheduling", () => {
     await s.text("Can you move Wednesday's cleaning to Thursday?");
     let [request] = await s.requests();
     expect(request.pending?.kind).toBe("choose_time");
-    expect(s.replies().at(-1)).toMatch(/I can move your Wed, Mar 3 at 10:00 AM visit to 1\) Thu, Mar 4 at 10:00 AM/);
+    expect(s.replies().slice(-2).join(" ")).toMatch(/No problem! For your Wed, Mar 3 at 10:00 AM visit I've got Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at [\d:]+ [AP]M open\. Either work, or is another day better\?$/);
     await s.text("1");
     // Moving a visit starts at Ask me first: the time shown is not a reservation, and nothing moved yet.
     expect((await s.pending()).map((a) => a.action)).toEqual(["care.reschedule_visit"]);
@@ -180,9 +180,61 @@ describe("Care: rescheduling", () => {
     await s.sweep();
     [request] = await s.requests();
     expect(request.pending?.kind).toBe("choose_time");
-    expect(s.replies().at(-1)).toContain("Thu, Mar 4 at 10:00 AM isn't available. These times are open:");
+    expect(s.replies().at(-1)).toContain("Thu, Mar 4 at 10:00 AM isn't available. I've got ");
     expect(request.pending!.options.length).toBeGreaterThan(0);
     expect(request.pending!.options.every((o) => !o.label.startsWith("Thu"))).toBe(true);
+  });
+
+  // Care names the times and never asks for a number, so an answer is read the way a person would mean it.
+  it.each([
+    { reply: "1", hour: 10 },
+    { reply: "10 works", hour: 10 },
+    { reply: "9", hour: 9 },
+    { reply: "1 pm works", hour: 13 },
+    { reply: "2:00 is good", hour: 14 },
+    { reply: "2 pm please", hour: 14 },
+    { reply: "11am", hour: 11 },
+    { reply: "The later one", hour: 10 },
+    { reply: "the second one works", hour: 9 },
+    { reply: "Either works", hour: 10 },
+    { reply: "Sounds good!", hour: 10 },
+  ])("offered Thursday at 10 or 9, moves the visit to $hour:00 for $reply", async ({ reply, hour }) => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("Can you move Wednesday's cleaning to Thursday?");
+    expect(s.replies().slice(-2).join(" ")).toContain("Thu, Mar 4 at 10:00 AM or Thu, Mar 4 at 9:00 AM open");
+    await s.text(reply);
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + DAY + (hour - 10) * HOUR);
+    expect((await s.requests())[0].status).toBe("resolved");
+  });
+
+  it.each(["No", "Neither works", "Thursday doesn't work"])("asks what would work instead, and moves nothing, for \"%s\"", async (reply) => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("Can you move Wednesday's cleaning to Thursday?");
+    await s.text(reply);
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
+    expect(s.replies().at(-1)).toBe("No problem. What day and time would work better?");
+    await s.text("Friday at 2");
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10 + 2 * DAY + 4 * HOUR);
+  });
+
+  it("says when the time they named isn't open, and offers other days when they only asked to move the visit", async () => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    await s.allow("care.reschedule_visit", "execute_and_report");
+    await s.text("I need to move Wednesday's cleaning");
+    const days = (await s.requests())[0].pending!.options.map((o) => o.label.slice(0, 3));
+    expect(new Set(days).size).toBe(2);
+    await s.text("8 pm Thursday");
+    expect(s.replies().slice(-2).join(" ")).toMatch(/^Thu, Mar 4 at 8:00 PM isn't open, sorry\. /);
+    await s.text("Thanks!");
+    expect((await s.job(jobId)).startsAt).toBe(WEDNESDAY_10);
   });
 
   it("moves the visit once approved, keeping its price, and tells the client", async () => {
@@ -195,7 +247,7 @@ describe("Care: rescheduling", () => {
     const after = await s.job(jobId);
     expect(after.startsAt).toBe(WEDNESDAY_10 + DAY + HOUR);
     expect(after.priceCents).toBe(before.priceCents);
-    expect(s.replies().at(-1)).toContain("Done: your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
+    expect(s.replies().slice(-2).join(" ")).toContain("Done, your visit is moved to Thu, Mar 4 at 11:00 AM. Same service and price.");
     expect((await s.requests())[0].status).toBe("resolved");
   });
 
@@ -312,6 +364,73 @@ describe("Care: skips and cancellations", () => {
   });
 });
 
+describe("Care: a change is made only when it is asked for", () => {
+  const booked = async (texts: string[], level: "execute_and_report" | "propose" = "execute_and_report") => {
+    const s = await careSetup();
+    await s.policy(24);
+    const jobId = await s.visit(WEDNESDAY_10);
+    for (const action of ["care.skip_visit", "care.reschedule_visit"]) await s.allow(action, level);
+    for (const text of texts) await s.text(text);
+    return { s, job: await s.job(jobId), requests: await s.requests() };
+  };
+
+  it.each([
+    "Please don't cancel my cleaning",
+    "I never said to cancel Wednesday",
+    "Did you cancel Wednesday's cleaning?",
+    "Is Wednesday cancelled?",
+    "I want to know if Wednesday is cancelled",
+    "Please don't skip us this week",
+    "Thanks for not cancelling on us!",
+  ])("answers what is booked, and cancels nothing, for \"%s\"", async (text) => {
+    const { s, job } = await booked([text]);
+    expect(job.status).toBe("scheduled");
+    expect(s.replies().join(" ")).toContain("Your visit is booked for Wed, Mar 3 at 10:00 AM.");
+  });
+
+  it.each(["What is your cancellation policy?", "Do you have a cancellation fee?", "Is there a fee if I cancel Wednesday?", "How do I cancel?", "Why was my cleaning cancelled?", "Can you cancel the oven add-on?"])("passes \"%s\" to a person and cancels nothing", async (text) => {
+    const { s, job, requests } = await booked([text]);
+    expect(job.status).toBe("scheduled");
+    expect(requests).toMatchObject([{ category: "general", status: "waiting_owner" }]);
+    expect(await s.pending()).toEqual([]);
+    // Called the client's own words wherever it is listed, Approvals included: Care sent nothing.
+    expect((await s.as.query(api.overview.decisions, { companyId: s.companyId, asOf: Date.now() })).map((row) => row.title)).toContain(`The client wrote: "${text}"`);
+  });
+
+  it.each(["Please cancel Wednesday", "I need to cancel", "I can't make Wednesday, please cancel", "I'd like Wednesday cancelled please", "Is it possible to cancel Wednesday?", "If you could cancel Wednesday that would be great", "Skip this week please"])("still cancels the visit for \"%s\"", async (text) => {
+    expect((await booked([text])).job.status).toBe("cancelled");
+  });
+
+  it("moves a visit instead of losing it when they cancel one day and rebook another", async () => {
+    const { s, job } = await booked(["Can I cancel Wednesday and rebook Friday at 2pm?"]);
+    expect(job).toMatchObject({ status: "scheduled", startsAt: WEDNESDAY_10 + 2 * DAY + 4 * HOUR });
+    expect(s.replies().join(" ")).toContain("moved to Fri, Mar 5 at 2:00 PM");
+  });
+
+  it.each([
+    ["Cancel Wednesday please", "Actually don't cancel it"],
+    ["Cancel Wednesday please", "Never mind"],
+    ["Can we move Wednesday to Thursday?", "Never mind, keep it as is"],
+    ["Can we move Wednesday to Thursday?", "Actually don't move it"],
+  ])("withdraws \"%s\" after \"%s\", so nobody can approve it", async (first, then) => {
+    const { s, job, requests } = await booked([first, then], "propose");
+    expect(job).toMatchObject({ status: "scheduled", startsAt: WEDNESDAY_10 });
+    expect(await s.pending()).toEqual([]);
+    expect(requests).toMatchObject([{ status: "resolved" }]);
+    expect(s.replies().at(-1)).toContain("nothing changes. Your visit on Wed, Mar 3 at 10:00 AM is still booked.");
+  });
+
+  it("never ends or pauses a plan they didn't ask to end or pause", async () => {
+    for (const texts of [["Please don't cancel my service"], ["What happens if I pause my service?"], ["I'm not ending my service"], ["We're on vacation next week"], ["I need to cancel", "Not the whole plan, just Tuesday"], ["I need to cancel", "2 weeks off"]]) {
+      const s = await careSetup();
+      await s.policy(24);
+      await s.weeklyPlan([TUESDAY_10, TUESDAY_10 + WEEK]);
+      for (const text of texts) await s.text(text);
+      expect((await s.pending()).filter((row) => row.action === "care.change_plan"), texts.join(" / ")).toEqual([]);
+    }
+  });
+});
+
 describe("Care: complaints", () => {
   it("acknowledges without findings, opens one linked recovery case, and keeps one case when the client writes again", async () => {
     const s = await careSetup();
@@ -320,7 +439,7 @@ describe("Care: complaints", () => {
     let [request] = await s.requests();
     expect(request).toMatchObject({ category: "complaint", status: "waiting_team", jobId });
     expect(request.retentionCaseId).toBeTruthy();
-    const ack = s.replies().at(-1)!;
+    const ack = s.replies().slice(-2).join(" ");
     expect(ack).toMatch(/I'm sorry it wasn't right after your visit on .*I've passed it to our team to review, and I'll update you by/);
     expect(ack).not.toMatch(/refund|re-?clean|our fault|we will (?:come|send)/i);
     await s.text("Really disappointed, the bathroom is still dirty");
@@ -561,6 +680,7 @@ describe("Care: when the message doesn't go", () => {
   it("keeps a change that was made, retries only the message, and never makes the change twice", async () => {
     const s = await careSetup();
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100001" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     const jobId = await s.visit(TUESDAY_10);
     await s.allow("care.update_preferences", "execute");
     await s.text("Please don't clean the guest bedroom this Tuesday only", "+15550100001");
@@ -617,6 +737,7 @@ describe("Care: when the message doesn't go", () => {
   it("leaves an uncertain send uncertain and never sends it again by itself", async () => {
     const s = await careSetup();
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100006" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     await s.visit(TUESDAY_10);
     await s.text("When are you coming?", "+15550100006");
     await s.t.mutation(internal.messaging.sweepStuck, {});
@@ -676,6 +797,7 @@ describe("Care: what the Owner is told", () => {
     expect(urgent[0].text).not.toContain("grandmother");
     // A change made whose message didn't go needs a person: they are told, once.
     await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, phone: "+15550100001" });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "sms", category: "operational", status: "granted", source: "web_form", evidence: "Agreed on the new number." });
     await s.visit(TUESDAY_10 + WEEK);
     await s.allow("care.update_preferences", "execute");
     await s.text("Please don't clean the guest bedroom next Tuesday only", "+15550100001");
