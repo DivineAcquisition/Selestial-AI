@@ -311,6 +311,8 @@ async function review(ctx: MutationCtx, row: Case, now: number) {
   const outside = request.state === "waiting_provider" || request.state === "waiting_engineering";
   if (!outside && !request.awaitingStaff) return ctx.db.patch(row._id, { nextAt: 0, nextKind: undefined });
   await ctx.db.patch(row._id, { overdueAt: row.overdueAt ?? now, nextAt: outside ? now + EMAIL_AGENT.waitingReviewMs : 0, nextKind: outside ? "review" : undefined, updatedAt: now });
+  // One drafted for staff is reminded about like any other request (supportMail.remindWaiting), so not twice.
+  if (row.mode === "draft" && request.awaitingStaff) return;
   await queueAlert(ctx, { requestId: request._id, reason: "overdue", urgent: false });
 }
 

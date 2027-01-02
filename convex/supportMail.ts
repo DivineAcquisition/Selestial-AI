@@ -50,7 +50,7 @@ export function waitedWords(waited: number): string {
 /**
  * Staff hear again about a request nobody has answered. On December 28, 2026 a customer reported that live booking forms
  * took bookings outside their area; the one alert went out when it arrived, and nothing said it was still waiting four
- * hours later. A request the email agent is following keeps that agent's own reminder.
+ * hours later. While the email agent has a reminder of its own set for a request, it keeps that one instead.
  */
 export const remindWaiting = internalMutation({
   args: {},
@@ -68,7 +68,10 @@ export const remindWaiting = internalMutation({
         // One wait runs from the first message nobody answered: writing again never starts the clock over.
         const answered = row.lastStaffAt ?? 0;
         const same = row.waitingAlert !== undefined && row.waitingAlert.since > answered;
-        const since = same ? row.waitingAlert!.since : answered ? (row.lastCustomerAt ?? now) : (row.escalation?.at ?? row.createdAt);
+        // For one the email agent passed over, the wait is since it did: until then the customer was being answered.
+        const agent = await caseFor(ctx, row._id);
+        const from = Math.max(answered ? (row.lastCustomerAt ?? now) : (row.escalation?.at ?? row.createdAt), agent?.mode === "auto" ? (agent.handoff?.at ?? 0) : 0);
+        const since = same ? row.waitingAlert!.since : from;
         const step = waitingStep(now - since);
         if (step <= (same ? row.waitingAlert!.step : 0)) {
           // The start is kept from the first look, so a second message an hour later doesn't move it.
@@ -76,7 +79,8 @@ export const remindWaiting = internalMutation({
           continue;
         }
         await ctx.db.patch(row._id, { waitingAlert: { since, step } });
-        if (await caseFor(ctx, row._id)) continue;
+        // Only while the agent will itself tell staff, or just has. A draft for staff, or one a person has taken, has no such timer.
+        if (agent?.mode === "auto" && (agent.nextAt > 0 || (agent.overdueAt ?? 0) > now - HOUR)) continue;
         await queueAlert(ctx, { requestId: row._id, reason: "waiting", urgent: false });
         queued += 1;
       }
