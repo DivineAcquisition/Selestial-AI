@@ -76,6 +76,8 @@ export const agentChatTables = {
     companyId: v.id("companies"),
     memberId: v.id("members"),
     storageId: v.id("_storage"),
+    /** The chats it was sent in, so deleting one of them leaves it for the others. Unset until it is sent. */
+    threadIds: v.optional(v.array(v.id("agentThreads"))),
     createdAt: v.number(),
   })
     .index("by_storage", ["storageId"])

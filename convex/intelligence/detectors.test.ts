@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, dispatchJob, dispatchPlace, HOUR, JOB_START, refusal, start } from "../../tests/harness";
+import { homeSpec, publish } from "../../tests/salesHarness";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { DETECTOR_SPECS } from "./detectors";
@@ -76,6 +77,32 @@ describe("shared situation detectors", () => {
     expect(row.findings!.items[0]!.fact).toContain("0 of 1 cleaner has accepted");
     await as.mutation(api.jobs.cancel, { companyId, jobId, reason: "Customer moved" });
     expect((await t.mutation(internal.intelligence.api.detect, { companyId })).find((r) => r.kind === "visit_uncovered")).toMatchObject({ outcome: "resolved" });
+  });
+
+  it("counts a quote as followed up only by a message that went, or may yet go", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const key = await publish(as, companyId, homeSpec());
+    const { customerId } = await dispatchPlace(as, companyId);
+    const messageId = await t.run(async (ctx) => {
+      const at = NOW - 4 * 24 * HOUR;
+      const version = (await ctx.db.query("serviceVersions").first())!;
+      const opportunityId = await ctx.db.insert("salesOpportunities", { companyId, customerId, title: "Dana", segment: "residential", stage: "quoting", followUps: "on", receivedAt: at, firstResponseAt: at, createdAt: at, updatedAt: at });
+      const draftId = await ctx.db.insert("salesDrafts", { companyId, mode: "booking", segment: "residential", bookingKind: "one_time", body: {}, revision: 0, status: "quoted", createdAt: at, updatedAt: at });
+      const serviceQuoteId = await ctx.db.insert("serviceQuotes", { companyId, serviceId: version.serviceId, versionId: version._id, version: version.version, engineVersion: 1, input: "{}", inputHash: "fixture", outcome: "firm", totalCents: 21000, per: "visit", lines: [], purpose: "sales", createdBy: { kind: "system" }, createdAt: at } as never);
+      await ctx.db.insert("salesQuotes", { companyId, draftId, opportunityId, customerId, kind: "one_time", visit: { serviceKey: key, versionId: version._id, serviceQuoteId, totalCents: 21000, outcome: "firm" }, snapshot: {}, status: "sent", expiresAt: NOW + 10 * 24 * HOUR, sentAt: at, createdAt: at } as never);
+      return ctx.db.insert("messages", { companyId, customerId, opportunityId, channel: "sms", body: "Any questions about your quote?", purpose: "sales_follow_up", to: "+13125550142", dedupeKey: "follow-up", status: "sent", attempts: 1, queuedAt: at + HOUR } as never);
+    });
+    const due = async (status: string) => {
+      await t.run((ctx) => ctx.db.patch(messageId, { status } as never));
+      return (await t.mutation(internal.intelligence.api.detect, { companyId })).find((r) => r.kind === "quote_follow_up_due")?.outcome;
+    };
+    expect(await due("sent")).toBe("none");
+    expect(await due("queued")).toBe("none");
+    // It failed, so the customer has heard nothing since the quote.
+    expect(await due("failed")).toBe("opened");
+    expect(await due("not_sent")).toBe("refreshed");
+    expect(await due("delivered")).toBe("resolved");
   });
 
   it("keeps a dismissed situation quiet for its cooldown unless it gets worse, and only the Owner dismisses", async () => {

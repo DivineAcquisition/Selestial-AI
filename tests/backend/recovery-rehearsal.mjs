@@ -78,7 +78,8 @@ async function main() {
       convex(TARGET, ["env", "set", "CLERK_JWT_ISSUER_DOMAIN", "none"]);
     });
     await timed("copy: deploy the same code", () => {
-      convex(TARGET, ["deploy", "--yes", "--typecheck", "disable"]);
+      // Without its codegen, which writes every file into convex/_generated/api.d.ts, more than TypeScript can hold (convex/generatedApi.test.ts).
+      convex(TARGET, ["deploy", "--yes", "--codegen", "disable", "--typecheck", "disable"]);
     });
     await timed("copy: import the snapshot (replace all)", () => {
       convex(TARGET, ["import", "--replace-all", "--yes", snapshot]);
@@ -104,7 +105,15 @@ async function main() {
 
     const source = counts(before);
     const copy = counts(after);
-    const mismatched = Object.keys(source).filter((table) => source[table] !== copy[table]);
+    // The source goes on working while it is counted, so a table can differ because the source moved on before the snapshot.
+    // Those are counted there again: what came back has to lie between the two counts.
+    const different = Object.keys(source).filter((table) => source[table] !== copy[table]);
+    const moved = {};
+    for (const table of different) {
+      const now = run(SOURCE, "restoration:verifyTable", { table }).rows;
+      if (copy[table] >= Math.min(source[table], now) && copy[table] <= Math.max(source[table], now)) moved[table] = { counted: source[table], inTheCopy: copy[table], countedAgain: now };
+    }
+    const mismatched = different.filter((table) => !moved[table]);
     const companies = after.companies;
     const problems = [
       ...mismatched.map((table) => `${table}: ${source[table]} in the source, ${copy[table]} in the copy`),
@@ -121,6 +130,7 @@ async function main() {
       companies,
       tablesCompared: Object.keys(source).length,
       mismatched,
+      moved,
       lockdown,
       status,
       health,
@@ -130,6 +140,7 @@ async function main() {
     if (process.env.REHEARSAL_REPORT) writeFileSync(process.env.REHEARSAL_REPORT, JSON.stringify(report, null, 2));
     console.log(`\nMechanical restore (deploy → import → lock down → verify → status → health): ${restoreSeconds}s`);
     console.log(`${companies} companies, ${Object.keys(source).length} tables compared, ${mismatched.length} mismatched, ${lockdown.locked} locked down.`);
+    for (const [table, row] of Object.entries(moved)) console.log(`  ${table} grew in the source while it was counted: ${row.counted}, then ${row.countedAgain}; ${row.inTheCopy} in the copy.`);
     console.log(problems.length ? `Problems:\n  - ${problems.join("\n  - ")}` : "No problems.");
     process.exitCode = problems.length ? 1 : 0;
   } finally {

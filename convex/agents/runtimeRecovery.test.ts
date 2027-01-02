@@ -100,6 +100,23 @@ describe("a run that failed on the way", () => {
     expect((await t.run((ctx) => ctx.db.query("agentRuns").collect())).length).toBe(1);
   });
 
+  it("is over within a minute when its worker stopped in the middle, without waiting for the sweep, and goes on from there", async () => {
+    const { t, companyId } = await setup();
+    // A call nothing can write down stops the worker itself, as a database that stays busy does.
+    resetMockAgentLLM([{ text: "Looking.", toolCalls: [{ name: "get_visit", input: { at: new Date() } }] }, { text: "Looked; nothing to do." }]);
+    const started = await event(t, companyId, 1);
+    await pass(t, 1).catch(() => undefined);
+    expect((await runOf(t, started!.runId)).status).toBe("running");
+    await pass(t, MINUTE);
+    expect(await runOf(t, started!.runId)).toMatchObject({ status: "failed", endReason: "interrupted" });
+    await pass(t, 5 * MINUTE);
+    await pass(t, 1);
+    expect((await runOf(t, started!.runId)).status).toBe("done");
+    // The second time it is said, the run has moved on.
+    await pass(t, 5 * MINUTE);
+    expect((await runOf(t, started!.runId)).status).toBe("done");
+  });
+
   it("stops trying after the second time and stays failed for staff to see", async () => {
     const { t, companyId } = await setup();
     down();

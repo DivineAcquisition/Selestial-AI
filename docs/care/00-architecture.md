@@ -20,7 +20,7 @@ Code: `convex/clientCare.ts` (screens), `convex/clientCareWork.ts` (the worker),
 | Retention's own outreach | **Retention keeps it**: feedback asks, renewals, win-back and payment recovery. Once the customer replies or raises something, it is a Care request. |
 | Entitlement | **Operate and Expand.** `AGENT_CATALOG["customer-care"].plans` lists both. Agent work runs only where `agentVerdict` allows it; without an active plan, requests are still recorded for people. |
 | Policy source | **The customer's agreement first** (`rescheduleNoticeHours`, `lateCancelFeeCents` from its terms), **then Care Setup**. With neither, a late change goes to the Owner and no fee is ever applied or quoted. |
-| Reading | **Rules now, a Claude reader when priced**, behind the `care_message_reading` task, which has no approved rate on the production card, so the rules read and nothing is charged. Up to 1,000 characters of a known client's message are kept on the Care message record (export and erasure cover it). |
+| Reading | **Rules now, a Claude reader when priced**, behind the `care_message_reading` task, which has no approved rate on the production card, so the rules read and nothing is charged. Up to 4,000 characters of a known client's message are kept on the Care message record (export and erasure cover it). |
 | Starting authority | **Verified answers, invoice look-ups and acknowledgments start at Act automatically.** Every change (preferences, access, rescheduling, skips, plan changes, extras) starts at Ask me first. |
 | The Care & Retention inbox | **Care reads it.** The reading switch moved to Care Setup; with no Care setting yet, Retention's earlier setting carries over. Retention no longer reads it. |
 | Pilot | **Novara Cleaning.** |

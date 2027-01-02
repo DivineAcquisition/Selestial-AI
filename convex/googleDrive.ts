@@ -17,7 +17,7 @@ import { load as loadAgreement, versionRow } from "./lib/agreements/store";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
-import { localParts } from "./lib/availability";
+import { queueScheduleExport } from "./lib/google/schedule";
 import { syncKey } from "./knowledgeDrive";
 import type { Role } from "./lib/roles";
 
@@ -183,17 +183,7 @@ export const exportSchedule = managerMutation({
   handler: async (ctx) => {
     const connection = await requireFeature(ctx, ctx.companyId, "drive");
     const folder = await outputFolder(ctx, ctx.companyId, "reports");
-    const now = Date.now();
-    const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", now).lt("startsAt", now + 14 * 86_400_000)).take(500);
-    const rows: (string | number)[][] = [["Date", "Start", "End", "Service", "Status", "Customer"]];
-    const tz = ctx.company.timezone;
-    const fmt = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(at));
-    for (const job of jobs) {
-      const customer = await ctx.db.get(job.customerId);
-      rows.push([localParts(job.startsAt, tz).day, fmt(job.startsAt), fmt(job.endsAt), job.serviceType, job.status, customer?.name ?? ""]);
-    }
-    const day = localParts(now, tz).day;
-    return enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "sheet_export", key: `sheet_export:schedule:${day}:${jobs.length}:${jobs.map((j) => j._id).join("").slice(-24)}`, payload: { resourceId: folder._id, title: `Schedule from ${day}`, rows }, requestedBy: ctx.member._id });
+    return queueScheduleExport(ctx, { company: ctx.company, connectionId: connection._id, folderId: folder._id, memberId: ctx.member._id });
   },
 });
 

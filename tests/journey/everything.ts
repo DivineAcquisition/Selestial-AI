@@ -156,7 +156,7 @@ export async function lived(j: Journey, companyId: Id<"companies">) {
     const service = await j.t.run(async (ctx) => (await ctx.db.query("services").collect()).find((row) => row.companyId === companyId)!);
     await as.mutation(api.servicePlans.create, { companyId, ...client, serviceId: service._id, kind: "recurring", cadence: "every_14_days", startsOn: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), startTime: "10:00", arrivalWindowMinutes: 30, quoteInput: { bedrooms: 2, bathrooms: 2 }, start: true } as never);
   });
-  await make("help request", () => as.mutation(api.supportRequests.create, { companyId, subject: "A question about invoices", description: "How do I send one again?", area: "billing", kind: "question", blocking: false, context: { page: "/app/finance" }, references: [], attachmentIds: [], clientKey: "help-1" } as never));
+  await make("help request", () => as.mutation(api.supportRequests.create, { companyId, subject: "A question about invoices", description: "How do I send one again?", area: "billing_plan", kind: "question", blocking: false, context: { page: "/app/finance" }, references: [], attachmentIds: [], clientKey: "help-1" } as never));
   await make("services list", () => as.mutation(api.servicesImports.create, { companyId, kind: "text", name: "Price list", source: "Standard clean $150, deep clean $280, move out clean $350" }));
   await make("services research", () => as.mutation(api.servicesResearch.start, { companyId, question: "What do others charge for a deep clean?", geography: "Austin, TX", web: false, sources: [] }));
   await make("chat", () => as.mutation(api.chat.send, { companyId, text: "What needs me today?", clientKey: "chat-1" }));

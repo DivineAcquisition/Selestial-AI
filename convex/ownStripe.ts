@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { areaBuilders } from "./lib/builders";
+import { currentCleaners } from "./lib/cleaners/current";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { MINUTE } from "./lib/finance/achFunding";
@@ -119,7 +120,7 @@ export async function askAboutOwn(ctx: MutationCtx, companyId: Id<"companies">, 
 export const tryFirst = internalQuery({
   args: { companyId: v.id("companies"), account: v.string() },
   handler: async (ctx, { companyId, account }) => {
-    const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", companyId)).take(500)).filter((c) => c.engagement === "contractor" && c.status !== "ended");
+    const cleaners = (await currentCleaners(ctx, companyId)).filter((c) => c.engagement === "contractor");
     let first: Id<"cleaners"> | null = null;
     for (const c of cleaners) {
       const row = await payeeRow(ctx, companyId, c._id);

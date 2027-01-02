@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { authorityFor } from "../lib/authority";
+import { neverWent } from "../lib/messaging/reached";
 import type { Agent } from "../lib/statuses";
 import type { Severity, SituationKind } from "./schema";
 
@@ -204,7 +205,8 @@ const SCANS: Record<DetectorKind, (ctx: Ctx, company: Doc<"companies">, now: num
           .query("messages")
           .withIndex("by_company_opportunity", (q) => q.eq("companyId", company._id).eq("opportunityId", quote.opportunityId).gt("queuedAt", quote.sentAt!))
           .take(20);
-        if (followed.some((m) => m.purpose === "sales_follow_up" || m.purpose === "sales_reply" || m.purpose === "conversation_reply")) continue;
+        // One that failed or was never sent followed nobody up.
+        if (followed.some((m) => !neverWent(m) && (m.purpose === "sales_follow_up" || m.purpose === "sales_reply" || m.purpose === "conversation_reply"))) continue;
       } else {
         missing.add("Some quotes aren't linked to a Sales conversation, so a follow-up sent outside Selestial can't be seen.");
       }
@@ -285,6 +287,7 @@ const SCANS: Record<DetectorKind, (ctx: Ctx, company: Doc<"companies">, now: num
     const cases = await ctx.db
       .query("qualityCases")
       .withIndex("by_company_created", (q) => q.eq("companyId", company._id).gte("createdAt", now - 60 * DAY))
+      .order("desc")
       .take(READ);
     const counts = new Map<string, Doc<"qualityCases">[]>();
     for (const c of cases) if (c.customerId && !c.historical) counts.set(c.customerId, [...(counts.get(c.customerId) ?? []), c]);

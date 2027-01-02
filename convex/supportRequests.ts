@@ -27,7 +27,7 @@ import { stateWords } from "./lib/operations/incidents";
 import { incidentReference, ownerCard } from "./lib/operations/owner";
 import { allow } from "./lib/rateLimit";
 import { optionalText, text } from "./lib/text";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload } from "./lib/uploads";
 import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName } from "./lib/support/attachments";
 import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, canSee, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
@@ -505,7 +505,7 @@ export const inspected = internalMutation({
       return null;
     }
     // A file that isn't what it claims is removed at once; only its name and the reason stay.
-    if (row.storageId) await ctx.storage.delete(row.storageId);
+    if (row.storageId) await deleteStored(ctx, row.storageId);
     await ctx.db.patch(row._id, { state: "rejected", why: args.why, storageId: undefined, size: 0 });
     return null;
   },

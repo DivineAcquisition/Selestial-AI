@@ -160,7 +160,7 @@ function TeamPayRow({ data, onOpen }: { data: Overview; onOpen: (filter?: string
   const parts = [
     { key: "review", label: "To review", cents: t.reviewCents, sub: `${t.reviewCount} job${t.reviewCount === 1 ? "" : "s"}${t.reviewMissing ? ` · ${t.reviewMissing} not worked out` : ""}`, filter: undefined },
     { key: "approved", label: "Approved, not paid", cents: t.approvedUnpaidCents, sub: `${t.approvedCount} job${t.approvedCount === 1 ? "" : "s"}${t.startedCents ? ` · ${usd(t.startedCents)} on its way` : ""}`, filter: "approved" },
-    { key: "paid", label: `Paid · ${data.period.label}`, cents: t.paidInPeriodCents, sub: `${t.paidInPeriodCount} payment${t.paidInPeriodCount === 1 ? "" : "s"} you confirmed`, filter: "paid" },
+    { key: "paid", label: `Paid · ${data.period.label}`, cents: t.paidInPeriodCents, sub: !t.paidInPeriodComplete ? `Only the newest ${t.paidInPeriodCount.toLocaleString("en-US")} payments are added up here` : `${t.paidInPeriodCount} payment${t.paidInPeriodCount === 1 ? "" : "s"} you confirmed`, filter: "paid" },
   ];
   return (
     <section aria-label="Team pay" className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl white-box sm:grid-cols-[auto_repeat(3,minmax(0,1fr))]">

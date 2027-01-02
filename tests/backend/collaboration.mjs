@@ -5,6 +5,8 @@
  *   node tests/backend/collaboration.mjs                 every phase (chaos alone takes up to half an hour: the waits
  *                                                        between tries are the product's own)
  *   node tests/backend/collaboration.mjs calm steps      only these
+ *   node tests/backend/collaboration.mjs rush            the office and the crew all pressing at the same moment, and the Inbox's
+ *                                                        writing help with the backend killed under it (about eight minutes)
  *   STRESS_SIZE=2 STRESS_SEED=11 …                       twice the people; another run of the same dice
  *
  *   STRESS_DOLLARS=2 … live                              the request with a real model, through this machine's own access to
@@ -35,14 +37,14 @@ const reuse = process.env.STRESS_REUSE === "1";
 const work = process.env.STRESS_KEEP || reuse ? path.join(tmpdir(), NAME) : mkdtempSync(path.join(tmpdir(), "collab-stress-"));
 const sh = (command, args, options = {}) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
 
-/** A certificate for the two names, trusted by this one container only. */
+/** A certificate for the three names, trusted by this one container only. */
 function certificates() {
   const dir = path.join(work, "tls");
   mkdirSync(dir);
   const at = (name) => path.join(dir, name);
   sh("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", at("ca.key"), "-out", at("ca.crt"), "-subj", "/CN=Throwaway stand-in CA"]);
   sh("openssl", ["req", "-newkey", "rsa:2048", "-nodes", "-keyout", at("leaf.key"), "-out", at("leaf.csr"), "-subj", "/CN=openrouter.ai"]);
-  writeFileSync(at("ext"), "subjectAltName=DNS:openrouter.ai,DNS:api.useautumn.com\n");
+  writeFileSync(at("ext"), "subjectAltName=DNS:openrouter.ai,DNS:api.useautumn.com,DNS:api.anthropic.com\n");
   sh("openssl", ["x509", "-req", "-in", at("leaf.csr"), "-CA", at("ca.crt"), "-CAkey", at("ca.key"), "-CAcreateserial", "-days", "2", "-extfile", at("ext"), "-out", at("leaf.crt")]);
   return { dir, key: at("leaf.key"), cert: at("leaf.crt") };
 }
@@ -67,7 +69,7 @@ async function deployed() {
   mkdirSync(work, { recursive: true });
   const tls = certificates();
   spawnSync("docker", ["rm", "-f", NAME]);
-  sh("docker", ["run", "-d", "--name", NAME, "--add-host", "openrouter.ai:host-gateway", "--add-host", "api.useautumn.com:host-gateway", "-e", "SSL_CERT_FILE=/tls/ca.crt", "-e", "DISABLE_BEACON=true", "-v", `${tls.dir}:/tls:ro`, "-p", `127.0.0.1:${PORT}:3210`, IMAGE]);
+  sh("docker", ["run", "-d", "--name", NAME, "--add-host", "openrouter.ai:host-gateway", "--add-host", "api.useautumn.com:host-gateway", "--add-host", "api.anthropic.com:host-gateway", "-e", "SSL_CERT_FILE=/tls/ca.crt", "-e", "DISABLE_BEACON=true", "-v", `${tls.dir}:/tls:ro`, "-p", `127.0.0.1:${PORT}:3210`, IMAGE]);
   for (let i = 0; i < 60; i++) {
     if (await fetch(`${URL_}/version`).then((answer) => answer.ok, () => false)) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -76,7 +78,7 @@ async function deployed() {
   const env = { ...bare, CONVEX_SELF_HOSTED_URL: URL_, CONVEX_SELF_HOSTED_ADMIN_KEY: key };
   const app = checkout();
   const convex = (...args) => sh("npx", ["convex", ...args], { cwd: app, env, maxBuffer: 64 * 1024 * 1024 });
-  const settings = { CLERK_JWT_ISSUER_DOMAIN: "none", MESSAGING_PROVIDER: "mock", CHAT_MODEL: "mock", AGENT_LLM_PROVIDER: "openrouter", OPENROUTER_API_KEY: "sk-or-stand-in", AUTUMN_SECRET_KEY: "am_sk_test_stand_in", BILLING_RATE_CARD: "fixture-2026-11", FREE_TRIAL: "off", AGENT_EVENTS_DEFAULT: "off", ACTION_LINK_SECRET: "stress-only-secret-for-action-links-0123456789" };
+  const settings = { CLERK_JWT_ISSUER_DOMAIN: "none", MESSAGING_PROVIDER: "mock", CHAT_MODEL: "mock", AGENT_LLM_PROVIDER: "openrouter", OPENROUTER_API_KEY: "sk-or-stand-in", INBOX_AI_MODEL: "claude", ANTHROPIC_API_KEY: "sk-ant-stand-in", AUTUMN_SECRET_KEY: "am_sk_test_stand_in", BILLING_RATE_CARD: "fixture-2026-11", FREE_TRIAL: "off", AGENT_EVENTS_DEFAULT: "off", ACTION_LINK_SECRET: "stress-only-secret-for-action-links-0123456789" };
   for (const [name, value] of Object.entries(settings)) convex("env", "set", name, value);
   console.log("Deploying this checkout to the throwaway backend…");
   convex("deploy", "--yes", ...(process.env.STRESS_TYPECHECK ? [] : ["--typecheck", "disable"]));

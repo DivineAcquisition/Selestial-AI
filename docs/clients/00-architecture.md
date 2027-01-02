@@ -90,6 +90,20 @@ Attaching a client gives Chat what the profile shows that person: contacts, prop
 recent visits, whether a person has taken over, and billing for the Owner only. `draft_client_message`
 returns a link that opens the draft in the client's Conversations; nothing is sent until a person sends it.
 
+`read_client_conversation` gives Chat what was really said with a client, in order and once, from every place Selestial
+keeps it (`lib/clients/said.ts`): its own texts and emails, what they wrote to Care, to Sales or to the company's number, and
+what the team said in HighLevel. Words that never reached them are listed apart, with why. Access codes are withheld from
+everyone, and invoice messages from everyone but the Owner. Sales, Care and Retention read a client through the same file.
+
+The rules it reads by:
+
+- **Whose words.** A number two clients share doesn't say which of them wrote, so its texts are left out of both, and the reader is
+  told so. A reply typed in SMS is filed under the client when only one has that number.
+- **Once.** The same words kept in two places within a minute are one line, and the fuller copy is the one shown.
+- **How much was kept.** A text to the company's own number is stored as its first 200 characters, without links
+  (`docs/clients/01-verification.md`). A longer one ends "[only the start of this text was kept]", so nobody reads it as the whole.
+- **Who said it.** Words a team member typed when adding a lead are theirs, not the client's.
+
 ## Who needs someone (`lib/clients/needs.ts`, December 30, 2026)
 
 The front of Clients leads with a count: "5 need you". It is only what waits on a person, one reason each, most pressing first:

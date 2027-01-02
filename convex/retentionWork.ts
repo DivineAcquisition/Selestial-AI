@@ -17,7 +17,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
-import { finishExecution, openExecution } from "./lib/billing/executions";
+import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
 import { actionsOf, syncHandoff } from "./lib/retention/actions";
@@ -174,6 +174,8 @@ export const retryFrom = internalMutation({
 });
 
 const READ_CAP = 1000;
+/** Longer than an AI reading can take, its own retries included. */
+const READING_TAKES = 5 * MINUTE;
 const RETRY_BUDGET = 100;
 
 /**
@@ -210,6 +212,8 @@ async function retryStuck(ctx: MutationCtx, now: number, window: number, from: {
       await finish(ctx, row, "skipped", "Superseded by a later reconciliation.");
       continue;
     }
+    // An AI reading that began a moment ago is still being made: starting it again would ask the provider twice.
+    if (row.kind === "diagnose" && row.startedAt !== undefined && row.startedAt > now - READING_TAKES) continue;
     if (row.attempts >= MAX_ATTEMPTS) {
       await finish(ctx, row, "failed", "It could not be finished after three tries.");
       const key = `retention.run_failed:${row._id}`;
@@ -243,8 +247,8 @@ export const diagnoseBegin = internalMutation({
     }
     if (company.suspendedAt || company.pausedAgents.includes("retention")) return null;
     // One reading is one billable unit, opened here and held in the action. Without a hold, the rules' reading stands.
-    const opened = await openExecution(ctx, { company, key: `retention-read:${row._id}`, agent: "retention", task: "retention_assessment", units: 1, autonomous: true, origin: "automatic", source: { table: "retentionCases", id: subject._id }, link: { label: "Retention", path: `/app/agents/retention/recovery?case=${subject._id}` } });
-    if (!opened.ok || opened.repeated) {
+    const opened = await openRetry(ctx, { company, key: `retention-read:${row._id}`, agent: "retention", task: "retention_assessment", units: 1, autonomous: true, origin: "automatic", source: { table: "retentionCases", id: subject._id }, link: { label: "Retention", path: `/app/agents/retention/recovery?case=${subject._id}` } });
+    if (!opened.ok || opened.done) {
       await addEntry(ctx, subject, { kind: "agent", text: `Read by the company's rules, not by AI: ${opened.ok ? "this reading was already made." : opened.message}`, actor: SYSTEM });
       await finish(ctx, row, "skipped", opened.ok ? "Already read." : opened.message);
       return null;

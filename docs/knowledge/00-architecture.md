@@ -217,7 +217,8 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
 - **Test what Selestial knows** (`/app/knowledge/test`): ask as Chat (with your own role's permissions)
   or, for Owners and Managers, as any agent, with that agent's audience. One answer is 1 credit
   (`knowledge_preview_answer`, the same as a Chat answer). When nothing approved applies, the result is
-  "nothing approved answers this" with no model call and no charge. A failure is never charged.
+  "nothing approved answers this" with no model call and no charge. A failure is never charged. If the job dies, the
+  question ends when the credit it held does, and an answer that comes after that is dropped (`stuckWork.ts` pass `questions`).
   The test is recorded as a `preview` use and never opens a gap.
 - **No back door**: a stored test answer is shown only while every entry it cited is live at the version
   it used and readable by the person looking. Otherwise the words are withheld. Answers are deleted after

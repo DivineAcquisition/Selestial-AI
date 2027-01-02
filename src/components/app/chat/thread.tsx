@@ -15,7 +15,7 @@ import { PlanCard } from "@/components/app/plans/plan-workspace";
 import { ObjectivePlanCard } from "@/components/app/objectives/plan-card";
 import { ConversationCard } from "@/components/app/agent-collab/card";
 import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
-import { Time } from "@/components/app/agent-chat/messages";
+import { Earlier, Time } from "@/components/app/agent-chat/messages";
 import {
   ArrowRight,
   Check,
@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { copiedLabel, useCopy } from "@/lib/app/clipboard";
+import { useStableQuery } from "@/lib/app/stable-query";
 
 type Thread = FunctionReturnType<typeof api.chat.thread>;
 type Message = Thread["messages"][number];
@@ -594,14 +595,22 @@ function nearEnd(foot: HTMLElement): boolean {
 
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
+/** How many earlier messages each ask brings back. */
+const MORE = 300;
+
 /** `hub`: in Chat itself, which keeps its own place on the page (hub/reading.tsx). In an editor's panel it follows the end. */
 export function ConversationBody({ conversationId, compact, hub, onChoice }: { conversationId: string; compact?: boolean; hub?: boolean; onChoice: (text: string) => void }) {
   const { companyId } = useCompany();
-  const thread = useQuery(api.chat.thread, { companyId, conversationId });
+  // How far back is shown. While more loads, what is on the page stays there.
+  const [show, setShow] = useState<number | undefined>(undefined);
+  const latest = useStableQuery(api.chat.thread, { companyId, conversationId, ...(show ? { show } : {}) });
+  const thread = latest?.conversation.conversationId === conversationId ? latest : undefined;
   const retry = useMutation(api.chat.retry);
   const end = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const lastSignature = thread ? `${thread.messages.length}:${JSON.stringify(thread.messages.at(-1)?.parts ?? []).length}` : "";
+  // The newest message, and how much of it there is. Not how many there are: earlier ones brought back would count as news and take the reader to the end.
+  const newest = thread?.messages.at(-1);
+  const lastSignature = newest ? `${newest.messageId}:${JSON.stringify(newest.parts).length}` : "";
   useEffect(() => {
     if (!hub) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [hub, lastSignature]);
@@ -622,6 +631,7 @@ export function ConversationBody({ conversationId, compact, hub, onChoice }: { c
   return (
     // A conversation that was only just started arrives whole: its first message is the one that was sent a moment ago.
     <Arrivals key={conversationId} fresh={live && thread.messages.length <= 2}>
+      <Earlier state={thread.earlier} loading={show !== undefined && thread.messages.length <= show - MORE} onShow={() => setShow(thread.messages.length + MORE)} />
       <ol className={cn("grid", compact ? "gap-5 py-3" : "gap-7 py-6")}>
         {thread.messages.map((message, index) =>
           message.role === "user" ? (

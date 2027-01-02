@@ -106,5 +106,7 @@ export const inboxTables = {
     finishedAt: v.optional(v.number()),
   })
     .index("by_conversation_member", ["conversationId", "memberId", "createdAt"])
-    .index("by_company", ["companyId", "createdAt"]),
+    .index("by_company", ["companyId", "createdAt"])
+    /** Writing help that has said "running" too long (convex/stuckWork.ts). */
+    .index("by_state", ["state", "createdAt"]),
 };

@@ -189,15 +189,16 @@ export async function disconnectInbox(ctx: MutationCtx & { companyId: Id<"compan
     .take(10);
   const shared = await sharesGoogleGrant(ctx, row.companyId, row.address, row._id);
   const now = Date.now();
-  await ctx.db.patch(row._id, { status: "disconnected", problem: undefined, disconnectedAt: now, disconnectedBy: ctx.member._id, canSend: false, watchExpiresAt: undefined, syncLeaseUntil: undefined, grant: shared ? "kept_shared" : undefined });
   // The token travels to the revoke step in the scheduled call only, never stored again.
   const sealed = credentials[0]?.sealedRefreshToken ?? null;
+  // Without a token Google can't be asked, so the card says what the Owner can do there.
+  await ctx.db.patch(row._id, { status: "disconnected", problem: undefined, disconnectedAt: now, disconnectedBy: ctx.member._id, canSend: false, watchExpiresAt: undefined, syncLeaseUntil: undefined, grant: shared ? "kept_shared" : sealed ? undefined : "revoke_failed" });
   for (const credential of credentials) await ctx.db.delete(credential._id);
   if (!shared && sealed) await ctx.scheduler.runAfter(0, internal.inboxes.revokeGrant, { connectionId: row._id, sealed });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.disconnected", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row._id }, data: { provider: row.provider, grantShared: shared } });
   await notifyMembers(ctx, { companyId: ctx.companyId, event: "security_change", key: `inbox-disconnected:${row._id}:${now}`, facts: { kind: "inbox_disconnected", address: row.address, byName: ctx.member.name, at: now } });
   await resumeWaiting(ctx, ctx.companyId);
-  return { grant: shared ? ("kept_shared" as const) : ("revoking" as const) };
+  return { grant: shared ? ("kept_shared" as const) : sealed ? ("revoking" as const) : ("revoke_failed" as const) };
 }
 
 /**
@@ -262,7 +263,7 @@ export const revokeRecorded = internalMutation({
   args: { connectionId: v.id("mailboxConnections"), revoked: v.boolean() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.connectionId);
-    if (!row || row.status !== "disconnected") return null;
+    if (!row || row.status !== "disconnected" || (row.grant && !args.revoked)) return null;
     await ctx.db.patch(row._id, { grant: args.revoked ? "revoked" : "revoke_failed" });
     if (!args.revoked) await recordEvent(ctx, { companyId: row.companyId, type: "mailbox.revoke_failed", actor: { kind: "system" }, subject: { table: "mailboxConnections", id: row._id }, data: {} });
     return null;

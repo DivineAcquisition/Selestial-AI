@@ -37,6 +37,7 @@ export async function addEntry(ctx: MutationCtx, row: Pick<Request, "_id" | "com
   await ctx.db.insert("careEntries", { companyId: row.companyId, requestId: row._id, kind: entry.kind, text: entry.text.slice(0, 800), source: entry.source, actor: entry.actor ?? CARE, at: entry.at ?? Date.now() });
 }
 
+/** What happened on a request, newest first. */
 export async function entriesOf(ctx: Ctx, row: Pick<Request, "_id">) {
   return ctx.db
     .query("careEntries")

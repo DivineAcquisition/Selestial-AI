@@ -62,7 +62,7 @@ export function PayRunsPage({ nav }: { nav: PayNav }) {
   const show = (b: Batch) => goTo(nav, { view: "runs", run: b.batchId });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <Answer over="Past runs" title={paid ? `${brief(paid)} paid this ${month}.` : runs.length ? `Nothing confirmed paid this ${month} yet.` : "No pay runs yet."} back={home} />
+      <Answer over="Past runs" title={paid ? `${seen.totals.paidThisMonthComplete ? "" : "Over "}${brief(paid)} paid this ${month}.` : runs.length ? `Nothing confirmed paid this ${month} yet.` : "No pay runs yet."} back={home} />
       {runs.length ? (
         <>
           <ul aria-label="Past runs" className="grid gap-3.5 @2xl/main:grid-cols-2 @5xl/main:grid-cols-4">

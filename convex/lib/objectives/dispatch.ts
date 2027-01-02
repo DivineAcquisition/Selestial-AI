@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { coverageOf } from "../dispatch/crew";
 import { jobAssignments } from "../dispatch/facts";
+import { liveAssignmentsOf, VISIT_SCAN } from "../overview/visits";
 
 export const DISPATCH_KIND = "dispatch.coverage";
 export const DISPATCH_METRIC = { key: "coverage_ahead", version: "coverage-ahead-2026-12-12", unit: "%" } as const;
@@ -94,11 +95,12 @@ export async function weekAhead(ctx: Ctx, companyId: Id<"companies">, now: numbe
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gt("startsAt", now).lte("startsAt", now + WINDOW_DAYS * DAY))
-    .take(500);
+    .take(VISIT_SCAN);
+  const live = await liveAssignmentsOf({ ...ctx, companyId } as QueryCtx & { companyId: Id<"companies"> }, jobs);
   let covered = 0;
   let offered = 0;
   for (const job of jobs) {
-    const state = coverageOf(await jobAssignments(ctx, job), job);
+    const state = coverageOf(live.get(job._id) ?? [], job);
     if (state === "covered") covered += 1;
     else if (state === "offered") offered += 1;
   }

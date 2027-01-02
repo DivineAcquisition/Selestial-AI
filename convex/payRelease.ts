@@ -41,7 +41,7 @@ import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { localMoment, momentWords, nextReviewOn, PAYOUT_WORDS, periodFor, routeAllowed, STATE_RANK, testLookup, testSubmit, type Route } from "./lib/finance/release";
 import { teamPayMethodValidator, TEAM_PAY_METHODS, type PayoutState } from "./lib/finance/schema";
 import { localDateKey, startOfLocalDate } from "./lib/finance/settings";
-import { liveAdjustments, owedOn, syncJobEarnings } from "./lib/finance/teamPay";
+import { liveAdjustments, owedOn, paidSince, syncJobEarnings } from "./lib/finance/teamPay";
 import { isOwner, roleOf } from "./lib/roles";
 
 const { ownerMutation, ownerQuery } = areaBuilders("finance");
@@ -115,7 +115,8 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
     list.push(e);
     byCleaner.set(e.cleanerId, list);
   }
-  const paidPayments = await ctx.db.query("teamPayments").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", fromStart - 31 * 86_400_000)).take(2000);
+  // The day one was paid is never after the day that was recorded, so these hold every one paid in the period.
+  const { payments: paidPayments, complete: paidComplete } = await paidSince(ctx, ctx.companyId, fromStart);
   let named = 0;
   const workers = [];
   const cleaners = new Map<string, { cleaner: Doc<"cleaners">; payout: Doc<"payoutPreferences"> | null }>();
@@ -221,7 +222,7 @@ export async function releaseFacts(ctx: Ctx, period: { from: string; to: string 
     });
   }
   workers.sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
-  return { workers, settings, nextOn, today, tz, cut, partial, cleaners, earnings: new Map(earnings.map((e) => [e._id, e])) };
+  return { workers, settings, nextOn, today, tz, cut, partial: partial || !paidComplete, cleaners, earnings: new Map(earnings.map((e) => [e._id, e])) };
 }
 
 /** "Mar 1, 2027" from "2027-03-01". */

@@ -107,7 +107,7 @@ describe("SMS foundation", () => {
     await flush(s.t);
     expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
     vi.setSystemTime(Date.now() + 25 * 60_000);
-    await s.t.mutation(internal.stuckWork.sweep, {});
+    await s.t.mutation(internal.stuckWork.look, { pass: "texts" });
     await flush(s.t);
     expect(await waiting(s)).toBe(0);
     expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(0);
@@ -118,7 +118,7 @@ describe("SMS foundation", () => {
     await arrive(s, "c-1", s.phone.Rosa, "I can't find the key");
     await loseJob(s.t, "inbound:telnyxWaiting");
     vi.setSystemTime(Date.now() + minutes * 60_000);
-    await s.t.mutation(internal.stuckWork.sweep, {});
+    await s.t.mutation(internal.stuckWork.look, { pass: "texts" });
     await flush(s.t);
     expect(await waiting(s)).toBe(0);
     expect(await s.t.run(async (ctx) => (await ctx.db.query("smsInbound").collect()).length)).toBe(1);
@@ -142,7 +142,7 @@ describe("SMS foundation", () => {
     await arrive(s, "l-3", s.phone.Rosa, "STOP");
     await flush(s.t);
     vi.setSystemTime(Date.now() + 25 * 60_000);
-    await s.t.mutation(internal.stuckWork.sweep, {});
+    await s.t.mutation(internal.stuckWork.look, { pass: "texts" });
     await flush(s.t);
     expect(await waiting(s)).toBe(0);
     expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
@@ -167,7 +167,7 @@ describe("SMS foundation", () => {
     await arrive(s, "m-1", s.phone.Rosa, "STOP");
     await loseJob(s.t, "inbound:telnyxWaiting");
     vi.setSystemTime(Date.now() + 25 * 60_000);
-    await s.t.mutation(internal.stuckWork.sweep, {});
+    await s.t.mutation(internal.stuckWork.look, { pass: "texts" });
     await flush(s.t);
     expect(await waiting(s)).toBe(0);
     expect(await suppressionsAt(s, s.phone.Rosa)).toHaveLength(1);
@@ -187,7 +187,7 @@ describe("SMS foundation", () => {
     const sweeps = async (n: number) => {
       for (let i = 0; i < n; i += 1) {
         vi.setSystemTime(Date.now() + 10 * 60_000);
-        await s.t.mutation(internal.stuckWork.sweep, {});
+        await s.t.mutation(internal.stuckWork.look, { pass: "texts" });
         await flush(s.t).catch(() => undefined);
       }
     };

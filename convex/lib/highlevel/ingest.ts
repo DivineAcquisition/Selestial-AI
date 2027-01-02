@@ -34,6 +34,7 @@ import { queueMissedCallReply } from "../messaging/outbox";
 import { knownFirstName } from "../greeting";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
+import { callOutcome, callStatusFinal } from "./calls";
 
 const MINUTE = 60_000;
 const SYSTEM = { kind: "system" as const };
@@ -468,26 +469,6 @@ async function emailTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, text: 
     actor: SYSTEM,
   });
   await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: Date.now() }, SYSTEM);
-}
-
-/** HighLevel's call outcomes (spec: pending, completed, answered, busy, no-answer, failed, canceled, voicemail). */
-const MISSED = ["no-answer", "busy", "canceled"];
-const ANSWERED = ["completed", "answered"];
-
-/** Whether HighLevel has given the call's outcome; anything else (pending, ringing) is still on its way to one. */
-function callStatusFinal(status: string | undefined): boolean {
-  const s = status?.toLowerCase();
-  return !!s && (MISSED.includes(s) || ANSWERED.includes(s) || s === "failed" || s === "voicemail");
-}
-
-/** What a call through HighLevel was, once HighLevel says. `pending` (or no status yet): not known, nothing done. */
-export function callOutcome(row: Pick<Doc<"highlevelMessages">, "channel" | "callStatus" | "callDurationSec">): "voicemail" | "missed" | "answered" | "failed" | "pending" {
-  const status = row.callStatus?.toLowerCase();
-  if (row.channel === "voicemail" || status === "voicemail") return "voicemail";
-  if (status && MISSED.includes(status)) return "missed";
-  if (status === "failed") return "failed";
-  if ((status && ANSWERED.includes(status)) || (row.callDurationSec ?? 0) > 0) return "answered";
-  return "pending";
 }
 
 const callKey = (counterpart: string) => `highlevel.call:${counterpart}`;

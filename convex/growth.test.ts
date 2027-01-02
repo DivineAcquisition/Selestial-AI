@@ -588,6 +588,21 @@ describe("growth", () => {
     expect(missing.notes.join(" ")).toContain("no contract price on record");
   });
 
+  it("tells the AI only what a prospect was really told, not a reply that waits, failed or was called off", async () => {
+    const t = start();
+    const as = await staffMember(t, ADMIN, "admin");
+    const prospectId = await contact(as, { email: "lena@example.com", phone: "+15550100101" });
+    const runId = await t.run(async (ctx) => {
+      const conversationId = (await ensureConversation(ctx, prospectId))._id;
+      const statuses = ["sent", "delivered", "queued", "sending", "unconfirmed", "failed", "blocked", "cancelled", "dry_run"] as const;
+      for (const [i, status] of statuses.entries()) await ctx.db.insert("growthMessages", { conversationId, prospectId, direction: "outbound", channel: "email", author: { kind: "ai" }, body: status, status, attempts: 0, createdAt: NOW + i });
+      const sourceMessageId = await ctx.db.insert("growthMessages", { conversationId, prospectId, direction: "inbound", channel: "email", author: { kind: "contact" }, body: "What does it cost?", status: "received", attempts: 0, createdAt: NOW + 20 });
+      return ctx.db.insert("growthAiRuns", { prospectId, conversationId, trigger: "reply", state: "queued", rules: [], references: [], sourceMessageId, createdAt: NOW + 21 });
+    });
+    const material = await t.query(internal.growthAi.material, { runId });
+    expect(material!.turns.map((turn) => turn.text)).toEqual(["sent", "delivered", "What does it cost?"]);
+  });
+
   it("names a lead's channel from the whole word of its source", () => {
     const from = (source: string) => channelOf({ first: { source } } as never);
     expect(["facebook", "fb_ads", "ig", "Instagram", "meta", "fbads", "facebookads"].map(from)).toEqual(Array(7).fill("meta"));

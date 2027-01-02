@@ -48,7 +48,10 @@ const IMAGE_EXTENSIONS: Record<string, string> = { png: "image/png", jpg: "image
 const TEXT_TYPES = ["text/plain", "text/markdown", "text/csv", "application/json", "text/x-markdown"];
 const TEXT_EXTENSIONS = /\.(txt|md|markdown|csv|json)$/i;
 /** Word (WORD_TYPE): its text is copied out on the server (chatRuns.readWordAttachment); the file itself never goes to the model. */
+
+/** How many of a chat's messages are shown at first, and the most "Show earlier messages" can bring back. */
 const THREAD_MESSAGES = 300;
+const THREAD_MESSAGES_MAX = 600;
 
 const contextInput = v.object({ table: v.string(), id: v.string() });
 const shelfValidator = v.union(v.literal("active"), v.literal("archived"));
@@ -372,16 +375,16 @@ function shownPart(part: Part, writing: boolean): Part {
 
 /** One chat with everything its page shows. Steps and drafts are read live, so a card says what is true now. */
 export const thread = companyQuery({
-  args: { conversationId: v.string() },
+  args: { conversationId: v.string(), show: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const conversation = await ownConversation(ctx, ctx.companyId, ctx.member._id, args.conversationId);
-    const messages = (
-      await ctx.db
-        .query("chatMessages")
-        .withIndex("by_company_conversation_seq", (q) => q.eq("companyId", ctx.companyId).eq("conversationId", conversation._id))
-        .order("desc")
-        .take(THREAD_MESSAGES)
-    ).reverse();
+    const show = Math.min(THREAD_MESSAGES_MAX, Math.max(THREAD_MESSAGES, Math.floor(args.show ?? THREAD_MESSAGES)));
+    const found = await ctx.db
+      .query("chatMessages")
+      .withIndex("by_company_conversation_seq", (q) => q.eq("companyId", ctx.companyId).eq("conversationId", conversation._id))
+      .order("desc")
+      .take(show + 1);
+    const messages = found.slice(0, show).reverse();
     const stepIds = new Set<Id<"chatActionSteps">>();
     const artifactIds = new Set<Id<"chatArtifacts">>();
     const agreementIds = new Set<Id<"agreements">>();
@@ -418,6 +421,8 @@ export const thread = companyQuery({
       modelKey: conversation.modelKey ?? DEFAULT_CHAT_MODEL,
       run: run ? { status: run.status, stopping: Boolean(run.stopRequestedAt) && isLive(run), error: plainLine(run.error ?? null), canRetry: run.status === "failed" || run.status === "stopped" } : null,
       messages: messages.map((message) => ({ messageId: message._id, role: message.role, status: message.status, answeredBy: answeredBy[message._id] ?? null, text: message.text ?? null, parts: (message.parts ?? []).map((part, index, all) => shownPart(part, message.status === "streaming" && index === all.length - 1)), contextRefs: message.contextRefs ?? [], attachments: (message.attachments ?? []).map((file) => ({ name: file.name, size: file.size, state: file.state, note: file.note ?? null })), createdAt: message.createdAt })),
+      /** There are messages before these: "more" can be shown by asking for more, "older" is further back than a chat shows. */
+      earlier: found.length <= show ? null : show < THREAD_MESSAGES_MAX ? ("more" as const) : ("older" as const),
       steps,
       artifacts,
       agreements,

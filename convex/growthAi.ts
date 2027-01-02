@@ -11,7 +11,7 @@ import { v } from "convex/values";
 
 import { paidAi } from "./lib/aiBudget/paid";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { REGISTRY } from "./lib/ai/registry";
 import { staffMutation } from "./lib/builders";
@@ -23,6 +23,8 @@ import { ensureConversation, growthSettings, openTask } from "./lib/growth/recor
 import { TIMELINE_WORDS } from "./lib/growth/triage";
 
 const DAY = 86_400_000;
+/** What was really said. A reply that waits, failed or may not have gone is not something the prospect was told. */
+const SAID: readonly Doc<"growthMessages">["status"][] = ["sent", "delivered", "received"];
 
 export const material = internalQuery({
   args: { runId: v.id("growthAiRuns") },
@@ -70,7 +72,7 @@ export const material = internalQuery({
     return {
       run: { trigger: run.trigger, prospectId: run.prospectId },
       source: source ? { id: source._id, body: source.body, at: source.createdAt, subject: source.subject ?? null } : null,
-      turns: recent.reverse().filter((m) => m.direction !== "note" && m.status !== "dry_run" && m.status !== "cancelled" && m.status !== "blocked").map((m) => ({ from: m.direction === "inbound" ? ("them" as const) : ("selestial" as const), channel: m.channel, text: m.body })),
+      turns: recent.reverse().filter((m) => m.direction !== "note" && SAID.includes(m.status)).map((m) => ({ from: m.direction === "inbound" ? ("them" as const) : ("selestial" as const), channel: m.channel, text: m.body })),
       knowledge,
       settings: { tone: settings.tone, senderName: settings.senderName, escalation: settings.escalation, budgetUnits: settings.limits.dailyAiBudgetCents * 100, automation: settings.automation },
       spentToday,

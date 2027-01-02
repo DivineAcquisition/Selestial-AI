@@ -86,5 +86,6 @@ export const mobileTables = {
     .index("by_audience_created", ["companyId", "audienceId", "createdAt"])
     .index("by_audience_unread", ["companyId", "audienceId", "readAt"])
     .index("by_company_dedupe", ["companyId", "dedupeKey"])
+    .index("by_push_created", ["push.state", "createdAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
 };

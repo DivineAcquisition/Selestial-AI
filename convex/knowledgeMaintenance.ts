@@ -27,8 +27,13 @@ const FRESH_MS = 20 * 60 * 60 * 1000;
 const SPREAD_MS = 2 * 60 * 60 * 1000;
 /** Web pages and calls read again per kind and state per day; the rest, oldest first, the next day. */
 const REREADS_PER_DAY = 200;
-/** A source "processing" this long was stopped part way (its worker failed): it is released, never left stuck. */
-const STUCK_MS = 6 * 60 * 60 * 1000;
+/**
+ * A source "processing" or "queued" this long was stopped part way (its worker failed): it is released, never left stuck.
+ * A file someone added is read at once, so an hour is enough. Pages and Drive files wait their turn for up to two hours.
+ */
+export const UPLOAD_STUCK_MS = 60 * 60 * 1000;
+export const STUCK_MS = 6 * 60 * 60 * 1000;
+const stuck = (source: Doc<"knowledgeSources">, now: number) => (source.status === "processing" || source.status === "queued") && source.updatedAt <= now - (source.kind === "upload" ? UPLOAD_STUCK_MS : STUCK_MS);
 /** Entries checked per step for review dates and expiry; more continue in scheduled steps. */
 const ENTRY_PAGE = 200;
 
@@ -127,35 +132,52 @@ async function expiryPage(ctx: MutationCtx, companyId: Id<"companies">, now: num
  * transcription the provider may have billed is recorded as uncertain, and after MAX_ATTEMPTS it stops asking.
  * Anything else keeps what was read before and is read again in the next daily pass where that happens.
  */
+async function releaseSource(ctx: MutationCtx, source: Doc<"knowledgeSources">, now: number): Promise<void> {
+  const companyId = source.companyId;
+  const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
+  if (extraction?.status === "extracting" && (extraction.credits ?? 0) > 0) {
+    // Words already held for a longer recording mean the provider wasn't called this time.
+    await endRead(ctx, extraction, { note: "Reading stopped before it finished. Nothing was charged. You can give the go-ahead again.", retryable: true, providerMayHaveBilled: !extraction.heldTranscript });
+  } else {
+    if (extraction?.status === "extracting") await ctx.db.patch(extraction._id, { status: "failed", error: "Reading stopped before it finished.", updatedAt: now });
+    // An earlier reading that is still kept counts, whatever happened to the newest attempt.
+    const readBefore =
+      extraction?.status === "ready" ||
+      (await ctx.db
+        .query("knowledgeExtractions")
+        .withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id))
+        .filter((q) => q.eq(q.field("status"), "ready"))
+        .first()) !== null;
+    // Calls are read again daily only when ready; pages and Drive files also when temporarily failed.
+    const next = !readBefore ? "failed" : source.kind === "call" ? "ready" : "temporary_error";
+    const note = !readBefore
+      ? "Reading stopped before it finished. Remove it and add it again."
+      : source.kind === "upload"
+        ? "Reading stopped before it finished. What was read before is kept."
+        : "Reading stopped before it finished. What was read before is kept, and it is read again tomorrow.";
+    await ctx.db.patch(source._id, { status: next, statusNote: note, updatedAt: now });
+  }
+}
+
+/** One source found every ten minutes by convex/stuckWork.ts, so a person isn't left on "Reading…" until the daily pass. */
+export const releaseOne = internalMutation({
+  args: { sourceId: v.id("knowledgeSources") },
+  handler: async (ctx, args): Promise<boolean> => {
+    const source = await ctx.db.get(args.sourceId);
+    const now = Date.now();
+    if (!source || !stuck(source, now)) return false;
+    await releaseSource(ctx, source, now);
+    return true;
+  },
+});
+
 async function releaseStuck(ctx: MutationCtx, companyId: Id<"companies">, now: number): Promise<number> {
   let released = 0;
   for (const status of ["processing", "queued"] as const) {
     const rows = await ctx.db.query("knowledgeSources").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status)).take(200);
     for (const source of rows) {
-      if (source.updatedAt > now - STUCK_MS) continue;
-      const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
-      if (extraction?.status === "extracting" && (extraction.credits ?? 0) > 0) {
-        // Words already held for a longer recording mean the provider wasn't called this time.
-        await endRead(ctx, extraction, { note: "Reading stopped before it finished. Nothing was charged. You can give the go-ahead again.", retryable: true, providerMayHaveBilled: !extraction.heldTranscript });
-      } else {
-        if (extraction?.status === "extracting") await ctx.db.patch(extraction._id, { status: "failed", error: "Reading stopped before it finished.", updatedAt: now });
-        // An earlier reading that is still kept counts, whatever happened to the newest attempt.
-        const readBefore =
-          extraction?.status === "ready" ||
-          (await ctx.db
-            .query("knowledgeExtractions")
-            .withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id))
-            .filter((q) => q.eq(q.field("status"), "ready"))
-            .first()) !== null;
-        // Calls are read again daily only when ready; pages and Drive files also when temporarily failed.
-        const next = !readBefore ? "failed" : source.kind === "call" ? "ready" : "temporary_error";
-        const note = !readBefore
-          ? "Reading stopped before it finished. Remove it and add it again."
-          : source.kind === "upload"
-            ? "Reading stopped before it finished. What was read before is kept."
-            : "Reading stopped before it finished. What was read before is kept, and it is read again tomorrow.";
-        await ctx.db.patch(source._id, { status: next, statusNote: note, updatedAt: now });
-      }
+      if (!stuck(source, now)) continue;
+      await releaseSource(ctx, source, now);
       released += 1;
     }
   }

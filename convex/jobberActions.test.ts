@@ -193,6 +193,37 @@ describe("actions from Jobber's records", () => {
     expect(await outbound(t)).toEqual([]);
   });
 
+  it("counts a text in HighLevel as contact, from the client or from the team", async () => {
+    const fake = fakeJobber();
+    const owner = await synced(t);
+    await canEmail(t, owner.companyId);
+    await level(owner, "sales.jobber_quote_follow_up", "propose");
+    await emailsAllowed(t, owner);
+    const relayed = (direction: "incoming" | "outgoing", origin: "contact" | "highlevel_user", occurredAt: number) =>
+      t.run(async (ctx) => {
+        const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === owner.companyId)!;
+        const connectionId =
+          (await ctx.db.query("highlevelConnections").first())?._id ??
+          (await ctx.db.insert("highlevelConnections", { companyId: owner.companyId, locationId: "LOC", status: "connected", capabilities: { messages: "available", calls: "unknown", transcripts: "unknown", contacts: "available", opportunities: "not_used", appointments: "not_used", webhooks: "unknown", send: "not_used" }, scopes: [], setup: { opportunities: false, appointments: false, history: "none", agents: ["sales"] }, connectedAt: 0, connectedBy: member._id, readFrom: 0, failures: 0 }));
+        await ctx.db.insert("highlevelMessages", { companyId: owner.companyId, connectionId, locationId: "LOC", messageId: `${direction}-${occurredAt}`, channel: "sms", direction, origin, occurredAt, ingestedAt: occurredAt, counterpart: "+15125550101", body: "About the quote", transcript: "not_applicable", historical: false, processing: "received", routedTo: [] });
+      });
+    const approveThen = async (jobberId: string, text: () => Promise<void>) => {
+      const action = (await actions(t)).find((a) => a.record.jobberId === jobberId)!;
+      await owner.as.mutation(api.approvals.decide, { companyId: owner.companyId, approvalId: action.approvalId!, decision: "approved" });
+      await text();
+      vi.setSystemTime(Date.now() + 5);
+      await settle(t);
+      const after = (await t.run((ctx) => ctx.db.get(action._id)))!;
+      return `${after.status}: ${after.result}`;
+    };
+
+    await newQuote(t, fake, "Q2", 13, 1, 5);
+    expect(await approveThen("Q2", () => relayed("outgoing", "highlevel_user", Date.now() + 1))).toBe("cancelled: Not sent: Someone already contacted this client in the last 3 days.");
+    await newQuote(t, fake, "Q3", 14, 11, 15);
+    expect(await approveThen("Q3", () => relayed("incoming", "contact", Date.now() + 1))).toBe("cancelled: Not sent: The client has written to you since. Read their message first.");
+    expect(await outbound(t)).toEqual([]);
+  });
+
   describe("changes written to Jobber (verified for the test only)", () => {
     beforeEach(() => setVerifiedWritesForTests(["assign_visit"]));
 

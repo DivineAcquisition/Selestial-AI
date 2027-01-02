@@ -24,7 +24,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
-import { finishExecution, openExecution } from "./lib/billing/executions";
+import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { recordEvent } from "./lib/events";
 import { routeAction } from "./lib/sales/actions";
@@ -136,8 +136,8 @@ export const begin = internalMutation({
     let executionId: Id<"aiExecutions"> | null = null;
     let billingNote: string | null = null;
     if (read && salesModel().name !== "rules") {
-      const opened = await openExecution(ctx, { company, key: `sales-read:${run._id}`, agent: "sales", task: "sales_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "salesOpportunities", id: opportunity._id }, link: { label: "Sales", path: `/app/agents/sales/pipeline?open=${opportunity._id}` } });
-      if (opened.ok && !opened.repeated) executionId = opened.executionId;
+      const opened = await openRetry(ctx, { company, key: `sales-read:${run._id}`, agent: "sales", task: "sales_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "salesOpportunities", id: opportunity._id }, link: { label: "Sales", path: `/app/agents/sales/pipeline?open=${opportunity._id}` } });
+      if (opened.ok && !opened.done) executionId = opened.executionId;
       else if (!opened.ok) billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
@@ -153,7 +153,7 @@ export const begin = internalMutation({
       read,
       executionId,
       billingNote,
-      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: await agentSender(ctx, company), approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? words : null, customerName: customer?.name ?? "" },
+      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: await agentSender(ctx, company), approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" && message.author.kind === "customer" ? words : null, customerName: customer?.name ?? "" },
     };
   },
 });
@@ -314,7 +314,8 @@ export const sweep = internalMutation({
       .withIndex("by_status_started", (q) => q.eq("status", "running").lt("startedAt", now - STUCK_AFTER))
       .take(50);
     for (const run of stuck) {
-      await ctx.scheduler.runAfter(0, internal.salesAgent.failed, { runId: run._id });
+      // With what it was started for: tried again without the message, Sales answered without having read it.
+      await ctx.scheduler.runAfter(0, internal.salesAgent.failed, { runId: run._id, messageId: run.messageId, followUpId: run.followUpId });
       touched += 1;
     }
     for (const quote of await expireDue(ctx, now)) {

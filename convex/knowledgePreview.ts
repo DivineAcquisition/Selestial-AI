@@ -186,7 +186,9 @@ export const answered = internalMutation({
     const byRef = new Map(found.passages.map((p) => [p.ref, p]));
     const cited = dedupe(args.cited.map((ref) => byRef.get(ref)).filter((p) => p !== undefined).map((p) => ({ entryId: p.entryId, version: p.version, title: p.title.slice(0, 160) })));
     await finishExecution(ctx, row.executionId, { completedUnits: 1 });
-    await ctx.db.patch(row._id, { status: "answered", answer: args.answer.slice(0, 3000), unsure: args.unsure, cited });
+    // What billing took, not what was expected: an answer that comes after its hold ended is free.
+    const charged = (await ctx.db.get(row.executionId))?.charged ?? 0;
+    await ctx.db.patch(row._id, { status: "answered", charged, answer: args.answer.slice(0, 3000), unsure: args.unsure, cited });
     return null;
   },
 });

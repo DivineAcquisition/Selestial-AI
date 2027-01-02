@@ -6,10 +6,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
 import { company, loseJob, NOW, start, sweepAfter, TEST_LINK_SECRET, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { teach } from "../tests/knowledgeHarness";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockEmailOutbox } from "./lib/email/provider";
+import { mockWriter } from "./lib/inbox/assist";
+import { setKnowledgeModelForTests } from "./lib/knowledge/model";
 import { setWebsiteFetchForTests } from "./setupWebsite";
 
 const MINUTE = 60_000;
@@ -130,5 +134,138 @@ describe("an approved sending domain the email service never heard about", () =>
     const s = await approved(t);
     await sweepAfter(t, 48 * HOUR);
     expect(await s.row()).toMatchObject({ status: "failed", problem: expect.stringMatching(/ask again/) });
+  });
+});
+
+describe("writing help in the Inbox whose job died", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+    vi.stubEnv("INBOX_AI_MODEL", "mock");
+    mockWriter.seen.length = 0;
+    mockWriter.answer = () => ({ ok: true, text: "We'll confirm the time shortly." });
+  });
+  afterEach(() => {
+    mockWriter.seen.length = 0;
+    mockWriter.answer = null;
+    undo();
+  });
+
+  async function asked() {
+    const s = await setup(["Lena"]);
+    await s.t.mutation(internal.inbound.telnyx, { eventId: "in-1", to: s.smsNumber, from: s.phone.Lena, body: "When are you coming?", receivedAt: Date.now() });
+    await flush(s.t);
+    const conversationId = await s.t.run(async (ctx) => (await ctx.db.query("smsConversations").withIndex("by_company_address", (q) => q.eq("companyId", s.companyId).eq("address", s.phone.Lena)).first())!._id);
+    const args = { companyId: s.companyId, conversationId };
+    const ask = () => s.as.mutation(api.inbox.assist, { ...args, kind: "suggest" });
+    return { ...s, ask, assists: async () => (await s.as.query(api.inbox.thread, args))!.assists, costs: () => s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.task === "inbox_reply_assist").map((row) => [row.state, row.charged ?? 0])) };
+  }
+
+  it("says it stopped, free, and asking again is one new answer and one charge", async () => {
+    const s = await asked();
+    await s.ask();
+    await loseJob(s.t, "inbox:runAssist");
+    await sweepAfter(s.t, 6 * MINUTE);
+    expect(await s.assists()).toEqual([expect.objectContaining({ state: "failed", problem: expect.stringMatching(/nothing was charged. Ask again/) })]);
+    expect(await s.costs()).toEqual([["failed", 0]]);
+    await s.ask();
+    await flush(s.t);
+    expect((await s.assists()).map((row) => row.state)).toEqual(["done", "failed"]);
+    // Looking again changes nothing.
+    await sweepAfter(s.t, 25 * MINUTE);
+    expect((await s.assists()).map((row) => row.state)).toEqual(["done", "failed"]);
+    expect(await s.costs()).toEqual([["failed", 0], ["completed", 1]]);
+  });
+
+  it("is closed when billing gave the credit back first", async () => {
+    const s = await asked();
+    await s.ask();
+    await loseJob(s.t, "inbox:runAssist");
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    await s.t.mutation(internal.billing.sweep, {});
+    await sweepAfter(s.t, 0);
+    expect(await s.assists()).toEqual([expect.objectContaining({ state: "failed" })]);
+    expect(await s.costs()).toEqual([["canceled", 0]]);
+  });
+
+  it("an answer that arrives after that is not shown, not charged, and leaves the new one alone", async () => {
+    const s = await asked();
+    const late = await s.ask();
+    await loseJob(s.t, "inbox:runAssist");
+    const { executionId } = (await s.t.run((ctx) => ctx.db.get(late)))!;
+    expect(await s.t.action(internal.billing.reserve, { executionId: executionId! })).toBe(true);
+    await sweepAfter(s.t, 6 * MINUTE);
+    await s.ask();
+    await flush(s.t);
+    await s.t.mutation(internal.inbox.finishAssist, { assistId: late, outcome: { ok: true, text: "Too late." }, charged: true });
+    await s.t.action(internal.inbox.runAssist, { assistId: late });
+    await flush(s.t);
+    expect((await s.assists()).map((row) => [row.state, row.text])).toEqual([["done", "We'll confirm the time shortly."], ["failed", null]]);
+    expect(await s.costs()).toEqual([["failed", 0], ["completed", 1]]);
+  });
+
+  it("is left alone while it may still be working", async () => {
+    const s = await asked();
+    await s.ask();
+    await loseJob(s.t, "inbox:runAssist");
+    const found = () => s.t.mutation(internal.stuckWork.look, { pass: "writing" });
+    vi.setSystemTime(Date.now() + 4 * MINUTE);
+    expect(await found()).toBe(0);
+    vi.setSystemTime(Date.now() + 2 * MINUTE);
+    expect(await found()).toBe(1);
+  });
+});
+
+describe("a question on Test what Selestial knows whose job died", () => {
+  const ANSWER = { ok: true as const, preview: { answer: "Within a two-hour window [K1].", cited: ["K1"], unsure: false }, usage: { inputTokens: 900, outputTokens: 80 }, model: { provider: "anthropic" as const, model: "test-model", rates: { inputPerMTok: 3, outputPerMTok: 15 } } };
+  beforeEach(() => setKnowledgeModelForTests({ preview: async () => ANSWER }));
+  afterEach(() => setKnowledgeModelForTests(null));
+
+  async function asked() {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await teach(as, companyId, { collection: "policies", title: "Arrival window", body: "We arrive within a two-hour window and text when the crew is on the way." });
+    const ask = async () => (await as.mutation(api.knowledgePreview.ask, { companyId, question: "When do you arrive?", reader: "chat" })) as { ok: true; previewId: Id<"knowledgePreviews"> };
+    const { previewId } = await ask();
+    await loseJob(t, "knowledgePreview:answer");
+    const executionId = (await t.run((ctx) => ctx.db.get(previewId)))!.executionId!;
+    return { t, as, companyId, ask, previewId, executionId, items: async () => (await as.query(api.knowledgePreview.list, { companyId })).items, costs: () => t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).map((row) => [row.state, row.charged ?? 0])) };
+  }
+  const late = (s: Awaited<ReturnType<typeof asked>>) => s.t.mutation(internal.knowledgePreview.answered, { previewId: s.previewId, answer: "Late.", cited: [], unsure: false, model: "test-model", usage: { inputTokens: 1, outputTokens: 1 } });
+
+  it("says it stopped, free, can be asked again and removed, and a late answer changes nothing", async () => {
+    const s = await asked();
+    expect(await s.t.action(internal.billing.reserve, { executionId: s.executionId })).toBe(true);
+    vi.setSystemTime(Date.now() + 16 * MINUTE);
+    await s.t.mutation(internal.billing.sweep, {});
+    await sweepAfter(s.t, 0);
+    await sweepAfter(s.t, 0);
+    expect(await s.items()).toEqual([expect.objectContaining({ status: "failed", charged: 0, note: expect.stringMatching(/nothing was charged. Ask again/) })]);
+    await s.ask();
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await late(s);
+    expect((await s.items()).map((row) => [row.status, row.charged])).toEqual([["answered", 1], ["failed", 0]]);
+    expect(await s.costs()).toEqual([["expired", 0], ["completed", 1]]);
+    await s.as.mutation(api.knowledgePreview.remove, { companyId: s.companyId, previewId: s.previewId });
+    expect(await s.items()).toHaveLength(1);
+  });
+
+  it("is closed when billing canceled it before any credit was held", async () => {
+    const s = await asked();
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    await s.t.mutation(internal.billing.sweep, {});
+    await sweepAfter(s.t, 0);
+    expect(await s.items()).toEqual([expect.objectContaining({ status: "failed", charged: 0 })]);
+    expect(await s.costs()).toEqual([["canceled", 0]]);
+  });
+
+  it("an answer that comes after its credit went back, but before this looked, is shown as free", async () => {
+    const s = await asked();
+    await s.t.action(internal.billing.reserve, { executionId: s.executionId });
+    vi.setSystemTime(Date.now() + 16 * MINUTE);
+    await s.t.mutation(internal.billing.sweep, {});
+    await late(s);
+    expect(await s.items()).toEqual([expect.objectContaining({ status: "answered", charged: 0 })]);
+    expect(await s.costs()).toEqual([["expired", 0]]);
   });
 });

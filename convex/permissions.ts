@@ -21,6 +21,7 @@ import { approversFor, effective, factsFor, OWNER_DECIDES } from "./lib/controls
 import { approverValidator, type PermissionSnapshot, type PolicySnapshot } from "./lib/controls/schema";
 import { ACTIONS, actionDef, levelValidator, PERSON_ONLY, rank, type ActionDef, type Level } from "./lib/permissionCatalog";
 import { AGENT_PROFILES } from "./lib/departments";
+import { liveAssignmentsOf, VISIT_SCAN } from "./lib/overview/visits";
 import { roleOf } from "./lib/roles";
 import type { Agent } from "./lib/statuses";
 import { cents } from "./lib/text";
@@ -239,16 +240,10 @@ async function eligibleWork(ctx: QueryCtx, company: Doc<"companies">, def: Actio
     const jobs = await ctx.db
       .query("jobs")
       .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", now).lt("startsAt", now + 7 * DAY))
-      .take(500);
-    const uncovered = [];
-    for (const job of jobs) {
-      if (job.status !== "scheduled") continue;
-      const accepted = await ctx.db
-        .query("assignments")
-        .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-        .take(20);
-      if (!accepted.some((a) => a.status === "accepted" || a.status === "offered")) uncovered.push(job);
-    }
+      .take(VISIT_SCAN);
+    const scheduled = jobs.filter((job) => job.status === "scheduled");
+    const live = await liveAssignmentsOf({ ...ctx, companyId: company._id }, scheduled);
+    const uncovered = scheduled.filter((job) => !live.get(job._id)?.length);
     out.push({ words: "Visits in the next 7 days with no cleaner and no open offer. Dispatch looks at these on its next pass.", count: uncovered.length, examples: uncovered.slice(0, 3).map((job) => ({ label: new Date(job.startsAt).toISOString().slice(0, 16).replace("T", " "), href: `/app/schedule?open=job:${job._id}` })) });
   }
   if (def.key === "sales.follow_up") {
