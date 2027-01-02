@@ -119,6 +119,14 @@ export function simulatesBilling(env: Env = process.env): boolean {
   return isSandbox(env) && !sandboxMayReach("https://api.useautumn.com/", env);
 }
 
+/**
+ * Hunter, Prospector's source of contacts, answers with invented people on `.example` domains: always on the demo (prospectorDemo.ts), and on the
+ * sandbox (prospectorSandbox.ts) until a Founder lists Hunter's host there.
+ */
+export function simulatesHunter(env: Env = process.env): boolean {
+  return isPresenterDemo(env) || (isSandbox(env) && !sandboxMayReach("https://api.hunter.io/", env));
+}
+
 /** True only on a backend that is the presenter demo and nothing else. */
 export function isPresenterDemo(env: Env = process.env): boolean {
   return presenterEnvironment(env).state === "demo";

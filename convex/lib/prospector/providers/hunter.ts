@@ -22,7 +22,7 @@
  * called. Costs are recorded in micros only when HUNTER_CREDIT_COST_MICROS says what a Hunter credit costs.
  */
 import { providerFetch } from "./transport";
-import { presenterEnvironment } from "../../presenter/identity";
+import { presenterEnvironment, simulatesHunter } from "../../presenter/identity";
 import type { CombinedAnswer, CompanyDetails, DiscoverAnswer, DiscoverInput, EnrichAnswer, Failure, FinderAnswer, FoundPerson, PeopleAnswer, PersonAnswer, PersonDetails, VerifyAnswer } from "./types";
 import type { ProviderState } from "../spec";
 
@@ -34,6 +34,7 @@ export type HunterStatus = { state: ProviderState; words: string };
 export function hunterStatus(): HunterStatus {
   // The presenter demo calls no provider: its answers are simulated from fictional businesses (lib/presenter/prospectorDemo.ts).
   if (presenterEnvironment().state === "demo") return { state: "available", words: "Simulated on the presenter demo: fictional businesses on .example domains. Hunter is never called." };
+  if (simulatesHunter()) return { state: "available", words: "Simulated on the sandbox: invented people on .example domains, and nobody at a real business. Hunter is never called." };
   if (!process.env.HUNTER_API_KEY?.trim()) return { state: "not_configured", words: "Selestial's Hunter account isn't set up yet." };
   if (process.env.HUNTER_PLATFORM_USE?.trim() !== "approved") return { state: "awaiting_access", words: "Waiting for Hunter's written confirmation that Selestial may use it inside its product. Uploaded lists work meanwhile." };
   return { state: "available", words: "Business discovery, contact finding and email verification through Selestial's Hunter account, inside your Prospector limit." };
@@ -41,7 +42,7 @@ export function hunterStatus(): HunterStatus {
 
 function key(): string | null {
   if (hunterStatus().state !== "available") return null;
-  return presenterEnvironment().state === "demo" ? "presenter-demo" : process.env.HUNTER_API_KEY!.trim();
+  return simulatesHunter() ? "simulated" : process.env.HUNTER_API_KEY!.trim();
 }
 
 /** What a Hunter credit costs Selestial, in millionths of a dollar, when configured. */

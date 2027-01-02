@@ -17,6 +17,9 @@ no fictional company, and presenter functions are "Not found." there.
   `convex/lib/presenter/identity.ts`). The cost: the sandbox's own OAuth callbacks and provider webhooks go to
   production too, so connecting a provider *to the sandbox* doesn't work until `MOVED_TO` is removed, once nothing
   old points here.
+- **Prospector's contacts are simulated.** While `api.hunter.io` isn't in `SANDBOX_ALLOWED_HOSTS`, Hunter's answers are invented people on `.example`
+  domains (`convex/lib/presenter/prospectorSandbox.ts`), and nobody at a real business. A word in the domain picks the case: "nobody", "unsure",
+  "invalid", "busy" or "down".
 - **Shared with every session.** Claude sessions and developers deploy the branch they are working on to this
   backend (`npx convex dev --once` with its development key), so the sandbox runs whatever was deployed last.
 - **Vercel:** `selestial-sandbox` (Node 24.x, Vercel Authentication on its generated addresses,

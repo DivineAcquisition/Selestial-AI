@@ -4,7 +4,8 @@
  * presented as a real business.
  */
 import { demoProspectorTransport } from "../../presenter/prospectorDemo";
-import { presenterEnvironment } from "../../presenter/identity";
+import { presenterEnvironment, simulatesHunter } from "../../presenter/identity";
+import { sandboxProspectorAnswer } from "../../presenter/prospectorSandbox";
 
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -18,6 +19,9 @@ export async function providerFetch(url: string, init: RequestInit, timeoutMs = 
   if (override) return override(url, init);
   // The presenter demo reaches no provider: Prospector works from fictional .example businesses (lib/presenter/prospectorDemo.ts).
   if (presenterEnvironment().state === "demo") return demoProspectorTransport(url, init);
+  // The sandbox neither, while Hunter's host is off there. What isn't Hunter's goes on, and the sandbox refuses it as it refuses any other host.
+  const simulated = simulatesHunter() ? sandboxProspectorAnswer(url, init) : null;
+  if (simulated) return simulated;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
