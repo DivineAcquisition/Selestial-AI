@@ -8,6 +8,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { IconTile } from "@/components/app/agreements/look";
+import { PageTitle } from "@/components/app/records/title";
 import { BIG, FOCUS, PAPER, PRESS, TEAR, TRACE, WHITE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { ChevronLeft, type LucideIcon } from "@/components/icons";
@@ -35,14 +36,20 @@ export function RoundPress({ icon: Icon, label, onPress, href, className }: { ic
 export const Back = ({ onPress, label }: { onPress: () => void; label: string }) => <RoundPress icon={ChevronLeft} label={label} onPress={onPress} className="text-strong" />;
 
 /** The page's answer in a short sentence, with where the reader is above it and the way back beside it. */
-export function Answer({ over, title, back, actions }: { over?: ReactNode; title: ReactNode; back?: { label: string; go: () => void }; actions?: ReactNode }) {
+export function Answer({ over, title, back, actions, page, name }: { over?: ReactNode; title?: ReactNode; /** A list's own address: the navigation names it, and the title is said under the name. */ page?: string; name?: string; back?: { label: string; go: () => void }; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
         {back ? <Back label={back.label} onPress={back.go} /> : null}
         <div className="min-w-0">
-          {over ? <div className="text-sm font-medium text-muted-foreground">{over}</div> : null}
-          <h1 className={BIG}>{title}</h1>
+          {page ? (
+            <PageTitle path={page} name={name} says={title} />
+          ) : (
+            <>
+              {over ? <div className="text-sm font-medium text-muted-foreground">{over}</div> : null}
+              <h1 className={BIG}>{title}</h1>
+            </>
+          )}
         </div>
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}

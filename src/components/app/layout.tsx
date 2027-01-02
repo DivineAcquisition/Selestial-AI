@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+import { BIG, VIEW_TRAY, viewPill } from "@/components/app/glass";
+import { useInSight } from "@/components/app/records/in-sight";
+import { placeOf, Trail } from "@/components/app/records/title";
 import { cn } from "@/lib/utils";
 
 /*
@@ -185,15 +189,19 @@ export function WithInspector({ inspector, inspectorLabel, children, className, 
  * settings sub-page): the section size, 18/26, instead of the 26/34 page title.
  */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs, className, size = "page" }: { title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[]; className?: string; size?: "page" | "compact" }) {
+  const path = usePathname();
+  const trail = typeof title === "string" && path ? placeOf(path, title).trail : [];
   return (
-    <header className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
-      <div className="min-w-0 flex-[1_1_20rem]">
-        {crumbs && crumbs.length > 0 ? <Breadcrumbs crumbs={crumbs} /> : null}
+    <header className={className}>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1 basis-44">
+        {crumbs ? <Trail crumbs={crumbs.at(-1)?.label === title ? crumbs.slice(0, -1) : crumbs} /> : eyebrow || size === "compact" ? null : <Trail crumbs={trail} />}
         {eyebrow ? <p className="mb-1 text-xs font-semibold text-brand-300">{eyebrow}</p> : null}
-        <h1 className={cn("font-heading break-words text-strong", size === "compact" ? "type-section" : "type-page")}>{title}</h1>
-        {lead ? <p className={cn("max-w-2xl text-muted-foreground", size === "compact" ? "mt-0.5 type-support" : "mt-1 type-ui")}>{lead}</p> : null}
+        <h1 className={cn("font-heading break-words text-strong", size === "compact" ? "type-section" : BIG)}>{title}</h1>
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
+      </div>
+      {lead ? <p className={cn("max-w-2xl text-muted-foreground", size === "compact" ? "mt-0.5 type-support" : "mt-1 type-ui")}>{lead}</p> : null}
     </header>
   );
 }
@@ -226,21 +234,17 @@ export function Breadcrumbs({ crumbs }: { crumbs: readonly { label: string; href
  * A workspace's page tabs. When there are more tabs than room they scroll sideways inside their own strip;
  * the page itself never grows wider. The open tab is scrolled into view.
  */
-export function PageTabs({ label, tabs, activeId }: { label: string; tabs: readonly { id: string; label: React.ReactNode; href: string; trailing?: React.ReactNode }[]; activeId: string | undefined }) {
-  const strip = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    const active = strip.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId]);
+export function PageTabs({ label, tabs, activeId, line }: { /** Under a rule, as Selestial's own staff pages have them. */ line?: boolean; label: string; tabs: readonly { id: string; label: React.ReactNode; href: string; trailing?: React.ReactNode }[]; activeId: string | undefined }) {
+  const strip = useInSight<HTMLUListElement>(activeId);
   return (
     <nav aria-label={label} className="min-w-0">
-      <ul ref={strip} className="flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:thin]">
+      <ul ref={strip} className={line ? "flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:thin]" : cn(VIEW_TRAY, "overscroll-x-contain")}>
         {tabs.map((tab) => (
           <li key={tab.id} className="shrink-0">
             <Link
               href={tab.href}
               aria-current={activeId === tab.id ? "page" : undefined}
-              className={cn(
+              className={!line ? cn(viewPill(activeId === tab.id), "gap-1.5") : cn(
                 "flex min-h-10 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500/60",
                 activeId === tab.id ? "border-brand-500 font-medium text-strong" : "border-transparent text-muted-foreground hover:text-strong",
               )}

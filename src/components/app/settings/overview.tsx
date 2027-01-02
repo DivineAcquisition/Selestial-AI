@@ -161,7 +161,7 @@ function Cards() {
   return (
     <>
       <Headline
-        over="Settings"
+        page="/app/settings"
         title={waiting ? `${waiting} ${waiting === 1 ? "thing needs" : "things need"} ${role === "owner" ? "you" : "attention"}.` : allReady ? "Everything is set up." : "What would you like to change?"}
         actions={<SearchBox id={`${id}-search`} value={query} onChange={setQuery} className="w-full min-w-56 sm:w-64" />}
       />

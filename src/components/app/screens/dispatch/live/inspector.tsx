@@ -18,6 +18,7 @@ import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, Clock, TriangleAlert, X } from "@/components/icons";
+import { Discard, type Asking } from "@/components/app/records/unsaved";
 import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,7 +44,6 @@ const TABS: { id: Tab; label: string }[] = [
 /** Where the visit sits in the list as it is filtered now. */
 export type Position = { at: number; of: number; previous: (() => void) | null; next: (() => void) | null; /** It is not in the list: what hides it, and the way back to seeing it there. */ outside: { words: string; back: { label: string; go: () => void } | null } | null };
 /** Asked before something typed here is thrown away. */
-export type Asking = { discard: () => void; keep: () => void };
 /** The keyboard's way in, for whoever opened the visit. */
 export type InspectorHandle = { focus: () => void };
 
@@ -137,38 +137,6 @@ function Bar({ position, onClose }: Pick<Props, "position" | "onClose">) {
       <button type="button" aria-label="Close the visit" onClick={onClose} className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 pointer-coarse:size-11">
         <X aria-hidden className="size-4.5" />
       </button>
-    </div>
-  );
-}
-
-/** Asked where the person is about to lose something, in the visit itself, so there is never a dialog over a dialog. */
-function Discard({ asking }: { asking: Asking }) {
-  const keep = useRef<HTMLButtonElement>(null);
-  const words = useId();
-  // Once, as it appears. An update meanwhile never takes the keyboard back from the other button.
-  useEffect(() => keep.current?.focus({ preventScroll: true }), []);
-  return (
-    <div
-      role="group"
-      aria-labelledby={words}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
-        asking.keep();
-      }}
-      className="mt-2 grid gap-2 rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 p-3"
-    >
-      <p id={words} className="text-sm text-strong">
-        What you typed here isn’t saved.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button ref={keep} variant="primary" size="sm" onClick={asking.keep}>
-          Keep editing
-        </Button>
-        <Button variant="outline" size="sm" onClick={asking.discard}>
-          Discard it
-        </Button>
-      </div>
     </div>
   );
 }
@@ -314,7 +282,7 @@ function Body({ row, data, now, tab, onTab }: { row: Row; data: VisitData | unde
   };
 
   return (
-    <div ref={body} data-visit-scroll className="relative min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div ref={body} data-visit-scroll className="relative min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom),var(--record-clear,0px))]">
       <p className="flex items-center justify-between gap-3 border-b border-line-subtle bg-surface-canvas px-4 py-2 text-sm text-fg-secondary tabular-nums [overflow-anchor:none]">
         <StateWords state={stateOf(row, now)} />
         <span className="truncate">

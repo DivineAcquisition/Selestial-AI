@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { BIG } from "@/components/app/glass";
 import { agentName } from "@/components/app/agent-runtime/settings";
 import { ConversationsLine } from "@/components/app/agent-collab/on-record";
 import { useCompany } from "@/components/app/company";
@@ -102,7 +103,7 @@ export function RunList() {
     <main className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Agent runs</h1>
+          <h1 className={BIG}>Agent runs</h1>
           <p className="text-sm text-muted-foreground">
             What each agent did, step by step, and why.{" "}
             <Link href="/app/settings/agents" className="font-medium text-brand-600 underline-offset-2 hover:underline">

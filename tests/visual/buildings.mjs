@@ -68,13 +68,15 @@ const BID = "/app/agents/sales/book/visual?screen=commercial-proposal";
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" }).first();
 const dialog = (page) => page.getByRole("dialog");
 const heading = (page, name) => page.getByRole("heading", { level: 1, name }).waitFor();
+/** What a list finds today, said under its fixed name. */
+const says = (page, words) => page.locator("[data-page-says]").filter({ hasText: words }).waitFor();
 const goes = (page, wanted, press) => Promise.all([page.waitForURL((at) => `${decodeURIComponent(at.pathname)}${at.search}`.includes(wanted)), press()]);
 const place = (name) => `/properties/${records.places[name]}`;
 
 const PRESSES = [
   // ── The front page ──
   ["front: the one that needs you is open beside the list, and a press opens another there", { address: FRONT }, async (page) => {
-    await heading(page, "Dispatch needs one yes.");
+    await says(page, "Dispatch needs one yes.");
     const panel = page.getByRole("complementary", { name: "Building" });
     await panel.getByRole("heading", { name: "Northwind HQ" }).waitFor();
     await page.getByRole("list", { name: "Buildings" }).getByRole("link", { name: /Harbor Clinic/ }).click();
@@ -97,7 +99,7 @@ const PRESSES = [
     await page.getByRole("status").getByText("Mia Kerr is no longer free then.").waitFor();
   }],
   ["front: several that need you are stepped through one by one, and the pills narrow the list", { address: `${FRONT}&at=several` }, async (page) => {
-    await heading(page, "3 need your yes.");
+    await says(page, "3 need your yes.");
     const panel = page.getByRole("complementary", { name: "Building" });
     const seen = [];
     for (let i = 1; i <= 3; i += 1) {
@@ -340,7 +342,7 @@ const PRESSES = [
     assert.deepEqual((await only(page, "commercialBilling:planRenewal")).reminderDays, [120, 45]);
   }],
   ["contracts: the first to decide is decided from the list", { address: "/app/clients/contracts?screen=buildings-contracts&rows=1" }, async (page) => {
-    await heading(page, "Retention needs one answer.");
+    await says(page, "Retention needs one answer.");
     await button(page, "Decide").click();
     await dialog(page).getByRole("radio", { name: /^Let it end/ }).click();
     await button(dialog(page), "Save my decision").click();

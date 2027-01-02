@@ -30,14 +30,14 @@ const PLAN = "/app/settings/billing?screen=plan-tab&tab=plan";
 
 await Promise.all([
   check("settings: what needs someone leads, and no menu repeats the cards", `${SETTINGS}&shows=needs`, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "2 things need you." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "2 things need you." }).waitFor();
     const cards = await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
     assert.deepEqual(cards.slice(0, 2), ["/app/settings/agents", "/app/settings/messaging"]);
     assert.equal(new Set(cards).size, cards.length);
     assert.ok(cards.length >= 12);
   }),
   check("settings: search finds a setting kept in another workspace, and look and motion opens here", `${SETTINGS}&shows=done`, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "Everything is set up." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "Everything is set up." }).waitFor();
     await page.getByRole("searchbox", { name: "Search settings" }).fill("no-show");
     assert.equal(await page.getByRole("navigation", { name: "Settings found" }).getByRole("link").first().getAttribute("href"), "/app/agents/dispatch/playbook");
     await page.getByRole("searchbox", { name: "Search settings" }).fill("");

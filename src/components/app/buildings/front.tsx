@@ -118,7 +118,7 @@ function Front({ board, now }: { board: Board; now: number }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {marker}
-      <Answer over="Buildings" title={boardSays(board.rows, board.days)} actions={<MoreMenu label="More for buildings" actions={menu} />} />
+      <Answer page={BUILDINGS_PATH} title={boardSays(board.rows, board.days)} actions={<MoreMenu label="More for buildings" actions={menu} />} />
       <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", shown && "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]")}>
         <section aria-label="Every building" className="grid min-w-0 gap-3">
           {needing.size ? (
@@ -280,7 +280,7 @@ function NoneYet() {
   const { supervisor } = useCompany();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <Answer over="Buildings" title={supervisor ? "No buildings yet." : "Add your first building."} />
+      <Answer page={BUILDINGS_PATH} title={supervisor ? "No buildings yet." : "Add your first building."} />
       <Box trace label="How a building starts" className="grid gap-8 @3xl/main:p-9">
         <Flow big label="Who does what at a building" stops={START.map((row) => ({ key: row.key, picture: pic.agent(row.agent), label: row.label, at: "next" as const }))} />
         {supervisor ? null : (
@@ -305,7 +305,7 @@ function Locked({ why }: { why: string }) {
   const { role } = useCompany();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <Answer over="Buildings" title="Not on your plan yet." />
+      <Answer page={BUILDINGS_PATH} title="Not on your plan yet." />
       <Box label="Building crews and shift coverage" className="flex flex-wrap items-center gap-x-5 gap-y-4">
         <Agent className="size-14" />
         <div className="min-w-0 flex-1 basis-56">

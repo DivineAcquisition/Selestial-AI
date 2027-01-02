@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
@@ -408,9 +409,9 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
           {card.needs ? <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-xs font-semibold text-muted-foreground">Needs you</dt><dd className="font-medium text-strong">{card.needs}</dd></div> : null}
         </dl>
       </header>
-      <div role="tablist" aria-label="Case sections" className="flex gap-1 overflow-x-auto border-b border-border">
+      <div role="tablist" aria-label="Case sections" className={VIEW_TRAY}>
         {TABS.map((t) => (
-          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={cn("shrink-0 border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tab === t ? "border-brand-500 text-strong" : "border-transparent text-muted-foreground hover:text-strong")}>
+          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={viewPill(tab === t)}>
             {t}
           </button>
         ))}

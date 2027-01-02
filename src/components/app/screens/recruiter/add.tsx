@@ -27,10 +27,10 @@ export function AddMenu({ onAdd, onImport }: { onAdd: () => void; onImport: () =
     <>
       <ActionMenu
         label="Add applicants"
-        className={buttonClasses({ variant: "outline", size: "lg" })}
+        className={buttonClasses({ variant: "primary", size: "lg" })}
         trigger={
           <span className="inline-flex items-center gap-2">
-            <UserPlusIcon aria-hidden className="size-4.5" /> <span className="@max-lg/main:sr-only">Add applicants</span>
+            <UserPlusIcon aria-hidden className="size-4.5" /> <span>Add<span className="@max-lg/main:sr-only"> applicant</span></span>
           </span>
         }
         actions={[

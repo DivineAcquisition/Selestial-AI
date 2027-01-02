@@ -174,7 +174,7 @@ export function DecisionsScreen({ department }: { department?: string }) {
     <>
       <ReturnBanner />
       <div className="mb-5">
-        <Answer over={all?.length ? "Approvals" : null} title={all?.length ? `${queue.shown.toLocaleString("en-US")} waiting for you, soonest first` : "Approvals"} actions={queue.total > 0 && !queue.busy ? <Button variant="outline" onClick={() => setReviewing(true)}>Review all in groups</Button> : null} />
+        <Answer page="/app/approvals" title={all?.length ? `${queue.shown.toLocaleString("en-US")} waiting for you, soonest first` : undefined} actions={queue.total > 0 && !queue.busy ? <Button variant="outline" onClick={() => setReviewing(true)}>Review all in groups</Button> : null} />
       </div>
       <TrustedWork />
       {all && (all.length >= FILTERS_FROM || filtering) ? (

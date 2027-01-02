@@ -140,7 +140,7 @@ function OperationsTabs({ current }: { current: OperationsView }) {
   };
   return (
     <div className="mb-5">
-      <PageTabs label="Operations views" activeId={current || "overview"} tabs={OPERATIONS_VIEWS.map((item) => ({ id: item.slug || "overview", label: item.label, href: item.slug ? `/staff/operations/${item.slug}` : "/staff/operations", trailing: count(item.slug) }))} />
+      <PageTabs line label="Operations views" activeId={current || "overview"} tabs={OPERATIONS_VIEWS.map((item) => ({ id: item.slug || "overview", label: item.label, href: item.slug ? `/staff/operations/${item.slug}` : "/staff/operations", trailing: count(item.slug) }))} />
       {/* The rest of Reliability & security, kept at their own addresses (section 27: reuse, don't duplicate). */}
       <nav aria-label="Related" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {RELATED.map((item) => (

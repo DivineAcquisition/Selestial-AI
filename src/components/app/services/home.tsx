@@ -82,7 +82,7 @@ function Front({ catalog, start, prep }: { catalog: Catalog; start: Start | null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Answer
-        over="Services"
+        page="/app/services"
         title={frontSays(catalog, writing)}
         actions={
           <>
@@ -95,7 +95,6 @@ function Front({ catalog, start, prep }: { catalog: Catalog; start: Start | null
           </>
         }
       />
-      <TutorialCard placement="services.home" platform={null} title="See how to build a service and check its price" />
       {writing ? <Writing prep={prep!} made={offered.filter((row) => row.prepared).length} /> : null}
       {writer?.status === "failed" && writer.error && catalog.canDraft ? <Line icon={Info} title="Selestial stopped writing" detail={`${writer.error} What you told us is unchanged.`} href="/app/setup/business" /> : null}
       {!writing && kinds.length > 1 ? (
@@ -163,6 +162,7 @@ function Front({ catalog, start, prep }: { catalog: Catalog; start: Start | null
       {start && catalog.canDraft && (writing || offered.filter((row) => row.prepared && !row.live).length > 1) ? <Used start={start} /> : null}
       {!catalog.canDraft ? <Small className="px-1">An Owner or Manager changes these.</Small> : null}
       {catalog.canDraft && !writing ? <TellSelestial chips={chipsFor(lead, catalog)} /> : null}
+      <TutorialCard placement="services.home" platform={null} title="See how to build a service and check its price" />
     </div>
   );
 }

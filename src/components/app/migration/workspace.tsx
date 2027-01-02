@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { mayChangeWork, useCompany } from "@/components/app/company";
+import { BIG } from "@/components/app/glass";
 import { FormError } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, Check, Loader2, Lock, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -111,7 +112,7 @@ function Frame() {
             <span aria-hidden>›</span>
             <Link href="/app/settings/import" className="underline-offset-2 hover:underline">Import &amp; Migration</Link>
           </nav>
-          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Move to Selestial</h1>
+          <h1 className={BIG}>Move to Selestial</h1>
           <p className="mt-1 text-sm text-muted-foreground">Move your clients, team, and upcoming work into one place. We&apos;ll help organize your records and show you what needs attention before anything goes live.</p>
           <SetupHelpCard tutorialId="setup-clients" placement="migration.start" className="mt-3" />
         </div>

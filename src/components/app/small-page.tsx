@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { OpenButton } from "@/components/app/open-button";
+import { PageTitle } from "@/components/app/records/title";
 import type { LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -14,12 +15,18 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 export const SMALL = cn("relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0", FOCUS);
 
 /** The page's answer in a short sentence, at working size, with where the reader is above it. */
-export function SmallHeadline({ over, title, actions, heading: Title = "h1" }: { over: ReactNode; title: ReactNode; actions?: ReactNode; /** h2 where another title already names the page. */ heading?: "h1" | "h2" }) {
+export function SmallHeadline({ over, title, actions, heading: Title = "h1", page, name }: { over?: ReactNode; /** A list's own address: the navigation names it, and the title is said under the name. */ page?: string; name?: string; title: ReactNode; actions?: ReactNode; /** h2 where another title already names the page. */ heading?: "h1" | "h2" }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
-        <p className="text-[13px] font-medium text-muted-foreground">{over}</p>
+        {page ? (
+          <PageTitle path={page} name={name} says={title} heading={Title} />
+        ) : (
+          <>
+            <p className="text-[13px] font-medium text-muted-foreground">{over}</p>
         <Title className="mt-0.5 font-heading text-[1.35rem] leading-tight font-semibold tracking-[-0.03em] text-balance text-strong @2xl/main:text-2xl">{title}</Title>
+          </>
+        )}
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-1.5">{actions}</div> : null}
     </header>

@@ -14,7 +14,7 @@ import { ImportProspectsDialog } from "@/components/app/screens/sales-agent/impo
 import { NewInquiryDialog } from "@/components/app/screens/sales-agent/new-inquiry";
 import { useNow } from "@/components/app/use-now";
 import { FormError, messageOf } from "@/components/app/form";
-import { SegmentedControl, Select } from "@/components/ui/selection";
+import { Select } from "@/components/ui/selection";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
 import { Answer, BIG, Glass, IconTile, TRACE, Way, WHITE } from "@/components/app/white-glass";
 import { BarChart3, Search, XCircle } from "@/components/icons";
@@ -250,20 +250,10 @@ export function PipelineScreen() {
       {openId ? null : (
         <div className="mb-4">
         <Answer
-          over="Pipeline"
+          page="/app/agents/sales/pipeline"
           title={waitingCents > 0 ? `${money(waitingCents)} waiting on a yes.` : going === 0 ? "Nothing on the go." : `${going} on the go.`}
           actions={
             <>
-            <SegmentedControl
-              label="Pipeline"
-              hideLabel
-              value={pipeline}
-              onChange={(next) => {
-                setChosen(next);
-                setKind("all");
-              }}
-              options={BOARD_KINDS.map((id) => ({ id, label: PIPELINES[id], hint: String((narrowed ? matching : data.opportunities.filter(isGoing)).filter((row) => boardOf(row.segment) === id).length) }))}
-            />
             <AddMenu
               variant={adding ? "outline" : "primary"}
               actions={[
@@ -280,6 +270,16 @@ export function PipelineScreen() {
             />
             </>
           }
+        />
+        <ViewTabs
+          className="mt-4"
+          label="Pipeline"
+          value={pipeline}
+          onChange={(next) => {
+            setChosen(next);
+            setKind("all");
+          }}
+          views={BOARD_KINDS.map((id) => ({ id, label: PIPELINES[id], count: (narrowed ? matching : data.opportunities.filter(isGoing)).filter((row) => boardOf(row.segment) === id).length }))}
         />
         </div>
       )}

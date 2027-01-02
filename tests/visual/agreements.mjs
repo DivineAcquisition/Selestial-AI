@@ -195,7 +195,7 @@ const SCANNED = [
   ["/app/agreements?screen=agreements"], ["/app/agreements/all?screen=agreements-list"], ["/app/agreements/new?screen=agreements-new"], ["/app/agreements/new?screen=agreements-new&mode=upload"],
   ...["priya", "lakeview", "approved", "hannah", "theo", "marcus", "grace"].map((who) => [one(who)]),
   [one("hannah", "&view=history")], ["/app/agreements/templates?screen=agreements-templates"], ["/app/agreements/templates/visual?screen=agreements-template"], ["/app/clients/visual?screen=agreements-client"], ["/c/sign/visual?screen=agreement-sign"],
-  [one("priya"), /^Answers/], [one("priya"), "Who signs"], [one("priya"), "Dates"], [one("priya"), "More"], ["/app/agreements/all?screen=agreements-list", "Narrow it"],
+  [one("priya"), /^Answers/], [one("priya"), "Who signs"], [one("priya"), "Dates"], [one("priya"), "More"], ["/app/agreements/all?screen=agreements-list", "Filters"],
 ];
 const scans = SCANNED.flatMap(([address, opens]) => [false, true].map((dark) => () => check(`scan: ${address.replace(/^.*screen=/, "")}${opens ? `, ${String(opens)}` : ""}, ${dark ? "dark" : "light"}`, address, async (page) => {
   await page.locator("h1, main section").first().waitFor();

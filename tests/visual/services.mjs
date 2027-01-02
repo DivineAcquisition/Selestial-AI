@@ -49,6 +49,8 @@ const made = async (page, name, count = 1) => {
 const button = (at, name) => at.getByRole("button", { name, exact: typeof name === "string" }).first();
 const link = (at, name) => at.getByRole("link", { name, exact: typeof name === "string" }).first();
 const heading = (page, name) => page.getByRole("heading", { level: 1, name }).waitFor();
+/** What a list finds today, said under its fixed name. */
+const says = (page, words) => page.locator("[data-page-says]").filter({ hasText: words }).waitFor();
 const dialog = (page) => page.getByRole("dialog");
 const at = (page, wanted) => page.waitForURL((url) => `${url.pathname}${url.search}`.includes(wanted));
 /** What was saved last, once typing has stopped. A slow machine can pause long enough for a save between two presses, as a person can, so the last one counts. */
@@ -79,13 +81,13 @@ const part = (name, more = "&at=changing") => one("std", `?part=${name}${more}`)
 const PRESSES = [
   // ── The front page ──
   ["front: only a held press publishes, for exactly the change shown", { address: "" }, async (page) => {
-    await heading(page, "One price needs your yes.");
+    await says(page, "One price needs your yes.");
     await button(page, "Hold to publish").click();
     assert.equal((await calls(page, "services:approve")).length, 0, "a click published it");
     await hold(page, page, "Hold to publish");
     const sent = await made(page, "services:approve");
     assert.deepEqual([sent.changeId, sent.hash, sent.publish], [std.waiting.id, std.waiting.hash, true]);
-    await heading(page, "Window cleaning isn’t finished.");
+    await says(page, "Window cleaning isn’t finished.");
   }],
   ["front: several are gone through one by one", { address: "?at=several" }, async (page) => {
     const seen = [];

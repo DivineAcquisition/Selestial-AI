@@ -46,7 +46,7 @@ function SetsHome({ onOpen }: { onOpen: (setId: string) => void }) {
     <div className="grid gap-6">
       {list.on && list.canEdit ? (
         <section className="grid gap-3">
-          <Headline over="Creative Studio" title="What do you want more of?" className="mb-0" />
+          <Headline heading="h2" over="Creative Studio" title="What do you want more of?" className="mb-0" />
           <p className="max-w-[60ch] text-muted-foreground">Pick one. We&apos;ll suggest a whole set of ads and show the credits before anything is made.</p>
           <Doors label="Goals" className="@2xl/main:grid-cols-2">
             {SET_GOALS.map((id) => (
@@ -55,7 +55,7 @@ function SetsHome({ onOpen }: { onOpen: (setId: string) => void }) {
           </Doors>
         </section>
       ) : (
-        <Headline over="Creative Studio" title={list.sets.length ? "Your ad sets." : "No ad sets yet."} className="mb-0" />
+        <Headline heading="h2" over="Creative Studio" title={list.sets.length ? "Your ad sets." : "No ad sets yet."} className="mb-0" />
       )}
       {!list.on ? <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm text-strong">Creating a new set isn&apos;t open yet.{list.sets.length ? " The ones you have stay here." : " You can still make one ad at a time."}</p> : !list.canEdit ? <p className="text-sm text-muted-foreground">Owners and Managers start sets.</p> : null}
       {list.sets.length ? (
@@ -133,7 +133,7 @@ function BriefForm({ goal, onBack, onMade }: { goal: SetGoal; onBack: () => void
       <Button type="button" variant="ghost" size="sm" className="justify-self-start max-sm:h-11" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden /> Back
       </Button>
-      <Headline over={SET_GOAL_WORDS[goal].label} title="Check a few facts." className="mb-0" />
+      <Headline heading="h2" over={SET_GOAL_WORDS[goal].label} title="Check a few facts." className="mb-0" />
       <p className="max-w-[60ch] text-muted-foreground">Filled in from your records. Your ads will say only what&apos;s here.</p>
       <section aria-label="Facts for your ads" className="rounded-3xl white-box p-4 sm:p-6">
         <BriefFields key={goal} brief={brief} set={(change) => setEdits((before) => ({ ...before, ...change }))} missing={missing} />
@@ -371,7 +371,7 @@ function SetPage({ setId, library, onBack, onOpen }: { setId: Id<"creativeSets">
       <Button variant="ghost" size="sm" className="justify-self-start max-sm:h-11" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden /> All sets
       </Button>
-      <Headline over={data.name} title={headline(data)} className="mb-0" actions={active.length && data.canEdit ? <Button variant="outline" loading={busy} className="max-sm:h-11" onClick={() => void run(async () => setNote((await stop({ companyId, setId }))?.note ?? null))}>Stop the rest</Button> : undefined} />
+      <Headline heading="h2" over={data.name} title={headline(data)} className="mb-0" actions={active.length && data.canEdit ? <Button variant="outline" loading={busy} className="max-sm:h-11" onClick={() => void run(async () => setNote((await stop({ companyId, setId }))?.note ?? null))}>Stop the rest</Button> : undefined} />
       <p className="text-muted-foreground">{mixWords(kept)}{kept.length ? "." : ""}</p>
       {data.notice ? <p role="alert" className="rounded-2xl bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">{data.notice}</p> : null}
       {note ? <p role="status" className="text-sm text-success-foreground">{note}</p> : null}

@@ -1,56 +1,40 @@
 "use client";
 
 /**
- * Clients, the front page: who needs someone first, then everyone, with the one picked open beside the list. On a computer the
- * first is open already; on a phone the list is the page and a press opens the client's own. `?open=<client>` opens one from
- * anywhere in the app. How it is built and what each answer means: docs/clients/00-architecture.md.
+ * Clients, the front page: who needs someone first, then everyone, laid out as every list of records is (../records/list.tsx). A
+ * press opens that client beside the list, or over it where there is no room. `?open=<client>` opens one from anywhere in the
+ * app. How it is built and what each answer means: docs/clients/00-architecture.md.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import { Answer, FOCUS, RoundPress, Who } from "@/components/app/agreements/look";
 import { EmptyState } from "@/components/app/agentic";
 import { NoMatches } from "@/components/app/agentic/list-toolbar";
-import { RecordGuard, useOpenRecord } from "@/components/app/agentic/record-split";
+import { useOpenRecord } from "@/components/app/agentic/record-split";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { useRun } from "@/components/app/form";
 import { LoadProblem } from "@/components/app/load-problem";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
 import { Modal } from "@/components/app/modal";
+import { RecordSplitView, useRoom } from "@/components/app/records/inspector";
+import { RecordBox, RecordCount, RecordFilters, RecordHeading, RecordRow, RecordRows, RecordSearch, RecordStatus, RecordTools, RecordViews, type RecordView } from "@/components/app/records/list";
+import { useUnsaved } from "@/components/app/records/unsaved";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
 import { useNow } from "@/components/app/use-now";
-import { ChevronRight, FunnelIcon, Plus, X } from "@/components/icons";
+import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonClasses } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BUILDINGS_PATH, clientPath, CLIENTS_PATH, EVERYONE_PATH, NEW_CLIENT_PATH, VIEWS } from "@/lib/app/clients";
-import { cn } from "@/lib/utils";
+import { BUILDINGS_PATH, clientPath, CLIENTS_PATH, EVERYONE_PATH, NEW_CLIENT_PATH, VIEWS, type DirectoryView } from "@/lib/app/clients";
 
 import { api } from "../../../../convex/_generated/api";
-import { countOf, NarrowIt, Narrowed, narrowed, NEED_VIEW, relationshipOf, rowSays, SearchBox, useClientList, useReturnScroll, type Overview, type Row } from "./list";
-import { listBox, listRow, MoreMenu, Pills } from "./look";
+import { countOf, NarrowIt, narrowed, narrowings, NEED_VIEW, NOTHING_NARROWED, relationshipOf, rowDeal, rowSays, useClientList, useReturnScroll, type Overview, type Row } from "./list";
 import type { MenuAction } from "./menu";
 import { ClientPanel } from "./panel";
-import { rememberScroll, useDirectoryState, viewOf, type DirectoryState } from "./state";
-
-/** Whether there is room for a client beside the list: the page's own width, so a folded sidebar counts. */
-function useBeside() {
-  const marker = useRef<HTMLSpanElement>(null);
-  const [beside, setBeside] = useState(false);
-  useEffect(() => {
-    const node = marker.current;
-    const page = node?.parentElement;
-    if (!node || !page) return;
-    const read = () => setBeside(getComputedStyle(node).display !== "none");
-    const watch = new ResizeObserver(read);
-    watch.observe(page);
-    return () => watch.disconnect();
-  }, []);
-  return { beside, marker: <span ref={marker} aria-hidden className="hidden @4xl/main:block" /> };
-}
+import { useDirectoryState, viewOf, type DirectoryState } from "./state";
 
 /** Everything else on this page, behind three dots: the list as a table, the business pages, booking, Sales and bringing people in. */
 export function useClientsMenu(overview: Overview | undefined, onBook: () => void): MenuAction[] {
@@ -79,14 +63,22 @@ export function BookVisit({ booking, onClose }: { booking: { customerId?: string
     </Modal>
   );
 }
-export const NewClient = () => (
-  <Link href={NEW_CLIENT_PATH} aria-label="New client" className={buttonClasses({ variant: "outline", size: "lg" })}>
+export const NewClient = ({ main }: { /** The page's own first press, as on the list it makes one for. */ main?: boolean }) => (
+  <Link href={NEW_CLIENT_PATH} aria-label="New client" className={buttonClasses({ variant: main ? "primary" : "outline", size: "lg" })}>
     <Plus aria-hidden />
     <span>
       New<span className="hidden @xl/main:inline"> client</span>
     </span>
   </Link>
 );
+
+/** How they stand with you, in a word. What needs a person comes before it. */
+function Standing({ row }: { row: Row }) {
+  if (row.need) return <RecordStatus tone="yours" label="Needs you" />;
+  if (row.relationship === "active") return <RecordStatus tone="done" label="Active" />;
+  if (row.relationship === "prospect") return <RecordStatus tone="going" label="Not yet" title="Not a client yet" />;
+  return <RecordStatus tone="quiet" label={row.relationship === "paused" ? "On a break" : "Former"} />;
+}
 
 export function ClientsScreen() {
   const { companyId, timezone } = useCompany();
@@ -99,140 +91,108 @@ export function ClientsScreen() {
   const menu = useClientsMenu(overview, () => setBooking({}));
   // `?open=<client>` opens the client beside the list; `?client=` is the older name, still read.
   const record = useOpenRecord({ legacy: "client", panelKeys: ["tab"] });
-  const { beside, marker } = useBeside();
-  const shown = record.openId ?? (beside ? (list.rows[0]?.customerId ?? null) : null);
+  const { room, marker } = useRoom();
+  const unsaved = useUnsaved();
   useReturnScroll(!list.loading);
   const search = useCallback((q: string) => update({ q: q || undefined }), [update]);
-  const asked = Boolean(record.openId);
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    // Under the list on a narrow screen, a client asked for by the address is brought into view; beside it, they already are.
-    const node = panel.current;
-    if (!asked || !node) return;
-    const { top } = node.getBoundingClientRect();
-    if (top > window.innerHeight * 0.8 || top < 0) node.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [asked, shown]);
-  const none = overview !== undefined && !list.loading && !list.rows.length && !narrowed(state) && list.view === "all" && !overview.counts.prospects && !overview.counts.archived;
-  const total = list.total;
-  const title = total === undefined ? "Clients" : none ? "No clients yet." : total === 0 ? "Nobody is waiting on you." : `${total} need${total === 1 ? "s" : ""} you.`;
+  const view = state.view === NEED_VIEW ? NEED_VIEW : viewOf(state);
+  const on = narrowings(state, overview);
+  const clear = () => update(NOTHING_NARROWED);
+  const listed = list.rows.some((row) => row.customerId === record.openId);
+  const waiting = list.rows.filter((row) => row.relationship === "prospect").length;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {marker}
-      <Answer
-        over={total === undefined ? undefined : "Clients"}
-        title={title}
-        actions={
-          <>
-            <MoreMenu label="More for clients" actions={[{ label: "See everyone in one list", href: EVERYONE_PATH }, ...menu]} />
-            <NewClient />
-          </>
-        }
-      />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @6xl/main:gap-5">
+      <RecordHeading path={CLIENTS_PATH} more={[{ label: "See everyone in one list", href: EVERYONE_PATH }, ...menu]} action={<NewClient main />} />
       <SetupHelpCard tutorialId="setup-clients" placement="clients.directory" />
       {overview?.needsPrepare ? <PrepareDirectory /> : null}
-      <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", shown && "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]")}>
-        <section aria-label="Client directory" className="grid min-w-0 gap-3">
-          <div data-testid="list-toolbar" className="grid gap-3">
-            <div className="flex items-center gap-2">
-              <SearchBox value={state.q ?? ""} onChange={search} className="flex-1" />
-              <RoundPress icon={FunnelIcon} label="Narrow it" onPress={() => setNarrowing(true)} />
-            </div>
-            <ViewPills state={state} overview={overview} needs={total} onPick={(view) => update({ view, attention: undefined })} />
-          </div>
-          <Narrowed state={state} overview={overview} onClear={update} />
-          {list.loading ? (
-            <div className="grid gap-2" aria-busy="true" aria-label="Loading clients">
-              {Array.from({ length: 6 }, (_, i) => (
-                <Skeleton key={i} className="h-14 rounded-2xl" />
-              ))}
-            </div>
-          ) : list.rows.length ? (
-            <ul aria-label="Clients in this view" className={listBox}>
-              {list.rows.map((row) => (
-                <ListRow
-                  key={row.customerId}
-                  row={row}
-                  now={now}
-                  timezone={timezone}
-                  on={beside && shown === row.customerId}
-                  onOpen={(event) => {
-                    if (beside && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-                      event.preventDefault();
-                      record.open(row.customerId);
-                    } else rememberScroll();
-                  }}
-                />
-              ))}
-            </ul>
-          ) : (
-            <Nobody state={state} view={state.view === NEED_VIEW ? NEED_VIEW : viewOf(state)} onClear={() => update({ q: undefined, owner: undefined, attention: undefined, rel: undefined })} />
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {list.loading || !list.rows.length ? "" : `${list.rows.length} on the list${list.whole ? "" : " so far"}`}
-            </p>
-            {list.more || list.loadingMore ? (
-              <Button variant="outline" loading={list.loadingMore} onClick={() => list.more?.()}>
-                Show more
-              </Button>
-            ) : null}
-          </div>
-        </section>
-        {shown ? (
-          <aside ref={panel} aria-label="Client" data-testid="record-panel" className="min-w-0 scroll-mt-20 [overflow-wrap:anywhere]">
-            {asked ? (
-              <button type="button" onClick={record.close} className={cn("mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-muted-foreground hover:text-strong @4xl/main:hidden", FOCUS)}>
-                <X aria-hidden className="size-4" /> Close
-              </button>
-            ) : null}
-            <RecordGuard key={shown} onClose={record.close}>
-              <ClientPanel customerId={shown} />
-            </RecordGuard>
-          </aside>
-        ) : null}
-      </div>
-      <NarrowIt open={narrowing} onClose={() => setNarrowing(false)} state={state} overview={overview} onApply={update} />
+      <RecordViews label="Client views" views={viewsOf(view, overview, list.total)} at={view.startsWith("residential") ? "residential" : view === "office" ? "commercial" : view} onPick={(id) => update({ view: id === "all" ? undefined : id, attention: undefined })} />
+      <RecordSplitView
+        openId={record.openId}
+        label="Client"
+        back="Clients"
+        onClose={() => unsaved.guard(record.close)}
+        unsaved={unsaved}
+        room={room}
+        marker={marker}
+        left={!list.loading && list.rows.length && list.whole && !listed ? { words: "Not in the list shown.", action: on.length || view !== "all" ? { label: "Show everyone", go: clear } : undefined } : null}
+        list={
+          <RecordBox
+            label="Client directory"
+            tools={
+              <>
+                <RecordTools search={<RecordSearch label="Search clients" placeholder="Name, phone or address" value={state.q ?? ""} onChange={search} wait={300} />} filters={on.filter((chip) => chip.key !== "q").length} onFilters={() => setNarrowing(true)} />
+                <RecordFilters on={on.map((chip) => ({ label: chip.label, clear: () => update(chip.clear) }))} onClear={clear} />
+              </>
+            }
+          >
+            {list.loading ? (
+              <div className="grid gap-2 p-4" role="status" aria-busy="true" aria-label="Loading clients">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <Skeleton key={i} className="h-14 rounded-2xl" />
+                ))}
+              </div>
+            ) : list.rows.length ? (
+              <RecordRows label="Clients in this view" columns={["Client", "Next", "With you", "Status"]}>
+                {list.rows.map((row) => {
+                  const { say, needs } = rowSays(row, now, timezone);
+                  const next = <span className={needs ? "font-medium text-brand-700 dark:text-brand-300" : undefined}>{now ? say : ""}</span>;
+                  return (
+                    <RecordRow
+                      key={row.customerId}
+                      id={row.customerId}
+                      name={row.name}
+                      detail={row.properties.count > 1 ? `${row.properties.count} places` : (row.properties.main?.name ?? "No address yet")}
+                      brief={next}
+                      cells={[
+                        { label: "Next", value: next },
+                        { label: "With you", value: <span className="text-muted-foreground">{rowDeal(row)}</span> },
+                      ]}
+                      status={<Standing row={row} />}
+                      on={record.openId === row.customerId}
+                      href={clientPath(row.customerId)}
+                      onOpen={() => unsaved.guard(() => record.open(row.customerId))}
+                    />
+                  );
+                })}
+              </RecordRows>
+            ) : (
+              <div className="border-t border-[rgb(33_26_53/.08)] p-4 dark:border-white/10">
+                <Nobody state={state} view={view} onClear={() => update({ q: undefined, owner: undefined, attention: undefined, rel: undefined })} />
+              </div>
+            )}
+            <RecordCount
+              action={
+                list.more || list.loadingMore ? (
+                  <Button variant="outline" loading={list.loadingMore} onClick={() => list.more?.()}>
+                    Show more
+                  </Button>
+                ) : null
+              }
+            >
+              {list.loading ? "" : `${list.rows.length === 1 ? "1 client" : `${list.rows.length.toLocaleString("en-US")} clients`}${list.whole ? "" : " so far"}${waiting && view !== "prospects" ? `, ${waiting} of them not a client yet` : ""}`}
+            </RecordCount>
+          </RecordBox>
+        }
+      >
+        {record.openId ? <ClientPanel customerId={record.openId} /> : null}
+      </RecordSplitView>
+      <NarrowIt title="Filters" open={narrowing} onClose={() => setNarrowing(false)} state={state} overview={overview} onApply={update} />
       <BookVisit booking={booking} onClose={() => setBooking(null)} />
     </div>
   );
 }
 
-function ViewPills({ state, overview, needs, onPick }: { state: DirectoryState; overview: Overview | undefined; needs: number | undefined; onPick: (view: string | undefined) => void }) {
-  const view = state.view === NEED_VIEW ? NEED_VIEW : viewOf(state);
-  const at = view.startsWith("residential") ? "residential" : view === "office" ? "commercial" : view;
-  const hint = (id: string) => VIEWS.find((v) => v.id === id)?.detail;
-  const more = view === "prospects" ? [{ id: "prospects", label: "Not clients yet", count: countOf(overview, "prospects") }] : view === "archived" ? [{ id: "archived", label: "Put away", count: countOf(overview, "archived") }] : [];
-  return (
-    <Pills
-      label="Client views"
-      at={at as string}
-      onPick={(id) => onPick(id === "all" ? undefined : id)}
-      items={[
-        ...more,
-        ...(needs || view === NEED_VIEW ? [{ id: NEED_VIEW as string, label: "Need you", count: needs }] : []),
-        { id: "all", label: "All", count: countOf(overview, "all"), hint: hint("all") },
-        { id: "residential", label: "Homes", count: countOf(overview, "residential"), hint: hint("residential") },
-        { id: "commercial", label: "Offices", count: countOf(overview, "commercial"), hint: hint("commercial") },
-        { id: "str", label: "Rentals", count: countOf(overview, "str"), hint: hint("str") },
-      ]}
-    />
-  );
-}
-
-function ListRow({ row, now, timezone, on, onOpen }: { row: Row; now: number; timezone: string; on: boolean; onOpen: (event: React.MouseEvent) => void }) {
-  const { say, needs } = rowSays(row, now, timezone);
-  return (
-    <li className={listRow}>
-      <Link href={clientPath(row.customerId)} aria-current={on || undefined} onClick={onOpen} className={cn("flex min-h-14 items-center gap-3 px-4 py-2.5", FOCUS, "focus-visible:-outline-offset-2", on ? "bg-brand-500/[.09] dark:bg-brand-500/25" : "hover:bg-brand-500/[.045]")}>
-        <Who name={row.name} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.95rem] font-semibold tracking-[-0.02em] text-strong">{row.name}</span>
-          <span className={cn("block truncate text-sm", needs ? "font-medium text-brand-700 dark:text-brand-300" : "text-muted-foreground")}>{now ? say : " "}</span>
-        </span>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-brand-300 @4xl/main:hidden" />
-      </Link>
-    </li>
-  );
+/** The views with what the server counts in each. One the page is on is always there, even when it is empty. */
+function viewsOf(view: string, overview: Overview | undefined, needs: number | undefined): RecordView[] {
+  const of = (id: DirectoryView, label: string): RecordView => ({ id, label, count: countOf(overview, id), hint: VIEWS.find((v) => v.id === id)?.detail });
+  return [
+    ...(needs || view === NEED_VIEW ? [{ id: NEED_VIEW, label: "Need you", count: needs }] : []),
+    of("all", "All"),
+    of("residential", "Homes"),
+    of("commercial", "Offices"),
+    of("str", "Rentals"),
+    ...(view === "prospects" ? [of("prospects", "Not clients yet")] : view === "archived" ? [of("archived", "Put away")] : []),
+  ];
 }
 
 /** An empty list says why, and what to do about it. */

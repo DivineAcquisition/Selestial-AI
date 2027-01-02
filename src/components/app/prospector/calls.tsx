@@ -79,8 +79,8 @@ export function CallList() {
   return (
     <div className="grid min-w-0 gap-6">
       <div className="min-w-0">
-        <Headline
-          over="Accounts, to call"
+        <Headline heading="h2"
+          over="To call"
           title={count ? `${plural(count, "person", "people")} to call.` : calls.done ? "That's everyone for today." : "Nobody to call yet."}
           actions={
             count ? (

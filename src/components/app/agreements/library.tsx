@@ -12,11 +12,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/app/agentic";
-import { ListSearch, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
-import { Answer, FOCUS, Notice, quietLink, RoundPress, Side, WHITE, Who } from "@/components/app/agreements/look";
+import { buttonClasses } from "@/components/ui/button-variants";
+import { FiltersButton } from "@/components/app/records/list";
+import { ListSearch, NoMatches, useListSearch, ViewTabs, ListToolbar } from "@/components/app/agentic/list-toolbar";
+import { Answer, FOCUS, Notice, Side, WHITE, Who } from "@/components/app/agreements/look";
 import { useCompany } from "@/components/app/company";
 import { Field, TextInput } from "@/components/app/form";
-import { ChevronRight, FunnelIcon, Lock, Plus, X } from "@/components/icons";
+import { ChevronRight, Lock, Plus, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -168,11 +170,12 @@ export function Library({ preset }: { preset: Preset }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Answer
-        back={{ href: AGREEMENTS_ROOT, label: "Agreements" }}
-        title={result?.total ? `${result.total} ${config.archived ? "put away" : `agreement${result.total === 1 ? "" : "s"}`}.` : config.archived ? "Put away" : "Every agreement"}
+        page={AGREEMENTS_ROOT}
+        name={config.archived ? "Put away" : "Every agreement"}
+        title={result?.total ? `${result.total} ${config.archived ? "put away" : `agreement${result.total === 1 ? "" : "s"}`}.` : undefined}
         actions={
           catalog?.capabilities.includes("draft") ? (
-            <Link href={`${AGREEMENTS_ROOT}/new`} className={quietLink()}>
+            <Link href={`${AGREEMENTS_ROOT}/new`} className={buttonClasses({ variant: "primary", size: "lg" })}>
               <Plus aria-hidden />
               <span>
                 New<span className="@max-xl/main:sr-only"> agreement</span>
@@ -181,15 +184,11 @@ export function Library({ preset }: { preset: Preset }) {
           ) : null
         }
       />
-      <div data-testid="list-toolbar" className="flex flex-wrap items-center gap-2">
-        <div className="max-w-full overflow-x-auto">
-          <ViewTabs label="Whose turn" value={pill} onChange={go} views={pills} />
-        </div>
-        <div className="flex min-w-0 flex-1 basis-60 items-center justify-end gap-2">
-          <ListSearch label="Search agreements" placeholder="Name, kind or place" value={search} onChange={setSearch} />
-          <RoundPress icon={FunnelIcon} label={filterCount ? `Narrow it, ${filterCount} on` : "Narrow it"} onPress={() => setFinding(true)} />
-        </div>
-      </div>
+      <ListToolbar
+        views={<ViewTabs label="Whose turn" value={pill} onChange={go} views={pills} />}
+        search={<ListSearch label="Search agreements" placeholder="Name, kind or place" value={search} onChange={setSearch} />}
+        filters={<FiltersButton count={filterCount} onPress={() => setFinding(true)} />}
+      />
       {named || filterCount ? (
         <div className="flex flex-wrap items-center gap-2">
           {named ? (
@@ -239,7 +238,7 @@ export function Library({ preset }: { preset: Preset }) {
       )}
       {result?.capped ? <Notice tone="warning">This looks through the 500 agreements that changed most recently. Search to reach older ones.</Notice> : null}
 
-      <Side open={finding} onClose={() => setFinding(false)} title="Narrow it">
+      <Side open={finding} onClose={() => setFinding(false)} title="Filters">
         <div className="grid gap-4">
           <Field label="Show only">
             <Select value={named ?? ""} onValueChange={(next) => go(next || "all")} options={VIEWS.map((view) => ({ value: view, label: VIEW_LABEL[view] }))} emptyLabel="Everything" placeholder="Everything" />

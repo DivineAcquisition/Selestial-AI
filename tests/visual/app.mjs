@@ -55,6 +55,8 @@ const SCREENS = [
   ["schedule-person", "/app/agents/dispatch/schedule", "schedule-lanes", "act=person"],
   ["schedule-lanes", "/app/agents/dispatch/schedule", "schedule-lanes", "act=today"],
   ["recruiter-applicants", "/app/agents/recruiter/applicants", "recruiter-applicants"],
+  ["applicants-found", "/app/agents/recruiter/applicants", "recruiter-applicants", "rules=1"],
+  ["live-jobs-list", "/app/agents/dispatch/live-jobs", "live-jobs", "view=list"],
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
   // The same people as a week, who is free at a time, one person beside the list, and onboarding as a track.
@@ -514,7 +516,7 @@ const ACTS = {
     if (await expand.isVisible()) await expand.click();
     await page.waitForTimeout(200);
   },
-  "agreement-narrow": async (page) => pressed(page, "Narrow it"),
+  "agreement-narrow": async (page) => pressed(page, "Filters"),
   "agreement-kind": async (page) => page.getByRole("button", { name: /^Priya Shah/ }).click(),
   "agreement-kinds": async (page) => {
     await page.getByRole("button", { name: /^Priya Shah/ }).click();
@@ -656,6 +658,7 @@ const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
 // Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
 const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
 // Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
+const LIVE_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/fieldScreens.json"), "utf8")).now;
 const BRANCH_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/branchScreens.json"), "utf8")).recordedAt;
 const EXPAND_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/expandScreens.json"), "utf8")).recordedAt;
 // Retention's fixture keeps the test backend's clock too (convex/retentionScreens.test.ts).
@@ -679,7 +682,7 @@ const captures = SCREENS.flatMap(([name, address, screen, extra]) =>
 async function capture({ name, address, screen, extra, theme, size, viewport }) {
   // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
   const context = await browser.newContext({ viewport, deviceScaleFactor: Number(process.env.VISUAL_SCALE) || 1, ...(screen === "inbox" || screen === "services" || screen.startsWith("prospector") || screen.startsWith("commercial") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-  await context.clock.install({ time: screen === "services" ? SERVICES_NOW : screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") && !screen.startsWith("branch-supervisor") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
+  await context.clock.install({ time: screen === "live-jobs" ? LIVE_NOW : screen === "services" ? SERVICES_NOW : screen.startsWith("retention-") ? RETENTION_NOW : screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("branch") && !screen.startsWith("branch-supervisor") ? BRANCH_NOW : screen.startsWith("expand") ? EXPAND_NOW : screen.startsWith("prospector") || screen.startsWith("commercial") ? PROSPECTOR_NOW : NOW });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));

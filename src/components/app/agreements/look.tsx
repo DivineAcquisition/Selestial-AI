@@ -11,6 +11,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Notice as SharedNotice } from "@/components/app/agreements/shared";
 import { BIG, FACES, FOCUS, PRESS, TRACE, WHITE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
+import { PageTitle } from "@/components/app/records/title";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "@/components/icons";
 import { buttonClasses } from "@/components/ui/button-variants";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -27,15 +28,21 @@ export function Glass({ children, className, trace, label }: { children: ReactNo
   );
 }
 
-/** The page's answer, at working size. `over` says where the reader is. */
-export function Answer({ over, title, actions, back, className }: { over?: ReactNode; title: ReactNode; actions?: ReactNode; back?: { href: string; label: string }; className?: string }) {
+/** The page's answer, at working size. `over` says where the reader is. On a list, `page` names it and the answer is said under the name. */
+export function Answer({ over, title, actions, back, className, page, name }: { over?: ReactNode; title?: ReactNode; /** A list's own address. Its trail leads back, so it needs no `back`. */ page?: string; name?: string; actions?: ReactNode; back?: { href: string; label: string }; className?: string }) {
   return (
     <header className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-3", className)}>
       <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
         {back ? <BackLink {...back} /> : null}
         <div className="min-w-0">
-          {over ? <p className="text-sm font-medium text-muted-foreground">{over}</p> : null}
-          <h1 className={BIG}>{title}</h1>
+          {page ? (
+            <PageTitle path={page} name={name} says={title} />
+          ) : (
+            <>
+              {over ? <p className="text-sm font-medium text-muted-foreground">{over}</p> : null}
+              <h1 className={BIG}>{title}</h1>
+            </>
+          )}
         </div>
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}

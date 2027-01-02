@@ -64,7 +64,7 @@ describe("ad creative sets", () => {
     const { page } = await j.open("owner-a", { acceptDownloads: true });
     await page.goto(`/app/agents/marketing/launch/${launchId}?step=plan`);
     await page.getByRole("link", { name: "Choose creative set" }).click();
-    await page.getByRole("heading", { level: 1, name: "What kind of ads do you want to make?" }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "What kind of ads do you want to make?" }).waitFor();
     // Three starting points, and the rest one press away.
     expect(await page.getByRole("list", { name: "Kinds of ads" }).getByRole("checkbox").count()).toBe(3);
     await page.waitForTimeout(600);
@@ -84,7 +84,7 @@ describe("ad creative sets", () => {
     await counts(page, "4 ads · 8 files · 1 video needs footage");
 
     await page.getByRole("button", { name: "Preview concepts" }).first().click();
-    await page.getByRole("heading", { level: 1, name: "4 ads to look at." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "4 ads to look at." }).waitFor();
     await ad(page, 4).waitFor();
     const hooks = async () => Promise.all([1, 2, 3, 4].map((n) => ad(page, n).getByRole("heading", { level: 3 }).innerText()));
     const first = await hooks();
@@ -137,9 +137,9 @@ describe("ad creative sets", () => {
     await sound(page, "made");
     await shot(page, "06-made");
     await page.getByRole("button", { name: "Approve all 4" }).click();
-    await page.getByRole("heading", { level: 1, name: "All approved." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "All approved." }).waitFor();
     await page.getByRole("button", { name: /Use these 4/ }).click();
-    await page.getByRole("heading", { level: 1, name: "Put them to work." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "Put them to work." }).waitFor();
     await page.getByText(/4 approved ads, \d+ files/).waitFor();
     await sound(page, "what to do with them");
     await shot(page, "07-use");
@@ -181,7 +181,7 @@ describe("ad creative sets", () => {
     const stop = checks();
     const { page } = await j.open("owner-a", { ...SMALL, reducedMotion: "reduce" });
     await page.goto(`${STUDIO}?view=sets`);
-    await page.getByRole("heading", { level: 1, name: "What kind of ads do you want to make?" }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "What kind of ads do you want to make?" }).waitFor();
     await sound(page, "the styles on a phone");
     await page.waitForTimeout(500);
     await shot(page, "20-phone-styles", false);
@@ -209,7 +209,7 @@ describe("ad creative sets", () => {
     await sound(page, "the sheet");
     await shot(page, "23-phone-sheet", false);
     await page.getByRole("dialog").getByRole("button", { name: "Preview concepts" }).click();
-    await page.getByRole("heading", { level: 1, name: "2 ads to look at." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "2 ads to look at." }).waitFor();
     await sound(page, "the ads on a phone");
     await shot(page, "24-phone-ads");
 
@@ -242,7 +242,7 @@ describe("ad creative sets", () => {
     await page.getByRole("button", { name: "Approve all 2" }).waitFor({ timeout: 40_000 });
     expect(await j.t.run(async (ctx) => (await ctx.db.query("marketingCreativeRenders").collect()).map((r) => r.state))).toEqual(["ready", "ready", "ready"]);
     await page.getByRole("button", { name: "Approve all 2" }).click();
-    await page.getByRole("heading", { level: 1, name: "All approved." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "All approved." }).waitFor();
     await sound(page, "approved on a phone");
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await shot(page, "27-phone-dark");
@@ -259,7 +259,7 @@ describe("ad creative sets", () => {
 
   it("keeps both ways of making a set under one door, and shows the paid one only once it is switched on", async () => {
     const ways = (page: Page) => page.getByRole("navigation", { name: "Ad creative sets" });
-    const mine = (page: Page) => page.getByRole("heading", { level: 1, name: "What kind of ads do you want to make?" }).waitFor();
+    const mine = (page: Page) => page.getByRole("heading", { level: 2, name: "What kind of ads do you want to make?" }).waitFor();
     vi.stubEnv("CREATIVE_SETS", "");
     const off = await j.open("owner-a");
     await off.page.goto(STUDIO);

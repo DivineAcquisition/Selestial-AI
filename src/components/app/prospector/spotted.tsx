@@ -58,7 +58,7 @@ export function SpottedView({ view }: { view: Watches }) {
   return (
     <div className="grid min-w-0 gap-6">
       <div className="min-w-0">
-        <Headline over="Accounts, spotted for you" title={view.spotted.length ? `${plural(view.spotted.length, "thing", "things")} to look at.` : "Nothing waiting."} />
+        <Headline heading="h2" over="Spotted for you" title={view.spotted.length ? `${plural(view.spotted.length, "thing", "things")} to look at.` : "Nothing waiting."} />
         <FormError message={error} />
         {view.spotted.length ? (
           <ul className="overflow-hidden rounded-3xl white-box">

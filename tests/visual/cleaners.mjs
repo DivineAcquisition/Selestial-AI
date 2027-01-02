@@ -59,7 +59,7 @@ const list = [
   }],
   ["the week answers for the day pressed, and a square says its hours", { query: "&view=week" }, async (page) => {
     await page.getByRole("button", { name: "Thu 17", exact: true }).click();
-    await page.getByRole("heading", { level: 1, name: "3 are free Thursday." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "3 are free Thursday." }).waitFor();
     await page.getByRole("button", { name: /^Lena Voss, Thursday: free/ }).click();
     await page.getByText("Free 8:00 AM to 5:00 PM.").waitFor();
     await page.getByRole("button", { name: /^Jo Park, Thursday: clash/ }).focus();

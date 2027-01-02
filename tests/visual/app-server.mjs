@@ -24,7 +24,7 @@ await build({
   root: here,
   logLevel: "warn",
   configFile: false,
-  define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env": "{}" },
+  define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY": "window.__mapsKey", "process.env": "{}" },
   resolve: {
     alias: [
       { find: /^@\//, replacement: `${path.join(root, "src")}/` },

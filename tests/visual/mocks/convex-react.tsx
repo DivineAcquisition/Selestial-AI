@@ -24,5 +24,6 @@ export class ConvexReactClient {
 /** Several queries under names of the caller's choosing, each answered from the fixture like useQuery. */
 export function useQueries(queries: Record<string, { query: Parameters<typeof getFunctionName>[0]; args?: { siteKey?: string } }>) {
   const answers = (window as Window & { __answers?: Record<string, unknown> }).__answers ?? {};
-  return Object.fromEntries(Object.entries(queries).map(([key, { query, args }]) => [key, answers[`${getFunctionName(query)}:${args?.siteKey}`] ?? answers[getFunctionName(query)]]));
+  const say = (found: unknown, args: unknown) => (typeof found === "function" ? (found as (args: unknown) => unknown)(args) : found);
+  return Object.fromEntries(Object.entries(queries).map(([key, { query, args }]) => [key, say(answers[`${getFunctionName(query)}:${args?.siteKey}`] ?? answers[getFunctionName(query)], args)]));
 }

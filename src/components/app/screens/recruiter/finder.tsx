@@ -9,11 +9,11 @@ import { useMutation, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useMemo, useState } from "react";
 
-import { PRESS, TRACE } from "@/components/app/agreements/look";
 import { ClientMark } from "@/components/app/clients/bits";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
+import { RecordViews } from "@/components/app/records/list";
 import { Clock, FunnelIcon, Plus, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -131,37 +131,18 @@ export function ListPicker({ views, filter, sort, onPick, yours }: { views: View
   const within = (preset: ApplicantFilter): ApplicantFilter => ({ ...preset, ...(role ? { needId: role } : {}) });
   const isOn = (target: ApplicantFilter, order: Sort) => JSON.stringify([strip(target), order]) === now;
   const presets = views.presets.filter((row) => row.key === "all" || (row.count ?? 0) > 0 || isOn(within(row.filter), row.sort));
-  const chip = (on: boolean) =>
-    cn(
-      "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-left text-sm font-semibold tracking-[-0.015em] whitespace-nowrap text-strong @4xl/main:w-full @4xl/main:rounded-2xl @4xl/main:py-2.5 @4xl/main:whitespace-normal",
-      PRESS,
-      on && TRACE,
-    );
-  const tally = (count: number | null) => (count === null ? null : <span className="ml-auto text-sm font-medium tabular-nums text-muted-foreground">{n(count)}{views.done ? "" : "+"}</span>);
   const kept = views.saved.find((row) => isOn(row.filter as ApplicantFilter, row.sort));
   const known = kept || presets.some((row) => isOn(within(row.filter), row.sort)) || (views.ready && isOn(views.ready.filter, views.ready.sort));
+  const tally = (count: number | null) => (count === null ? undefined : `${n(count)}${views.done ? "" : "+"}`);
+  const lists: { id: string; label: string; count?: string; hint?: string; on: boolean; go: () => void }[] = [
+    { id: "yours", label: "Needs you", count: role || yours === null ? undefined : n(yours), on: isOn(within(YOURS), "due"), go: () => onPick(within(YOURS), "due") },
+    ...presets.filter((row) => row.key === "all").map((row) => ({ id: row.key, label: "All", count: tally(row.count), hint: row.words, on: isOn(within(row.filter), row.sort), go: () => onPick(within(row.filter), row.sort) })),
+    ...presets.filter((row) => row.key !== "all").map((row) => ({ id: row.key, label: row.name, count: tally(row.count), hint: row.words, on: isOn(within(row.filter), row.sort), go: () => onPick(within(row.filter), row.sort) })),
+    ...(views.ready ? [{ id: "fit", label: views.ready.name, hint: `Everything required is met, nothing is missing${views.ready.sort === "score" ? `, and the role match is ${views.ready.threshold} or more` : ""}. It only sorts a list.`, on: isOn(views.ready.filter, views.ready.sort), go: () => onPick(views.ready!.filter, views.ready!.sort) }] : []),
+    ...views.saved.map((row) => ({ id: row.viewId as string, label: row.name, hint: row.shared ? "Shared with your team" : "Only you see this list", on: isOn(row.filter as ApplicantFilter, row.sort), go: () => onPick(row.filter as ApplicantFilter, row.sort) })),
+  ];
   return (
-    <div className="grid gap-2">
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 @4xl/main:mx-0 @4xl/main:flex-col @4xl/main:overflow-visible @4xl/main:p-0" role="group" aria-label="Lists" data-testid="list-picker">
-        <button type="button" aria-pressed={isOn(within(YOURS), "due")} onClick={() => onPick(within(YOURS), "due")} className={chip(isOn(within(YOURS), "due"))}>
-          Needs you {role ? null : tally(yours)}
-        </button>
-        {presets.map((row) => (
-          <button key={row.key} type="button" title={row.words} aria-pressed={isOn(within(row.filter), row.sort)} onClick={() => onPick(within(row.filter), row.sort)} className={chip(isOn(within(row.filter), row.sort))}>
-            {row.name} {tally(row.count)}
-          </button>
-        ))}
-        {views.ready ? (
-          <button type="button" title={`Everything required is met, nothing is missing${views.ready.sort === "score" ? `, and the role match is ${views.ready.threshold} or more` : ""}. It only sorts a list.`} aria-pressed={isOn(views.ready.filter, views.ready.sort)} onClick={() => onPick(views.ready!.filter, views.ready!.sort)} className={chip(isOn(views.ready.filter, views.ready.sort))}>
-            {views.ready.name}
-          </button>
-        ) : null}
-        {views.saved.map((row) => (
-          <button key={row.viewId} type="button" title={row.shared ? "Shared with your team" : "Only you see this list"} aria-pressed={isOn(row.filter as ApplicantFilter, row.sort)} onClick={() => onPick(row.filter as ApplicantFilter, row.sort)} className={chip(isOn(row.filter as ApplicantFilter, row.sort))}>
-            {row.name}{row.shared ? <span className="ml-auto text-xs font-medium text-muted-foreground">Team</span> : null}
-          </button>
-        ))}
-      </div>
+    <RecordViews label="Applicant views" views={lists} at={lists.find((list) => list.on)?.id ?? null} onPick={(id) => lists.find((list) => list.id === id)?.go()}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {kept && (kept.mine || views.canShare) ? (
           <>
@@ -169,7 +150,7 @@ export function ListPicker({ views, filter, sort, onPick, yours }: { views: View
             <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(async () => { await change({ companyId, viewId: kept.viewId, remove: true }); onPick({ open: true }, "newest"); })}>Remove this list</Button>
           </>
         ) : !known && !saving ? (
-          <Button variant="secondary" size="lg" className="w-full" onClick={() => setSaving(true)}><Plus aria-hidden /> Save this list</Button>
+          <Button variant="ghost" className="min-h-9 text-brand-700 dark:text-brand-300" onClick={() => setSaving(true)}><Plus aria-hidden /> Save this view</Button>
         ) : null}
         {saving ? (
           <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void run(async () => { await save({ companyId, name, filter: strip(filter), sort, shared: share }); setSaving(false); setName(""); setShare(false); }); }}>
@@ -181,8 +162,16 @@ export function ListPicker({ views, filter, sort, onPick, yours }: { views: View
         ) : null}
         <FormError message={error} />
       </div>
-    </div>
+    </RecordViews>
   );
+}
+
+/** Whether this exact list is one of the views already named above it, so what it is narrowed by isn't said twice. */
+export function isNamed(views: Views | undefined, filter: ApplicantFilter, sort: Sort): boolean {
+  const key = (target: ApplicantFilter, order: Sort) => JSON.stringify([strip(target), order]);
+  const now = key(filter, sort);
+  const within = (preset: ApplicantFilter): ApplicantFilter => ({ ...preset, ...(filter.needId ? { needId: filter.needId } : {}) });
+  return key(within(YOURS), "due") === now || (views?.presets ?? []).some((row) => key(within(row.filter), row.sort) === now) || (views?.saved ?? []).some((row) => key(row.filter as ApplicantFilter, row.sort) === now) || Boolean(views?.ready && key(views.ready.filter, views.ready.sort) === now);
 }
 
 const strip = (filter: ApplicantFilter): ApplicantFilter => {
@@ -205,7 +194,11 @@ export function FilterForm({ filter, onChange, roles, screening }: { filter: App
   const number = (value: number | undefined) => (value === undefined ? "" : String(value));
   const read = (text: string) => (text === "" ? undefined : Number(text));
   return (
-    <div id="applicant-filters" className="mb-4 grid gap-4 rounded-2xl white-box p-4 text-sm" data-testid="applicant-filters">
+    <div id="applicant-filters" className="mb-5 grid gap-5 text-sm" data-testid="applicant-filters">
+      <div className="grid gap-2">
+        <p className="font-medium text-strong">Show</p>
+        <SegmentedControl label="Open or closed" value={filter.open === true ? "open" : filter.open === false ? "closed" : "both"} onChange={(next) => set({ open: next === "both" ? undefined : next === "open" })} options={[{ id: "open", label: "Open" }, { id: "closed", label: "Closed" }, { id: "both", label: "Both" }]} />
+      </div>
       <fieldset className="grid gap-2">
         <legend className="mb-1 font-medium text-strong">Can work</legend>
         <ChoiceChips density="compact" aria-label="Days" value={shift?.days ?? []} onValueChange={(days: string[]) => setShift(days, shift?.match ?? "all")} options={WEEKDAYS.map((day) => ({ value: day, label: day.slice(0, 3) }))} />
@@ -217,7 +210,7 @@ export function FilterForm({ filter, onChange, roles, screening }: { filter: App
           </div>
         ) : null}
       </fieldset>
-      <div className="grid gap-3 @xl/main:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Role"><Select value={filter.needId ?? ""} onValueChange={(next) => set({ needId: (next || undefined) as Id<"hiringNeeds"> | undefined, ...(next ? {} : { scoreMin: undefined, scoreMax: undefined }) })} options={roles.map((row) => ({ value: row.id, label: row.title }))} emptyLabel="Any role" placeholder="Any role" /></Field>
         <Field label="Jobs a week, at least"><NumberField value={number(filter.jobsMin)} onChange={(text) => set({ jobsMin: read(text) })} min={0} max={100} /></Field>
         <Field label="Years of experience, at least"><NumberField value={number(filter.experienceMin)} onChange={(text) => set({ experienceMin: read(text) })} min={0} max={60} /></Field>
