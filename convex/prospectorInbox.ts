@@ -18,6 +18,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { steadyCtx } from "./agents/runtime/steady";
 import { inboxBroke } from "./lib/inbox/events";
 import { purposesOf } from "./lib/inbox/mailboxes";
 import { receiveReply } from "./lib/prospector/inbound";
@@ -160,7 +161,8 @@ export const release = internalMutation({
 
 export const sync = internalAction({
   args: { connectionId: v.id("mailboxConnections") },
-  handler: async (ctx, args): Promise<{ listed: number; opened: number; filed: number } | null> => {
+  handler: async (raw, args): Promise<{ listed: number; opened: number; filed: number } | null> => {
+    const ctx = steadyCtx(raw);
     const start = await ctx.runQuery(internal.prospectorInbox.begin, { connectionId: args.connectionId });
     if (!start) return null;
     const leased = await ctx.runMutation(internal.prospectorInbox.lease, { connectionId: args.connectionId });

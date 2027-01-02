@@ -23,6 +23,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { reserveExecution } from "./lib/billing/reserve";
 import { authorityFor } from "./lib/authority";
+import { steadyCtx } from "./agents/runtime/steady";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { recordEvent } from "./lib/events";
 import { agentState, researchState, outreachState } from "./lib/prospector/access";
@@ -1368,34 +1369,71 @@ async function verify(ctx: ActionCtx, runId: Id<"prospectorRuns">, plan: Extract
   return null;
 }
 
+/**
+ * One piece of one run. Many of a company's runs write its one row for the month, so a write the database turned away is asked again
+ * (agents/runtime/steady.ts). A piece that fails all the same is given back at once, rather than when the sweep finds its lease over.
+ */
 export const advance = internalAction({
   args: { runId: v.id("prospectorRuns") },
-  handler: async (ctx, args) => {
+  handler: async (raw, args) => {
+    const ctx = steadyCtx(raw);
     const plan = await ctx.runMutation(internal.prospectorWork.plan, { runId: args.runId });
     if (!plan) return null;
-    const companyId = (await ctx.runQuery(internal.prospectorWork.companyOf, { runId: args.runId }))!;
-    let blocked: string | null = null;
-    switch (plan.kind) {
-      case "discover":
-        blocked = await discover(ctx, args.runId, companyId, plan);
-        break;
-      case "enrich":
-        blocked = await enrich(ctx, args.runId, plan);
-        break;
-      case "contacts":
-        blocked = await contacts(ctx, args.runId, companyId, plan);
-        break;
-      case "verify":
-        blocked = await verify(ctx, args.runId, plan);
-        break;
-      case "continue":
-        break;
+    const leasedBy = Date.now();
+    try {
+      await carryOut(ctx, args.runId, plan);
+    } catch (error) {
+      await ctx.runMutation(internal.prospectorWork.workFailed, { runId: args.runId, leasedBy });
+      throw error;
     }
-    if (blocked) await ctx.runMutation(internal.prospectorWork.blockRun, { runId: args.runId, reason: blocked });
-    else await ctx.runMutation(internal.prospectorWork.yieldRun, { runId: args.runId });
     return null;
   },
 });
+
+/** A worker that failed gives its run back to be tried again, as the sweep does for one that vanished. One that lost its run to another worker meanwhile leaves it be. */
+export const workFailed = internalMutation({
+  args: { runId: v.id("prospectorRuns"), leasedBy: v.number() },
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (run?.status === "running" && (run.leaseUntil ?? 0) < args.leasedBy + LEASE_MS + LEASE_MS / 2) await giveBack(ctx, run, Date.now());
+    return null;
+  },
+});
+
+/** Tried again after a wait that grows, or ended for good and said so. */
+async function giveBack(ctx: MutationCtx, run: Run, now: number): Promise<"retried" | "failed"> {
+  const next = nextAttemptAfter(run.attempts, now);
+  if (next === null) {
+    await finishRun(ctx, run._id, { status: "failed", result: `Prospector couldn't finish this batch after ${MAX_ATTEMPTS} tries. Nothing more was charged; start a new batch from the Overview.` });
+    return "failed";
+  }
+  await ctx.db.patch(run._id, { status: "queued", leaseUntil: undefined, nextAttemptAt: next });
+  await ctx.scheduler.runAt(next, internal.prospectorWork.advance, { runId: run._id });
+  return "retried";
+}
+
+async function carryOut(ctx: ActionCtx, runId: Id<"prospectorRuns">, plan: Plan): Promise<void> {
+  const companyId = (await ctx.runQuery(internal.prospectorWork.companyOf, { runId }))!;
+  let blocked: string | null = null;
+  switch (plan.kind) {
+    case "discover":
+      blocked = await discover(ctx, runId, companyId, plan);
+      break;
+    case "enrich":
+      blocked = await enrich(ctx, runId, plan);
+      break;
+    case "contacts":
+      blocked = await contacts(ctx, runId, companyId, plan);
+      break;
+    case "verify":
+      blocked = await verify(ctx, runId, plan);
+      break;
+    case "continue":
+      break;
+  }
+  if (blocked) await ctx.runMutation(internal.prospectorWork.blockRun, { runId, reason: blocked });
+  else await ctx.runMutation(internal.prospectorWork.yieldRun, { runId });
+}
 
 export const companyOf = internalQuery({
   args: { runId: v.id("prospectorRuns") },
@@ -1421,15 +1459,8 @@ export const sweep = internalMutation({
       .take(200);
     for (const run of running) {
       if (run.leaseUntil !== undefined && run.leaseUntil > now) continue;
-      const next = nextAttemptAfter(run.attempts, now);
-      if (next === null) {
-        await finishRun(ctx, run._id, { status: "failed", result: `Prospector couldn't finish this batch after ${MAX_ATTEMPTS} tries. Nothing more was charged; start a new batch from the Overview.` });
-        failed += 1;
-        continue;
-      }
-      await ctx.db.patch(run._id, { status: "queued", leaseUntil: undefined, nextAttemptAt: next });
-      await ctx.scheduler.runAt(next, internal.prospectorWork.advance, { runId: run._id });
-      retried += 1;
+      if ((await giveBack(ctx, run, now)) === "failed") failed += 1;
+      else retried += 1;
     }
     for (const status of ["queued", "blocked"] as const) {
       const due = await ctx.db

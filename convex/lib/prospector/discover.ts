@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { coverageAnswer, evaluateCoverage, normalizePostalCode, type CoverageConfig } from "../coverage";
-import { areaOfCell, areasToLoad, beyondListed, cellsToRead } from "../directory/cells";
+import { areaOfCell, areasToLoad, beyondListed, cellsToRead, squaresToSearch } from "../directory/cells";
 import { areaAnswer, hasCoverageConfig, prospectingArea } from "./area";
 import { currentVerification } from "./contacts";
 import { nameKeyOf } from "./fit";
@@ -326,37 +326,42 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
     let hidden = 0;
     let cut = false;
     if (on && directoryKinds) {
-      for (const region of await regionsIn(ctx, area)) {
-        const places = await ctx.db.query("directoryPlaces").withSearchIndex("search_name", (q) => q.search("name", search).eq("region", region)).take(SEARCH_TAKE);
-        if (places.length === SEARCH_TAKE) cut = true;
-        for (const place of places) {
-          if (rows.length >= SEARCH_SHOWN) {
-            cut = true;
-            break;
-          }
-          if (coverageAnswer(evaluateCoverage(area, { postalCode: place.postalCode ?? "", lat: place.lat, lng: place.lng })) !== true) {
-            outside += 1;
-            continue;
-          }
-          const miles = milesOf(area, place);
-          if ((segments.length && !segments.includes(place.segment)) || (args.miles !== undefined && (miles ?? Infinity) > args.miles)) {
-            hidden += 1;
-            continue;
-          }
-          const row = await placeRow(ctx, company._id, place, miles, shared);
-          if (!seen.has(row.id)) rows.push(row);
-          seen.add(row.id);
+      // Every square of the map the area touches is asked at once, and what each gives is put in one order.
+      const squares = await squaresOf(ctx, area);
+      const each = Math.max(20, Math.min(SEARCH_TAKE, Math.floor((SEARCH_TAKE * 3) / Math.max(1, squares.length))));
+      const found = await Promise.all(squares.map((square) => ctx.db.query("directoryPlaces").withSearchIndex("search_name", (q) => q.search("name", search).eq("square", square)).take(each)));
+      cut = found.some((places) => places.length === each);
+      const words = search.split(" ");
+      const inside: { place: Doc<"directoryPlaces">; miles: number | null; rank: number }[] = [];
+      for (const place of found.flat()) {
+        if (coverageAnswer(evaluateCoverage(area, { postalCode: place.postalCode ?? "", lat: place.lat, lng: place.lng })) !== true) {
+          outside += 1;
+          continue;
         }
+        const miles = milesOf(area, place);
+        if ((segments.length && !segments.includes(place.segment)) || (args.miles !== undefined && (miles ?? Infinity) > args.miles)) {
+          hidden += 1;
+          continue;
+        }
+        const name = clean(place.name);
+        inside.push({ place, miles, rank: name.includes(search) ? 0 : words.every((word) => name.includes(word)) ? 1 : 2 });
+      }
+      // Nothing here at all: whether that name is somewhere else, so the screen can say it is outside the area and not that it doesn't exist.
+      if (!inside.length && !outside && !hidden) outside = (await ctx.db.query("directoryPlaces").withSearchIndex("search_name", (q) => q.search("name", search)).take(20)).filter((place) => clean(place.name).includes(search)).length;
+      if (inside.length > SEARCH_SHOWN) cut = true;
+      inside.sort((a, b) => a.rank - b.rank || (a.miles ?? Infinity) - (b.miles ?? Infinity));
+      for (const row of await Promise.all(inside.slice(0, SEARCH_SHOWN).map(({ place, miles }) => placeRow(ctx, company._id, place, miles, shared)))) {
+        if (!seen.has(row.id)) rows.push(row);
+        seen.add(row.id);
       }
     }
     const recent = await ctx.db.query("prospectorOrganizations").withIndex("by_company_updated", (q) => q.eq("companyId", company._id)).order("desc").take(300);
     const mine = await searchAccounts(ctx as QueryCtx, company._id, search, recent);
     if (mine.length > SEARCH_SHOWN) cut = true;
-    for (const org of mine.slice(0, SEARCH_SHOWN)) {
-      if (!listed(org, area) || seen.has(org._id)) continue;
-      if (match(org)) rows.push(await orgRow(ctx, org, milesOf(area, org.address ?? {}), shared));
-      else hidden += 1;
-    }
+    const own = mine.slice(0, SEARCH_SHOWN).filter((org) => listed(org, area) && !seen.has(org._id));
+    const matching = own.filter((org) => match(org));
+    hidden += own.length - matching.length;
+    rows.push(...(await Promise.all(matching.map((org) => orgRow(ctx, org, milesOf(area, org.address ?? {}), shared)))));
     return answer(rows, null, { seen: rows.length, outside, filtered: hidden }, cut);
   }
 
@@ -368,11 +373,11 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
     const walked = await walk(ctx, area, { segments: segments.filter(isSegment), ...(args.miles !== undefined ? { miles: args.miles } : {}) }, from?.in === "directory" ? from : null);
     outside = walked.outside;
     filtered = walked.filtered;
-    for (const { place, miles } of walked.places) rows.push(await placeRow(ctx, company._id, place, miles, shared));
+    rows.push(...(await Promise.all(walked.places.map(({ place, miles }) => placeRow(ctx, company._id, place, miles, shared)))));
     if (walked.next) return answer(rows, walked.next, { seen: walked.seen, outside, filtered });
   }
   const mine = await own(ctx, company._id, area, on, match, from?.in === "own" ? from : null, Math.max(PAGE - rows.length, 5));
-  for (const org of mine.orgs) rows.push(await orgRow(ctx, org, milesOf(area, org.address ?? {}), shared));
+  rows.push(...(await Promise.all(mine.orgs.map((org) => orgRow(ctx, org, milesOf(area, org.address ?? {}), shared)))));
   return answer(rows, mine.next, { seen: rows.length, outside, filtered: filtered + mine.filtered });
 }
 
@@ -380,7 +385,15 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
 const AREAS_READ = 1600;
 const loadedAreas = async (ctx: Ctx, keys: readonly string[]) => (await Promise.all(keys.slice(0, AREAS_READ).map((key) => ctx.db.query("directoryAreas").withIndex("by_key", (q) => q.eq("key", key)).unique()))).filter((row) => row !== null);
 
-/** The states a company's loaded area lies in, the ones with most of it first: what a search by name and the bid list look through. */
+/** The squares a search by name looks in, the nearest first. A company that lists ZIP codes is found by a business in each. */
+async function squaresOf(ctx: Ctx, area: CoverageConfig): Promise<string[]> {
+  const out = new Set(squaresToSearch(area));
+  const zips = [...new Set(area.serviceAreas)].slice(0, 400);
+  for (const place of await Promise.all(zips.map((zip) => ctx.db.query("directoryPlaces").withIndex("by_postal", (q) => q.eq("postalCode", zip)).first()))) if (place) out.add(place.square);
+  return [...out].slice(0, 40);
+}
+
+/** The states a company's loaded area lies in, the ones with most of it first: what the bid list looks through. */
 export async function regionsIn(ctx: Ctx, area: CoverageConfig): Promise<string[]> {
   const out = new Map<string, number>();
   for (const row of await loadedAreas(ctx, areasToLoad(area))) for (const region of row.regions) out.set(region, (out.get(region) ?? 0) + 1);

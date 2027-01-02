@@ -18,6 +18,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, type QueryCtx } from "./_generated/server";
+import { steadyCtx } from "./agents/runtime/steady";
 import { aboutNumber } from "./lib/aboutNumber";
 import { entitledBuilders } from "./lib/builders";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
@@ -267,7 +268,8 @@ const EXACT = 200;
  */
 export const placeRows = internalAction({
   args: { companyId: v.id("companies"), rows: rowsValidator },
-  handler: async (ctx, args) => {
+  handler: async (raw, args) => {
+    const ctx = steadyCtx(raw);
     const byZip = new Map<string, Id<"prospectorOrganizations">[]>();
     for (const row of args.rows) byZip.set(row.postalCode.slice(0, 5), [...(byZip.get(row.postalCode.slice(0, 5)) ?? []), row.id]);
     const zips = [...byZip.keys()];

@@ -527,3 +527,8 @@ export const QUALIFIER_WORDS: Record<Qualifier, string> = {
   timing: "Timing",
   size: "Rough size and frequency",
 };
+
+/** A date as the screens write one: "Jan 2, 2027". On the company's clock where it is known. */
+export function onDay(at: number, timezone = "UTC"): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" }).format(new Date(at));
+}

@@ -34,6 +34,8 @@ export const directoryTables = {
     /** The square it is listed under, and the larger one it was loaded with (cells.ts). */
     cell: v.string(),
     area: v.string(),
+    /** The square a search by name looks in. */
+    square: v.string(),
     website: v.optional(v.string()),
     domain: v.optional(v.string()),
     phone: v.optional(v.string()),
@@ -50,7 +52,7 @@ export const directoryTables = {
     // How a company's own record of the same business is recognized.
     .index("by_name", ["nameKey", "postalCode"])
     .index("by_postal", ["postalCode", "segment", "sortKey"])
-    .searchIndex("search_name", { searchField: "name", filterFields: ["region", "segment"] }),
+    .searchIndex("search_name", { searchField: "name", filterFields: ["square"] }),
 
   /** A part of the map that was loaded: how many of each kind, and when. No row: never loaded, which a screen says. */
   directoryAreas: defineTable({

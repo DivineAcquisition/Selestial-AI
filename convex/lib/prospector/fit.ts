@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { areaAnswer } from "./area";
 import type { CoverageConfig } from "../coverage";
+import { onDay } from "./spec";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -190,7 +191,7 @@ export function checkFit(
   const excluded = (domain !== null && known.excludedDomains.has(domain)) || known.excludedNames.has(org.nameKey);
   checks.push(excluded ? { key: "excluded", ok: false, words: "On your do-not-contact list." } : { key: "excluded", ok: true, words: "Not on your do-not-contact list." });
 
-  if (org.coolDownUntil !== undefined && org.coolDownUntil > input.now) checks.push({ key: "recent", ok: false, words: `Contacted recently. Not again before ${new Date(org.coolDownUntil).toISOString().slice(0, 10)}.` });
+  if (org.coolDownUntil !== undefined && org.coolDownUntil > input.now) checks.push({ key: "recent", ok: false, words: `Contacted recently. Not again before ${onDay(org.coolDownUntil)}.` });
   else checks.push({ key: "recent", ok: true, words: "Not contacted recently." });
 
   if (org.employees === undefined) checks.push({ key: "size", ok: null, words: "Size unknown; that never excludes a business." });

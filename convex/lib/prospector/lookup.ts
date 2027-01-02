@@ -27,6 +27,7 @@ import { isStopped, STOP_WORDS } from "./release";
 import { enqueueRun, finishRun } from "./runs";
 import { settingsOf, strategyHash, type Scope } from "./settings";
 import { openSequenceOf } from "./outreach";
+import { onDay } from "./spec";
 import type { Who } from "./workspace";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -81,7 +82,7 @@ export async function quoteFor(ctx: Ctx, company: Doc<"companies">, org: Org, ro
   if (!waiting && !org.domain) return no("no_way", org.phone ? "There is no website on record to look an address up by. You can call them instead." : "There is no website on record to look an address up by.");
   const earlier = waiting || named ? null : await receiptByKey(ctx, company._id, `lookup:${org._id}`);
   if (earlier?.status === "pending") return no("busy", "An earlier lookup here is still being settled. Try again in half an hour; nothing more is charged meanwhile.");
-  if (earlier && (earlier.status === "free" || earlier.status === "charged") && now - (earlier.settledAt ?? earlier.at) < AGAIN_AFTER_DAYS * DAY) return no("recent", `Prospector looked here on ${new Date(earlier.settledAt ?? earlier.at).toISOString().slice(0, 10)} and found no address it could use. It can look again after ${AGAIN_AFTER_DAYS} days.`);
+  if (earlier && (earlier.status === "free" || earlier.status === "charged") && now - (earlier.settledAt ?? earlier.at) < AGAIN_AFTER_DAYS * DAY) return no("recent", `Prospector looked here on ${onDay(earlier.settledAt ?? earlier.at, company.timezone)} and found no address it could use. It can look again after ${AGAIN_AFTER_DAYS} days.`);
 
   const views = await providerViews(ctx, company._id, settings!.sources);
   if (!sourcesFor(views, "verification").length || (!waiting && !sourcesFor(views, "contacts").length)) {

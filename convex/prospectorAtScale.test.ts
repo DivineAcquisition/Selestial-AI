@@ -86,6 +86,18 @@ describe("a company with a lot of everything", () => {
     expect(await discover({ search: "nobody here" })).toMatchObject({ cut: false, rows: [] });
   });
 
+  it("puts the name that was typed first and the nearer one next, whichever state it is in", async () => {
+    await load(t, places([...Array.from({ length: 70 }, (_, i) => record({ name: `Civic Dental ${i}`, lat: 30.3 + (i % 10) * 0.01, lng: -97.74 - Math.floor(i / 10) * 0.01 })), record({ name: "Civic Dental Oklahoma Line", state: "OK", zip: "73001", lat: 30.268, lng: -97.744 }), record({ name: "Dental Arts of Civic Park", lat: 30.2675, lng: -97.7431 })]));
+    clock();
+    const names = (await discover({ search: "civic dental" })).rows.map((row) => row.name);
+    expect(names[0]).toBe("Civic Dental Oklahoma Line");
+    expect(names).not.toContain("Dental Arts of Civic Park");
+    expect((await discover({ search: "civic dental oklahoma line" })).rows[0]!.name).toBe("Civic Dental Oklahoma Line");
+    // A state full of better matches far away doesn't push out the ones here.
+    await load(t, places(Array.from({ length: 300 }, (_, i) => record({ name: "Civic Dental", lat: 29.4 + (i % 20) * 0.01, lng: -98.5 - Math.floor(i / 20) * 0.01, zip: "78205", city: "San Antonio" }))));
+    expect((await discover({ search: "civic dental" })).rows).toHaveLength(60);
+  });
+
   it("filters by a kind the company made up, and shows only its own businesses of that kind", async () => {
     await load(t, places([record({ name: "Alder Dental" }), record({ name: "Birch Gym", kind: "gym" })]));
     clock();

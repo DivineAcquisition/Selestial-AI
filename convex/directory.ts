@@ -15,7 +15,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { areasToLoad, boxOf } from "./lib/directory/cells";
+import { steadyCtx } from "./agents/runtime/steady";
+import { areasToLoad, boxOf, searchSquareOf } from "./lib/directory/cells";
 import { NOTICE_STATES, readSam, type Notice } from "./lib/directory/samGov";
 import { workspaceState } from "./lib/prospector/access";
 import { businessSettingsOf, coverageConfig } from "./lib/prospector/area";
@@ -84,7 +85,7 @@ export const putPlaces = internalMutation({
     const now = Date.now();
     for (const place of args.places) {
       const row = await ctx.db.query("directoryPlaces").withIndex("by_source", (q) => q.eq("source", "overture").eq("sourceId", place.sourceId)).unique();
-      const fields = { source: "overture" as const, release: load.release, collectedAt: now, ...place };
+      const fields = { source: "overture" as const, release: load.release, collectedAt: now, ...place, square: searchSquareOf(place.lat, place.lng) };
       // Replaced, not patched: what the source no longer says is gone.
       if (row) await ctx.db.replace(row._id, fields);
       else await ctx.db.insert("directoryPlaces", fields);
@@ -218,7 +219,8 @@ export const noteNotices = internalMutation({
 /** Once a day, for everyone at once. A failure keeps what was there, says why, and takes nothing down. */
 export const refreshNotices = internalAction({
   args: {},
-  handler: async (ctx): Promise<{ ran: boolean; kept: number }> => {
+  handler: async (raw): Promise<{ ran: boolean; kept: number }> => {
+    const ctx = steadyCtx(raw);
     if (!onForSomeone("bids") || isStopped("bids", null)) return { ran: false, kept: 0 };
     const at = Date.now();
     const answer = await readSam(at);

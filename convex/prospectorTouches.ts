@@ -8,6 +8,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { steadyCtx } from "./agents/runtime/steady";
 import { entitledBuilders } from "./lib/builders";
 import { byMember, recordEvent } from "./lib/events";
 import { geocodeUS } from "./lib/geocode";
@@ -120,7 +121,8 @@ export const addressOf = internalQuery({
 /** Only the street address is sent, to the Census Bureau's public lookup (lib/geocode.ts). No match leaves it off the map. */
 export const locate = internalAction({
   args: { organizationId },
-  handler: async (ctx, args) => {
+  handler: async (raw, args) => {
+    const ctx = steadyCtx(raw);
     const address = await ctx.runQuery(internal.prospectorTouches.addressOf, args);
     if (!address) return null;
     const found = await geocodeUS(address);

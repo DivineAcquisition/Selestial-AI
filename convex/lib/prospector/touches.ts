@@ -29,7 +29,7 @@ import { handOff } from "./handoff";
 import { offerOf, openSequenceOf } from "./outreach";
 import { afterBusinessDays, localClock, nextWindow, zoneFor } from "./schedule";
 import { settingsOf, targetLabel } from "./settings";
-import { REPLY_WORDS, ROLE_WORDS, SEGMENT_DEFS, STAGE_WORDS, type FactTopic, type Segment, type Stage } from "./spec";
+import { onDay, REPLY_WORDS, ROLE_WORDS, SEGMENT_DEFS, STAGE_WORDS, type FactTopic, type Segment, type Stage } from "./spec";
 import { endThread, PROSPECTOR } from "./threads";
 import { closeTasks, excludeAccountAs, type Who } from "./workspace";
 
@@ -141,7 +141,7 @@ function closedWords(org: Org, now: number): string | null {
   if (org.stage === "new") return "Prospector hasn't checked it yet.";
   // The cool-down leaves a business alone. A call or a visit soon after the last email is still the same approach.
   const resting = org.coolDownUntil !== undefined && org.coolDownUntil > now;
-  if (resting && org.byHand?.callBackAt === undefined && !(org.lastContactedAt !== undefined && now - org.lastContactedAt < TOUCH_LIMITS.sameApproach * DAY)) return `Resting until ${new Date(org.coolDownUntil!).toISOString().slice(0, 10)}.`;
+  if (resting && org.byHand?.callBackAt === undefined && !(org.lastContactedAt !== undefined && now - org.lastContactedAt < TOUCH_LIMITS.sameApproach * DAY)) return `Resting until ${onDay(org.coolDownUntil!)}.`;
   return null;
 }
 
@@ -707,7 +707,7 @@ async function toSales(
   }
   const open = await openSequenceOf(ctx, org._id);
   if (open) await endThread(ctx, open, "handed_off", "They asked your team for a walkthrough. With Sales now.", now, { coolDown: false });
-  await ctx.db.patch(org._id, { owner: "sales", stage: "handed_off", opportunityId: opportunity._id, handedOffAt: now, lastContactedAt: now, activeContactId: undefined, nextAction: `With Sales since ${new Date(now).toISOString().slice(0, 10)}. Prospector writes nothing more here.`, updatedAt: now });
+  await ctx.db.patch(org._id, { owner: "sales", stage: "handed_off", opportunityId: opportunity._id, handedOffAt: now, lastContactedAt: now, activeContactId: undefined, nextAction: `With Sales since ${onDay(now, ctx.company.timezone)}. Prospector writes nothing more here.`, updatedAt: now });
   await closeTasks(ctx, org, "With Sales.", actor, now);
   await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.handed_off", actor, subject: { table: "prospectorOrganizations", id: org._id }, data: { opportunityId: opportunity._id, via: input.kind } });
   return opportunity._id;

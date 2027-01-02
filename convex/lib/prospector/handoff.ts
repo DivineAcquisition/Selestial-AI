@@ -30,7 +30,7 @@ import { enqueueRun } from "../sales/runs";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { claimedBy } from "../workflows/custom/claims";
 import { settingsOf } from "./settings";
-import { QUALIFIERS, QUALIFIER_WORDS, REPLY_WORDS, type Qualifier } from "./spec";
+import { onDay, QUALIFIERS, QUALIFIER_WORDS, REPLY_WORDS, type Qualifier } from "./spec";
 import { endThread, PROSPECTOR, threadMessages } from "./threads";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -189,7 +189,7 @@ export async function handOff(ctx: MutationCtx, input: { sequence: Doc<"prospect
     opportunityId: opportunity._id,
     handedOffAt: now,
     activeContactId: undefined,
-    nextAction: `With Sales since ${date(now)}. Prospector writes nothing more here.`,
+    nextAction: `With Sales since ${onDay(now, company.timezone)}. Prospector writes nothing more here.`,
     updatedAt: now,
   });
   const task = await liveTaskByKey(ctx, org.companyId, `prospector:handoff:${sequence._id}`);

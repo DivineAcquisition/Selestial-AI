@@ -1,9 +1,11 @@
 /**
  * How the shared directory is divided, so a company's service area is read a little at a time and never as a whole table.
  *
- * Two grids over the same map. A place is filed under its cell, a fiftieth of a degree (about a mile across), and under its
- * loading area, a tenth of a degree (about seven). Discover walks a company's cells outward from where it works, so the
- * nearest businesses come first. The loader fills whole loading areas, and an area's row says it was loaded, and when.
+ * Three grids over the same map. A place is filed under its cell, a fiftieth of a degree (about a mile across), under its
+ * loading area, a tenth of a degree (about seven), and under its search square, half a degree (about thirty). Discover walks a
+ * company's cells outward from where it works, so the nearest businesses come first. The loader fills whole loading areas, and an
+ * area's row says it was loaded, and when. A search by name asks the search squares, so a common word finds what is near and not the
+ * best match in a whole state.
  *
  * A company that lists ZIP codes is read by ZIP code instead. Which cell or ZIP a place is filed under never decides whether
  * it is in the service area: lib/coverage.ts does, on every row. Pure.
@@ -12,6 +14,8 @@ import { milesBetween, normalizePostalCode, type CoverageConfig, type Radius } f
 
 const CELLS = 50;
 const AREAS = 10;
+const SQUARES = 2;
+const PER = { c: CELLS, a: AREAS, s: SQUARES } as const;
 /**
  * A circle can be 150 miles wide. Discover lists what is within this distance of its center; a search by name still covers the
  * whole circle. What is left out is said on the screen.
@@ -25,12 +29,13 @@ const keyOf = (prefix: string, per: number) => (lat: number, lng: number) => `${
 
 export const cellOf = keyOf("c", CELLS);
 export const loadAreaOf = keyOf("a", AREAS);
+export const searchSquareOf = keyOf("s", SQUARES);
 
 /** The box a cell or a loading area covers; null for a ZIP code. */
 export function boxOf(key: string): Box | null {
-  const match = /^([ca]):(-?\d+):(-?\d+)$/.exec(key);
+  const match = /^([cas]):(-?\d+):(-?\d+)$/.exec(key);
   if (!match) return null;
-  const per = match[1] === "c" ? CELLS : AREAS;
+  const per = PER[match[1] as keyof typeof PER];
   const south = Number(match[2]) / per;
   const west = Number(match[3]) / per;
   return { west, south, east: west + 1 / per, north: south + 1 / per };
@@ -47,9 +52,10 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const milesToBox = (point: { lat: number; lng: number }, box: Box) => milesBetween(point, { lat: clamp(point.lat, box.south, box.north), lng: clamp(point.lng, box.west, box.east) });
 
 /** The squares of one grid a circle touches, with how far each is from its center. */
-function touched(circle: Pick<Radius, "lat" | "lng" | "miles">, prefix: "c" | "a"): { key: string; miles: number }[] {
-  const per = prefix === "c" ? CELLS : AREAS;
-  const reach = Math.min(circle.miles, LISTED_MILES);
+function touched(circle: Pick<Radius, "lat" | "lng" | "miles">, prefix: keyof typeof PER): { key: string; miles: number }[] {
+  const per = PER[prefix];
+  // A search by name covers the whole circle.
+  const reach = prefix === "s" ? circle.miles : Math.min(circle.miles, LISTED_MILES);
   const dLat = reach / 69;
   const dLng = reach / (69.172 * Math.max(0.2, Math.cos((circle.lat * Math.PI) / 180)));
   const out: { key: string; miles: number }[] = [];
@@ -63,7 +69,7 @@ function touched(circle: Pick<Radius, "lat" | "lng" | "miles">, prefix: "c" | "a
   return out;
 }
 
-function grid(area: CoverageConfig, prefix: "c" | "a"): string[] {
+function grid(area: CoverageConfig, prefix: keyof typeof PER): string[] {
   const nearest = new Map<string, number>();
   for (const circle of area.radii) for (const { key, miles } of touched(circle, prefix)) nearest.set(key, Math.min(miles, nearest.get(key) ?? Infinity));
   return [...nearest.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([key]) => key);
@@ -76,6 +82,9 @@ function zips(area: CoverageConfig): string[] {
 
 /** What Discover reads, in order: the cells of a company's circles, nearest first, then its ZIP codes. No area is nothing, never "anywhere". */
 export const cellsToRead = (area: CoverageConfig): string[] => [...grid(area, "c"), ...zips(area)];
+
+/** The search squares its circles touch, nearest first. */
+export const squaresToSearch = (area: CoverageConfig): string[] => grid(area, "s");
 
 /** What has to be loaded for it: the loading areas its circles touch, and its ZIP codes. */
 export const areasToLoad = (area: CoverageConfig): string[] => [...grid(area, "a"), ...zips(area)];

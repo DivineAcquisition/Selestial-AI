@@ -32,7 +32,7 @@ import { offeredMailboxOf } from "./mailbox";
 import { askToSend, offerOf, openSequenceOf, randomKey, type Prepared } from "./outreach";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
-import { DEFAULTS, type CampaignAsk } from "./spec";
+import { DEFAULTS, onDay, type CampaignAsk } from "./spec";
 import { renderEmail, rulesParts, validateParts, wordCount, type Links, type Parts, type WriteFact } from "./write";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -211,7 +211,7 @@ export async function judge(ctx: Ctx, campaign: Campaign, org: Org, enrollment: 
     .take(5);
   const live = open.find((s) => s.state === "awaiting_approval" || s.state === "scheduled" || s.state === "active" || s.state === "answering");
   if (live && live.campaignId !== campaign._id) return { contact: named, bucket: "duplicate", why: "Already in a conversation with Prospector.", next: "That conversation continues; nothing new is started." };
-  if (!live && org.coolDownUntil !== undefined && org.coolDownUntil > now) return { contact: named, bucket: "duplicate", why: "Emailed before and resting.", next: `Can be written to again after ${new Date(org.coolDownUntil).toISOString().slice(0, 10)}.` };
+  if (!live && org.coolDownUntil !== undefined && org.coolDownUntil > now) return { contact: named, bucket: "duplicate", why: "Emailed before and resting.", next: `Can be written to again after ${onDay(org.coolDownUntil)}.` };
   if (!live && org.lastContactedAt !== undefined && enrollment?.state !== "enrolled") return { contact: named, bucket: "duplicate", why: "Prospector has emailed this business before.", next: "Not written to again from a new campaign." };
 
   let listed: string | null = null;

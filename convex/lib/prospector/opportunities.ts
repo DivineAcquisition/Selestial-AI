@@ -295,7 +295,7 @@ export async function opportunityRecord(ctx: QueryCtx, company: Doc<"companies">
       { label: "Number", value: notice.solicitation ?? null },
       { label: "Kind of notice", value: notice.typeWords },
       { label: "Who may bid", value: notice.setAside ?? null },
-      { label: "Where", value: [notice.city, notice.region, notice.postalCode].filter(Boolean).join(", ") || null },
+      { label: "Where", value: [notice.city, [notice.region, notice.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null },
       // Never guessed: the feed's list doesn't carry it, so the official page is where to look.
       { label: "Walkthrough", value: null },
     ],

@@ -158,6 +158,25 @@ describe("finding a contact", () => {
     expect(await spend(c)).toMatchObject({ used: 0, reserved: 0 });
   });
 
+  it("is given back in a minute when its worker fails, and never taken from another worker", async () => {
+    const { c, org } = await saved();
+    const { runId } = await press(c, org);
+    await t.mutation(internal.prospectorWork.plan, { runId });
+    const run = () => t.run(async (ctx) => (await ctx.db.get(runId))!);
+    const leasedBy = Date.now();
+    expect(await run()).toMatchObject({ status: "running", attempts: 1 });
+    // Late news from a worker whose run another one has had since: nothing changes.
+    await t.mutation(internal.prospectorWork.workFailed, { runId, leasedBy: leasedBy - 4 * 60 * 1000 });
+    expect(await run()).toMatchObject({ status: "running" });
+    await t.mutation(internal.prospectorWork.workFailed, { runId, leasedBy });
+    expect(await run()).toMatchObject({ status: "queued" });
+    expect(Math.round(((await run()).nextAttemptAt! - leasedBy) / 1000)).toBe(60);
+    vi.setSystemTime(leasedBy + 61 * 1000);
+    await t.action(internal.prospectorWork.advance, { runId });
+    await settle();
+    expect((await next(c, org))!.lookup).toMatchObject({ state: "done", charged: 3, held: 0 });
+  });
+
   it("finishes what was under way when the views are switched off, and it is all still there when they come back", async () => {
     const { c, org } = await saved();
     await press(c, org);

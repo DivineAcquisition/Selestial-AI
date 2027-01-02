@@ -29,6 +29,7 @@ import { fileInquiry } from "./lib/sales/intake";
 import { linkToken, linkUrl, newLinkId } from "./lib/sales/links";
 import { enqueueRun } from "./lib/sales/runs";
 import { openSlots, requireOpen, scheduleReadiness } from "./lib/sales/walkthroughs";
+import { onDay } from "./lib/prospector/spec";
 import { COMMERCIAL_CATEGORIES, settingsOf } from "./lib/prospector/settings";
 import { endThread } from "./lib/prospector/threads";
 
@@ -308,7 +309,7 @@ export const route = internalMutation({
     // Outreach to this business stops: Sales has it now.
     if (sequence) await endThread(ctx, sequence, "handed_off", request.purpose === "quote" ? "They asked for a quote. With Sales now." : "They asked for a walkthrough. With Sales now.", now, { coolDown: false });
     if (org && org.owner === "prospector") {
-      await ctx.db.patch(org._id, { owner: "sales", stage: "handed_off", opportunityId: opportunity._id, handedOffAt: org.handedOffAt ?? now, activeContactId: undefined, nextAction: `With Sales since ${new Date(now).toISOString().slice(0, 10)}. Prospector writes nothing more here.`, updatedAt: now });
+      await ctx.db.patch(org._id, { owner: "sales", stage: "handed_off", opportunityId: opportunity._id, handedOffAt: org.handedOffAt ?? now, activeContactId: undefined, nextAction: `With Sales since ${onDay(now, company.timezone)}. Prospector writes nothing more here.`, updatedAt: now });
       await recordEvent(ctx, { companyId: company._id, type: "prospector.handed_off", actor: SYSTEM, subject: { table: "prospectorOrganizations", id: org._id }, data: { opportunityId: opportunity._id, via: request.purpose } });
     }
     if (original && original.state !== "opted_out" && original.state !== "replied") await ctx.db.patch(original._id, { state: "replied", updatedAt: now });

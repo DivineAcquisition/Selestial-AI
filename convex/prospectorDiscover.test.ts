@@ -209,6 +209,8 @@ describe("Discover", () => {
   });
 
   it("still shows the company's own businesses when the directory is off, and each of them once when it is on", async () => {
+    // An uploaded list is placed on the map by the Census, which can't place these.
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ features: [] })));
     const c = await cleaner(t);
     await c.as.mutation(api.prospector.start, { companyId: c.companyId });
     await c.as.mutation(api.prospectorImports.importRows, { companyId: c.companyId, key: "list-1", fileName: "list.csv", dryRun: false, rows: [

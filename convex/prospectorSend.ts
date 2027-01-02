@@ -26,6 +26,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { steadyCtx } from "./agents/runtime/steady";
 import { authorityFor } from "./lib/authority";
 import { recordEvent } from "./lib/events";
 import { blocksExternal, DEMO_NOT_SENT, presenterEnvironment } from "./lib/presenter/identity";
@@ -251,7 +252,9 @@ export function othersIn(senders: readonly string[], own: string): "bounced" | "
 
 export const deliver = internalAction({
   args: { sequenceId: v.id("prospectorSequences") },
-  handler: async (ctx, args): Promise<null> => {
+  handler: async (given, args): Promise<null> => {
+    // What became of an email that left is written down even when the database turns the first try away.
+    const ctx = steadyCtx(given);
     const claimed: Claimed | null = await ctx.runMutation(internal.prospectorSend.claim, { sequenceId: args.sequenceId });
     if (!claimed) return null;
     const settle = async (outcome: Outcome): Promise<null> => {
