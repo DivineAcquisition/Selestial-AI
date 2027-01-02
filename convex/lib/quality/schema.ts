@@ -720,9 +720,12 @@ export const qualityTables = {
     connectedBy: v.id("members"),
     connectedAt: v.number(),
     disconnectedAt: v.optional(v.number()),
+    /** When the check under way was asked for. While it runs no calls are read, so one that died is found (convex/stuckWork.ts). */
+    checkingAt: v.optional(v.number()),
   })
     .index("by_company_provider", ["companyId", "provider"])
     .index("by_publicId", ["publicId"])
+    .index("by_status_checking", ["status", "checkingAt"])
     .index("by_quo_connection", ["quoConnectionId"])
     .index("by_highlevel_connection", ["highlevelConnectionId"])
     .index("by_provider_external", ["provider", "externalId"])

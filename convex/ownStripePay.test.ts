@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AFTER, approveAll, DAY, HOUR, later, MIN, runDue, worked } from "../tests/achHarness";
 import { connectCompany, paidOut, PAY_KEY } from "../tests/connectPayHarness";
-import { person } from "../tests/harness";
+import { loseJob, person, sweepAfter } from "../tests/harness";
 import { OWN_ACCOUNT, OWN_KEY, ownCompany, type OwnCompany } from "../tests/ownStripeHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -69,6 +69,18 @@ describe("the key", () => {
     for (const text of [stored, shown]) for (const part of [OWN_KEY, "k".repeat(40), `rk_test_5${OWN_ACCOUNT}`]) expect(text).not.toContain(part);
     expect(shown).not.toContain((await s.row())!.sealedKey);
     expect((await s.setup()).own).toMatchObject({ connected: true, hint: "Zz9Q", availableCents: 100_000 });
+  });
+
+  it("is checked again when its first check died, and the page doesn't wait on it for good", async () => {
+    const s = await ownCompany();
+    const again = async () => { await s.as.mutation(api.ownStripe.saveKey, { companyId: s.companyId, key: OWN_KEY }); await loseJob(s.t, "ownStripe:check"); };
+    await again();
+    expect(await s.row()).toMatchObject({ status: "checking" });
+    await sweepAfter(s.t, 25 * MIN);
+    expect(await s.row()).toMatchObject({ status: "ready", availableCents: 100_000 });
+    await again();
+    await sweepAfter(s.t, 3 * HOUR);
+    expect(await s.row()).toMatchObject({ status: "stopped", problem: "own_unreachable" });
   });
 
   it("opens nothing for another company or another account", async () => {

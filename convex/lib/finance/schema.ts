@@ -1016,6 +1016,8 @@ export const financeTables = {
     ),
   })
     .index("by_company_status", ["companyId", "status", "createdAt"])
+    /** What was paid in a month, whenever it was started. */
+    .index("by_company_status_paid", ["companyId", "status", "paidAt"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "createdAt"])
     .index("by_company_clientKey", ["companyId", "clientKey"])
     .index("by_company_payout", ["companyId", "provider.state"])
@@ -1251,7 +1253,8 @@ export const financeTables = {
     updatedAt: v.number(),
   })
     .index("by_company", ["companyId"])
-    .index("by_account", ["account"]),
+    .index("by_account", ["account"])
+    .index("by_status_updated", ["status", "updatedAt"]),
 
   /** A contractor's own Stripe payout account for one company. Stripe holds who they are, their bank and their tax details. */
   connectPayees: defineTable({

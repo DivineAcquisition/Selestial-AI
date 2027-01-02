@@ -20,8 +20,11 @@ import { planRequestReplaced, UNKNOWN_RETRY } from "./billing";
 import { JOB_QUIET_MS, lookAgain } from "./singleSignOn";
 import { continuePurchase, RETRY as CARD_RETRY, UNVERIFIED_WORDS } from "./billingCardCheck";
 import { noticeInApp } from "./lib/activation/notices";
+import { STUCK_MS, UPLOAD_STUCK_MS } from "./knowledgeMaintenance";
 import { carryOn } from "./jobberActions";
 import { accountFor, billingState } from "./lib/billing/access";
+import { HOLD_MS } from "./lib/billing/executions";
+import { SOURCE_KINDS } from "./lib/knowledge/schema";
 import { logged } from "./lib/foundingPartners/grants";
 import { recordTarget, settle, SPENDS } from "./lib/marketing/execution";
 import { restoredAt } from "./lib/operations/restored";
@@ -33,10 +36,14 @@ const DAY = 24 * HOUR;
 /** Longer than any wait a healthy job leaves between two writes. */
 const QUIET = 20 * MINUTE;
 const AT_ONCE = 50;
+/** Convex stops an action after ten minutes, so past this one that hasn't answered never will. */
+const ACTION_ENDS = 11 * MINUTE;
 
-const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts", "teammates", "files", "websites", "domains", "signOns"] as const;
+const PASSES = ["contracts", "ads", "posts", "topUps", "purchases", "cardChecks", "taxForms", "texts", "leads", "topUpsOn", "offers", "jobber", "notices", "invitations", "photos", "quo", "replies", "marketing", "drafting", "receipts", "deletions", "requests", "briefs", "looks", "demos", "readings", "starts", "teammates", "files", "websites", "domains", "signOns", "writing", "questions", "agreements", "cardForms", "connections", "clientReads", "ownStripe", "sheets", "highlevel", "callReading", "attachments", "numbers", "sources", "phones", "mailboxes"] as const;
 const passValidator = literals(PASSES);
 type Pass = (typeof PASSES)[number];
+/** Between one pass and the next: all of them are done within a quarter of a minute. */
+const APART_MS = 250;
 
 /** How long ago, for deciding what is old. What waited in a restored backup may have been done since the backup, so it is old whatever its age. */
 const ago = (now: number, at: number, restored: number) => (at <= restored ? Number.POSITIVE_INFINITY : now - at);
@@ -45,7 +52,8 @@ export const sweep = internalMutation({
   args: {},
   handler: async (ctx): Promise<null> => {
     if ((await restoredAt(ctx)) === null) return null;
-    for (const pass of PASSES) await ctx.scheduler.runAfter(0, internal.stuckWork.look, { pass });
+    // One after another. Started in the same moment on a busy backend, they ran out of the second each has, and none looked.
+    for (const [i, pass] of PASSES.entries()) await ctx.scheduler.runAfter(i * APART_MS, internal.stuckWork.look, { pass });
     return null;
   },
 });
@@ -137,6 +145,39 @@ const FIND: Record<Pass, (ctx: MutationCtx, now: number) => Promise<string[]>> =
   },
   signOns: async (ctx, now) => ids(await ctx.db.query("ssoConnections").withIndex("by_job", (q) => q.gt("job.at", 0).lt("job.at", now - JOB_QUIET_MS)).take(AT_ONCE)),
   domains: async (ctx, now) => ids((await ctx.db.query("emailDomains").withIndex("by_status", (q) => q.eq("status", "creating")).take(200)).filter((row) => row.updatedAt < now - ADDING_DOMAIN).slice(0, AT_ONCE)),
+  writing: async (ctx, now) => ids(await ctx.db.query("inboxAssists").withIndex("by_state", (q) => q.eq("state", "running").lt("createdAt", now - HOLD_MS.inbox_reply_assist)).take(AT_ONCE)),
+  questions: async (ctx, now) => ids(await ctx.db.query("knowledgePreviews").withIndex("by_status", (q) => q.eq("status", "answering").lt("createdAt", now - HOLD_MS.knowledge_preview_answer)).take(AT_ONCE)),
+  agreements: async (ctx, now) => ids(await ctx.db.query("agreementFiles").withIndex("by_extraction_created", (q) => q.eq("extraction.state", "pending").lt("createdAt", now - QUIET)).take(AT_ONCE)),
+  cardForms: async (ctx, now) => {
+    const at = (status: "creating" | "saving") => ctx.db.query("billingCardSetups").withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - ACTION_ENDS)).take(AT_ONCE);
+    return ids([...(await at("creating")), ...(await at("saving"))]);
+  },
+  connections: async (ctx, now) => ids((await ctx.db.query("connectorConnections").withIndex("by_status", (q) => q.eq("status", "checking")).take(200)).filter((row) => row.connectedAt < now - QUIET).slice(0, AT_ONCE)),
+  clientReads: async (ctx, now) => ids(await ctx.db.query("connectorReads").withIndex("by_status_started", (q) => q.eq("status", "reading").lt("startedAt", now - QUIET)).take(AT_ONCE)),
+  ownStripe: async (ctx, now) => ids(await ctx.db.query("companyStripes").withIndex("by_status_updated", (q) => q.eq("status", "checking").lt("updatedAt", now - QUIET)).take(AT_ONCE)),
+  sheets: async (ctx, now) => {
+    // One asked about before its time was kept has none, and is found too.
+    const checking = await ctx.db.query("googleSheetSources").withIndex("by_status_asked", (q) => q.eq("status", "checking").lt("askedAt", now - QUIET)).take(AT_ONCE);
+    const previewing = await ctx.db.query("googleSheetSources").withIndex("by_previewing_asked", (q) => q.eq("previewing", true).lt("askedAt", now - QUIET)).take(AT_ONCE);
+    return [...new Set(ids([...checking, ...previewing]))];
+  },
+  // One marked before its time was kept has none, and is found too.
+  highlevel: async (ctx, now) => ids(await ctx.db.query("highlevelConnections").withIndex("by_status_checking", (q) => q.eq("status", "checking").lt("checkingAt", now - QUIET)).take(AT_ONCE)),
+  callReading: async (ctx, now) => ids(await ctx.db.query("qualityConnections").withIndex("by_status_checking", (q) => q.eq("status", "checking").lt("checkingAt", now - QUIET)).take(AT_ONCE)),
+  attachments: async (ctx, now) => ids(await ctx.db.query("supportAttachments").withIndex("by_state_at", (q) => q.eq("state", "checking").lt("at", now - QUIET)).take(AT_ONCE)),
+  numbers: async (ctx, now) => ids(await ctx.db.query("numberSearches").withIndex("by_status_created", (q) => q.eq("status", "pending").lt("createdAt", now - ACTION_ENDS)).take(AT_ONCE)),
+  // By kind: a file is released within the hour, and hundreds of Drive files still waiting their turn must not stand in front of it.
+  sources: async (ctx, now) => {
+    const found: Doc<"knowledgeSources">[] = [];
+    for (const kind of SOURCE_KINDS)
+      for (const status of ["processing", "queued"] as const)
+        found.push(...(await ctx.db.query("knowledgeSources").withIndex("by_status_kind_updated", (q) => q.eq("status", status).eq("kind", kind).lt("updatedAt", now - (kind === "upload" ? UPLOAD_STUCK_MS : STUCK_MS))).take(AT_ONCE)));
+    return ids(found);
+  },
+  // Longer than every try of a healthy one (lib/mobile/push.ts RETRY_DELAYS_MS).
+  phones: async (ctx, now) => ids(await ctx.db.query("mobileNotices").withIndex("by_push_created", (q) => q.eq("push.state", "queued").lt("createdAt", now - HOUR)).take(AT_ONCE)),
+  // Longer than every time Google is asked again (lib/google/oauth.ts REVOKE_AGAIN).
+  mailboxes: async (ctx, now) => ids(await ctx.db.query("mailboxConnections").withIndex("by_status_grant", (q) => q.eq("status", "disconnected").eq("grant", undefined).gt("disconnectedAt", 0).lt("disconnectedAt", now - 2 * DAY)).take(AT_ONCE)),
   readings: async (ctx, now) => ids(await ctx.db.query("replyReadings").withIndex("by_status_received", (q) => q.eq("status", "reading").lt("receivedAt", now - QUIET)).take(AT_ONCE)),
 };
 
@@ -149,7 +190,7 @@ async function intentsAt(ctx: MutationCtx, stage: "submitting" | "checking_card"
   return rows.map((row) => row._id);
 }
 
-const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart, teammates: teammateInvitation, files: importFile, websites: websiteRead, domains: sendingDomain, signOns: (ctx, id, now) => lookAgain(ctx, id as Id<"ssoConnections">, now) };
+const MOVE: Record<Pass, (ctx: MutationCtx, id: string, now: number, restored: number) => Promise<void>> = { contracts: contract, ads: adStep, posts: post, topUps: topUpOff, purchases: purchase, cardChecks: cardCheck, taxForms: taxForm, texts: text, leads: lead, topUpsOn: topUpOn, offers: offer, jobber: jobberAction, notices: notice, invitations: invitation, photos: photo, quo: quoWebhook, replies: growthReply, marketing: marketingRun, drafting: knowledgeDraft, receipts: receiptReading, deletions: deletion, requests: requestEmail, briefs: brief, looks: publicLook, demos: demoLook, readings: cleanerReading, starts: agentStart, teammates: teammateInvitation, files: importFile, websites: websiteRead, domains: sendingDomain, signOns: (ctx, id, now) => lookAgain(ctx, id as Id<"ssoConnections">, now), writing: writingHelp, questions: testQuestion, agreements: agreementFile, cardForms: cardForm, connections: otherSystem, clientReads: clientRead, ownStripe: companyStripe, sheets: spreadsheet, highlevel: highlevelCheck, callReading: callReader, attachments: supportFile, numbers: numberSearch, sources: knowledgeSource, phones: phoneNotice, mailboxes: mailboxAccess };
 
 // ── An ended Enterprise contract Autumn may still be billing (convex/enterprise.ts) ─────────────
 
@@ -502,6 +543,23 @@ async function cleanerReading(ctx: MutationCtx, id: string, now: number) {
   if (row && row.status === "reading" && row.receivedAt < now - QUIET) await ctx.runMutation(internal.dispatchReplies.decide, { readingId: row._id, options: [], answer: { intent: "other", ref: null, etaMinutes: null, clear: false, reason: "the reading never finished", reader: "none" } });
 }
 
+/*
+ * Two answers a person is looking at the screen for, so they wait only as long as the credit they hold: once that has gone
+ * back, nothing can be charged and nobody should still be told it is coming. Neither is asked again by itself.
+ */
+
+/** Writing help in the Inbox (convex/inbox.ts). */
+async function writingHelp(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"inboxAssists">);
+  if (row && row.state === "running" && row.createdAt < now - HOLD_MS.inbox_reply_assist) await ctx.runMutation(internal.inbox.finishAssist, { assistId: row._id, outcome: { ok: false, why: "This stopped part way, and nothing was charged. Ask again." }, charged: false });
+}
+
+/** A question on Test what Selestial knows (convex/knowledgePreview.ts). */
+async function testQuestion(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"knowledgePreviews">);
+  if (row && row.status === "answering" && row.createdAt < now - HOLD_MS.knowledge_preview_answer) await ctx.runMutation(internal.knowledgePreview.ended, { previewId: row._id, note: "The answer stopped part way, and nothing was charged. Ask again." });
+}
+
 // ── An agent's run whose start failed (convex/agents/triggers/after.ts) ─────────────────────────
 
 const START = "agents/triggers/after:start";
@@ -528,4 +586,129 @@ async function startsFailed(ctx: MutationCtx, now: number): Promise<string[]> {
 async function agentStart(ctx: MutationCtx, id: string, now: number, restored: number) {
   const event = await ctx.db.get(id as Id<"events">);
   if (event && ago(now, event._creationTime, restored) <= SAME_ERRAND) await ctx.scheduler.runAfter(0, internal.agents.triggers.after.start, { eventId: event._id });
+}
+
+// ── Checks a person is waiting on (docs/launch/ENTERPRISE_READINESS.md) ──────────────────────
+//
+// Each only reads, or asks with its own key, so within the hour it is asked again. After that it ends and says so, and the
+// person has the button they started with.
+
+/** An agreement someone uploaded, never looked at (convex/agreementFiles.ts). The page waited with its button off. */
+async function agreementFile(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const file = await ctx.db.get(id as Id<"agreementFiles">);
+  if (!file || file.extraction.state !== "pending" || file.createdAt >= now - QUIET) return;
+  if (ago(now, file.createdAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.agreementFiles.inspect, { fileId: file._id }));
+  await ctx.runMutation(internal.agreementFiles.inspected, { fileId: file._id, ok: false, why: "Selestial couldn't finish checking this file, so it wasn't kept. Upload it again." });
+}
+
+/**
+ * The card form (convex/billingCardUpdate.ts). One that never opened changed nothing and is closed. One that was being saved
+ * may already be at Stripe, so Stripe is read again: that step confirms the card first and pays each invoice under its own key.
+ */
+async function cardForm(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"billingCardSetups">);
+  if (!row || (row.status !== "creating" && row.status !== "saving") || row.updatedAt >= now - ACTION_ENDS) return;
+  if (row.status === "saving" && ago(now, row.updatedAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.billingCardUpdate.finish, { setupId: row._id }));
+  await ctx.runMutation(internal.billingCardUpdate.update, { setupId: row._id, status: "failed", problem: row.status === "creating" ? "The card form didn't open. Nothing was changed. Close this and start again." : "We couldn't confirm the card with Stripe. Your card on file below updates once Stripe reports it." });
+}
+
+/** A Housecall Pro key being tried (convex/connectors.ts). */
+async function otherSystem(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"connectorConnections">);
+  if (!row || row.status !== "checking" || row.connectedAt >= now - QUIET) return;
+  if (ago(now, row.connectedAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.connectors.checkHousecall, { connectionId: row._id }));
+  await ctx.runMutation(internal.connectors.checked, { connectionId: row._id, ok: false, problem: "Selestial couldn't finish checking this key. Paste it again." });
+}
+
+/** Clients being read from Jobber or Housecall Pro for an import. Another read can start, so this one just ends. */
+async function clientRead(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"connectorReads">);
+  if (!row || row.status !== "reading" || row.startedAt >= now - QUIET) return;
+  await ctx.runMutation(internal.connectors.finish, { readId: row._id, problem: "The read stopped before it finished. Try again." });
+}
+
+/** The company's own Stripe key (convex/ownStripe.ts). While it was being checked the page offered nothing to press, and contractors couldn't be paid. */
+async function companyStripe(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"companyStripes">);
+  if (!row || row.status !== "checking" || row.updatedAt >= now - QUIET) return;
+  if (ago(now, row.updatedAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.ownStripe.check, { companyId: row.companyId, attempt: row.attempt }));
+  await ctx.runMutation(internal.ownStripe.saveCheck, { companyId: row.companyId, attempt: row.attempt, account: row.account, problem: "own_unreachable" });
+}
+
+/** A Google spreadsheet's worksheets, or the chosen one's first rows (convex/googleSheets.ts). */
+async function spreadsheet(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"googleSheetSources">);
+  if (!row || (row.status !== "checking" && !row.previewing) || (row.askedAt ?? 0) >= now - QUIET) return;
+  // Without a time, the hour starts now.
+  if (row.askedAt === undefined) await ctx.db.patch(row._id, { askedAt: now - QUIET });
+  const again = row.askedAt === undefined || ago(now, row.askedAt, restored) <= HOUR;
+  const problem = "Selestial didn't get an answer from Google. Try again.";
+  if (row.status === "checking") {
+    if (again) await ctx.scheduler.runAfter(0, internal.googleSheets.inspect, { sourceId: row._id });
+    else await ctx.runMutation(internal.googleSheets.inspected, { sourceId: row._id, state: "failed", problem });
+    return;
+  }
+  if (!row.previewing || row.sheetId === undefined) return void (await ctx.db.patch(row._id, { previewing: false, askedAt: undefined }));
+  if (again) await ctx.scheduler.runAfter(0, internal.googleSheets.loadPreview, { sourceId: row._id, sheetId: row.sheetId });
+  else await ctx.runMutation(internal.googleSheets.previewed, { sourceId: row._id, sheetId: row.sheetId, state: "failed", problem });
+}
+
+/** HighLevel, being checked (convex/highlevel.ts). Until the check answered no message was read and no agent knew. */
+async function highlevelCheck(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"highlevelConnections">);
+  if (!row || row.status !== "checking" || (row.checkingAt ?? 0) >= now - QUIET) return;
+  // Without a time, the hour starts now.
+  if (row.checkingAt === undefined) await ctx.db.patch(row._id, { checkingAt: now - QUIET });
+  if (row.checkingAt === undefined || ago(now, row.checkingAt, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: row._id }));
+  await ctx.runMutation(internal.highlevel.checked, { connectionId: row._id, outcome: "unreachable", problem: "Selestial couldn't finish checking HighLevel. It goes on reading your messages and tries again. Press Check again to ask now." });
+}
+
+/** Quality's reading of calls, being checked (convex/qualityComms.ts). HighLevel's is checked on the shared connection, which Quality's row follows. */
+async function callReader(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"qualityConnections">);
+  if (!row || row.status !== "checking" || (row.checkingAt ?? 0) >= now - QUIET) return;
+  if (row.checkingAt === undefined) await ctx.db.patch(row._id, { checkingAt: now - QUIET });
+  const shared = row.highlevelConnectionId ? await ctx.db.get(row.highlevelConnectionId) : null;
+  // The shared connection has its own pass above.
+  if (shared?.status === "checking") return;
+  if (row.checkingAt === undefined || ago(now, row.checkingAt, restored) <= HOUR) {
+    if (row.highlevelConnectionId) await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: row.highlevelConnectionId });
+    else await ctx.scheduler.runAfter(0, internal.qualityComms.check, { connectionId: row._id });
+    return;
+  }
+  await ctx.runMutation(internal.qualityComms.checked, { connectionId: row._id, ok: false, problem: "Selestial couldn't finish checking this connection. It goes on reading calls. Press Check again to ask now." });
+}
+
+/** A file for a support request whose first bytes were never read (convex/supportRequests.ts). */
+async function supportFile(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const row = await ctx.db.get(id as Id<"supportAttachments">);
+  if (!row || row.state !== "checking" || row.at >= now - QUIET) return;
+  if (ago(now, row.at, restored) <= HOUR) return void (await ctx.scheduler.runAfter(0, internal.supportRequests.inspect, { attachmentId: row._id }));
+  await ctx.runMutation(internal.supportRequests.inspected, { attachmentId: row._id, ok: false, why: "Selestial couldn't finish checking this file. Add it again." });
+}
+
+/** A look for phone numbers to buy (convex/texting.ts). Nothing was held or bought. */
+async function numberSearch(ctx: MutationCtx, id: string, now: number) {
+  const row = await ctx.db.get(id as Id<"numberSearches">);
+  if (!row || row.status !== "pending" || row.createdAt >= now - ACTION_ENDS) return;
+  await ctx.runMutation(internal.texting.searchDone, { searchId: row._id, problem: "The search didn't finish. Search again." });
+}
+
+/** A file, page or call being read into Knowledge (convex/knowledgeMaintenance.ts). A file nobody began is read; one stopped part way is released, with its credits. */
+async function knowledgeSource(ctx: MutationCtx, id: string, now: number, restored: number) {
+  const source = await ctx.db.get(id as Id<"knowledgeSources">);
+  if (!source) return;
+  if (source.kind === "upload" && source.status === "queued" && source.storageId && ago(now, source.updatedAt, restored) <= 2 * HOUR) return void (await ctx.scheduler.runAfter(0, internal.knowledgeSources.extract, { sourceId: source._id }));
+  await ctx.runMutation(internal.knowledgeMaintenance.releaseOne, { sourceId: source._id });
+}
+
+/** A push to a phone that nobody finished sending. An hour late it is noise, and the notice itself is in the app: it ends. */
+async function phoneNotice(ctx: MutationCtx, id: string): Promise<void> {
+  const row = await ctx.db.get(id as Id<"mobileNotices">);
+  if (row?.push.state === "queued") await ctx.db.patch(row._id, { push: { ...row.push, state: "failed", lastError: "Sending it stopped part way." } });
+}
+
+/** An inbox that was disconnected, and nothing came back about Google's side of it. The card says what the Owner can do. */
+async function mailboxAccess(ctx: MutationCtx, id: string): Promise<void> {
+  await ctx.runMutation(internal.inboxes.revokeRecorded, { connectionId: id as Id<"mailboxConnections">, revoked: false });
 }

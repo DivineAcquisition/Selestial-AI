@@ -93,7 +93,7 @@ person's approval in chat.
 
 | Kind | Tools | Rule |
 |---|---|---|
-| Read and analyze | `calculate`, `price_service`, `company_profile`, `attention_summary`, `list_jobs`, `find_records`, `get_record`, `list_tasks`, `inspect_visit_staffing` (Dispatch), `inspect_application` (Recruiter), `read_draft` | Run directly. Pay is shown to the Owner only. |
+| Read and analyze | `calculate`, `price_service`, `company_profile`, `attention_summary`, `list_jobs`, `find_records`, `get_record`, `read_client_conversation`, `list_tasks`, `inspect_visit_staffing` (Dispatch), `inspect_application` (Recruiter), `read_draft` | Run directly. Pay is shown to the Owner only. |
 | Draft | `save_draft`, `revise_draft`, `propose_company_knowledge` | Run directly. A revision names its base version. |
 | Routine write | `create_task`, `prepare_hiring_offer` (Recruiter; a draft for the Approvals queue) | Run directly, once, under an idempotency key. |
 | Consequential write | `request_dispatch_offer` (Dispatch), `request_application_invitation` (Recruiter), `create_hiring_need` (Owner), `record_draft_status` | Shown as a preview; nothing happens until the person approves **in chat**. |

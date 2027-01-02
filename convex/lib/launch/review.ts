@@ -133,7 +133,8 @@ export async function reviewOf(ctx: QueryCtx, f: LaunchFacts, d: Decisions) {
   });
 
   // ── Hiring ──
-  const needs = await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", company._id)).take(200);
+  const needs: Doc<"hiringNeeds">[] = [];
+  for (const status of ["open", "paused", "draft"] as const) needs.push(...(await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", status)).take(200)));
   const hiring = (["residential", "commercial"] as const).map((line) => {
     const own = needs.find((row) => row.launchLine === line && row.status !== "closed");
     if (own?.status === "paused") takenDown.push({ key: `apply:${line}`, words: `${own.title} is paused` });

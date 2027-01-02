@@ -127,6 +127,26 @@ Every measured call stayed inside the harness limits. No call failed.
    documents and 4,096 reads a call. Requirements and weekly hours are read for every cleaner, because Dispatch
    and pay release decide who is ready from them.)
 
+## Lists that stopped without saying so (January 1, 2027)
+
+Looked for every read that stopped at a fixed number and was then used as if it were everything. Test: `convex/volumeCliffs.test.ts`.
+
+- **The schedule sent to Google Sheets** (from Chat and from Settings) stopped at 500 visits. Every visit of the next two weeks is
+  now in it, up to 3,500: more than the largest size above (about 3,100). A longer one is **refused with the reason** instead
+  of cut. Test at 3,200 visits for 3,200 clients with Convex's limits on: `convex/scheduleExport.test.ts`.
+- **Calendar clashes, dispatch objectives, the map, drive times, contractor pay, "Paid this month", a client found by name or
+  number, and the permission page** read past the first 500 to 2,000 rows, by the right end of the list, or say that more is left out.
+- **Lists in the order their states are spelled.** Reading "the first 500 cleaners" gave the ones who had left, because "ended" comes
+  before "ready": after 500 had left, contractor pay setup offered nobody. Cleaners for pay (`lib/cleaners/current.ts`), roles in a
+  launch, Recruiter's progress, Knowledge, Quality's findings and its Insights are now read one state at a time, newest first.
+- **Money to the team.** Finance, Team pay and the pay release add up the payments confirmed in a period, by the day they were
+  confirmed, until about 5 MB of them are read: a bank payment keeps its whole story, so size runs out first. That is over six weeks
+  of 400 cleaners paid weekly by bank transfer. Past it the newest are counted and the screen says "Only the newest … payments are
+  added up here". Everything on its way is added up to 1,000 payments.
+- **Chat's record search** says so when it could not look through every cleaner, role or applicant.
+- **A long chat** shows its newest messages, says there are earlier ones and brings back more when asked (240 with an agent,
+  600 with Selestial AI).
+
 ## Earlier runs (December 6 and 29, 2026)
 
 Those runs used a self-hosted backend and a real development sign-in. They are not comparable
@@ -147,6 +167,10 @@ cold at the large size, and the silent 200-row caps on `customers:list` and `job
 5. **A day past 600 visits.** Home and the day view name the first 600 visits of a day and say so; the week
    view pages through all of them.
 6. **Chat openers** and Performance's 48-hour check look at the first 600 visits ahead.
+7. **Google Calendar** is sent the next 1,000 visits within 60 days, and busy times are read 1,000 at a time.
+8. **Measures of the past are samples.** Marketing's capacity uses the last 500 visits, Retention's and Quality's measures up to
+   2,000 rows, a Jobber import 2,000 at a time.
+9. **Contacts and cleaners matched by address** are read up to 4,000 and 1,000.
 
 ## How to run it again
 

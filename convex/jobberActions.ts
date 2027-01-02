@@ -34,6 +34,8 @@ import { norm } from "./lib/jobber/findings";
 import { agentsOf, OPEN_ACTION_STATUSES, type ActionKind, type JobberAgent } from "./lib/jobber/schema";
 import { isWrite, WRITES, writeAvailability, type WriteKind } from "./lib/jobber/writes";
 import { readProfile } from "./lib/compliance/profile";
+import { normalAddress } from "./lib/compliance/recipients";
+import { highlevelAt } from "./lib/inbox/relayed";
 import { canReach, channelFor, deliveryWords, queueSalesMessage } from "./lib/sales/outbox";
 import { customerFacingName } from "./lib/booking/settings";
 import { greetingName } from "./lib/greeting";
@@ -110,10 +112,24 @@ async function contactBlocked(ctx: Ctx, companyId: Id<"companies">, customerId: 
     .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customerId).gt("receivedAt", since))
     .first();
   if (replied) return "The client has written to you since. Read their message first.";
-  const recent = await ctx.db
+  // The team's own text from HighLevel is contact too, and so is what the client wrote there.
+  const customer = await ctx.db.get(customerId);
+  const address = normalAddress("sms", customer?.phone);
+  const relayed = address ? await highlevelAt(ctx, companyId, address, 20) : [];
+  if (relayed.some((m) => m.direction === "incoming" && m.occurredAt > since)) return "The client has written to you since. Read their message first.";
+  if (relayed.some((m) => m.direction === "outgoing" && m.occurredAt > now - RECENT_CONTACT)) return "Someone already contacted this client in the last 3 days.";
+  const filed = await ctx.db
     .query("messages")
     .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customerId).gt("queuedAt", now - RECENT_CONTACT))
     .take(50);
+  // A reply from the Inbox is filed by the number it went to when that number isn't this client's alone.
+  const toThem = address
+    ? await ctx.db
+        .query("messages")
+        .withIndex("by_company_to", (q) => q.eq("companyId", companyId).eq("to", address).gt("queuedAt", now - RECENT_CONTACT))
+        .take(50)
+    : [];
+  const recent = [...filed, ...toThem];
   if (recent.some((m) => m.purpose !== "member_notice" && m.status !== "not_sent" && m.status !== "failed")) return "Someone already contacted this client in the last 3 days.";
   return null;
 }

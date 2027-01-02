@@ -1755,6 +1755,7 @@ export default defineSchema({
   })
     .index("by_status_received", ["status", "receivedAt"])
     .index("by_company_received", ["companyId", "receivedAt"])
+    .index("by_company_cleaner_received", ["companyId", "cleanerId", "receivedAt"])
     .index("by_company_task", ["companyId", "taskId"]),
 
   /** One use of one Dispatch tool: who or what allowed it, what went in, what came out, what it touched. */

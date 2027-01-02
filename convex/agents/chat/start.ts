@@ -194,12 +194,14 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
   if (!text && !images.length) throw userError("Write a message first.");
   const state = await availability(ctx, access, input.agent);
   if (!state.ok) throw userError(state.why);
+  const claims: Doc<"agentChatFiles">[] = [];
   for (const id of images) {
     const file = await ctx.db
       .query("agentChatFiles")
       .withIndex("by_storage", (q) => q.eq("storageId", id))
       .first();
     if (!file || file.memberId !== access.member._id || file.companyId !== access.companyId) notFound();
+    claims.push(file);
   }
 
   let thread: Doc<"agentThreads">;
@@ -216,6 +218,8 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
   const entityKey = `${THREAD_PREFIX}${thread._id}`;
   const busy = await activeRun(ctx, access.companyId, input.agent, entityKey);
   if (busy && images.length) throw userError(`Send files once ${AGENT_PROFILES[input.agent].name} has answered, or stop it first.`);
+
+  for (const file of claims) if (!file.threadIds?.includes(thread._id)) await ctx.db.patch(file._id, { threadIds: [...(file.threadIds ?? []), thread._id] });
 
   const together = await collaborationOn(ctx, access.companyId);
   // What the person said not to do holds in this chat until their own words lift it. Selestial AI's words only add to it.

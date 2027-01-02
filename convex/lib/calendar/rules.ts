@@ -31,6 +31,30 @@ export function peopleOf(event: EventPeople): { members: Id<"members">[]; cleane
   };
 }
 
+/** The most visits named for one person; any others are counted. */
+const NAMED = 20;
+
+/**
+ * The visits these cleaners hold or were offered during a span, first to last. Found through the cleaners' own assignments:
+ * the company's first 500 visits around the span used to be read, so at a company with that many in two days a later clash was missed.
+ */
+async function heldVisits(ctx: Ctx, cleaners: Id<"cleaners">[], span: { startsAt: number; endsAt: number }) {
+  const wanted = new Set<string>(cleaners);
+  const out: { cleanerId: Id<"cleaners">; status: "accepted" | "offered"; job: Doc<"jobs"> }[] = [];
+  const look = async (row: Doc<"assignments">, status: "accepted" | "offered") => {
+    if (!wanted.has(row.cleanerId)) return;
+    const job = await ctx.db.get(row.jobId);
+    if (job && (job.status === "scheduled" || job.status === "in_progress") && overlap(job, span)) out.push({ cleanerId: row.cleanerId, status, job });
+  };
+  for (const status of ["accepted", "offered"] as const) {
+    // The start kept on an assignment follows its visit to within a day.
+    for await (const row of ctx.db.query("assignments").withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).gte("jobStartsAt", span.startsAt - 2 * DAY).lt("jobStartsAt", span.endsAt + DAY))) await look(row, status);
+    // Rows from before the start was kept there.
+    for (const row of await ctx.db.query("assignments").withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", status).eq("jobStartsAt", undefined)).take(500)) await look(row, status);
+  }
+  return out.sort((a, b) => a.job.startsAt - b.job.startsAt);
+}
+
 export async function checkEvent(ctx: Ctx, span: { startsAt: number; endsAt: number }, people: EventPeople, options: { ignore?: Id<"calendarEvents">; kind: Doc<"calendarEvents">["kind"] }): Promise<Check> {
   const out: Check = { hard: [], warnings: [], notes: [] };
   const timezone = ctx.company.timezone;
@@ -47,22 +71,12 @@ export async function checkEvent(ctx: Ctx, span: { startsAt: number; endsAt: num
 
   // ── Cleaners: hard ──
   if (cleaners.length > 0) {
-    const jobs = (
-      await ctx.db
-        .query("jobs")
-        .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", span.startsAt - DAY).lt("startsAt", span.endsAt))
-        .take(500)
-    ).filter((job) => (job.status === "scheduled" || job.status === "in_progress") && overlap(job, span));
+    const held = await heldVisits(ctx, cleaners, span);
     for (const cleanerId of cleaners) {
       const who = await name(cleanerId);
-      for (const job of jobs) {
-        const mine = await ctx.db
-          .query("assignments")
-          .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
-          .take(50);
-        const held = mine.find((row) => row.cleanerId === cleanerId && (row.status === "accepted" || row.status === "offered"));
-        if (held) out.hard.push(`${who} ${held.status === "accepted" ? "is on a visit" : "has an offer out for a visit"} then (${at(job)}).`);
-      }
+      const mine = held.filter((row) => row.cleanerId === cleanerId);
+      for (const row of mine.slice(0, NAMED)) out.hard.push(`${who} ${row.status === "accepted" ? "is on a visit" : "has an offer out for a visit"} then (${at(row.job)}).`);
+      if (mine.length > NAMED) out.hard.push(`${who} has ${mine.length - NAMED} more visits or offers then.`);
       const off = await ctx.db
         .query("timeOff")
         .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleanerId).gt("endsAt", span.startsAt))

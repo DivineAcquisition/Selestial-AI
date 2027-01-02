@@ -88,6 +88,7 @@ const base = {
   drafts: [],
   here: [],
   assists: [],
+  assistSkips: false,
   context: [],
   timezone: "America/Chicago",
   readAt: NOW - DAY,

@@ -157,6 +157,8 @@ export async function startBridge(t: T): Promise<Bridge> {
       response.writeHead(200, { "content-type": "text/html" });
       response.end(HTML);
     })().catch((error: unknown) => {
+      // The browser left part way, or an answer had already begun: a second set of headers would end the whole run.
+      if (response.headersSent || response.destroyed) return void response.destroy();
       response.writeHead(500);
       response.end(String(error));
     });

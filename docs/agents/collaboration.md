@@ -298,6 +298,9 @@ The last runs, December 29, 2026, on four shared processors. Calm and steps are 
 | steps | 30 clients enter a company's own workflow that asks Marketing, which asks Dispatch, and waits | 15 of 16. 30 of 30: each next step once, and never before its answer. One delivery went over the second and was picked up again |
 | volume | 2,000 clients, 200 cleaners, 8,000 visits, 8,000 past conversations | 9 of 9. Pages read in 0.1 to 0.3 seconds; the same request still answered exactly |
 | chaos | One model call in ten fails, the backend is killed twice, an Owner switches it off and on, the model is down for everyone | All 24 accounted for, twice: 21 to 23 right or cancelled as asked, the rest told plainly why not (Dispatch could not check during the outage; the Owner had it switched off when they asked). Every interrupted conversation went on by itself after the cleanup |
+| calm again (January 2, 2027) | The same, after the launch review | 13 of 14, for the same reason. 20 of 20 right; half within 215 seconds, and within 200 on `main` just before |
+| steps, volume and chaos again (January 2, 2027) | The same | 16 of 16, 9 of 9 and 13 of 13 |
+| rush (January 2, 2027) | One company: eight people press the same thing at once (start the company, accept, move, bill, record a check, send, ask for a reply), then the backend is killed with eight replies being written | 14 of 14. One of each. Every lost reply ended when its credit went back, 16 answers and 16 charges. The first run found that the recovery sweep's 47 passes, all started in one moment, ran out of their second and looked for nothing: they now follow one another (`convex/stuckWork.ts`) |
 
 In every phase: nothing sent, booked, quoted or approved; every credit held was charged once or released, on both sides; no shared work over its
 budget; no company saw another's.
@@ -309,7 +312,7 @@ never answered for a company with ninety visits a day (`lib/dispatch/recurring.t
 
 What to know about a real backend:
 
-- A worker killed in the middle is found after 15 minutes (`runtime/loop.ts` `sweep`, as before this work). The shared work then goes on by itself; a
+- A worker killed in the middle is found after 15 minutes (`runtime/loop.ts` `sweep`, as before this work). One that stops because the database stays busy says so itself and is over in under a minute (`gone`). The shared work then goes on by itself; a
   chat whose first message was cut off says so, and is sent again by the person.
 - A person's answer in the chat needs the model to pass it on. If the model is down at that moment the run goes on by itself in a minute, then after five
   and twenty; the question's own card takes an answer without a model at any time.

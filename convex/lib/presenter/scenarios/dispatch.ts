@@ -48,7 +48,7 @@ export const dispatchScenario: Scenario = {
       propertyId,
       serviceType: "Deep clean",
       scope: "2 bed, 2 bath deep clean before a family visit",
-      requiredSkills: ["deep_clean"],
+      requiredSkills: ["deep clean"],
       priceCents: 29500,
       startsAt: kit.at(day, 13 * 60),
       endsAt: kit.at(day, 17 * 60),

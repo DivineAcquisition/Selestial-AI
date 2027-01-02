@@ -136,10 +136,13 @@ export const highlevelTables = {
     mirrorCursor: v.optional(v.object({ contact: v.optional(v.string()), deals: v.optional(v.object({ since: v.number(), cursor: v.string() })) })),
     /** Set on rows moved from Quality's own installation (convex/highlevelMigration.ts). */
     migratedFrom: v.optional(v.id("qualityConnections")),
+    /** When the check under way was asked for. While it runs nothing is synced, so one that died is found (convex/stuckWork.ts). */
+    checkingAt: v.optional(v.number()),
   })
     .index("by_company", ["companyId"])
     .index("by_location", ["locationId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_status_checking", ["status", "checkingAt"]),
 
   highlevelCredentials: defineTable({
     companyId: v.id("companies"),
@@ -253,6 +256,8 @@ export const highlevelTables = {
     .index("by_company_processing", ["companyId", "processing", "occurredAt"])
     /** The latest messages with one phone number or email address: which way an email to them goes (lib/quo/route.ts). */
     .index("by_company_counterpart", ["companyId", "counterpart", "occurredAt"])
+    /** What was said with one client, whichever of their phones it came from (lib/clients/said.ts). */
+    .index("by_company_customer", ["companyId", "customerId", "occurredAt"])
     .index("by_connection_transcript_check", ["connectionId", "transcriptCheckAt"]),
 
   highlevelContacts: defineTable({

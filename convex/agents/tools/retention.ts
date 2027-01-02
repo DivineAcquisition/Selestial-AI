@@ -17,13 +17,18 @@ import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** How many completed visits are read, newest first. */
+const QUIET_READS = 6000;
+
 /** Customers whose completed visits have gone quiet: the gap since the last one is well past their usual gap, and nothing is booked. */
 export async function quietCustomers(ctx: ToolCtx, lookbackDays = 180, limit = 25) {
   const since = ctx.now - lookbackDays * DAY;
   const done = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.company._id).eq("status", "completed").gte("startsAt", since))
-    .take(3000);
+    // The newest: read from the oldest, a busy company's last weeks were missing and its regulars looked as if they had stopped.
+    .order("desc")
+    .take(QUIET_READS);
   const byCustomer = new Map<string, number[]>();
   for (const job of done) {
     const list = byCustomer.get(job.customerId) ?? [];
@@ -41,13 +46,18 @@ export async function quietCustomers(ctx: ToolCtx, lookbackDays = 180, limit = 2
     const next = await ctx.db
       .query("jobs")
       .withIndex("by_company_customer_start", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customerId as Id<"customers">).gte("startsAt", ctx.now))
-      .first();
-    if (next && next.status !== "cancelled") continue;
+      .take(20);
+    // One cancelled visit says nothing about the ones after it.
+    if (next.some((job) => job.status !== "cancelled")) continue;
     const customer = await ctx.db.get(customerId as Id<"customers">);
     if (!customer || customer.status !== "active") continue;
     quiet.push({ customerId: customer._id, name: customer.name, visits: times.length, usualGapDays: Math.round(usual / DAY), daysSinceLast: Math.round(since / DAY) });
   }
-  return quiet.sort((a, b) => b.daysSinceLast / b.usualGapDays - a.daysSinceLast / a.usualGapDays).slice(0, limit);
+  return {
+    customers: quiet.sort((a, b) => b.daysSinceLast / b.usualGapDays - a.daysSinceLast / a.usualGapDays).slice(0, limit),
+    /** Set when there were more visits than are read: nothing before this day was looked at. */
+    readBackTo: done.length === QUIET_READS ? done[done.length - 1].startsAt : null,
+  };
 }
 
 async function openCaseOf(ctx: ToolCtx, id: unknown): Promise<Doc<"retentionCases"> | null> {
@@ -100,11 +110,11 @@ export const RETENTION_TOOLS: AgentTool[] = [
     risk: "read",
     input: { type: "object", properties: { lookbackDays: { type: "number", optional: true, min: 30, max: 365 } } },
     async execute(ctx, input) {
-      const found = await quietCustomers(ctx, typeof input.lookbackDays === "number" ? input.lookbackDays : 180);
+      const { customers: found, readBackTo } = await quietCustomers(ctx, typeof input.lookbackDays === "number" ? input.lookbackDays : 180);
       return {
         ok: true,
         summary: `Found ${found.length} quiet customer${found.length === 1 ? "" : "s"}.`,
-        result: { customers: found },
+        result: { customers: found, ...(readBackTo ? { notAll: `Only visits since ${new Date(readBackTo).toISOString().slice(0, 10)} were read, so a customer who stopped before then is not here.` } : {}) },
         display: found.length
           ? [
               { kind: "records", title: "Quiet customers", items: found.slice(0, 8).map((c) => ({ title: c.name, subtitle: `${c.daysSinceLast} days since the last visit · usually every ${c.usualGapDays}`, badge: `${c.visits} visits`, href: `/app/clients?open=${c.customerId}` })) },

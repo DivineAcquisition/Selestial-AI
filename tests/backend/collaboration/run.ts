@@ -7,6 +7,7 @@
  *           backend is killed and started again in the middle
  *   steps   a company's own workflow asks an agent and waits, for many clients at once
  *   volume  reading times with a year of conversations and a large company's records
+ *   rush    a company's people all pressing at the same moment (./rush.ts)
  *   live    the same request with a real model, forwarded from here (OpenRouter; costs money, up to STRESS_DOLLARS)
  *
  * It ends with what must be true whatever happened: one answer or a named reason, nothing sent or booked, no credit held
@@ -19,6 +20,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 
 import { OWNER_ANSWERS, OWNER_ASKS } from "../../collabScript";
+import { rush, type FailedJob } from "./rush";
 import { CALM, standins } from "./standins";
 import { templateOf } from "../../../convex/lib/workflows/custom/templates";
 import type { Definition } from "../../../convex/lib/workflows/custom/types";
@@ -79,6 +81,18 @@ async function table(name: string, fields: string[], size = 200): Promise<Row[]>
   do {
     const out: { rows: Row[]; cursor: string | null } = await inside("query", "collabStress:page", { table: name, fields, cursor, size });
     rows.push(...out.rows);
+    cursor = out.cursor;
+  } while (cursor);
+  return rows;
+}
+
+/** The background jobs that failed. */
+async function failedJobs(): Promise<FailedJob[]> {
+  const rows: FailedJob[] = [];
+  let cursor: string | null = null;
+  do {
+    const out: { failed: FailedJob[]; cursor: string | null } = await inside("query", "collabStress:pendingJobs", { cursor });
+    rows.push(...out.failed);
     cursor = out.cursor;
   } while (cursor);
   return rows;
@@ -292,11 +306,11 @@ async function settled(companies: Company[], asked: Asked[], within: number): Pr
     const asB = await a.owner.query("agentCollab:list", { companyId: b.companyId, paginationOpts: { numItems: 5, cursor: null } }).then(() => "open", () => "refused");
     check("no company sees another's", !list.page.some((row) => others.has(row.id)) && opened === null && asB === "refused");
   }
-  const failedJobs = await inside<{ name: string; state: { error?: string } }[]>("query", "collabStress:pendingJobs", {});
-  const cutOff = [...new Set(failedJobs.map((row) => row.name.split(":").at(-1)!))];
+  const failed = await failedJobs();
+  const cutOff = [...new Set(failed.map((row) => row.name.split(":").at(-1)!))];
   // With the backend killed under them, steps are cut off. What counts then is above: everything they were for was picked up again.
-  if (PHASE === "chaos") console.log(`     steps cut off or turned away, and picked up again: ${failedJobs.length} (${cutOff.join(", ") || "none"})`);
-  else check("no background job failed", failedJobs.length === 0, [...new Set(failedJobs.map((row) => `${row.name}: ${row.state.error ?? ""}`.slice(0, 200)))].slice(0, 4).join(" | "));
+  if (PHASE === "chaos") console.log(`     steps cut off or turned away, and picked up again: ${failed.length} (${cutOff.join(", ") || "none"})`);
+  else check("no background job failed", failed.length === 0, [...new Set(failed.map((row) => `${row.name}: ${row.state.error ?? ""}`.slice(0, 200)))].slice(0, 4).join(" | "));
 }
 
 const percentile = (rows: number[], p: number) => rows.toSorted((a, b) => a - b)[Math.min(rows.length - 1, Math.floor((rows.length * p) / 100))] ?? 0;
@@ -503,7 +517,7 @@ async function live() {
 await outside.start();
 const began = Date.now();
 try {
-  await { calm, chaos, steps, volume, live }[PHASE as "calm"]();
+  await { calm, chaos, steps, volume, live, rush: () => rush({ run, issuer: ISSUER, container: CONTAINER, signedIn, inside, table, failedJobs, check, sleep, outside }) }[PHASE as "calm"]();
 } catch (error) {
   check(`${PHASE} ran to its end`, false, String((error as Error).stack ?? error).slice(0, 600));
 }

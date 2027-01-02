@@ -51,7 +51,7 @@ export type ServiceSeed = {
 
 export const SERVICES: readonly ServiceSeed[] = [
   { key: "standard", name: "Standard home clean", category: "residential", summary: "Kitchen, bathrooms, dusting, floors and the living areas, every visit.", baseCents: 12000, perBedroomCents: 2000, perBathroomCents: 2500, minutes: 150, skills: [] },
-  { key: "deep", name: "Deep clean", category: "residential", summary: "Everything in a standard clean, plus baseboards, inside the microwave, cabinet fronts and detailed bathrooms.", baseCents: 22000, perBedroomCents: 3500, perBathroomCents: 4000, minutes: 240, skills: ["deep_clean"] },
+  { key: "deep", name: "Deep clean", category: "residential", summary: "Everything in a standard clean, plus baseboards, inside the microwave, cabinet fronts and detailed bathrooms.", baseCents: 22000, perBedroomCents: 3500, perBathroomCents: 4000, minutes: 240, skills: ["deep clean"] },
   { key: "office", name: "Office clean", category: "commercial", summary: "Desks, kitchens, restrooms, trash and floors for small offices, after hours.", baseCents: 26000, minutes: 180, skills: ["commercial"] },
   { key: "turnover", name: "Rental turnover", category: "short_term_rental", summary: "A full reset between guests: linens, restock, bathrooms, kitchen and a photo report.", baseCents: 14500, minutes: 120, skills: ["turnover"] },
 ];
@@ -75,12 +75,12 @@ const SOUTH = ["78704", "78745", "78746"];
 const NORTH = ["78705", "78751", "78756", "78757"];
 
 export const CLEANERS: readonly CleanerSeed[] = [
-  { name: "Rosa Delgado", phone: fictionalPhone("737", 1), engagement: "contractor", skills: ["deep_clean", "turnover"], areas: [...CENTRAL, ...SOUTH], days: [1, 2, 3, 4, 5], pay: { kind: "share", shareBps: 5000 } },
+  { name: "Rosa Delgado", phone: fictionalPhone("737", 1), engagement: "contractor", skills: ["deep clean", "turnover"], areas: [...CENTRAL, ...SOUTH], days: [1, 2, 3, 4, 5], pay: { kind: "share", shareBps: 5000 } },
   { name: "Marcus Bell", phone: fictionalPhone("737", 2), engagement: "employee", skills: ["commercial"], areas: [...CENTRAL, ...NORTH], days: [1, 2, 3, 4, 5], pay: { kind: "hourly", hourlyCents: 2200 } },
-  { name: "Priya Natarajan", phone: fictionalPhone("737", 3), engagement: "contractor", skills: ["deep_clean"], areas: [...NORTH, "78703"], days: [1, 2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 5000 } },
+  { name: "Priya Natarajan", phone: fictionalPhone("737", 3), engagement: "contractor", skills: ["deep clean"], areas: [...NORTH, "78703"], days: [1, 2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 5000 } },
   { name: "Ana Ruiz", phone: fictionalPhone("737", 4), engagement: "contractor", skills: ["turnover"], areas: [...SOUTH, "78701", "78702"], days: [0, 1, 2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 4800 } },
-  { name: "Devon Clarke", phone: fictionalPhone("737", 5), engagement: "employee", skills: ["commercial", "deep_clean"], areas: [...CENTRAL, ...SOUTH, ...NORTH], days: [1, 2, 3, 4, 5], pay: { kind: "hourly", hourlyCents: 2100 } },
-  { name: "Lena Okafor", phone: fictionalPhone("737", 6), engagement: "contractor", skills: ["deep_clean"], areas: [...CENTRAL, ...SOUTH], days: [2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 5000 } },
+  { name: "Devon Clarke", phone: fictionalPhone("737", 5), engagement: "employee", skills: ["commercial", "deep clean"], areas: [...CENTRAL, ...SOUTH, ...NORTH], days: [1, 2, 3, 4, 5], pay: { kind: "hourly", hourlyCents: 2100 } },
+  { name: "Lena Okafor", phone: fictionalPhone("737", 6), engagement: "contractor", skills: ["deep clean"], areas: [...CENTRAL, ...SOUTH], days: [2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 5000 } },
   { name: "Sam Whitaker", phone: fictionalPhone("737", 7), engagement: "contractor", skills: [], areas: [...CENTRAL, ...NORTH], days: [1, 2, 3, 4, 5, 6], pay: { kind: "share", shareBps: 4500 } },
   { name: "Mei Chen", phone: fictionalPhone("737", 8), engagement: "contractor", skills: ["turnover"], areas: [...SOUTH, ...CENTRAL], days: [1, 3, 5, 6], pay: { kind: "share", shareBps: 4500 } },
 ];

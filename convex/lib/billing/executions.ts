@@ -212,6 +212,59 @@ export async function openExecution(
   return { ok: true, executionId, credits: price.credits, repeated: false };
 }
 
+/** How often one piece of work may be paid for afresh after an attempt that ended with nothing to show. */
+const FRESH_TRIES = 5;
+
+/** How long billing is given to answer a request for credits before the request counts as lost. */
+export const ANSWER_MS = 2 * MINUTE;
+/** An attempt that ended with nothing to show for it, and nothing charged. */
+const CAME_TO_NOTHING: readonly Doc<"aiExecutions">["state"][] = ["failed", "canceled", "expired", "paused"];
+
+/** Work that held credits and never reported back: Autumn gives them back when the hold ends, so nothing is charged for it. */
+export async function endLapsedHold(ctx: MutationCtx, row: Doc<"aiExecutions">, now: number): Promise<void> {
+  if (row.allowance) {
+    // Free setup work: nothing was held, and its allowance unit is given back.
+    await ctx.db.patch(row._id, { state: "expired", settlement: "none", charged: 0, updatedAt: now });
+    await returnAllowance(ctx, row, now);
+    await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so this free setup answer was given back." });
+    return;
+  }
+  await ctx.db.patch(row._id, { state: "expired", settlement: "released", charged: 0, settleProblem: "The work did not finish before its hold expired; the credits went back.", updatedAt: now });
+  await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so the hold expired and its credits went back." });
+}
+
+/** A request for credits whose answer never came back: the hold it may have made is released. */
+export async function endUnansweredHold(ctx: MutationCtx, row: Doc<"aiExecutions">, now: number): Promise<void> {
+  await ctx.db.patch(row._id, { state: "paused", block: "billing_unavailable", message: "The credit hold was not confirmed in time. Nothing was charged.", settlement: "pending_release", nextSettleAt: now, charged: 0, updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.billing.settle, { executionId: row._id });
+}
+
+/**
+ * Opens the execution for work that is tried again after its job was lost or its provider failed. An attempt that ended
+ * with nothing (failed, canceled, never given its credits, or its hold ran out) isn't an answer, so the next one gets a
+ * charge of its own; asked under the same key it used to read as "already done", and the reading was never made. An
+ * attempt whose credits are still held is handed back to go on with, and one that completed is `done`: never read, or
+ * paid for, twice. A hold that has run out since is ended here: read under it, the answer could no longer be charged.
+ */
+export async function openRetry(ctx: MutationCtx, input: Parameters<typeof openExecution>[1]): Promise<(Extract<Opened, { ok: true }> & { done: boolean }) | Extract<Opened, { ok: false }>> {
+  let key = input.key;
+  for (let attempt = 1; attempt <= FRESH_TRIES; attempt += 1) {
+    const earlier = await ctx.db
+      .query("aiExecutions")
+      .withIndex("by_company_key", (q) => q.eq("companyId", input.company._id).eq("key", key))
+      .first();
+    if (!earlier) break;
+    const now = Date.now();
+    if (earlier.state === "reserved" && (earlier.lockExpiresAt ?? 0) <= now) await endLapsedHold(ctx, earlier, now);
+    else if (earlier.state === "reserving" && earlier.updatedAt < now - ANSWER_MS) await endUnansweredHold(ctx, earlier, now);
+    else if (!CAME_TO_NOTHING.includes(earlier.state)) break;
+    key = `${input.key}:again${attempt}`;
+  }
+  const opened = await openExecution(ctx, { ...input, key });
+  if (!opened.ok) return opened;
+  return { ...opened, done: opened.repeated && (await ctx.db.get(opened.executionId))?.state === "completed" };
+}
+
 /**
  * Pays for finished work from the free initial Recruiter setup instead of credits, when it turned out to be setup
  * work only once it ended (a run in Recruiter's own chat: lib/billing/allowance.ts). Takes one unit if one is left;

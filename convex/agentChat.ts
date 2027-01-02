@@ -11,7 +11,8 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
 import { availability, mayUse, readableThread, sentBefore, startAgentChat, type Access } from "./agents/chat/start";
 import { cancelConversation } from "./agents/collab/deliver";
@@ -32,7 +33,7 @@ import { fileUrl, fileView, requireAdmitted, type FileGate } from "./lib/files/i
 import { allow } from "./lib/rateLimit";
 import { AGENTS, agentValidator } from "./lib/statuses";
 import { text as requiredText } from "./lib/text";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload, keptByARecord } from "./lib/uploads";
 
 /** Pictures and documents (PDF, Word, text) one message can carry. */
 const MAX_IMAGES = 8;
@@ -245,18 +246,23 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
   };
 }
 
+/** How many of a chat's messages are shown at first, and the most "Show earlier messages" can bring back. */
+const SHOWN = 60;
+const SHOWN_MAX = 240;
+
 export const thread = companyQuery({
-  args: { threadId: v.string(), agent: v.optional(agentValidator) },
+  args: { threadId: v.string(), agent: v.optional(agentValidator), show: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("agentThreads", args.threadId);
     const thread = id && await readable(ctx, id);
     if (!thread || (args.agent && args.agent !== thread.agent)) return null;
-    const rows = await ctx.db
+    const show = Math.min(SHOWN_MAX, Math.max(SHOWN, Math.floor(args.show ?? SHOWN)));
+    const found = await ctx.db
       .query("agentThreadMessages")
       .withIndex("by_thread_created", (q) => q.eq("threadId", thread._id))
       .order("desc")
-      .take(60);
-    rows.reverse();
+      .take(show + 1);
+    const rows = found.slice(0, show).reverse();
     const runs = new Map<string, Awaited<ReturnType<typeof runView>>>();
     const messages = [];
     for (const message of rows) {
@@ -302,6 +308,8 @@ export const thread = companyQuery({
       available: state.ok,
       why: state.ok ? null : state.why,
       messages,
+      /** There are messages before these: "more" can be shown by asking for more, "older" is further back than a chat shows. */
+      earlier: found.length <= show ? null : show < SHOWN_MAX ? ("more" as const) : ("older" as const),
     };
   },
 });
@@ -436,18 +444,74 @@ export const remove = companyMutation({
       await cancelConversation(ctx, shared, ctx.member, "The chat it came from was deleted.");
       await eraseConversation(ctx, shared._id);
     }
-    // The runs stay in the run log; only the conversation goes.
-    const messages = await ctx.db
-      .query("agentThreadMessages")
-      .withIndex("by_thread_created", (q) => q.eq("threadId", thread._id))
-      .take(1000);
-    for (const message of messages) await ctx.db.delete(message._id);
+    // The runs stay in the run log; only the conversation goes, with the files attached in it.
+    await eraseMessages(ctx, thread._id);
     const reads = await ctx.db
       .query("agentThreadReads")
       .withIndex("by_member_thread", (q) => q.eq("memberId", ctx.member._id).eq("threadId", thread._id))
       .take(10);
     for (const row of reads) await ctx.db.delete(row._id);
     await ctx.db.delete(thread._id);
+    return null;
+  },
+});
+
+/** Each file is looked for in every table that could keep it, so a step takes on only so many. */
+const ERASED_MESSAGES = 200;
+const ERASED_FILES = 120;
+
+/**
+ * A deleted chat's words and the files attached in it, a step at a time: a long chat's go on after the person's own call.
+ * A file some other record has come to keep stays with that record.
+ */
+async function eraseMessages(ctx: MutationCtx, threadId: Id<"agentThreads">): Promise<void> {
+  const rows = await ctx.db
+    .query("agentThreadMessages")
+    .withIndex("by_thread_created", (q) => q.eq("threadId", threadId))
+    .take(ERASED_MESSAGES + 1);
+  let files = 0;
+  let erased = 0;
+  for (const row of rows) {
+    if (erased === ERASED_MESSAGES || files >= ERASED_FILES) break;
+    for (const storageId of row.images ?? []) {
+      files++;
+      const claim = await ctx.db.query("agentChatFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first();
+      const elsewhere = claim ? await alsoSentIn(ctx, claim, threadId) : [];
+      if (claim && elsewhere.length) {
+        await ctx.db.patch(claim._id, { threadIds: elsewhere });
+        continue;
+      }
+      if (claim) await ctx.db.delete(claim._id);
+      if (!(await keptByARecord(ctx, storageId))) await deleteStored(ctx, storageId);
+    }
+    await ctx.db.delete(row._id);
+    erased++;
+  }
+  if (erased < rows.length) await ctx.scheduler.runAfter(0, internal.agentChat.eraseRest, { threadId });
+}
+
+/**
+ * The other chats that show a file: one sent, its answer lost, and sent again in a new chat is in both. A file from before its
+ * chats were kept with it is looked for in what the company sent within the hour of its upload, when that happens.
+ */
+async function alsoSentIn(ctx: MutationCtx, file: Doc<"agentChatFiles">, threadId: Id<"agentThreads">): Promise<Id<"agentThreads">[]> {
+  const sentIn =
+    file.threadIds ??
+    (
+      await ctx.db
+        .query("agentThreadMessages")
+        .withIndex("by_company_created", (q) => q.eq("companyId", file.companyId).gte("createdAt", file.createdAt).lt("createdAt", file.createdAt + 60 * 60_000))
+        .take(100)
+    ).flatMap((row) => (row.images?.includes(file.storageId) ? [row.threadId] : []));
+  const others = await Promise.all([...new Set(sentIn)].filter((id) => id !== threadId).map((id) => ctx.db.get(id)));
+  return others.flatMap((thread) => (thread ? [thread._id] : []));
+}
+
+/** The rest of a deleted chat. Only ever for a chat that is gone. */
+export const eraseRest = internalMutation({
+  args: { threadId: v.id("agentThreads") },
+  handler: async (ctx, args): Promise<null> => {
+    if (!(await ctx.db.get(args.threadId))) await eraseMessages(ctx, args.threadId);
     return null;
   },
 });

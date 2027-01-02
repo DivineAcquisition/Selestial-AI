@@ -60,7 +60,7 @@ export const startQuoReading = ownerMutation({
     if (!quo.selected.length) throw userError("Choose the Quo numbers Selestial may use in Settings › Connected apps › Quo first. Quality reads calls on those numbers.");
     const now = Date.now();
     const existing = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", "quo")).take(5)).find((c) => c.status !== "disconnected");
-    const fields = { quoConnectionId: quo._id, status: "checking" as const, numbers: numbersOf(quo), problem: undefined, failures: 0 };
+    const fields = { quoConnectionId: quo._id, status: "checking" as const, checkingAt: now, numbers: numbersOf(quo), problem: undefined, failures: 0 };
     const connectionId = existing
       ? (await ctx.db.patch(existing._id, fields), existing._id)
       : await ctx.db.insert("qualityConnections", { companyId: ctx.companyId, provider: "quo", label: "Quo", ...fields, capabilities: { ...UNKNOWN_CAPABILITIES }, readFrom: now - args.readDays * DAY, connectedBy: ctx.member._id, connectedAt: now });
@@ -97,11 +97,11 @@ export const recheck = ownerMutation({
     if (connection.provider === "highlevel") {
       // Checked on the shared connection; Quality's row follows it (convex/highlevel.ts mirrorToQuality).
       if (!connection.highlevelConnectionId) throw userError("Reconnect HighLevel first.");
-      await ctx.db.patch(connection._id, { status: "checking" });
+      await ctx.db.patch(connection._id, { status: "checking", checkingAt: Date.now() });
       await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: connection.highlevelConnectionId });
       return null;
     }
-    await ctx.db.patch(connection._id, { status: "checking" });
+    await ctx.db.patch(connection._id, { status: "checking", checkingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.qualityComms.check, { connectionId: connection._id });
     return null;
   },

@@ -18,6 +18,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { neverWent } from "../messaging/reached";
 import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
@@ -327,14 +328,24 @@ export async function takeOverConversation(ctx: MutationCtx, opportunity: Opp, m
   return setNext(ctx, await load(ctx, opportunity._id), { what: "Reply to the customer, then hand the conversation back to the agent when you are done.", by: "owner", dueAt: now + 4 * HOUR }, actor);
 }
 
-/** The customer's last word, if nobody has answered it since. A run that picks work back up reads it first. */
+/**
+ * The customer's last word, if nobody has answered it since. A run that picks work back up reads it first. A note is the
+ * team's own and a message that never went told them nothing, so neither counts as an answer. One that still waits to go,
+ * or whose fate nobody knows, does: answering again could say it twice.
+ */
 export async function unansweredMessage(ctx: MutationCtx, opportunity: Pick<Opp, "_id" | "companyId">): Promise<Doc<"salesMessages"> | null> {
-  const last = await ctx.db
+  const latest = await ctx.db
     .query("salesMessages")
     .withIndex("by_company_opportunity", (q) => q.eq("companyId", opportunity.companyId).eq("opportunityId", opportunity._id))
     .order("desc")
-    .first();
-  return last && last.direction === "in" && last.author.kind === "customer" ? last : null;
+    .take(50);
+  for (const row of latest) {
+    if (row.direction === "in") return row.author.kind === "customer" ? row : null;
+    if (row.direction === "note") continue;
+    const message = row.messageId ? await ctx.db.get(row.messageId) : null;
+    if (!message || !neverWent(message)) return null;
+  }
+  return null;
 }
 
 /** Hands the conversation back. The agent reads where things stand now and takes the next step under its permissions. */

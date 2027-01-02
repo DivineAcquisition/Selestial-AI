@@ -20,6 +20,7 @@ import { checkedNeed, openNeed } from "../../hiringNeeds";
 import { authorityFor, pausedWords } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { jobChecklist } from "../checklist/records";
+import { clientsNamed } from "../clients/directory";
 import { AGENT_PROFILES } from "../departments";
 import { runTool as dispatchTool, type ToolInput as DispatchInput, type ToolName as DispatchToolName } from "../dispatch/tools";
 import { currentCoverAction } from "../dispatch/workflow";
@@ -203,6 +204,11 @@ async function accepted(ctx: ToolCtx, job: Doc<"jobs">) {
 
 /** The most visits one read of the schedule takes. */
 const LIST_JOBS = 500;
+/** How many of the newest applicants a name is looked for among. */
+const APPLICANTS_READ = 2000;
+/** The most cleaners of one status, and hiring needs, looked through for a name. An answer that reached it says so. */
+const CLEANERS_READ = 1000;
+const NEEDS_READ = 1000;
 
 /** Each day's visits, counted in code: a model never has to count a list, and a list may be shown in part. */
 function dayTotals(rows: { day: string; status: string; uncovered: boolean }[]) {
@@ -424,25 +430,32 @@ const TOOLS: ChatTool[] = [
       const query = (args.query as string).toLowerCase();
       const match = (value: string | undefined) => (value ?? "").toLowerCase().includes(query);
       let found: Record<string, unknown>[] = [];
+      let notAll: string | null = null;
       if (args.kind === "customers") {
-        const rows = [];
-        for (const status of ["active", "archived"] as const) rows.push(...(await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(1000)));
-        found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind, ...(row.status === "archived" ? { archived: true } : {}) }));
+        const rows = await clientsNamed(ctx, ctx.company._id, query);
+        found = rows.map((row) => ({ id: row._id, table: "customers", name: row.name, kind: row.kind, ...(row.status === "archived" ? { archived: true } : {}) }));
       } else if (args.kind === "cleaners") {
         const rows = [];
-        for (const status of ["ready", "onboarding", "paused"] as const) rows.push(...(await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(500)));
+        for (const status of ["ready", "onboarding", "paused"] as const) {
+          const some = await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id).eq("status", status)).take(CLEANERS_READ);
+          if (some.length === CLEANERS_READ) notAll = `Only ${CLEANERS_READ.toLocaleString("en-US")} cleaners of one status were read, so this may not be everyone. Cleaners has the whole list.`;
+          rows.push(...some);
+        }
         found = rows.filter((row) => match(row.name)).map((row) => ({ id: row._id, table: "cleaners", name: row.name, status: row.status }));
       } else if (args.kind === "hiringNeeds") {
         const rows = await ctx.db
           .query("hiringNeeds")
           .withIndex("by_company_status", (q) => q.eq("companyId", ctx.company._id))
-          .take(300);
+          .take(NEEDS_READ);
+        if (rows.length === NEEDS_READ) notAll = `Only ${NEEDS_READ.toLocaleString("en-US")} hiring needs were read, so this may not be all of them. Recruiter has the whole list.`;
         found = rows.filter((row) => match(row.title)).map((row) => ({ id: row._id, table: "hiringNeeds", title: row.title, status: row.status }));
       } else {
         const applicants = await ctx.db
           .query("applicants")
-          .withIndex("by_company_email", (q) => q.eq("companyId", ctx.company._id))
-          .take(1000);
+          .withIndex("by_company_created", (q) => q.eq("companyId", ctx.company._id))
+          .order("desc")
+          .take(APPLICANTS_READ);
+        if (applicants.length === APPLICANTS_READ) notAll = `Only the newest ${APPLICANTS_READ.toLocaleString("en-US")} applicants were read. An older one is in Recruiter, under Applicants.`;
         for (const applicant of applicants.filter((row) => match(row.name))) {
           const applications = await ctx.db
             .query("applications")
@@ -451,7 +464,7 @@ const TOOLS: ChatTool[] = [
           for (const application of applications) found.push({ id: application._id, table: "applications", name: applicant.name ?? "Unnamed applicant", stage: application.stage });
         }
       }
-      return { status: "done", summary: `${found.length} match${found.length === 1 ? "" : "es"} for "${args.query}"`, data: { matches: found.slice(0, 25), more: found.length > 25 } };
+      return { status: "done", summary: `${found.length} match${found.length === 1 ? "" : "es"} for "${args.query}"`, data: { matches: found.slice(0, 25), more: found.length > 25, ...(notAll ? { notAll } : {}) } };
     },
   },
   {

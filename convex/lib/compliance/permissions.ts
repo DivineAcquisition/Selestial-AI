@@ -156,7 +156,8 @@ export async function liftSuppression(ctx: MutationCtx, row: Doc<"suppressions">
   await recordEvent(ctx, { companyId: row.companyId, type: "suppression.lifted", actor: input.actor, subject: { table: "suppressions", id: row._id }, data: { channel: row.channel, scope: row.scope, reason: row.reason } });
 }
 
-/** What a person reads about where an opt-out came from: at most 200 characters, with any link taken out. */
+/** What a person wrote, as it is kept: at most 200 characters, with any link taken out. One that was cut ends in "…", so nobody takes it for all of it. */
 export function excerpt(body: string): string {
-  return body.replace(/https?:\/\/\S+/gi, "[link]").replace(/\s+/g, " ").trim().slice(0, 200);
+  const words = body.replace(/https?:\/\/\S+/gi, "[link]").replace(/\s+/g, " ").trim();
+  return words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words;
 }

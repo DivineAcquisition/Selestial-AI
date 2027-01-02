@@ -134,5 +134,7 @@ export const connectorTables = {
     requestedBy: v.id("members"),
     startedAt: v.number(),
     finishedAt: v.optional(v.number()),
-  }).index("by_company_started", ["companyId", "startedAt"]),
+  })
+    .index("by_company_started", ["companyId", "startedAt"])
+    .index("by_status_started", ["status", "startedAt"]),
 };

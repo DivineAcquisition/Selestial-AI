@@ -21,7 +21,7 @@ import { messagesFor, type Request } from "./store";
 type Ctx = QueryCtx | MutationCtx;
 
 /** Look-ups that mostly carry what someone outside the company wrote. */
-const REPORTS: ReadonlySet<string> = new Set(["read_care_request", "list_care_requests", "list_google_reviews", "read_applicant_brief"]);
+const REPORTS: ReadonlySet<string> = new Set(["read_care_request", "list_care_requests", "read_client_conversation", "list_google_reviews", "read_applicant_brief"]);
 /** Reading memory, messages or other agents' work is not looking at a record. */
 const NOT_EVIDENCE: ReadonlySet<string> = new Set(["recall", "get_agent_activity", "get_agent_status", "get_shared_context", "search_saved_drafts", "calculate"]);
 

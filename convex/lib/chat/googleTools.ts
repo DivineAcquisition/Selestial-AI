@@ -11,12 +11,11 @@ import { queueAgreementExport } from "../../googleDrive";
 import { authorityFor } from "../authority";
 import { activeConnections, requireFeature } from "../google/connection";
 import { enabledFeatures, FEATURE_INFO, FEATURES } from "../google/features";
-import { enqueue } from "../google/jobs";
+import { queueScheduleExport } from "../google/schedule";
 import { inboxesOf, inboxWords, PURPOSE_INFO, purposesOf } from "../inbox/mailboxes";
 import { INBOX_PURPOSES, type InboxPurpose } from "../recruiter/schema";
 import { reviewLinkFor } from "../google/reviewLink";
 import { allow } from "../rateLimit";
-import { localParts } from "../availability";
 import { type Field, stableHash } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
@@ -153,15 +152,8 @@ export const GOOGLE_TOOLS: ChatTool[] = [
         const connection = await requireFeature(ctx, ctx.company._id, "drive");
         const folder = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.company._id).eq("kind", "drive_output")).take(50)).find((r) => r.purpose === "reports" && r.access !== "lost");
         if (!folder) return refused("No Drive folder is chosen for reports. The Owner chooses one under Settings › Connected apps (each Google card).");
-        const now = Date.now();
-        const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", ctx.company._id).gte("startsAt", now).lt("startsAt", now + 14 * 86_400_000)).take(500);
-        const tz = ctx.company.timezone;
-        const fmt = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(at));
-        const rows: (string | number)[][] = [["Date", "Start", "End", "Service", "Status", "Customer"]];
-        for (const job of jobs) rows.push([localParts(job.startsAt, tz).day, fmt(job.startsAt), fmt(job.endsAt), job.serviceType, job.status, (await ctx.db.get(job.customerId))?.name ?? ""]);
-        const day = localParts(now, tz).day;
-        const queued = await enqueue(ctx, { companyId: ctx.company._id, connectionId: connection._id, kind: "sheet_export", key: `sheet_export:schedule:${day}:${stableHash(rows).slice(0, 16)}`, payload: { resourceId: folder._id, title: `Schedule from ${day}`, rows }, requestedBy: ctx.member._id });
-        return { status: "done", summary: queued.repeated ? `This schedule export is already ${queued.status}` : `Queued a Google Sheet with ${jobs.length} visits; it appears in the reports folder once Google confirms`, data: { jobId: queued.jobId, jobStatus: queued.status, visits: jobs.length } };
+        const queued = await queueScheduleExport(ctx, { company: ctx.company, connectionId: connection._id, folderId: folder._id, memberId: ctx.member._id });
+        return { status: "done", summary: queued.repeated ? `This schedule export is already ${queued.status}` : `Queued a Google Sheet of the next two weeks with every visit in it (${queued.visits}); it appears in the reports folder once Google confirms`, data: { jobId: queued.jobId, jobStatus: queued.status, visits: queued.visits } };
       } catch (error) {
         return refused(say(error, "The export could not be queued."));
       }

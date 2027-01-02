@@ -185,6 +185,11 @@ backs it up with files, restores it into an empty one, and fails if anything is 
 First run: 5,000 clients, 400 cleaners and 20,000 visits. **All 497 tables matched, nobody could be written to from the copy,
 and the whole restore took 3 minutes 32 seconds**, of which the import was 2 minutes 16.
 
+January 2, 2027, the same size on the launch review's code: all 497 tables matched, 3 minutes 24 seconds. A small one (200 clients, 500
+visits) then failed twice: 7 tasks in the source and 17 in the copy. The backup was right. A new company's own background work
+was still adding rows while the source was being counted. A table that differs is now counted in the source once more, and what
+came back has to lie between the two counts; the report names it under `moved`.
+
 It proves the procedure and the tools, every week. It says nothing about production's own backups: see below.
 
 ### Throwaway rehearsal (December 6, 2026)

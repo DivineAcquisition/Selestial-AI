@@ -12,9 +12,11 @@
  * Owner approves, a change that would alter the total sends it back to review; once a payment is
  * started, the earning is frozen and only a later tip is shown as owed on its own.
  */
+import { getConvexSize, type Value } from "convex/values";
+
 import { assignmentEntries, summarize as summarizeTime } from "../field/time";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { jobAssignments } from "../dispatch/facts";
 import { money, payFor } from "../dispatch/pay";
 import { payWords } from "../recruiter/offers";
@@ -59,6 +61,47 @@ export function maskReference(reference: string | undefined): string | null {
   const clean = reference?.replace(/\s+/g, "") ?? "";
   if (!clean) return null;
   return clean.length <= 4 ? "on file" : `ending ${clean.slice(-4)}`;
+}
+
+/**
+ * How much of a company's payments one page reads. A payment that went by bank keeps its whole story, so size is what runs
+ * out first: one call may read 16 MB, and the rest of Finance needs most of it. This is over six weeks of a team of 400 paid
+ * every week by bank transfer, and more than twice as long for one paid in another way.
+ */
+const PAID_SCAN = 8000;
+const PAID_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The payments to a company's team confirmed since a moment, oldest first. Totals are added up from these, so the newest are
+ * the ones kept if there are too many, and `complete` says whether that happened: the oldest 500 used to be read, and a large
+ * team's "paid this month" left out this month.
+ */
+export async function paidSince(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">, since: number): Promise<{ payments: Doc<"teamPayments">[]; complete: boolean }> {
+  const payments: Doc<"teamPayments">[] = [];
+  let bytes = 0;
+  let complete = true;
+  const rows = ctx.db
+    .query("teamPayments")
+    .withIndex("by_company_status_paid", (q) => q.eq("companyId", companyId).eq("status", "paid").gte("paidAt", since))
+    .order("desc");
+  for await (const row of rows) {
+    if (payments.length >= PAID_SCAN || bytes >= PAID_BYTES) {
+      complete = false;
+      break;
+    }
+    bytes += getConvexSize(row as Value);
+    payments.push(row);
+  }
+  return { payments: payments.reverse(), complete };
+}
+
+/** Everything on its way to the team: one payment for each person at most times, so a large team's are all read. */
+export async function paymentsGoing(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">): Promise<Doc<"teamPayments">[]> {
+  return ctx.db
+    .query("teamPayments")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "started"))
+    .order("desc")
+    .take(1000);
 }
 
 export const liveAdjustments = (earning: Pick<Doc<"earnings">, "adjustments">) => earning.adjustments.filter((a) => !a.reversed).reduce((sum, a) => sum + a.cents, 0);
