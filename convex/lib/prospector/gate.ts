@@ -24,7 +24,7 @@ import { agentState, outreachState } from "./access";
 import { areaAnswer, prospectingArea } from "./area";
 import { checkClaims } from "./compose";
 import { eligibility } from "./contacts";
-import { domainOf } from "./fit";
+import { domainOf, isCustomer } from "./fit";
 import { allowanceOf, mailboxView, startOfToday } from "./mailbox";
 import { isStopped, STOP_WORDS } from "./release";
 import { insideWindow, nextWindow, zoneFor } from "./schedule";
@@ -162,7 +162,8 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
     .query("customers")
     .withIndex("by_company_email", (q) => q.eq("companyId", company._id).eq("email", address))
     .first();
-  if (customer || org.customerId) return { kind: "stop", reason: "not_eligible", words: "Now one of your customers. Prospector never prospects your customers." };
+  // Once more by its name and website, at any size of company: it may have become a customer since it was researched.
+  if (customer || org.customerId || (!answer && (await isCustomer(ctx, company._id, org)))) return { kind: "stop", reason: "not_eligible", words: "Now one of your customers. Prospector never prospects your customers." };
   // The strategy as it is now (the Owner's decision): narrowing it applies to emails already queued or approved.
   const outside = await outsideStrategy(ctx, { company, settings, message, org, answer });
   if (outside) return { kind: "stop", reason: "not_eligible", words: outside };

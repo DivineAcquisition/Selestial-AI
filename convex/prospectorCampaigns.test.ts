@@ -137,6 +137,28 @@ describe("Prospector · campaigns", () => {
     return { id, runId, ready: audience.rows, prepared };
   }
 
+  it("uses all of what the Owner authorized for a search, and not one credit more", async () => {
+    const s = await setup(t);
+    const names = ["maple", "cedar", "birch", "alder", "aspen", "elm", "fir", "hazel", "linden", "oak"].map((tree) => ({ tree, domain: `${tree}-offices.example`, name: `${tree[0]!.toUpperCase()}${tree.slice(1)} Offices` }));
+    fx.discover = names.map(({ domain, name }) => ({ domain, organization: name }));
+    fx.companies = Object.fromEntries(names.map(({ domain, name }) => [domain, { name, city: "Austin", state: "TX", postalCode: "78701", employees: 30 }]));
+    fx.people = Object.fromEntries(names.map(({ domain }) => [domain, [{ first: "Jordan", last: "Reyes", email: `jordan@${domain}`, position: "Facilities Manager" }]]));
+    fx.verify = Object.fromEntries(names.map(({ domain }) => [`jordan@${domain}`, "valid" as const]));
+    for (const { domain, name } of names) fx.sites[domain] = { home: page(name, "Office space.") };
+    const id = await s.as.mutation(api.prospectorCampaigns.create, { companyId: s.companyId, name: "Austin offices" });
+    const before = await view(s, id);
+    await s.as.mutation(api.prospectorCampaigns.saveWho, { companyId: s.companyId, id, name: "Austin offices", source: "find", targets: ["office"], roles: before!.roles, places: ["Austin, TX"], exclusions: [], next: true });
+    // Ten businesses found through to an address would take fifty. Thirty were authorized.
+    const { runId } = await s.as.mutation(api.prospectorCampaigns.findBusinesses, { companyId: s.companyId, id, count: 10, creditCeiling: 30, acknowledged: true });
+    const run = await settle(runId);
+    const receipts = (await t.run((ctx) => ctx.db.query("prospectorReceipts").collect())).filter((row) => row.runId === runId);
+    const used = receipts.reduce((sum, row) => sum + row.credits, 0);
+    // It stops only when the next step no longer fits. Before January 2, 2027 it stopped at about fifteen.
+    expect(used).toBeLessThanOrEqual(30);
+    expect(used).toBeGreaterThanOrEqual(29);
+    expect(run.blockedReason).toMatch(/reached the 30 credits you authorized/);
+  });
+
   it("drafts, searches within an approved ceiling and writes to no one before the Owner approves", async () => {
     const s = await setup(t);
     const manager = await addMember(t, s.as, s.companyId, "manager-c", "manager");

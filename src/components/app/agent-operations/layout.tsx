@@ -117,13 +117,13 @@ export function AgentOperations(props: AgentOperationsProps) {
   const pathname = usePathname() ?? `/app/agents/${agent}`;
   const params = useSearchParams();
   const back = useContext(BriefingReturn);
-  const { companyId, role } = useCompany();
+  const { companyId, role, prospectorViews } = useCompany();
   const view = viewOf(params);
   const briefing = props.briefing ?? back !== null;
   useViewScroll(`${companyId}:${pathname}:${view}`);
   return (
     <div data-agent-operations={agent} className="grid min-w-0 gap-5">
-      <OperationsHeader {...props} tools={props.tools ?? defaultTools(agent, pathname, role)} back={back} />
+      <OperationsHeader {...props} tools={props.tools ?? defaultTools(agent, pathname, role, prospectorViews)} back={back} />
       <ViewNav agent={agent} name={name} view={view} pathname={pathname} params={params} briefing={briefing} />
       {props.notice ? <div className="-mt-1">{props.notice}</div> : null}
       <div id={`${agent}-view`} className="min-w-0">
@@ -314,10 +314,10 @@ function ViewNav({ agent, name, view, pathname, params, briefing }: { agent: Age
 }
 
 /** The agent's specialist pages that are built, for More's "Go to" list; the page being shown is left out. */
-export function defaultTools(agent: Agent, pathname: string, role: Role): { label: string; href: string }[] {
+export function defaultTools(agent: Agent, pathname: string, role: Role, prospectorViews = false): { label: string; href: string }[] {
   const entry = agentById(agent);
   if (!entry) return [];
-  return disclosedTabs(entry).flatMap((tab) => {
+  return disclosedTabs(entry, prospectorViews).flatMap((tab) => {
     const href = hrefFor(tab);
     return href && href !== pathname && mayShow(tab, role) ? [{ label: tab.label, href }] : [];
   });

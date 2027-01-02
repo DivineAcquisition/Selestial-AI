@@ -12,7 +12,7 @@ import { mailboxView, outreachMailboxOf } from "./mailbox";
 import { closingSoon, listOpportunities } from "./opportunities";
 import { isStopped, STOP_WORDS } from "./release";
 import { settingsOf } from "./settings";
-import { listConversations } from "./workspace";
+import { repliesPage } from "./workspace";
 
 type Ctx = QueryCtx | MutationCtx;
 const PATH = "/app/agents/prospector";
@@ -44,7 +44,7 @@ async function stripOf(ctx: QueryCtx, company: Doc<"companies">, settings: Doc<"
 
 export async function shellOf(ctx: QueryCtx, company: Doc<"companies">, now: number) {
   const settings = await settingsOf(ctx, company._id);
-  const replies = await listConversations(ctx, company._id, { include: "people" });
+  const replies = await repliesPage(ctx, company._id, { limit: 20 });
   const rows = replies.started ? replies.rows : [];
   const waiting = rows.filter((row) => row.unread || row.waitingForYou || row.needsReview);
   const spend = settings ? await spendOf(ctx, company, settings.limits.monthlyCreditCap, now) : null;
@@ -61,7 +61,7 @@ export async function shellOf(ctx: QueryCtx, company: Doc<"companies">, now: num
 /** Campaigns as a list: where each stands, how far along it is, what stops it and the one next step. Counts from its own threads. */
 export async function campaignRows(ctx: Ctx, companyId: Id<"companies">, now: number) {
   const out = [];
-  for (const row of await campaignsOf(ctx, companyId, 60)) {
+  for (const row of await campaignsOf(ctx, companyId, 200)) {
     const [selected, enrolled, threads] = await Promise.all([
       ctx.db.query("prospectorEnrollments").withIndex("by_campaign_state", (q) => q.eq("campaignId", row._id).eq("state", "selected")).take(501),
       ctx.db.query("prospectorEnrollments").withIndex("by_campaign_state", (q) => q.eq("campaignId", row._id).eq("state", "enrolled")).take(501),

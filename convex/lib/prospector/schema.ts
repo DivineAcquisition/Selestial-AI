@@ -587,7 +587,11 @@ export const prospectorTables = {
     .index("by_company_state", ["companyId", "state"])
     .index("by_provider_message", ["providerMessageId"])
     .index("by_company_sent", ["companyId", "sentAt"])
-    .index("by_state_claimed", ["state", "claimedAt"]),
+    .index("by_state_claimed", ["state", "claimedAt"])
+    // What came in, newest first; what came in and nobody opened; and one business's own. A company that writes a lot never loses a reply among them.
+    .index("by_company_inbound", ["companyId", "direction", "createdAt"])
+    .index("by_company_unread", ["companyId", "direction", "readAt", "createdAt"])
+    .index("by_organization_inbound", ["organizationId", "direction", "createdAt"]),
 
   prospectorImports: defineTable({
     companyId: v.id("companies"),

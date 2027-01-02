@@ -24,7 +24,7 @@ import { settingsOf } from "./lib/prospector/settings";
 import { campaignRows, shellOf } from "./lib/prospector/shell";
 import { balanceOf } from "./lib/prospector/wallet/ledger";
 import { USEFUL, type Product } from "./lib/prospector/wallet/policy";
-import { markRepliesReadAs } from "./lib/prospector/workspace";
+import { accountsPage, markRepliesReadAs, repliesPage, VIEWS, type View } from "./lib/prospector/workspace";
 import { literals } from "./lib/statuses";
 import { chooseAs, createCampaignAs } from "./prospectorCampaigns";
 
@@ -257,6 +257,24 @@ export const sources = companyQuery({
   },
 });
 
+/** Accounts as a list: every one the company has, by view, with what the next page needs. `limit` grows as a person asks for more. */
+export const accounts = companyQuery({
+  args: { view: v.optional(v.union(...(Object.keys(VIEWS) as View[]).map((key) => v.literal(key)))), search: v.optional(v.string()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    open(ctx.company);
+    return accountsPage(ctx, ctx.companyId, args);
+  },
+});
+
+/** Replies from people, newest first, and whatever its age every one that waits for somebody. */
+export const replies = companyQuery({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    open(ctx.company);
+    return repliesPage(ctx, ctx.companyId, args);
+  },
+});
+
 const TASK_WORDS: Record<string, string> = { prospector_account_research: "Business researched", prospector_email_lookup: "Contact found", prospector_email_verification: "Address checked", prospector_message_draft: "Email written by AI", prospector_reply_reading: "Reply read by AI", research_brief: "A watch's look" };
 const RECEIPT_WORDS: Record<Doc<"prospectorReceipts">["status"], string> = { pending: "Being settled", charged: "Charged", free: "Not charged", failed: "Didn't run, not charged", released: "Given back" };
 
@@ -268,20 +286,23 @@ export const wallet = companyQuery({
   handler: async (ctx) => {
     open(ctx.company);
     if (!isOn("wallet", ctx.companyId)) return null;
-    const entries = await ctx.db.query("prospectorWalletEntries").withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(400);
-    const rows = entries.flatMap((row) => (row.kind === "grant" || row.kind === "purchase" || row.kind === "expiry" || row.kind === "reversal" ? [{ id: row._id, words: row.key === "grant:trial" ? "Credits for your trial" : ENTRY_WORDS[row.kind], change: row.change, at: row.at }] : []));
-    return { ...(await balanceOf(ctx, ctx.company, Date.now())), rows: rows.slice(0, 12) };
+    // Each kind by its own index: a busy month's work never pushes out the day its credits came in.
+    const kinds = Object.keys(ENTRY_WORDS) as (keyof typeof ENTRY_WORDS)[];
+    const entries = (await Promise.all(kinds.map((kind) => ctx.db.query("prospectorWalletEntries").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", kind)).order("desc").take(12)))).flat();
+    const rows = entries.sort((a, b) => b.at - a.at || b._creationTime - a._creationTime).slice(0, 12).map((row) => ({ id: row._id, words: row.key === "grant:trial" ? "Credits for your trial" : ENTRY_WORDS[row.kind as keyof typeof ENTRY_WORDS], change: row.change, at: row.at }));
+    return { ...(await balanceOf(ctx, ctx.company, Date.now())), rows };
   },
 });
 
 /** The newest receipts: what was asked, what came of it, and what it cost. */
 export const receipts = companyQuery({
-  args: { before: v.optional(v.number()) },
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
     open(ctx.company);
-    const rows = await ctx.db.query("prospectorReceipts").withIndex("by_company_at", (q) => (args.before ? q.eq("companyId", ctx.companyId).lt("at", args.before) : q.eq("companyId", ctx.companyId))).order("desc").take(31);
+    // The database's own cursor, which says exactly which receipt it stopped at: several can share a moment.
+    const page = await ctx.db.query("prospectorReceipts").withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId)).order("desc").paginate({ numItems: 30, cursor: args.cursor ?? null });
     const out = [];
-    for (const row of rows.slice(0, 30)) {
+    for (const row of page.page) {
       // Selestial's own free searches are kept as receipts for its costs. They are nobody's charge. The check that is part of finding someone is
       // on that receipt.
       if (row.units === 0 || row.partOf) continue;
@@ -290,6 +311,6 @@ export const receipts = companyQuery({
       const campaign = run?.campaignId ? await ctx.db.get(run.campaignId) : null;
       out.push({ id: row._id, what: USEFUL[row.product as Product]?.words ?? TASK_WORDS[row.task] ?? "Work", business: org ? { id: org._id, name: org.name } : null, campaign: campaign?.name ?? null, status: row.status, statusWords: RECEIPT_WORDS[row.status], credits: row.credits, held: row.status === "pending" ? row.reservedCredits : 0, note: row.note ?? null, at: row.at });
     }
-    return { rows: out, next: rows.length > 30 ? rows[29]!.at : null };
+    return { rows: out, next: page.isDone ? null : page.continueCursor };
   },
 });

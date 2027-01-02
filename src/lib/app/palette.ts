@@ -17,6 +17,8 @@ export type Viewer = {
   workflowPowers?: readonly WorkflowPower[];
   /** What the plan includes. Undefined while it isn't known: until then no agent is offered. */
   access?: readonly { agent: string; state: string }[];
+  /** Prospector's five views are on for this company, so its pages have the names their tabs have. */
+  prospectorViews?: boolean;
 };
 export type PaletteDestination = { key: string; label: string; hint: string; href: string; agent: AgentId | null; words: string };
 
@@ -49,7 +51,7 @@ export function destinationsFor(viewer: Viewer, mayViewWorkflows: boolean): Pale
     const place = departmentLabel(agent.department);
     return [
       ...(home && mayShow(agent.overview, viewer.role) ? [{ key: agent.id, label: agent.label, hint: place, href: home, agent: agent.id, words: `${agent.label} ${place} agent` }] : []),
-      ...disclosedTabs(agent).flatMap((tab) => {
+      ...disclosedTabs(agent, viewer.prospectorViews).flatMap((tab) => {
         const href = hrefFor(tab);
         return href && mayShow(tab, viewer.role) ? [{ key: `${agent.id}.${tab.id}`, label: tab.label, hint: agent.label, href, agent: agent.id, words: `${tab.label} ${agent.label} ${place}` }] : [];
       }),

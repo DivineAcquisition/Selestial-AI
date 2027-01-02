@@ -83,10 +83,10 @@ function Wallet({ wallet, cap, used }: { wallet: NonNullable<NonNullable<Shell["
 export function Receipts() {
   const { companyId, timezone } = useCompany();
   const now = useNow();
-  const [before, setBefore] = useState<number[]>([]);
-  const page = useStableQuery(api.prospectorDiscover.receipts, { companyId, ...(before.length ? { before: before.at(-1)! } : {}) });
+  const [before, setBefore] = useState<string[]>([]);
+  const page = useStableQuery(api.prospectorDiscover.receipts, { companyId, ...(before.length ? { cursor: before.at(-1)! } : {}) });
   if (!page) return <Skeleton className="h-40 rounded-2xl" aria-label="Loading receipts" />;
-  if (!page.rows.length && !before.length) return <p className="rounded-2xl white-box px-4 py-6 text-center text-sm text-muted-foreground">Nothing has used credits yet.</p>;
+  if (!page.rows.length && !before.length && !page.next) return <p className="rounded-2xl white-box px-4 py-6 text-center text-sm text-muted-foreground">Nothing has used credits yet.</p>;
   return (
     <div className="grid gap-3">
       <ul aria-label="Receipts" className="divide-y divide-border rounded-2xl white-box px-4">

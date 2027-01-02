@@ -6,6 +6,7 @@
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { billingState } from "./lib/billing/access";
 import { eligibility } from "./lib/prospector/contacts";
@@ -41,17 +42,21 @@ export const packEvent = internalMutation({
   },
 });
 
+const BATCH = 200;
 /** Once a day: months and trials that are over are ended in the ledger on their day, used or not. */
 export const endLapsed = internalMutation({
   args: {},
-  handler: async (ctx) => {
+  handler: async (ctx): Promise<{ ended: number }> => {
     const now = Date.now();
-    const lots = await ctx.db.query("prospectorLots").withIndex("by_closed_ends", (q) => q.eq("closed", undefined).gt("endsAt", 0).lte("endsAt", now)).take(200);
+    const lots = await ctx.db.query("prospectorLots").withIndex("by_closed_ends", (q) => q.eq("closed", undefined).gt("endsAt", 0).lte("endsAt", now)).take(BATCH);
     for (const companyId of new Set(lots.map((lot) => lot.companyId))) {
       const company = await ctx.db.get(companyId);
       if (company) await bringUpToDate(ctx, company, now);
     }
-    return { ended: lots.length };
+    // More than one go holds: the rest in another. A company that is gone keeps its lot for the record, so a go that ended nothing is the last.
+    const left = (await Promise.all(lots.map((lot) => ctx.db.get(lot._id)))).filter((lot) => lot && lot.closed === undefined).length;
+    if (lots.length === BATCH && left < lots.length) await ctx.scheduler.runAfter(0, internal.prospectorWallet.endLapsed, {});
+    return { ended: lots.length - left };
   },
 });
 

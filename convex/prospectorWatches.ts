@@ -12,7 +12,7 @@ import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/prospector/access";
-import { knownRecords, nameKeyOf } from "./lib/prospector/fit";
+import { alsoKnown, knownRecords, nameKeyOf } from "./lib/prospector/fit";
 import { wakeBlocked } from "./lib/prospector/runs";
 import { settingsOf } from "./lib/prospector/settings";
 import { addressIn, canLook, look, placeWords, watchOf, WATCHES, watchViews } from "./lib/prospector/watches";
@@ -92,7 +92,7 @@ export const add = managerMutation({
     if (row.organizationId) return { organizationId: row.organizationId };
     const now = Date.now();
     const nameKey = nameKeyOf(row.name);
-    const known = await knownRecords(ctx, ctx.companyId);
+    const known = await alsoKnown(ctx, ctx.companyId, await knownRecords(ctx, ctx.companyId), { name: row.name, nameKey, domain: row.domain });
     if (known.excludedNames.has(nameKey) || (row.domain && known.excludedDomains.has(row.domain))) throw userError("It's on your do-not-contact list.");
     if (known.customerNames.has(nameKey) || (row.domain && known.customerDomains.has(row.domain))) throw userError("It's already one of your customers.");
     if (known.openNames.has(nameKey) || (row.domain && known.openDomains.has(row.domain))) throw userError("It's already an open opportunity in Sales.");

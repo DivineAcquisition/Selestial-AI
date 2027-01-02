@@ -50,7 +50,12 @@ export type Known = {
   excludedDomains: Set<string>;
   excludedNames: Set<string>;
   excludedEmails: Set<string>;
+  /** There were more than one read holds. The rest are asked about one business at a time (`alsoKnown`). */
+  more: { customers: boolean; exclusions: boolean };
 };
+
+const CUSTOMERS_READ = 4000;
+const EXCLUSIONS_READ = 5000;
 
 const OPEN_STAGES = ["new", "qualifying", "quoting"] as const;
 
@@ -58,7 +63,7 @@ export async function knownRecords(ctx: Ctx, companyId: Id<"companies">): Promis
   const customers = await ctx.db
     .query("customers")
     .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "active"))
-    .take(4000);
+    .take(CUSTOMERS_READ);
   const customerNames = new Set<string>();
   const customerDomains = new Set<string>();
   for (const row of customers) {
@@ -89,7 +94,7 @@ export async function knownRecords(ctx: Ctx, companyId: Id<"companies">): Promis
   const exclusions = await ctx.db
     .query("prospectorExclusions")
     .withIndex("by_company_kind_value", (q) => q.eq("companyId", companyId))
-    .take(5000);
+    .take(EXCLUSIONS_READ);
   return {
     customerNames,
     customerDomains,
@@ -98,7 +103,45 @@ export async function knownRecords(ctx: Ctx, companyId: Id<"companies">): Promis
     excludedDomains: new Set(exclusions.filter((row) => row.kind === "domain").map((row) => row.value)),
     excludedNames: new Set(exclusions.filter((row) => row.kind === "name").map((row) => row.value)),
     excludedEmails: new Set(exclusions.filter((row) => row.kind === "email").map((row) => row.value)),
+    more: { customers: customers.length === CUSTOMERS_READ, exclusions: exclusions.length === EXCLUSIONS_READ },
   };
+}
+
+type Business = { name: string; nameKey: string; domain?: string | null };
+
+/**
+ * Whether one business is an active customer, by its name or its website, however many customers there are: asked of the clients' own search, and
+ * decided on the customer's record. A mail provider's domain says nothing about whose customer it is.
+ */
+export async function isCustomer(ctx: Ctx, companyId: Id<"companies">, business: Business): Promise<boolean> {
+  const domain = business.domain && !WEBMAIL.has(business.domain) ? business.domain : null;
+  const seen = new Set<string>();
+  for (const words of [business.name, domain]) {
+    if (!words?.trim()) continue;
+    const found = await ctx.db
+      .query("clientViews")
+      .withSearchIndex("search_text", (q) => q.search("searchText", words.slice(0, 120)).eq("companyId", companyId).eq("view", "all"))
+      .take(30);
+    for (const row of found) {
+      if (seen.has(row.customerId)) continue;
+      seen.add(row.customerId);
+      const customer = await ctx.db.get(row.customerId);
+      if (customer?.status === "active" && (nameKeyOf(customer.name) === business.nameKey || (domain !== null && domainOf(customer.email) === domain))) return true;
+    }
+  }
+  return false;
+}
+
+/** Adds to what is known what one read couldn't hold about this business. Nothing to do, and nothing read, for a company that fits in one. */
+export async function alsoKnown(ctx: Ctx, companyId: Id<"companies">, known: Known, business: Business): Promise<Known> {
+  if (known.more.customers && !known.customerNames.has(business.nameKey) && (await isCustomer(ctx, companyId, business))) known.customerNames.add(business.nameKey);
+  if (known.more.exclusions) {
+    for (const [kind, value, into] of [["domain", business.domain ?? null, known.excludedDomains], ["name", business.nameKey, known.excludedNames]] as const) {
+      if (!value || into.has(value)) continue;
+      if (await ctx.db.query("prospectorExclusions").withIndex("by_company_kind_value", (q) => q.eq("companyId", companyId).eq("kind", kind).eq("value", value)).first()) into.add(value);
+    }
+  }
+  return known;
 }
 
 export type Check = { key: string; ok: boolean | null; words: string };

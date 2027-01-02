@@ -32,7 +32,9 @@ import { ImportDialog } from "./discover";
 import { OPPORTUNITIES_PATH, ViewsFrame } from "./frame";
 import { Evidence, LIST, ListRow, Nothing, RowsWaiting } from "./parts";
 
-type Answer = Extract<FunctionReturnType<typeof api.prospectorAccounts.accounts>, { started: true }>;
+type Answer = Extract<FunctionReturnType<typeof api.prospectorDiscover.accounts>, { started: true }>;
+/** How many are listed before someone asks for more, and how many more each time. */
+const PAGE = 60;
 /** What the address says (`?view=`), and the cut it reads. The old addresses keep their names. */
 const CUTS = [
   { id: "all", label: "All", read: "all" },
@@ -90,13 +92,17 @@ function Accounts({ cut }: { cut: Cut }) {
   const { openId, open, close } = useOpenRecord({ legacy: "account" });
   const [importing, setImporting] = useState(false);
   const read = CUTS.find((row) => row.id === cut)!.read;
-  const answer = useStableQuery(api.prospectorAccounts.accounts, { companyId, view: read ?? "all", ...(term ? { search: term } : {}) });
+  const [asked, setAsked] = useState({ of: "", limit: PAGE });
+  const of = `${cut}:${term}`;
+  const limit = asked.of === of ? asked.limit : PAGE;
+  const answer = useStableQuery(api.prospectorDiscover.accounts, { companyId, view: read ?? "all", limit, ...(term ? { search: term } : {}) });
   const today = useStableQuery(api.prospectorTouches.today, { companyId });
   const started = answer?.started ? answer : null;
-  const count = (id: Cut) => {
-    if (id === "call") return today?.started ? today.call.count : undefined;
-    if (id === "visit") return today?.started ? today.visit.count : undefined;
-    return started?.counts[CUTS.find((row) => row.id === id)!.read as keyof Answer["counts"]];
+  const count = (id: Cut): string | undefined => {
+    if (id === "call") return today?.started ? today.call.count.toLocaleString() : undefined;
+    if (id === "visit") return today?.started ? today.visit.count.toLocaleString() : undefined;
+    const of = started?.counts[CUTS.find((row) => row.id === id)!.read as keyof Answer["counts"]];
+    return of ? `${of.n.toLocaleString()}${of.over ? "+" : ""}` : undefined;
   };
   const strip = useInSight<HTMLElement>(cut);
   const list = (
@@ -117,7 +123,7 @@ function Accounts({ cut }: { cut: Cut }) {
           return (
             <Link key={id} href={id === "all" ? ACCOUNTS_PATH : `${ACCOUNTS_PATH}?view=${id}`} aria-current={id === cut ? "page" : undefined} className={viewPill(id === cut)}>
               {label}
-              {n !== undefined ? <span className="ml-1.5 text-xs font-normal tabular-nums">{n.toLocaleString()}</span> : null}
+              {n !== undefined ? <span className="ml-1.5 text-xs font-normal tabular-nums">{n}</span> : null}
             </Link>
           );
         })}
@@ -140,7 +146,7 @@ function Accounts({ cut }: { cut: Cut }) {
             <Button variant="primary" className="min-h-11" render={<Link href={PROSPECTOR_PATH} />}>
               Look in Discover
             </Button>
-            {cut !== "all" && started?.counts.all ? (
+            {cut !== "all" && started?.counts.all.n ? (
               <Button variant="outline" className="min-h-11" render={<Link href={ACCOUNTS_PATH} />}>
                 See every account
               </Button>
@@ -148,7 +154,7 @@ function Accounts({ cut }: { cut: Cut }) {
           </Nothing>
         )
       ) : (
-        <Rows rows={started.rows} more={started.more || started.capped} openId={openId} onOpen={open} />
+        <Rows rows={started.rows} more={started.more} cut={started.cut} onMore={() => setAsked({ of, limit: limit + PAGE })} openId={openId} onOpen={open} />
       )}
     </div>
   );
@@ -160,7 +166,7 @@ function Accounts({ cut }: { cut: Cut }) {
   );
 }
 
-function Rows({ rows, more, openId, onOpen }: { rows: Answer["rows"]; more: boolean; openId: string | null; onOpen: (id: string) => void }) {
+function Rows({ rows, more, cut, onMore, openId, onOpen }: { rows: Answer["rows"]; more: boolean; cut: boolean; onMore: () => void; openId: string | null; onOpen: (id: string) => void }) {
   const { timezone } = useCompany();
   const now = useNow();
   return (
@@ -188,7 +194,16 @@ function Rows({ rows, more, openId, onOpen }: { rows: Answer["rows"]; more: bool
           />
         ))}
       </ul>
-      {more ? <p className="px-1 text-sm text-muted-foreground">The most recent are shown. Search finds the rest.</p> : null}
+      {more || cut ? (
+        <p className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-muted-foreground">
+          <span>{cut ? "The closest matches. Type more of the name to find others." : `${rows.length.toLocaleString()} shown, newest change first.`}</span>
+          {more ? (
+            <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={onMore}>
+              Show more
+            </Button>
+          ) : null}
+        </p>
+      ) : null}
     </>
   );
 }

@@ -157,7 +157,7 @@ function Desk({ agent, root, records }: { records: boolean; agent: Agent; root: 
   );
   const earlier = chatLink({ kind: "history", to: agent });
   const tools = [
-    ...defaultTools(agent, root, role),
+    ...defaultTools(agent, root, role, company.prospectorViews),
     { label: "Everything, in full", href: operations },
     ...(mayDo(company, "view") ? [{ label: "Workflows", href: workflowsOf(agent) }] : []),
     { label: "Earlier chats", href: earlier },

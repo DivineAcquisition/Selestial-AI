@@ -3,7 +3,8 @@
 /** Replies in the five views (docs/prospector/08-five-views.md): who wrote back, whose move it is, and the whole conversation beside it. Texts are in the Inbox; once Sales has a business its conversation goes on there. */
 import { useMutation } from "convex/react";
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import type { FunctionReturnType } from "convex/server";
+import { useEffect, useState } from "react";
 
 import { ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { useOpenRecord } from "@/components/app/agentic/record-split";
@@ -17,11 +18,13 @@ import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import type { Reply } from "../conversations";
 import { OpenRecord } from "./business";
 import { ViewsFrame } from "./frame";
 import { Evidence, LIST, ListRow, Nothing, RowsWaiting } from "./parts";
 
+type Reply = Extract<FunctionReturnType<typeof api.prospectorDiscover.replies>, { started: true }>["rows"][number];
+/** Threads listed before someone asks for more. Whatever waits for a person is always among them, however old. */
+const PAGE = 50;
 const needsReview = (row: Reply) => row.owner === "prospector" && (row.needsReview || row.waitingForYou);
 const CUTS = {
   all: () => true,
@@ -56,7 +59,8 @@ function Replies() {
   const { openId, open, close } = useOpenRecord({ legacy: "account" });
   const markRead = useMutation(api.prospectorDiscover.markRead);
   const quietly = useQuietly();
-  const answer = useStableQuery(api.prospectorAccounts.conversations, { companyId, include: "people" });
+  const [limit, setLimit] = useState(PAGE);
+  const answer = useStableQuery(api.prospectorDiscover.replies, { companyId, limit });
   const all = answer?.started ? answer.rows : [];
   const rows = all.filter(CUTS[cut]);
   const show = (next: Cut) => {
@@ -110,6 +114,14 @@ function Replies() {
               ))}
             </ul>
           )}
+          {answer?.started && answer.more && cut !== "unread" && cut !== "review" ? (
+            <p className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-muted-foreground">
+              <span>The newest are shown, and every one that waits for you.</span>
+              <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setLimit((all) => all + PAGE)}>
+                Show older
+              </Button>
+            </p>
+          ) : null}
         </div>
       }
     />

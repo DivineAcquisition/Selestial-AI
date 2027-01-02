@@ -39,6 +39,9 @@ const PAGE = 20;
 const PIECE = 40;
 const BUDGET = { rows: 1200, reads: 400 };
 const SEARCH_TAKE = 120;
+/** The most matches a search by name lists, and the most saved rows one page reads to find its own. */
+const SEARCH_SHOWN = 60;
+const SAVED_READ = 400;
 
 export type DiscoverArgs = { view?: DiscoverView; search?: string; segments?: string[]; miles?: number; contact?: (typeof CONTACT_FILTERS)[number]; cursor?: string | null };
 
@@ -86,16 +89,18 @@ const SIGNAL_WORDS: Record<string, string> = { openings: "Just opened", expansio
 
 // ── The cursor ────────────────────────────────────────────────────────────────────────────────────────
 
-/** Where the next page starts: in the directory, after a row of one square; or in the company's own list, before a moment. */
-type Cursor = { in: "directory"; key: string; segment: string; sortKey: string } | { in: "own"; before: number; id: string };
-const write = (cursor: Cursor) => JSON.stringify(cursor.in === "directory" ? ["d", cursor.key, cursor.segment, cursor.sortKey] : ["o", cursor.before, cursor.id]);
+/** Where the next page starts: in the directory, after a row of one square; or in the company's own list or its saved ones, after one row. */
+type Cursor = { in: "directory"; key: string; segment: string; sortKey: string } | ({ in: "own" | "saved" } & Spot);
+/** One row of a list kept by a moment. Hundreds can share the moment (one upload), so when it was made tells them apart. */
+type Spot = { at: number; made: number };
+const write = (cursor: Cursor) => JSON.stringify(cursor.in === "directory" ? ["d", cursor.key, cursor.segment, cursor.sortKey] : [cursor.in === "own" ? "o" : "s", cursor.at, cursor.made]);
 /** A cursor nobody here wrote starts the list again. It can only ever point into the reader's own area and records. */
 function read(value: string | null | undefined): Cursor | null {
   if (!value) return null;
   try {
     const parts = JSON.parse(value) as unknown[];
     if (parts[0] === "d" && parts.slice(1).every((part) => typeof part === "string")) return { in: "directory", key: parts[1] as string, segment: parts[2] as string, sortKey: parts[3] as string };
-    if (parts[0] === "o" && typeof parts[1] === "number" && typeof parts[2] === "string") return { in: "own", before: parts[1], id: parts[2] };
+    if ((parts[0] === "o" || parts[0] === "s") && typeof parts[1] === "number" && typeof parts[2] === "number") return { in: parts[0] === "o" ? "own" : "saved", at: parts[1], made: parts[2] };
   } catch {
     /* Not one of ours. */
   }
@@ -239,25 +244,20 @@ async function inDirectory(ctx: Ctx, org: Org): Promise<boolean> {
 }
 
 /** The company's own businesses the directory doesn't list, newest change first. */
-async function own(ctx: Ctx, companyId: Id<"companies">, area: CoverageConfig, directory: boolean, match: (org: Org) => boolean, from: Extract<Cursor, { in: "own" }> | null, room: number): Promise<{ orgs: Org[]; next: Cursor | null; filtered: number }> {
-  const rows = await ctx.db
-    .query("prospectorOrganizations")
-    .withIndex("by_company_updated", (q) => (from ? q.eq("companyId", companyId).lte("updatedAt", from.before) : q.eq("companyId", companyId)))
-    .order("desc")
-    .take(300);
-  // Several rows can share a moment (one upload): the next page starts after the exact row, not after its moment.
-  const at = from ? rows.findIndex((org) => org._id === from.id) + 1 : 0;
+async function own(ctx: Ctx, companyId: Id<"companies">, area: CoverageConfig, directory: boolean, match: (org: Org) => boolean, from: Spot | null, room: number): Promise<{ orgs: Org[]; next: Cursor | null; filtered: number }> {
+  const table = () => ctx.db.query("prospectorOrganizations");
+  const rows = from ? await table().withIndex("by_company_updated", (q) => q.eq("companyId", companyId).eq("updatedAt", from.at).lt("_creationTime", from.made)).order("desc").take(300) : [];
+  if (rows.length < 300) rows.push(...(await table().withIndex("by_company_updated", (q) => (from ? q.eq("companyId", companyId).lt("updatedAt", from.at) : q.eq("companyId", companyId))).order("desc").take(300 - rows.length)));
   const orgs: Org[] = [];
   let filtered = 0;
-  for (let i = at; i < rows.length; i += 1) {
-    const org = rows[i]!;
-    if (orgs.length >= room) return { orgs, next: { in: "own", before: rows[i - 1]!.updatedAt, id: rows[i - 1]!._id }, filtered };
+  for (const [i, org] of rows.entries()) {
+    if (orgs.length >= room) return { orgs, next: { in: "own", at: rows[i - 1]!.updatedAt, made: rows[i - 1]!._creationTime }, filtered };
     if (!listed(org, area) || (directory && (await inDirectory(ctx, org)))) continue;
     if (match(org)) orgs.push(org);
     else filtered += 1;
   }
   const last = rows.at(-1);
-  return { orgs, next: rows.length === 300 && last ? { in: "own", before: last.updatedAt, id: last._id } : null, filtered };
+  return { orgs, next: rows.length === 300 && last ? { in: "own", at: last.updatedAt, made: last._creationTime } : null, filtered };
 }
 
 // ── The list ──────────────────────────────────────────────────────────────────────────────────────────
@@ -270,27 +270,43 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
   const search = clean(args.search);
   const custom = settings?.customSegments ?? [];
   const segments = [...new Set(args.segments ?? [])].filter((key) => isSegment(key) || custom.some((row) => `custom:${row.key}` === key));
+  // The directory knows Selestial's own kinds. A kind the company made up is only ever on its own businesses.
+  const directoryKinds = !segments.length || segments.some(isSegment);
   const filtering = segments.length > 0 || args.miles !== undefined || args.contact !== undefined;
   const found = await signalsOf(ctx, company._id);
   const shared: Shared = { signals: new Map([...found].reverse().map((row) => [nameKeyOf(row.name), { kind: row.kind, label: SIGNAL_WORDS[row.kind] ?? WATCHES[row.kind].label }])), custom, now };
   const match = (org: Org) => (!segments.length || (org.target !== undefined && segments.includes(org.target))) && (args.miles === undefined || (milesOf(area, org.address ?? {}) ?? Infinity) <= args.miles);
   const keep = (row: Row) => args.contact === undefined || (args.contact === "verified" ? row.contact === "verified" : row.contact !== "verified");
   const base = { area: { set: hasCoverageConfig(area), words: placeWords(await placesFor(ctx, company)) || null, miles: area.radii.length > 0, beyond: beyondListed(area) }, directory: on };
-  const answer = async (rows: Row[], next: Cursor | null, counts: { seen: number; outside: number; filtered: number }) => {
+  const answer = async (rows: Row[], next: Cursor | null, counts: { seen: number; outside: number; filtered: number }, /** A search that found more than it shows. */ cut = false) => {
     const kept = rows.filter(keep);
     const hidden = counts.filtered + rows.length - kept.length;
-    return { ...base, rows: kept, cursor: next ? write(next) : null, empty: kept.length || next || args.cursor ? null : await emptyOf(ctx, company, area, { view, search, filtering, on, hidden, outside: counts.outside }) };
+    return { ...base, rows: kept, cut, cursor: next ? write(next) : null, empty: kept.length || next || args.cursor ? null : await emptyOf(ctx, company, area, { view, search, filtering, on, hidden, outside: counts.outside }) };
   };
 
   if (view === "saved") {
-    const rows = await ctx.db.query("prospectorOrganizations").withIndex("by_company_saved", (q) => q.eq("companyId", company._id).gt("savedAt", 0)).order("desc").take(200);
-    const orgs = rows.filter((org) => match(org) && (!search || clean(org.name).includes(search)));
-    return answer(await Promise.all(orgs.map((org) => orgRow(ctx, org, milesOf(area, org.address ?? {}), shared))), null, { seen: rows.length, outside: 0, filtered: rows.length - orgs.length });
+    const from = read(args.cursor);
+    const since = from?.in === "saved" ? from : null;
+    const table = () => ctx.db.query("prospectorOrganizations");
+    const rows = since ? await table().withIndex("by_company_saved", (q) => q.eq("companyId", company._id).eq("savedAt", since.at).lt("_creationTime", since.made)).order("desc").take(SAVED_READ) : [];
+    if (rows.length < SAVED_READ) rows.push(...(await table().withIndex("by_company_saved", (q) => (since ? q.eq("companyId", company._id).gt("savedAt", 0).lt("savedAt", since.at) : q.eq("companyId", company._id).gt("savedAt", 0))).order("desc").take(SAVED_READ - rows.length)));
+    const orgs: Org[] = [];
+    let hidden = 0;
+    let next: Org | null = rows.length === SAVED_READ ? rows.at(-1)! : null;
+    for (const [i, org] of rows.entries()) {
+      if (orgs.length >= PAGE * 2) {
+        next = rows[i - 1]!;
+        break;
+      }
+      if (match(org) && (!search || clean(org.name).includes(search))) orgs.push(org);
+      else hidden += 1;
+    }
+    return answer(await Promise.all(orgs.map((org) => orgRow(ctx, org, milesOf(area, org.address ?? {}), shared))), next ? { in: "saved", at: next.savedAt!, made: next._creationTime } : null, { seen: rows.length, outside: 0, filtered: hidden });
   }
 
   if (view === "signals") {
     const rows: Row[] = [];
-    for (const row of found.slice(0, 100)) {
+    for (const row of found) {
       if (search && !clean(row.name).includes(search)) continue;
       const org = row.organizationId ? await ctx.db.get(row.organizationId) : null;
       const signal = { kind: row.kind, label: SIGNAL_WORDS[row.kind] ?? WATCHES[row.kind].label };
@@ -308,10 +324,16 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
     const seen = new Set<string>();
     let outside = 0;
     let hidden = 0;
-    if (on) {
-      for (const region of await regionsOf(ctx, area)) {
+    let cut = false;
+    if (on && directoryKinds) {
+      for (const region of await regionsIn(ctx, area)) {
         const places = await ctx.db.query("directoryPlaces").withSearchIndex("search_name", (q) => q.search("name", search).eq("region", region)).take(SEARCH_TAKE);
+        if (places.length === SEARCH_TAKE) cut = true;
         for (const place of places) {
+          if (rows.length >= SEARCH_SHOWN) {
+            cut = true;
+            break;
+          }
           if (coverageAnswer(evaluateCoverage(area, { postalCode: place.postalCode ?? "", lat: place.lat, lng: place.lng })) !== true) {
             outside += 1;
             continue;
@@ -324,25 +346,26 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
           const row = await placeRow(ctx, company._id, place, miles, shared);
           if (!seen.has(row.id)) rows.push(row);
           seen.add(row.id);
-          if (rows.length >= 60) break;
         }
       }
     }
     const recent = await ctx.db.query("prospectorOrganizations").withIndex("by_company_updated", (q) => q.eq("companyId", company._id)).order("desc").take(300);
-    for (const org of (await searchAccounts(ctx as QueryCtx, company._id, search, recent)).slice(0, 60)) {
+    const mine = await searchAccounts(ctx as QueryCtx, company._id, search, recent);
+    if (mine.length > SEARCH_SHOWN) cut = true;
+    for (const org of mine.slice(0, SEARCH_SHOWN)) {
       if (!listed(org, area) || seen.has(org._id)) continue;
       if (match(org)) rows.push(await orgRow(ctx, org, milesOf(area, org.address ?? {}), shared));
       else hidden += 1;
     }
-    return answer(rows, null, { seen: rows.length, outside, filtered: hidden });
+    return answer(rows, null, { seen: rows.length, outside, filtered: hidden }, cut);
   }
 
   const from = read(args.cursor);
   const rows: Row[] = [];
   let outside = 0;
   let filtered = 0;
-  if (on && from?.in !== "own") {
-    const walked = await walk(ctx, area, { segments: segments.filter(isSegment), ...(args.miles !== undefined ? { miles: args.miles } : {}) }, from);
+  if (on && directoryKinds && from?.in !== "own") {
+    const walked = await walk(ctx, area, { segments: segments.filter(isSegment), ...(args.miles !== undefined ? { miles: args.miles } : {}) }, from?.in === "directory" ? from : null);
     outside = walked.outside;
     filtered = walked.filtered;
     for (const { place, miles } of walked.places) rows.push(await placeRow(ctx, company._id, place, miles, shared));
@@ -353,11 +376,15 @@ export async function listBusinesses(ctx: QueryCtx, company: Doc<"companies">, a
   return answer(rows, mine.next, { seen: rows.length, outside, filtered: filtered + mine.filtered });
 }
 
-/** The states a company's loaded area lies in: what a search by name looks through. */
-async function regionsOf(ctx: Ctx, area: CoverageConfig): Promise<string[]> {
-  const out = new Set<string>();
-  for (const key of areasToLoad(area).slice(0, 120)) for (const region of (await ctx.db.query("directoryAreas").withIndex("by_key", (q) => q.eq("key", key)).unique())?.regions ?? []) out.add(region);
-  return [...out].slice(0, 5);
+/** The most loading areas read for one answer: five branches of fifty miles each, and room to spare. */
+const AREAS_READ = 1600;
+const loadedAreas = async (ctx: Ctx, keys: readonly string[]) => (await Promise.all(keys.slice(0, AREAS_READ).map((key) => ctx.db.query("directoryAreas").withIndex("by_key", (q) => q.eq("key", key)).unique()))).filter((row) => row !== null);
+
+/** The states a company's loaded area lies in, the ones with most of it first: what a search by name and the bid list look through. */
+export async function regionsIn(ctx: Ctx, area: CoverageConfig): Promise<string[]> {
+  const out = new Map<string, number>();
+  for (const row of await loadedAreas(ctx, areasToLoad(area))) for (const region of row.regions) out.set(region, (out.get(region) ?? 0) + 1);
+  return [...out.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([region]) => region).slice(0, 20);
 }
 
 // ── Coverage, and nothing found ───────────────────────────────────────────────────────────────────────
@@ -365,17 +392,15 @@ async function regionsOf(ctx: Ctx, area: CoverageConfig): Promise<string[]> {
 /** How much of the company's area is loaded, and from when. */
 export async function coverageOf(ctx: Ctx, company: Pick<Doc<"companies">, "_id" | "businessSettings">, area: CoverageConfig) {
   const keys = areasToLoad(area);
-  let loaded = 0;
+  const rows = await loadedAreas(ctx, keys);
+  const loaded = rows.length;
   let businesses = 0;
   let oldest: { at: number; release: string } | null = null;
-  for (const key of keys.slice(0, 600)) {
-    const row = await ctx.db.query("directoryAreas").withIndex("by_key", (q) => q.eq("key", key)).unique();
-    if (!row) continue;
-    loaded += 1;
+  for (const row of rows) {
     businesses += Object.values(row.counts).reduce((sum, n) => sum + n, 0);
     if (!oldest || row.loadedAt < oldest.at) oldest = { at: row.loadedAt, release: row.release };
   }
-  const state = !isOn("directory", company._id) ? ("off" as const) : isStopped("directory", company._id) ? ("stopped" as const) : !keys.length ? ("no_area" as const) : !loaded ? ("none" as const) : loaded < keys.length ? ("part" as const) : ("all" as const);
+  const state = !isOn("directory", company._id) ? ("off" as const) : isStopped("directory", company._id) ? ("stopped" as const) : !keys.length ? ("no_area" as const) : !loaded ? ("none" as const) : loaded < Math.min(keys.length, AREAS_READ) ? ("part" as const) : ("all" as const);
   return { state, loaded, parts: keys.length, /** In the squares that were loaded, whose corners can reach past the area. */ businesses, oldest };
 }
 

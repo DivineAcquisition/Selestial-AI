@@ -149,6 +149,7 @@ function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: {
  * neither sits inside the other.
  */
 function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: { agent: AgentNav; open: boolean; active: { agent: AgentId | null; tab: string | null }; facts?: SidebarFacts; access?: AgentAccess | null | "loading"; onToggle: () => void; onNavigate?: () => void }) {
+  const views = useOptionalCompany()?.prospectorViews;
   const panel = useId();
   const upgrade = useUpgrade();
   // While the plan's answer loads, no agent is shown as available: a quiet row, not a link.
@@ -188,7 +189,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   const here = active.agent === agent.id;
   const onOverview = here && active.tab === null;
   const badge = built ? agentBadge(agent.id, facts) : null;
-  const tabs = disclosedTabs(agent);
+  const tabs = disclosedTabs(agent, views);
   const expandable = tabs.length > 0;
   // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
   const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-state-selected-ink">Finish setup</span> : built ? badge ? <NavBadge badge={badge} agent={agent.id} /> : null : <span className="text-2xs leading-none font-medium text-state-selected-ink">Coming soon</span>;

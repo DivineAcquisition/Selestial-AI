@@ -13,11 +13,11 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { readProfile } from "../compliance/profile";
 import { coverageAnswer, evaluateCoverage, type CoverageConfig } from "../coverage";
-import { areasToLoad } from "../directory/cells";
 import { solicitationKey } from "../directory/samGov";
 import { userError } from "../errors";
 import { byMember, recordEvent } from "../events";
 import { prospectingArea } from "./area";
+import { regionsIn } from "./discover";
 import { isOn, isStopped } from "./release";
 import { stateCode } from "./schedule";
 import { settingsOf } from "./settings";
@@ -60,7 +60,18 @@ export type OpportunityRow = {
 const LABELS: Record<Evidence, string> = { open_bid: "Open bid", check_deadline: "Check the deadline", planned: "Planned", signal: "Signal", over: "Over" };
 
 /** Where a notice's work is, set against the company's area: in, out, or not known. */
-async function placeOf(ctx: Ctx, area: CoverageConfig, notice: Pick<NoticeDoc, "postalCode">): Promise<{ inside: boolean | null; miles: number | null }> {
+type Where = { inside: boolean | null; miles: number | null };
+/** The same, asked once for each ZIP code however many notices are in it. */
+function placing(ctx: Ctx, area: CoverageConfig): (notice: Pick<NoticeDoc, "postalCode">) => Promise<Where> {
+  const known = new Map<string, Promise<Where>>();
+  return (notice) => {
+    const key = notice.postalCode ?? "";
+    if (!known.has(key)) known.set(key, placeOf(ctx, area, notice));
+    return known.get(key)!;
+  };
+}
+
+async function placeOf(ctx: Ctx, area: CoverageConfig, notice: Pick<NoticeDoc, "postalCode">): Promise<Where> {
   if (!notice.postalCode) return { inside: null, miles: null };
   const byZip = evaluateCoverage(area, { postalCode: notice.postalCode });
   if (byZip.state === "in" || byZip.state === "out") return { inside: byZip.state === "in", miles: null };
@@ -77,8 +88,8 @@ async function statesOf(ctx: Ctx, company: Doc<"companies">, area: CoverageConfi
   const out = new Set<string>();
   const home = stateCode((await readProfile(ctx as QueryCtx, company._id)).identity.address?.region);
   if (home) out.add(home);
-  for (const key of areasToLoad(area).slice(0, 60)) for (const region of (await ctx.db.query("directoryAreas").withIndex("by_key", (q) => q.eq("key", key)).unique())?.regions ?? []) out.add(region);
-  return [...out].slice(0, 6);
+  for (const region of await regionsIn(ctx, area)) out.add(region);
+  return [...out];
 }
 
 /** What a notice is right now. Its own state was true when it was last read; the clock has moved since. */
@@ -161,6 +172,7 @@ export async function listOpportunities(ctx: QueryCtx, company: Doc<"companies">
   const area = prospectingArea(company, { excludedPostalCodes: settings?.excludedPostalCodes ?? [] });
   const feed = !isOn("bids", company._id) ? ("off" as const) : isStopped("bids", company._id) ? ("stopped" as const) : ("on" as const);
   const show = args.show ?? "current";
+  const where = placing(ctx, area);
   const rows: { row: OpportunityRow; inside: boolean | null }[] = [];
   const notices: NoticeDoc[] = [];
   if (feed !== "off") {
@@ -177,10 +189,22 @@ export async function listOpportunities(ctx: QueryCtx, company: Doc<"companies">
         if (notice) notices.push(notice);
       }
     }
+    // What the company follows or put away, read once: a busy state has hundreds of notices, and a company marks a few.
+    const marked = new Map<string, Doc<"prospectorNoticeMarks">>();
+    for (const status of ["tracked", "dismissed", "new"] as const) for (const mark of await ctx.db.query("prospectorNoticeMarks").withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", status)).order("desc").take(1000)) marked.set(mark.noticeId, mark);
+    // One being followed stays whatever state it is in, also where the company's area no longer reaches.
+    if (show === "current") {
+      const here = new Set(notices.map((notice) => notice._id));
+      for (const mark of marked.values()) {
+        if (mark.status !== "tracked" || here.has(mark.noticeId)) continue;
+        const notice = await ctx.db.get(mark.noticeId);
+        if (notice && evidenceOf(notice, now) !== "over") notices.push(notice);
+      }
+    }
     for (const notice of notices) {
-      const mark = await markOf(ctx, company._id, notice._id);
+      const mark = marked.get(notice._id) ?? null;
       if (show === "current" && mark?.status === "dismissed") continue;
-      const place = await placeOf(ctx, area, notice);
+      const place = await where(notice);
       // Followed on purpose, it stays; otherwise work outside the area isn't this company's.
       if (place.inside === false && mark?.status !== "tracked") continue;
       const row = noticeRow(notice, mark, place, now);
@@ -195,7 +219,7 @@ export async function listOpportunities(ctx: QueryCtx, company: Doc<"companies">
       const row = spottedRow(one, now);
       if (row.evidence === "over" && show === "current") continue;
       const zip = addressIn(one.place)?.postalCode;
-      rows.push({ row, inside: zip ? (await placeOf(ctx, area, { postalCode: zip })).inside : null });
+      rows.push({ row, inside: zip ? (await where({ postalCode: zip })).inside : null });
     }
   }
   const search = (args.search ?? "").trim().toLowerCase().slice(0, 80);

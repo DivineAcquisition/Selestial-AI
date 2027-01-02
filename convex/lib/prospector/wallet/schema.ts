@@ -85,6 +85,7 @@ export const walletTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_at", ["companyId", "at"])
+    .index("by_company_kind", ["companyId", "kind", "at"])
     .index("by_lot", ["lotId", "at"]),
 
   prospectorPurchases: defineTable({

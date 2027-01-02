@@ -179,7 +179,7 @@ function Rows({ args, first, openId, onOpen }: { args: Record<string, unknown>; 
     <div className="grid gap-3">
       <p role="status" className="sr-only">
         {plural(total, "business", "businesses")}
-        {next ? ", with more to show" : ""}
+        {next || first.cut ? ", with more to show" : ""}
       </p>
       {total ? (
         <ul aria-label="Businesses" className={LIST}>
@@ -195,7 +195,7 @@ function Rows({ args, first, openId, onOpen }: { args: Record<string, unknown>; 
       )}
       {loading ? <RowsWaiting label="Loading more businesses" /> : null}
       <p className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-muted-foreground">
-        <span>{total ? `${total.toLocaleString()} shown${next ? ", roughly nearest first" : ". That is all of them"}.` : "Looking farther out…"}</span>
+        <span>{!total ? "Looking farther out…" : first.cut ? `The ${total.toLocaleString()} closest matches. Type more of the name to find others.` : `${total.toLocaleString()} shown${next ? (args.view === "saved" ? ", newest first" : ", roughly nearest first") : ". That is all of them"}.`}</span>
         {next && total ? (
           <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={loading} onClick={() => add(next)}>
             Show more

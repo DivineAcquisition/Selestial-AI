@@ -30,7 +30,7 @@ import { prospectingArea } from "./lib/prospector/area";
 import { placesFor, type Place } from "./lib/prospector/places";
 import { openCharge, receiptByKey, recordProviderCost, releaseStale, settleAwaiting, settleCharge, walletStepPrice } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
-import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
+import { alsoKnown, checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { openSequenceOf, prepareFirstEmail, type Prepared } from "./lib/prospector/outreach";
 import { activeRateCard, priceOf } from "./lib/billing/rateCards";
@@ -325,6 +325,7 @@ async function fitStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, se
   const canEnrich = hunterUsable(views);
   const enrich: { orgId: Id<"prospectorOrganizations">; domain: string; attempt: number }[] = [];
   for (const org of orgs) {
+    await alsoKnown(ctx, run.companyId, input.known, org);
     const verdict = checkFit(org, await locationsOf(ctx, org._id), input);
     if (verdict.verdict === "unknown" && org.domain && canEnrich && (org.enrichAttempts ?? 0) < 2) {
       enrich.push({ orgId: org._id, domain: org.domain, attempt: org.enrichAttempts ?? 0 });
@@ -764,9 +765,9 @@ export const openPaid = internalMutation({
         .query("prospectorReceipts")
         .withIndex("by_run", (q) => q.eq("runId", run._id))
         .take(2000);
-      // A settled receipt keeps what it had set aside, so a batch's ceiling counts what was charged twice and stops early. That is how campaign
-      // searches behave today, and letting them go on to the whole ceiling is the Owner's decision (docs/prospector/08-five-views.md, D1).
-      const counted = (row: Doc<"prospectorReceipts">) => (run.kind === "lookup" || run.ledger === "wallet" ? (row.status === "pending" ? row.reservedCredits : row.credits) : row.credits + row.reservedCredits);
+      // What is still set aside while a step is under way, and only what it was charged once it is over. (Until January 2, 2027 both were added for a
+      // step that was over, so a search stopped at about half of what the Owner authorized.)
+      const counted = (row: Doc<"prospectorReceipts">) => (row.status === "pending" ? row.reservedCredits : row.credits);
       const committed = receipts.filter((row) => row.key !== args.key).reduce((sum, row) => sum + counted(row), 0);
       const card = activeRateCard();
       const price = run.ledger === "wallet" ? await walletStepPrice(ctx, run._id, args.task, args.contactId) : card ? priceOf(card, args.task, 1) : null;
@@ -851,7 +852,9 @@ export const applyEnrich = internalMutation({
     if (details.employees !== undefined) await fact(ctx, org, { topic: "size", kind: "estimate", statement: `About ${Math.round(details.employees)} employees`, source, confidence: "medium" });
     if (details.industry) await fact(ctx, org, { topic: "industry", statement: `Industry: ${details.industry}`, source, confidence: "medium" });
     const updated = (await ctx.db.get(org._id))!;
-    const verdict = checkFit(updated, await locationsOf(ctx, org._id), await fitInputs(ctx, company, settings));
+    const input = await fitInputs(ctx, company, settings);
+    await alsoKnown(ctx, run.companyId, input.known, updated);
+    const verdict = checkFit(updated, await locationsOf(ctx, org._id), input);
     const outcome = await applyVerdict(ctx, run, updated, verdict, now);
     // Research is charged only when it found a business worth approaching; the provider's cost is recorded either way.
     if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: true, completedUnits: outcome === "suitable" ? 1 : 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: outcome === "suitable" ? "Researched: suitable." : "Researched: set aside, not charged." });

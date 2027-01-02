@@ -12,7 +12,7 @@ import { requireWorkspace } from "./access";
 import { areaAnswer, prospectingArea } from "./area";
 import { eligibility } from "./contacts";
 import { accountOf } from "./discover";
-import { knownRecords, nameKeyOf, type Known } from "./fit";
+import { alsoKnown, knownRecords, nameKeyOf, type Known } from "./fit";
 import { activeLookup, lookupView, quoteFor } from "./lookup";
 import { openSequenceOf } from "./outreach";
 import { draftRow, settingsOf, targetLabel } from "./settings";
@@ -57,7 +57,7 @@ export async function placeRecord(ctx: QueryCtx, company: Doc<"companies">, plac
   if (area.inside !== true) return null;
   const org = await accountOf(ctx, company._id, place);
   if (org) return { type: "account" as const, organizationId: org._id };
-  const known = standing(await knownRecords(ctx, company._id), place);
+  const known = standing(await alsoKnown(ctx, company._id, await knownRecords(ctx, company._id), place), place);
   const nameKey = place.nameKey;
   const signal = (await ctx.db.query("prospectorSpotted").withIndex("by_company_status_at", (q) => q.eq("companyId", company._id).eq("status", "new")).order("desc").take(150)).find((row) => nameKeyOf(row.name) === nameKey);
   return {
@@ -119,7 +119,7 @@ export async function savePlaceAs(ctx: MutationCtx & Who, args: { placeId: Id<"d
   }
   const settings = await settingsOf(ctx, ctx.companyId);
   if (areaAnswer(prospectingArea(ctx.company, settings!), { postalCode: place.postalCode, lat: place.lat, lng: place.lng }).inside !== true) throw userError("That business is outside your service area.");
-  const known = standing(await knownRecords(ctx, ctx.companyId), place);
+  const known = standing(await alsoKnown(ctx, ctx.companyId, await knownRecords(ctx, ctx.companyId), place), place);
   if (known) throw userError(known.words);
   const organizationId = await ctx.db.insert("prospectorOrganizations", {
     companyId: ctx.companyId,

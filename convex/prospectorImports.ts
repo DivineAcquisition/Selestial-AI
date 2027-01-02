@@ -173,7 +173,7 @@ export const importRows = managerMutation({
       // out (suppressed, already a contact) is never searched for again.
       keep.push({ index: number, name, nameKey, domain, email: usableEmail, listedEmail: Boolean(email), contactName: clean(row.contactName, 120), title: clean(row.title, 120), phone: clean(row.phone, 40), address, ...(Number.isFinite(employees) && employees > 0 ? { employees } : {}) });
     }
-    const summary = { rows: args.rows.length, kept: keep.length, duplicates, skipped: skipped.slice(0, 200), addressesLeftOut };
+    const summary = { rows: args.rows.length, kept: keep.length, duplicates, skipped, addressesLeftOut };
     if (args.dryRun) return { importId: null, ...summary, already: false, preview: keep.slice(0, 20).map((row) => ({ name: row.name, domain: row.domain, email: row.email, city: row.address.city ?? null })) };
 
     const importId = await ctx.db.insert("prospectorImports", { companyId: ctx.companyId, key, fileName: clean(args.fileName, 160) ?? "list.csv", rows: summary.rows, kept: summary.kept, duplicates, skipped: summary.skipped, ...(target ? { target } : {}), importedBy: ctx.member._id, createdAt: now });

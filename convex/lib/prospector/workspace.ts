@@ -16,7 +16,7 @@ import { handOff, qualificationOf } from "./handoff";
 import { openSequenceOf } from "./outreach";
 import { enqueueRun } from "./runs";
 import { settingsOf, targetLabel } from "./settings";
-import { FACT_TOPICS, QUALIFIER_WORDS, REPLY_WORDS, ROLE_WORDS, SOURCE_WORDS, STAGE_WORDS, TOPIC_WORDS, VERIFICATION_WORDS, type FactTopic, type ReplyCategory, type Stage } from "./spec";
+import { FACT_TOPICS, QUALIFIER_WORDS, REPLY_WORDS, ROLE_WORDS, SOURCE_WORDS, STAGE_WORDS, STAGES, TOPIC_WORDS, VERIFICATION_WORDS, type FactTopic, type ReplyCategory, type Stage } from "./spec";
 import { ACCOUNT_PAUSED } from "./gate";
 import { agentStage, STAGE_WORDS as SALES_STAGE_WORDS } from "../sales/agentOpportunity";
 import { endThread } from "./threads";
@@ -151,6 +151,27 @@ export async function searchAccounts(ctx: QueryCtx, companyId: Id<"companies">, 
   return [...found.values()].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+async function accountRow(ctx: QueryCtx, org: Doc<"prospectorOrganizations">, customSegments: Doc<"prospectorSettings">["customSegments"], now: number) {
+  const contact = leadContact(org, await contactsOf(ctx, org));
+  return {
+    id: org._id,
+    name: org.name,
+    place: [org.address?.city, org.address?.state].filter(Boolean).join(", ") || null,
+    target: org.target ? targetLabel(org.target, customSegments) : null,
+    kind: org.target ?? null,
+    stage: org.stage,
+    stageWords: STAGE_WORDS[org.stage],
+    owner: org.owner,
+    paused: org.pausedAt !== undefined,
+    fit: org.fit?.verdict ?? null,
+    contact: contact ? { name: contact.name ?? null, title: contact.title ?? null, verification: currentVerification(contact, now) } : null,
+    nextAction: org.nextAction ?? null,
+    lastContactedAt: org.lastContactedAt ?? null,
+    qualified: org.qualifiedAt !== undefined,
+    updatedAt: org.updatedAt,
+  };
+}
+
 export async function listAccounts(ctx: QueryCtx, companyId: Id<"companies">, args: { view?: View; search?: string; limit?: number }) {
   const settings = await settingsOf(ctx, companyId);
   if (!settings) return { started: false as const };
@@ -167,27 +188,44 @@ export async function listAccounts(ctx: QueryCtx, companyId: Id<"companies">, ar
   const now = Date.now();
   const rows = [];
   const limit = Math.max(1, Math.min(LIST, args.limit ?? LIST));
-  for (const org of matching.slice(0, limit)) {
-    const contact = leadContact(org, await contactsOf(ctx, org));
-    rows.push({
-      id: org._id,
-      name: org.name,
-      place: [org.address?.city, org.address?.state].filter(Boolean).join(", ") || null,
-      target: org.target ? targetLabel(org.target, settings.customSegments) : null,
-      kind: org.target ?? null,
-      stage: org.stage,
-      stageWords: STAGE_WORDS[org.stage],
-      owner: org.owner,
-      paused: org.pausedAt !== undefined,
-      fit: org.fit?.verdict ?? null,
-      contact: contact ? { name: contact.name ?? null, title: contact.title ?? null, verification: currentVerification(contact, now) } : null,
-      nextAction: org.nextAction ?? null,
-      lastContactedAt: org.lastContactedAt ?? null,
-      qualified: org.qualifiedAt !== undefined,
-      updatedAt: org.updatedAt,
-    });
-  }
+  for (const org of matching.slice(0, limit)) rows.push(await accountRow(ctx, org, settings.customSegments, now));
   return { started: true as const, view, counts, rows, more: matching.length > limit, capped: recent.length >= 1000 };
+}
+
+/** The most one stage is counted to. A bigger one reads "400+", and its list still goes on to the end. */
+const COUNTED = 400;
+const ACCOUNT_PAGE = 60;
+
+/**
+ * Accounts as the five views list them: every one of them, however many there are, newest change first. Each stage is read from its own index, so a view
+ * is never what happens to be among the newest thousand. `limit` grows as a person asks for more.
+ */
+export async function accountsPage(ctx: QueryCtx, companyId: Id<"companies">, args: { view?: View; search?: string; limit?: number }) {
+  const settings = await settingsOf(ctx, companyId);
+  if (!settings) return { started: false as const };
+  const view: View = args.view ?? "all";
+  const stages: readonly Stage[] = VIEWS[view] ?? STAGES;
+  const limit = Math.max(ACCOUNT_PAGE, Math.min(2000, Math.floor(args.limit ?? ACCOUNT_PAGE)));
+  const query = (args.search ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
+  const ofStage = (stage: Stage, take: number) => ctx.db.query("prospectorOrganizations").withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage)).order("desc").take(take);
+  const counted = new Map(await Promise.all(STAGES.map(async (stage) => [stage, (await ofStage(stage, COUNTED + 1)).length] as const)));
+  const count = (of: readonly Stage[]) => of.reduce((sum, stage) => sum + Math.min(COUNTED, counted.get(stage)!), 0);
+  const over = (of: readonly Stage[]) => of.some((stage) => counted.get(stage)! > COUNTED);
+  const counts = Object.fromEntries((Object.keys(VIEWS) as View[]).map((key) => [key, { n: count(VIEWS[key] ?? STAGES), over: over(VIEWS[key] ?? STAGES) }])) as Record<View, { n: number; over: boolean }>;
+  const newest = (rows: Doc<"prospectorOrganizations">[]) => rows.sort((a, b) => b.updatedAt - a.updatedAt || b._creationTime - a._creationTime);
+  const matching = query
+    ? (await searchAccounts(ctx, companyId, query, await ctx.db.query("prospectorOrganizations").withIndex("by_company_updated", (q) => q.eq("companyId", companyId)).order("desc").take(1000))).filter((org) => stages.includes(org.stage))
+    : newest((await Promise.all(stages.map((stage) => ofStage(stage, limit + 1)))).flat());
+  const now = Date.now();
+  return {
+    started: true as const,
+    view,
+    counts,
+    rows: await Promise.all(matching.slice(0, limit).map((org) => accountRow(ctx, org, settings.customSegments, now))),
+    more: matching.length > limit,
+    /** A search reads the closest matches by name and website. This many means there may be others: a longer name finds them. */
+    cut: Boolean(query) && matching.length >= LIST,
+  };
 }
 
 /** One account, everything Prospector knows and did, each fact with its source, date and confidence. */
@@ -304,56 +342,98 @@ export const READING_KEPT_FROM = Date.UTC(2027, 0, 2);
 
 const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review", "has_provider", "renewal_later", "wrong_contact", "complaint"];
 
+/** One thread's newest reply, as a row: who, their words, and whose move it is. Null when its business or thread is gone. */
+async function replyRow(ctx: QueryCtx, message: Doc<"prospectorMessages">) {
+  const [org, sequence, contact] = await Promise.all([ctx.db.get(message.organizationId), ctx.db.get(message.sequenceId), ctx.db.get(message.contactId)]);
+  if (!org || !sequence) return null;
+  const pending = (await messagesOf(ctx, sequence)).find((m) => m.direction === "out" && m.state === "awaiting_approval");
+  return {
+    id: message._id,
+    organizationId: org._id,
+    organization: org.name,
+    target: org.target ?? null,
+    contact: contact ? (contact.name ?? contact.email ?? null) : null,
+    from: message.from ?? null,
+    at: message.receivedAt ?? message.createdAt,
+    category: message.category ?? null,
+    categoryWords: message.category ? REPLY_WORDS[message.category] : null,
+    excerpt: message.body.replace(/\s+/g, " ").slice(0, 220),
+    stage: org.stage,
+    stageWords: STAGE_WORDS[org.stage],
+    owner: org.owner,
+    what: org.nextAction ?? null,
+    waitingForYou: Boolean(pending),
+    // Nobody has opened their newest words yet. Replies from before reading was kept count as read.
+    unread: message.readAt === undefined && (message.receivedAt ?? message.createdAt) >= READING_KEPT_FROM,
+    needsReview: message.category === "needs_review" || message.category === "wrong_contact" || message.category === "complaint",
+    messageId: message._id,
+  };
+}
+
 /** Replies from people, newest first, with what Prospector did. Mail programs' and mail servers' notes are left out. */
 export async function listConversations(ctx: QueryCtx, companyId: Id<"companies">, args: { include?: "people" | "all"; limit?: number }) {
   const settings = await settingsOf(ctx, companyId);
   if (!settings) return { started: false as const };
-  const recent = await ctx.db
-    .query("prospectorMessages")
-    .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
-    .order("desc")
-    .take(600);
-  const inbound = recent.filter((m) => m.direction === "in" && (args.include === "all" || (m.category && PEOPLE.includes(m.category))));
+  const inbound = (await ctx.db.query("prospectorMessages").withIndex("by_company_inbound", (q) => q.eq("companyId", companyId).eq("direction", "in")).order("desc").take(600)).filter((m) => args.include === "all" || (m.category && PEOPLE.includes(m.category)));
   const rows = [];
   const seen = new Set<string>();
   for (const message of inbound) {
     // One row per thread: its newest reply.
     if (seen.has(message.sequenceId)) continue;
     seen.add(message.sequenceId);
-    const [org, sequence, contact] = await Promise.all([ctx.db.get(message.organizationId), ctx.db.get(message.sequenceId), ctx.db.get(message.contactId)]);
-    if (!org || !sequence) continue;
-    const pending = (await messagesOf(ctx, sequence)).find((m) => m.direction === "out" && m.state === "awaiting_approval");
-    rows.push({
-      id: message._id,
-      organizationId: org._id,
-      organization: org.name,
-      target: org.target ?? null,
-      contact: contact ? (contact.name ?? contact.email ?? null) : null,
-      from: message.from ?? null,
-      at: message.receivedAt ?? message.createdAt,
-      category: message.category ?? null,
-      categoryWords: message.category ? REPLY_WORDS[message.category] : null,
-      excerpt: message.body.replace(/\s+/g, " ").slice(0, 220),
-      stage: org.stage,
-      stageWords: STAGE_WORDS[org.stage],
-      owner: org.owner,
-      what: org.nextAction ?? null,
-      waitingForYou: Boolean(pending),
-      // Nobody has opened their newest words yet. Replies from before reading was kept count as read.
-      unread: message.readAt === undefined && (message.receivedAt ?? message.createdAt) >= READING_KEPT_FROM,
-      needsReview: message.category === "needs_review" || message.category === "wrong_contact" || message.category === "complaint",
-      messageId: message._id,
-    });
+    const row = await replyRow(ctx, message);
+    if (row) rows.push(row);
     if (rows.length >= Math.max(1, Math.min(60, args.limit ?? 60))) break;
   }
   return { started: true as const, rows };
+}
+
+/**
+ * Replies as the five views list them: the newest threads, as many as were asked for, and whatever its age every one nobody has opened and every one with
+ * an answer waiting for a person. Nothing that waits is ever too old to show.
+ */
+export async function repliesPage(ctx: QueryCtx, companyId: Id<"companies">, args: { limit?: number }) {
+  if (!(await settingsOf(ctx, companyId))) return { started: false as const };
+  const limit = Math.max(1, Math.min(500, Math.floor(args.limit ?? 50)));
+  const person = (m: Doc<"prospectorMessages">) => Boolean(m.category && PEOPLE.includes(m.category));
+  const [recent, unread, waiting] = await Promise.all([
+    ctx.db.query("prospectorMessages").withIndex("by_company_inbound", (q) => q.eq("companyId", companyId).eq("direction", "in")).order("desc").take(limit * 4 + 1),
+    ctx.db.query("prospectorMessages").withIndex("by_company_unread", (q) => q.eq("companyId", companyId).eq("direction", "in").eq("readAt", undefined).gte("createdAt", READING_KEPT_FROM)).order("desc").take(300),
+    ctx.db.query("prospectorMessages").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "awaiting_approval")).order("desc").take(200),
+  ]);
+  const newest = new Map<string, Doc<"prospectorMessages">>();
+  const keep = (m: Doc<"prospectorMessages">) => {
+    const other = newest.get(m.sequenceId);
+    if (!other || m.createdAt > other.createdAt) newest.set(m.sequenceId, m);
+  };
+  let threads = 0;
+  let more = recent.length > limit * 4;
+  for (const message of recent.filter(person)) {
+    if (!newest.has(message.sequenceId)) {
+      if (threads >= limit) {
+        more = true;
+        break;
+      }
+      threads += 1;
+    }
+    keep(message);
+  }
+  for (const message of unread.filter(person)) keep(message);
+  for (const answer of waiting) {
+    if (newest.has(answer.sequenceId)) continue;
+    const last = (await ctx.db.query("prospectorMessages").withIndex("by_organization_inbound", (q) => q.eq("organizationId", answer.organizationId).eq("direction", "in")).order("desc").take(20)).find((m) => m.sequenceId === answer.sequenceId && person(m));
+    if (last) keep(last);
+  }
+  const rows = (await Promise.all([...newest.values()].map((message) => replyRow(ctx, message)))).filter((row) => row !== null);
+  return { started: true as const, rows: rows.sort((a, b) => b.at - a.at), more };
 }
 
 /** A person opened an account's replies: every one that came in is read. Who did is kept on the reply, for the team to see. */
 export async function markRepliesReadAs(ctx: MutationCtx & Who, args: { organizationId: Id<"prospectorOrganizations"> }): Promise<null> {
   const org = await orgFor(ctx, ctx.companyId, args.organizationId);
   const now = Date.now();
-  for (const sequence of (await sequencesOf(ctx, org)).slice(0, 5)) for (const message of await messagesOf(ctx, sequence)) if (message.direction === "in" && message.readAt === undefined) await ctx.db.patch(message._id, { readAt: now, readBy: ctx.member._id });
+  const inbound = await ctx.db.query("prospectorMessages").withIndex("by_organization_inbound", (q) => q.eq("organizationId", org._id).eq("direction", "in")).order("desc").take(500);
+  for (const message of inbound) if (message.readAt === undefined) await ctx.db.patch(message._id, { readAt: now, readBy: ctx.member._id });
   return null;
 }
 

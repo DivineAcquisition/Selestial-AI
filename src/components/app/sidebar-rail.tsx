@@ -110,6 +110,7 @@ function Portrait({ agent, className }: { agent: AgentId; className?: string }) 
 function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: Active; facts?: SidebarFacts; access?: AgentAccess | null | "loading" }) {
   const [open, setOpen] = useState(false);
   const upgrade = useUpgrade();
+  const views = useOptionalCompany()?.prospectorViews;
   // While the plan's answer loads, no agent is shown as available: a quiet portrait, not a link.
   if (access === "loading") {
     return (
@@ -180,7 +181,7 @@ function RailAgent({ agent, active, facts, access }: { agent: AgentNav; active: 
             {status ? <span className="text-2xs leading-none font-medium text-state-selected-ink">{status}</span> : badge ? <span className="flex min-w-0"><NavBadge badge={badge} agent={agent.id} /></span> : null}
           </Menu.GroupLabel>
           {overview ? <FlyoutLink href={overview} label={built ? "Overview" : "What’s coming"} on={here && active.tab === null} /> : null}
-          {disclosedTabs(agent).map((tab) => (
+          {disclosedTabs(agent, views).map((tab) => (
             <FlyoutLink key={tab.id} href={hrefFor(tab)} label={tab.label} on={here && active.tab === tab.id} badge={tabBadge(agent.id, tab.id, facts)} agent={agent.id} />
           ))}
         </Menu.Group>

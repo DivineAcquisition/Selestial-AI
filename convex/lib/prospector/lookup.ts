@@ -21,7 +21,7 @@ import { agentState } from "./access";
 import { prospectingArea } from "./area";
 import { eligibility, needsVerification, splitName } from "./contacts";
 import { ledgerFor, receiptByKey, spendOf, stepPrice } from "./credits";
-import { checkFit, knownRecords } from "./fit";
+import { alsoKnown, checkFit, knownRecords } from "./fit";
 import { providerViews, sourcesFor } from "./providers/index";
 import { isStopped, STOP_WORDS } from "./release";
 import { enqueueRun, finishRun } from "./runs";
@@ -73,7 +73,7 @@ export async function quoteFor(ctx: Ctx, company: Doc<"companies">, org: Org, ro
   if (authority.kind !== "level" || authority.level === "off") return no("setup", "Finding contacts is off for Prospector in Agent Controls.", { label: "Open Agent Controls", href: "/app/settings/agents?agent=prospector" });
 
   // A business a person picks needn't be one of the strategy's kinds. Everything else the free checks say still holds.
-  const fit = checkFit({ ...org, target: undefined }, [], { area: prospectingArea(company, settings!), targets: [], known: await knownRecords(ctx, company._id), now });
+  const fit = checkFit({ ...org, target: undefined }, [], { area: prospectingArea(company, settings!), targets: [], known: await alsoKnown(ctx, company._id, await knownRecords(ctx, company._id), org), now });
   if (fit.verdict === "not_suitable") return no("blocked", fit.reason ?? "This business doesn't fit your strategy.");
 
   const waiting = usable(contacts).find((c) => needsVerification(c, now));
