@@ -24,7 +24,7 @@ import { WORKSPACE_TOOLS } from "../tools/workspace";
 import { STAFFING_TOOLS } from "../tools/staffing";
 import { COLLAB_TOOLS } from "../collab/tools";
 import { REPLY_TOOLS } from "../collab/restrictions";
-import { ONE_WAY_ASK } from "../tools/workspace";
+import { ONE_WAY_ASK, WITHOUT_VIEWS } from "../tools/workspace";
 import { SUBMIT_SECTION } from "../../lib/objectives/research";
 import { READ_RESEARCH, researchTool } from "../../lib/research/tools";
 import { jsonSchema } from "../../lib/chat/fields";
@@ -167,10 +167,13 @@ export function toolsFor(agent: Agent): AgentTool[] {
 /**
  * What this run's model is shown. The tools for working together only while that is on for the company; asking an agent
  * one way, as before, while it is off. A run answering another agent's question sees look-ups and the ways to reply: the
- * gate refuses the rest anyway (collab/restrictions.ts), and not offering them saves it trying.
+ * gate refuses the rest anyway (collab/restrictions.ts), and not offering them saves it trying. Prospector's five views add
+ * to two catalogs, only for a company they are on for.
  */
-export function offeredTools(agent: Agent, options: { together: boolean; readOnly?: boolean }): AgentTool[] {
-  const own = ownTools(agent).flatMap((tool) => (options.together || !tool.together ? [!options.together && tool.name === "ask_agent" ? ONE_WAY_ASK(tool) : tool] : []));
+export function offeredTools(agent: Agent, options: { together: boolean; readOnly?: boolean; views?: boolean }): AgentTool[] {
+  const own = ownTools(agent)
+    .flatMap((tool) => (options.together || !tool.together ? [!options.together && tool.name === "ask_agent" ? ONE_WAY_ASK(tool) : tool] : []))
+    .map((tool) => (options.views ? tool : WITHOUT_VIEWS(tool)));
   if (!options.readOnly) return [...own, lendingTool(agent)];
   return [...own.filter((tool) => tool.risk === "read" || REPLY_TOOLS.has(tool.name)), lendingTool(agent, true)];
 }

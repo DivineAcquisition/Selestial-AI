@@ -274,6 +274,18 @@ export function ONE_WAY_ASK(tool: AgentTool): AgentTool {
   return { ...tool, input: { ...tool.input, properties: Object.fromEntries(Object.entries(tool.input.properties).filter(([key]) => !(key in ANSWER_FIELDS))) } };
 }
 
+const VIEW_TOOLS = new Set(ALL_TOOLS.filter((tool) => tool.views).map((tool) => tool.name));
+/**
+ * A tool whose catalog lists Company Chat's tools, without the ones only Prospector's five views offer: what a company is shown
+ * while those are off for it, word for word what it was before they existed (docs/prospector/08-five-views.md).
+ */
+export function WITHOUT_VIEWS(tool: AgentTool): AgentTool {
+  const names = tool.input.properties.tool;
+  if (names?.type !== "string" || !names.enum?.some((name) => VIEW_TOOLS.has(name))) return tool;
+  const kept = tool.description.split("\n").filter((line) => !VIEW_TOOLS.has(line.match(/^- (\w+)\(/)?.[1] ?? ""));
+  return { ...tool, description: kept.join("\n"), input: { ...tool.input, properties: { ...tool.input.properties, tool: { ...names, enum: names.enum.filter((name) => !VIEW_TOOLS.has(name)) } } } };
+}
+
 /** What follows the work into a run started from this one: the person's limits and the record it is about. */
 async function carried(ctx: ToolCtx, deeper = 0): Promise<{ restrictions?: Restriction[]; subjectKey?: string; collab?: RunCollab }> {
   const limits = joinRestrictions(await restrictionsNow(ctx, ctx.run));

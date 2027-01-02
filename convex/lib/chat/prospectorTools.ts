@@ -28,7 +28,7 @@ import { ANSWERS, BUILDINGS, HOURS, knownFor, openDraft, PRICES, pricingFor, que
 import { servicesToOffer, settingsOf, targetLabel } from "../prospector/settings";
 import { CAMPAIGN_ASKS, MODE_WORDS, SEGMENTS } from "../prospector/spec";
 import { adjustStrategyAs, findMoreAs, previewStrategy, strategyOf, type StrategyArgs } from "../prospector/strategy";
-import { accountRecord, excludeAccountAs, handToSalesAs, listAccounts, pauseAccountAs, resumeAccountAs, VIEWS, writeToReferredAs, type View, type Who } from "../prospector/workspace";
+import { accountRecord, excludeAccountAs, handToSalesAs, listAccounts, pauseAccountAs, resumeAccountAs, writeToReferredAs, type View, type Who } from "../prospector/workspace";
 import type { MutationCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
 import { checkSpec, priceSummary } from "../services/engine";
@@ -39,6 +39,8 @@ import { stableHash, type Field } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const PATH = "/app/agents/prospector";
+/** The cuts Chat knows by name. The five views have a few more of their own (docs/prospector/08-five-views.md). */
+const CHAT_VIEWS = ["all", "working", "replied", "sales", "set_aside"] as const satisfies readonly View[];
 const ID = (description: string): Field => ({ type: "string", description, max: 64 });
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, ...(data ? { data } : {}) });
 const say = (error: unknown, fallback: string) => (error as { data?: { message?: string } }).data?.message ?? fallback;
@@ -553,14 +555,14 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
     input: {
       type: "object",
       properties: {
-        view: { type: "string", enum: Object.keys(VIEWS), optional: true, description: "Which accounts. Leave out for all." },
+        view: { type: "string", enum: [...CHAT_VIEWS], optional: true, description: "Which accounts. Leave out for all." },
         search: { type: "string", max: 80, optional: true, description: "Part of a business's name, website or city." },
       },
     },
     run: async (ctx, args) => {
       const settings = await confirmed(ctx);
       if (!settings) return { status: "done", summary: "No accounts yet", data: { accounts: [], ...(await notStarted(ctx)) }, link: { href: PATH, label: "Open Prospector" } };
-      const view = (Object.keys(VIEWS) as View[]).find((key) => key === args.view);
+      const view: View | undefined = CHAT_VIEWS.find((key) => key === args.view);
       const list = await listAccounts(ctx, ctx.company._id, { view, search: typeof args.search === "string" ? args.search : undefined, limit: 15 });
       if (!list.started) return refused("Prospector isn't set up yet.");
       return {

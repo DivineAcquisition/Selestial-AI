@@ -126,8 +126,17 @@ async function piece(ctx: Ctx, key: string, segment: string | null, after: { seg
 
 type Walk = { places: { place: Place; miles: number | null }[]; next: Cursor | null; seen: number; outside: number; filtered: number };
 
-/** Walks the company's squares outward from the cursor until there is a page, the area ends or the budget does. */
+/**
+ * Walks the company's squares outward from the cursor until there is a page, the area ends or the budget does. A page is in order
+ * of distance. The next one can begin a little nearer than the last ended, by less than a square, which is about a mile.
+ */
 async function walk(ctx: Ctx, area: CoverageConfig, filter: { segments: string[]; miles?: number }, from: Extract<Cursor, { in: "directory" }> | null): Promise<Walk> {
+  const walked = await walkSquares(ctx, area, filter, from);
+  // Places listed by ZIP code have no distance, and stay after those that do, in the order they were read.
+  return { ...walked, places: walked.places.map((row, i) => ({ row, i })).sort((a, b) => (a.row.miles ?? 1e9) - (b.row.miles ?? 1e9) || a.i - b.i).map(({ row }) => row) };
+}
+
+async function walkSquares(ctx: Ctx, area: CoverageConfig, filter: { segments: string[]; miles?: number }, from: Extract<Cursor, { in: "directory" }> | null): Promise<Walk> {
   const keys = cellsToRead(area);
   const start = from ? keys.indexOf(from.key) : 0;
   const out: Walk = { places: [], next: null, seen: 0, outside: 0, filtered: 0 };
@@ -173,7 +182,7 @@ async function walk(ctx: Ctx, area: CoverageConfig, filter: { segments: string[]
             else found.push({ place, miles });
           }
         }
-        out.places.push(...found.sort((a, b) => (a.miles ?? 0) - (b.miles ?? 0) || (a.place.sortKey < b.place.sortKey ? -1 : 1)));
+        out.places.push(...found);
         if (rows.length < PIECE) break;
         after = { segment: rows.at(-1)!.segment, sortKey: rows.at(-1)!.sortKey };
       }

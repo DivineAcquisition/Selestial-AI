@@ -201,6 +201,7 @@ import {
   Crown as PhNCrown,
   Phone as PhNPhone,
   Flag as PhNFlag,
+  BookmarkSimple as PhNBookmark,
   PushPin as PhNPushPin,
   PushPinSlash as PhNPushPinSlash,
   Archive as PhNArchive,
@@ -465,6 +466,8 @@ export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);
 export const RollbackIcon = wrap(PhNArrowUUpLeft, "RollbackIcon", false);
 export const UndoIcon = wrap(PhNArrowUUpLeft, "UndoIcon", false);
 export const RedoIcon = wrap(PhNArrowUUpRight, "RedoIcon", false);
+/** Saved for later. Its two weights are off and on, always with the word beside or behind it. */
+export const Bookmark = wrap(PhNBookmark, "Bookmark", true);
 export const PinIcon = wrap(PhNPushPin, "PinIcon", true);
 export const UnpinIcon = wrap(PhNPushPinSlash, "UnpinIcon", true);
 export const ArchiveIcon = wrap(PhNArchive, "ArchiveIcon", true);

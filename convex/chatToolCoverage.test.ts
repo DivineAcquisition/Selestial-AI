@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { CARE_TOOLS } from "./lib/chat/careTools";
 import { MARKETING_TOOLS } from "./lib/chat/marketingTools";
 import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
+import { PROSPECTOR_VIEW_TOOLS } from "./lib/chat/prospectorViewTools";
 import { QUALITY_TOOLS } from "./lib/chat/qualityTools";
 import { RETENTION_TOOLS } from "./lib/chat/retentionTools";
 import { ALL_TOOLS, specialistBlock, toolsFor } from "./lib/chat/tools";
@@ -134,7 +135,7 @@ const SHARED: Record<string, string> = {
 };
 
 describe("Company Chat tools are classified", () => {
-  const lanes = { "customer-care": CARE_TOOLS, retention: RETENTION_TOOLS, marketing: MARKETING_TOOLS, quality: QUALITY_TOOLS, prospector: PROSPECTOR_TOOLS };
+  const lanes = { "customer-care": CARE_TOOLS, retention: RETENTION_TOOLS, marketing: MARKETING_TOOLS, quality: QUALITY_TOOLS, prospector: [...PROSPECTOR_TOOLS, ...PROSPECTOR_VIEW_TOOLS] };
 
   it("names the agent on every tool in an agent's own lane", () => {
     for (const [agent, tools] of Object.entries(lanes)) {

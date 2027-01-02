@@ -44,7 +44,7 @@ export type OpportunityRow = {
   title: string;
   who: string;
   place: string | null;
-  /** About how far, from another place in the same ZIP code. Never exact. */
+  /** About how far, from the middle of its ZIP code. Never exact. */
   aboutMiles: number | null;
   deadlineAt: number | null;
   /** The source's own words for the deadline, or the day alone when that is all it gave. */
@@ -64,10 +64,11 @@ async function placeOf(ctx: Ctx, area: CoverageConfig, notice: Pick<NoticeDoc, "
   if (!notice.postalCode) return { inside: null, miles: null };
   const byZip = evaluateCoverage(area, { postalCode: notice.postalCode });
   if (byZip.state === "in" || byZip.state === "out") return { inside: byZip.state === "in", miles: null };
-  // A ZIP code alone has no point on the map. Any directory place in it says about where it is.
-  const near = await ctx.db.query("directoryPlaces").withIndex("by_postal", (q) => q.eq("postalCode", notice.postalCode)).first();
-  if (!near) return { inside: null, miles: null };
-  const coverage = evaluateCoverage(area, { postalCode: notice.postalCode, lat: near.lat, lng: near.lng });
+  // A ZIP code alone has no point on the map. The middle of a few directory places in it says about where it is.
+  const near = await ctx.db.query("directoryPlaces").withIndex("by_postal", (q) => q.eq("postalCode", notice.postalCode)).take(25);
+  if (!near.length) return { inside: null, miles: null };
+  const middle = (key: "lat" | "lng") => near.reduce((sum, place) => sum + place[key], 0) / near.length;
+  const coverage = evaluateCoverage(area, { postalCode: notice.postalCode, lat: middle("lat"), lng: middle("lng") });
   return { inside: coverageAnswer(coverage), miles: (coverage.state === "in" && coverage.by === "radius") || (coverage.state === "out" && coverage.why === "beyond_radius") ? Math.round(coverage.miles) : null };
 }
 
@@ -198,10 +199,10 @@ export async function listOpportunities(ctx: QueryCtx, company: Doc<"companies">
     }
   }
   const search = (args.search ?? "").trim().toLowerCase().slice(0, 80);
-  const counts = { all: rows.length, bids: rows.filter(({ row }) => row.evidence === "open_bid").length, signals: rows.filter(({ row }) => row.evidence === "signal" || row.evidence === "planned").length };
-  const shown = rows
+  const matching = rows.filter(({ row }) => !search || `${row.title} ${row.who} ${row.place ?? ""}`.toLowerCase().includes(search));
+  const counts = { all: matching.length, bids: matching.filter(({ row }) => row.evidence === "open_bid").length, signals: matching.filter(({ row }) => row.evidence === "signal" || row.evidence === "planned").length };
+  const shown = matching
     .filter(({ row }) => (args.view === "bids" ? row.evidence === "open_bid" : args.view === "signals" ? row.evidence === "signal" || row.evidence === "planned" : true))
-    .filter(({ row }) => !search || `${row.title} ${row.who} ${row.place ?? ""}`.toLowerCase().includes(search))
     .sort((a, b) => ORDER[a.row.evidence] - ORDER[b.row.evidence] || (a.row.evidence === "open_bid" ? a.row.deadlineAt! - b.row.deadlineAt! : Number(b.inside === true) - Number(a.inside === true) || b.row.at - a.row.at) || (a.row.id < b.row.id ? -1 : 1));
   const last = await ctx.db.query("directoryLoads").withIndex("by_source_started", (q) => q.eq("source", "sam_gov")).order("desc").first();
   return {

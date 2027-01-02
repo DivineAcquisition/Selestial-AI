@@ -458,6 +458,10 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
 
 /** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
 export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  // The five views (docs/prospector/08-five-views.md), for the companies they are on for. For everyone else each leads to the page it came from.
+  { path: `${APP_ROOT}/agents/prospector/opportunities`, label: "Opportunities", purpose: "Who has a reason to buy: public cleaning contracts taking bids, soonest to close first, and local signals. An open bid and a signal are never mixed up, and nothing is bid on or sent." },
+  { path: `${APP_ROOT}/agents/prospector/campaigns`, label: "Campaigns", purpose: "Every campaign: where it stands, how far along it is, what stops it and the next step." },
+  { path: `${APP_ROOT}/agents/prospector/sources`, label: "Sources & coverage", purpose: "Where Prospector's businesses, bids and contacts come from, how much of the service area is loaded, and what became of the last searches." },
   { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
   { path: `${APP_ROOT}/agents/prospector/guide`, label: "How a campaign works", purpose: "A made-up campaign to look at, the steps from the first search to a booked walkthrough, and what Prospector never does." },
 ];

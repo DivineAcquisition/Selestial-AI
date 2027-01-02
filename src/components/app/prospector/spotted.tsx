@@ -107,7 +107,7 @@ export function SpottedView({ view }: { view: Watches }) {
   );
 }
 
-function WatchList({ view }: { view: Watches }) {
+export function WatchList({ view }: { view: Watches }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const turnOn = useMutation(api.prospectorWatches.turnOn);

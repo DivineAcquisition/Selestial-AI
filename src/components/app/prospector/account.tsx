@@ -66,7 +66,7 @@ function Section({ title, hint, says, open = false, children }: { title: string;
 
 const CONFIDENCE: Record<string, string> = { high: "High confidence", medium: "Medium confidence", low: "Low confidence" };
 
-export function AccountBody({ organizationId }: { organizationId: Id<"prospectorOrganizations"> }) {
+export function AccountBody({ organizationId, step }: { organizationId: Id<"prospectorOrganizations">; /** The next step, where the page around this one works it out (views/business.tsx), in place of the record's own line. */ step?: ReactNode }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const record = useQuery(api.prospectorAccounts.account, { companyId, organizationId });
@@ -119,7 +119,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
           </p>
         </div>
       </header>
-      {record.nextAction ? <p className="text-base text-strong">{record.nextAction}</p> : null}
+      {step ?? (record.nextAction ? <p className="text-base text-strong">{record.nextAction}</p> : null)}
       {record.setAsideReason && (record.stage === "set_aside" || record.stage === "finished") ? <p className="text-sm text-muted-foreground">{record.setAsideReason}</p> : null}
       {record.coolDownUntil !== null ? <p className="text-sm text-muted-foreground">Prospector won&apos;t write here again before {dateLabel(record.coolDownUntil, timezone)}.</p> : null}
       {record.canCall || record.canVisit ? (

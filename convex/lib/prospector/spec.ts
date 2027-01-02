@@ -335,7 +335,7 @@ export const SOURCE_WORDS: Record<SourceKind, string> = {
   website: "The business's own website",
   manual: "Added by your team",
   referral: "Referred in a reply",
-  directory: "The business directory (Overture Maps)",
+  directory: "the business directory (Overture Maps)",
 };
 
 /** A verification answer, mapped from each provider's own words. "stale" is computed from age, not returned. */

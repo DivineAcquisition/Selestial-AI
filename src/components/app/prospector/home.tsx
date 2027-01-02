@@ -29,11 +29,27 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { ProspectorActivity, ProspectorPerformance } from "./activity";
+import { ProspectorActivity as Feed, ProspectorPerformance } from "./activity";
 import { ProspectorOverviewScreen } from "./overview";
 import { ReadinessList } from "./readiness";
 import { plural, PROSPECTOR_LEAD, PROSPECTOR_PATH } from "./shared";
+import { Receipts } from "./views/credits";
 import { WaysToday, type EmailWay } from "./ways";
+
+/** What Prospector did, and, with the five views, what each step cost (docs/prospector/08-five-views.md). */
+function ProspectorActivity() {
+  const { prospectorViews } = useCompany();
+  return (
+    <>
+      <Feed />
+      {prospectorViews ? (
+        <Panel title="Receipts">
+          <Receipts />
+        </Panel>
+      ) : null}
+    </>
+  );
+}
 
 export type Home = FunctionReturnType<typeof api.prospectorCampaigns.home>;
 

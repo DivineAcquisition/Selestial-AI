@@ -73,6 +73,11 @@ export type Notice = {
 };
 
 const text = (value: unknown, max = 200): string | undefined => (typeof value === "string" && value.replace(/\s+/g, " ").trim() ? value.replace(/\s+/g, " ").trim().slice(0, max) : undefined);
+const SMALL = new Set(["of", "the", "and", "for", "at", "in", "to", "on"]);
+/** The feed writes many names in capitals. Said as a person would write them, with short names (GSA, VA) left as they are. */
+export const readable = (value: string): string =>
+  /[a-z]/.test(value) ? value : value.replace(/[A-Z][A-Z']*/g, (word, at: number) => (SMALL.has(word.toLowerCase()) ? (at === 0 ? word[0]! + word.slice(1).toLowerCase() : word.toLowerCase()) : word.length <= 3 ? word : word[0]! + word.slice(1).toLowerCase()));
+
 const named = (value: unknown): string | undefined => text(typeof value === "object" && value !== null ? ((value as { code?: unknown }).code ?? (value as { name?: unknown }).name) : value, 80);
 const nameOf = (value: unknown): string | undefined => text(typeof value === "object" && value !== null ? (value as { name?: unknown }).name : value, 80);
 
@@ -134,8 +139,8 @@ export function noticeOf(row: Record<string, unknown>, now: number): Notice | nu
     noticeId,
     key: `sam:${solicitation ? solicitationKey(solicitation) : noticeId}`,
     ...(solicitation ? { solicitation } : {}),
-    title,
-    issuer: issuer.slice(0, 160),
+    title: readable(title),
+    issuer: readable(issuer).slice(0, 160),
     state,
     typeWords: type,
     ...(naics ? { naics } : {}),
@@ -144,7 +149,7 @@ export function noticeOf(row: Record<string, unknown>, now: number): Notice | nu
     ...(Number.isFinite(posted) ? { postedAt: posted } : {}),
     ...(deadline.at !== undefined ? { deadlineAt: deadline.at } : {}),
     ...(deadline.words ? { deadlineText: deadline.words } : {}),
-    ...(nameOf(place.city) ? { city: nameOf(place.city)! } : {}),
+    ...(nameOf(place.city) ? { city: readable(nameOf(place.city)!) } : {}),
     ...(region && /^[A-Z]{2}$/.test(region) ? { region } : {}),
     ...(postalCode ? { postalCode } : {}),
     url,

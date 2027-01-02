@@ -30,7 +30,7 @@ import { QualityHome } from "../agent-home/quality";
 import { RetentionAgentHome } from "../agent-home/retention";
 import { SalesAgentHome } from "../agent-home/sales";
 import { BriefingReturn, defaultTools, MoreMenu } from "../agent-operations/layout";
-import { controlsHref } from "../agent-operations/views";
+import { controlsHref, isOperationsValue } from "../agent-operations/views";
 import { ChatBoundary } from "../chat/boundary";
 import { useChat } from "../chat/chat-context";
 import { MovedChat } from "../chat/hub/screens";
@@ -40,6 +40,9 @@ import { Modal } from "../modal";
 import { workflowsOf } from "../workflows/view-workflows";
 import { RecruiterHome } from "../screens/recruiter/home";
 import { domains } from "./domains";
+
+/** Prospector's five views, for the companies they are on for (docs/prospector/08-five-views.md). Its Home is Discover. */
+const DiscoverView = lazy(() => import("../prospector/views/discover").then((m) => ({ default: m.DiscoverView })));
 
 const ChooseApplication = lazy(() => import("./application").then((m) => ({ default: m.ChooseApplication })));
 
@@ -66,7 +69,14 @@ export default function AgentWorkspace({ agent, children }: { agent: Agent; chil
     () => !!window.location.hash,
     () => false,
   );
+  const { prospectorViews } = useCompany();
   if (thread) return <MovedChat thread={thread} back={root} />;
+  if (agent === "prospector" && prospectorViews && !isOperationsValue(params.get("view")))
+    return (
+      <Suspense fallback={<Skeleton className="h-96 rounded-3xl" />}>
+        <DiscoverView />
+      </Suspense>
+    );
   if (params.get("view") === "operations" || (!records && (anchor || [...params.keys()].length > 0)))
     // The operations page draws its own "Back to briefing" in its header (agent-operations/layout.tsx).
     return <BriefingReturn.Provider value={root}>{children}</BriefingReturn.Provider>;

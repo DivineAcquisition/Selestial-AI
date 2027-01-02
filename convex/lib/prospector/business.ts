@@ -82,7 +82,7 @@ export async function accountNext(ctx: QueryCtx, company: Doc<"companies">, orga
   const org = await ctx.db.get(organizationId);
   if (!org || org.companyId !== company._id) return null;
   const next = await nextStep(ctx, org, now);
-  return { id: org._id, name: org.name, saved: org.savedAt !== undefined, stageWords: STAGE_WORDS[org.stage], owner: org.owner, next, quote: next.do === "find_contact" ? await quoteFor(ctx, company, org, role, now) : null, lookup: await lookupView(ctx, org) };
+  return { id: org._id, name: org.name, saved: org.savedAt !== undefined, stage: org.stage, stageWords: STAGE_WORDS[org.stage], owner: org.owner, next, quote: next.do === "find_contact" ? await quoteFor(ctx, company, org, role, now) : null, lookup: await lookupView(ctx, org) };
 }
 
 // ── Saving ────────────────────────────────────────────────────────────────────────────────────────────

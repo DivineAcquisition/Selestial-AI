@@ -19,7 +19,8 @@ describe("reading a public notice", () => {
   const read = (change: Record<string, unknown>) => noticeOf(samRow({ noticeId: "n1", ...change }), NOW);
 
   it("calls it open only when it takes bids and its deadline is an instant that hasn't passed", () => {
-    expect(read({})).toMatchObject({ state: "open", deadlineAt: Date.parse("2027-03-20T19:00:00Z"), deadlineText: "2027-03-20T14:00:00-05:00", region: "TX", postalCode: "78701", city: "Austin", issuer: "R7 TEST OFFICE" });
+    expect(read({})).toMatchObject({ state: "open", deadlineAt: Date.parse("2027-03-20T19:00:00Z"), deadlineText: "2027-03-20T14:00:00-05:00", region: "TX", postalCode: "78701", city: "Austin", issuer: "R7 Test Office" });
+    expect(read({ title: "JANITORIAL SERVICES FOR THE VA CLINIC" })!.title).toBe("Janitorial Services for the VA Clinic");
     expect(read({ responseDeadLine: null })).toMatchObject({ state: "review" });
     // A day, or an hour with no time zone, isn't a deadline anyone can be held to.
     expect(read({ responseDeadLine: "2027-03-20" })).toMatchObject({ state: "review", deadlineText: "2027-03-20" });

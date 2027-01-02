@@ -48,7 +48,9 @@ import { CALENDAR_TOOLS } from "./calendarTools";
 import { GOOGLE_TOOLS } from "./googleTools";
 import { KNOWLEDGE_TOOLS } from "./knowledgeTools";
 import { MARKETING_TOOLS } from "./marketingTools";
+import { isOn } from "../prospector/release";
 import { PROSPECTOR_TOOLS } from "./prospectorTools";
+import { PROSPECTOR_VIEW_TOOLS } from "./prospectorViewTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeRecord, nameOf, type RecordTable, visibleTasks, when } from "./describe";
 import { PIPELINE_TOOLS } from "./pipelineTools";
@@ -135,6 +137,8 @@ export type ChatTool = {
   anyArea?: true;
   /** Offered only while agents may work together for the company (agents/collab/settings.ts). It checks that again itself. */
   together?: true;
+  /** Offered only where Prospector's five views are on (lib/prospector/release.ts). It checks that again itself. */
+  views?: true;
   /** The person approves the exact preview before anything happens. */
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
@@ -962,7 +966,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS, ...RECORD_TOOLS, ...VISIT_TOOLS, ...MONEY_TOOLS, ...CONTROL_TOOLS, ...INTEGRATION_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...SCREENING_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...PROSPECTOR_VIEW_TOOLS, ...AGENT_TEAM_TOOLS, ...LAUNCH_TOOLS, ...OBJECTIVE_TOOLS, ...RECORD_TOOLS, ...VISIT_TOOLS, ...MONEY_TOOLS, ...CONTROL_TOOLS, ...INTEGRATION_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 
@@ -994,12 +998,12 @@ export function areaBlock(member: ToolMember, role: Role, tool: Pick<ChatTool, "
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false): ChatTool[] {
-  return ALL.filter((tool) => (together || !tool.together) && (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan"> & { _id?: Id<"companies"> }, only?: "recruiter" | "marketing", member?: ToolMember, together = false): ChatTool[] {
+  return ALL.filter((tool) => (together || !tool.together) && (!tool.views || (company._id !== undefined && isOn("views", company._id))) && (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (member ? areaBlock(member, role, tool) === null : !tool.power || mayWorkflow({}, role, tool.power)));
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: ToolMember, together = false) {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan"> & { _id?: Id<"companies"> }, only?: "recruiter" | "marketing", member?: ToolMember, together = false) {
   return [
     ...toolsFor(role, company, only, member, together).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },
