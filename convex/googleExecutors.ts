@@ -18,6 +18,7 @@ import { AUDIO_VIDEO, MAX_FOLDER_FILES, MAX_SOURCE_BYTES, readDriveFile, recordi
 import { driveFileKind, MAX_FILE_BYTES } from "./lib/recruiter/documentFiles";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
+import type { PlainVisit } from "./lib/google/schedule";
 import { campaignDaily, campaignStatuses, keywordIdeas } from "./lib/marketing/googleReports";
 import { compareGoogle, googleDelivery, type GooglePlan } from "./lib/marketing/readback";
 import { launchMode, TEST_RUN } from "./lib/marketing/release";
@@ -78,7 +79,9 @@ const sheetExport: Executor = async (ctx, { job, token, payload }) => {
   if (found) return { result: { fileId: found.id, webViewLink: found.webViewLink }, providerRef: found.id };
   const folder = await ctx.runQuery(internal.google.resourceFor, { resourceId: str(payload.resourceId, "a folder") as Id<"googleResources"> });
   if (!folder || folder.access === "lost") return { outcome: "failed", error: "The reports folder is no longer authorized." };
-  const rows = Array.isArray(payload.rows) ? (payload.rows as (string | number)[][]) : [];
+  // One sheet of several brings its visits without their clients' names (lib/google/schedule.ts).
+  const visits = Array.isArray(payload.visits) ? (payload.visits as PlainVisit[]) : null;
+  const rows: (string | number)[][] = visits ? await ctx.runQuery(internal.googleDrive.scheduleSheet, { companyId: job.companyId, visits }) : Array.isArray(payload.rows) ? (payload.rows as (string | number)[][]) : [];
   const file = await upload(t, { name: str(payload.title, "a title"), parentId: folder.externalId, key: job.key, mimeType: "text/csv", as: GOOGLE_SHEET, bytes: enc(toCsv(rows)) });
   return { result: { fileId: file.id, webViewLink: file.webViewLink, rows: rows.length }, providerRef: file.id };
 };

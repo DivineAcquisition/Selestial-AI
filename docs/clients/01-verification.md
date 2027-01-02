@@ -51,7 +51,7 @@ an iPhone 13 viewport, as Owner, Manager and Office:
 | Directory, search, filters, paging, deep links, return with filters and scroll | — |
 | Plans booking visits ahead; pause, skip, change, end | Rebooking a cancelled day after a pause ends is deliberately not done; a person books it. |
 | Sending texts and emails through the policy; scheduled follow-ups; take over | Messaging contacts other than the client's own phone and email: they need their own permission record, which does not exist yet. Inbound **email** from clients is not received. Delivery needs Telnyx (texts) and an email provider configured on the deployment. |
-| Texts from clients filed in the thread | Kept as a 200-character excerpt, links removed, the existing rule for inbound texts. Changing that is a retention decision for the Owner. |
+| Texts from clients filed in the thread | Kept whole, links removed, by the Owner's decision of January 2, 2027. Before that, a 200-character excerpt. |
 | Documents read from Company Agreements with their access rules | Uploading from the client page: uploads stay in Agreements. |
 | Billing read from Finance, Owner only | Changes (issue, payments, refunds, credits) stay in Finance, where their effect is shown first. |
 | Chat reads a client and drafts a message | No agent drafts client follow-ups on its own yet (Customer Care and Retention are not built). The takeover and stop rules are in place for when one does. |

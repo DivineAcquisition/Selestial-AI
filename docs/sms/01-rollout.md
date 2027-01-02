@@ -66,7 +66,7 @@ Rates: the approved `msg-2026-11` card and `reg-2026-11` registration prices are
 - **Recipient time zone:** customer property (or its state); otherwise the company's. Area codes are not used.
 - **One send path, not one function:** all nine planning copies share `startingState` and the same policy, but
   approval references and template versions are not yet stored on each message.
-- **Inbound:** media isn't stored; the thread keeps a 200-character excerpt.
+- **Inbound:** media isn't stored; the thread keeps the text without its links.
 - **Pay links** still have no time limit (unchanged).
 - **Selestial's own registration** (its 10DLC brand and campaign) is filed and corrected by hand through the Telnyx
   API or portal (step 4), not by an in-app builder.

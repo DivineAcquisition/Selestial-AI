@@ -129,6 +129,12 @@ named person received the notification.
 
 It is an independent second opinion, not a pager. Read-only and public: it needs no secret.
 
+## Checkly (in the repository)
+
+`monitoring/` asks both `/health` addresses and five public pages every two minutes, and walks through sign-up in a browser
+every hour: `15-production-checks.md`. It also has the heartbeat for `/api/watch` ready, switched off until the two settings
+above are in Vercel.
+
 ## Setting up a paging monitor (any uptime service)
 
 1. Create an **HTTP(S) check** for `https://stoic-gazelle-731.convex.site/health`, method GET.

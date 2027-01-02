@@ -3059,11 +3059,6 @@ html[data-calm="true"] .work-hero-halo-on {
   color: #5c6578;
 }
 
-/* Heroes tuck under the floating header. While the cookie notice is in the page, that pull would cover it. */
-:has([aria-label="Cookie notice"], [aria-label="Cookie choices"]) :is(.evening, #hero, #founding-hero, #recruiter-hero, main#content) {
-  margin-top: 0;
-}
-
 .auth-input:hover {
   border-color: #b9c0cf;
 }

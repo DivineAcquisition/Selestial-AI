@@ -148,7 +148,7 @@ export const quoTables = {
     /** A reconnected HighLevel sub-account takes its conversations with it (convex/highlevel.ts `moveConversations`). */
     .index("by_highlevel_connection", ["highlevelConnectionId"]),
 
-  /** Each text received, kept with its conversation so the thread is complete. An excerpt only, never media. */
+  /** Each text received, kept with its conversation so the thread is complete. The words without links (lib/compliance/permissions.ts `keptText`), never media. */
   smsInbound: defineTable({
     companyId: v.id("companies"),
     conversationId: v.id("smsConversations"),

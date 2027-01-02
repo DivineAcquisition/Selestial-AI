@@ -132,8 +132,8 @@ Every measured call stayed inside the harness limits. No call failed.
 Looked for every read that stopped at a fixed number and was then used as if it were everything. Test: `convex/volumeCliffs.test.ts`.
 
 - **The schedule sent to Google Sheets** (from Chat and from Settings) stopped at 500 visits. Every visit of the next two weeks is
-  now in it, up to 3,500: more than the largest size above (about 3,100). A longer one is **refused with the reason** instead
-  of cut. Test at 3,200 visits for 3,200 clients with Convex's limits on: `convex/scheduleExport.test.ts`.
+  now in it, up to 3,500 in a sheet: more than the largest size above (about 3,100). A longer one goes into up to three sheets
+  (10,500 visits), listed in one email. Past that it is **refused with the reason** instead of cut. Test at 3,200 visits for 3,200 clients with Convex's limits on: `convex/scheduleExport.test.ts`.
 - **Calendar clashes, dispatch objectives, the map, drive times, contractor pay, "Paid this month", a client found by name or
   number, and the permission page** read past the first 500 to 2,000 rows, by the right end of the list, or say that more is left out.
 - **Lists in the order their states are spelled.** Reading "the first 500 cleaners" gave the ones who had left, because "ended" comes

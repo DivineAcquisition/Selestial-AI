@@ -34,7 +34,7 @@ const CONVERSATION: ReadonlySet<Doc<"messages">["purpose"]> = new Set(["conversa
 /** How much of the Sales conversation is laid out as evidence. */
 const SALES_SHOWN = 12;
 /** A short piece of what was said, without an access code in it. */
-const quoted = (body: string) => `"${withholdAccess(body.replaceAll("{link}", "[link]")).text.slice(0, 200)}"`;
+const quoted = (body: string) => `"${withholdAccess(body.replaceAll("{link}", "[link]")).text.slice(0, 1000)}"`;
 
 /** Who is asking. The agent reads what it needs to review; a person sees what their role may see. */
 export type Viewer = { kind: "agent" } | { kind: "member"; role: Role; memberId: Id<"members"> };
@@ -266,7 +266,7 @@ export async function assembleEvidence(ctx: Ctx, company: Doc<"companies">, job:
       .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId).gte("receivedAt", from))
       .take(100)
   ).filter((m) => m.receivedAt <= until && m.kind === "message");
-  for (const m of inbound) communications.items.push({ label: "From the customer", detail: `A ${m.channel === "email" ? "email" : "text"} (only a short excerpt is kept): ${quoted(m.body)}`, basis: "customer_stated", at: m.receivedAt, atKind: "received", source: src("inboundMessages", m._id, "Customer message", m.receivedAt) });
+  for (const m of inbound) communications.items.push({ label: "From the customer", detail: `A ${m.channel === "email" ? "email" : "text"}: ${quoted(m.body)}`, basis: "customer_stated", at: m.receivedAt, atKind: "received", source: src("inboundMessages", m._id, "Customer message", m.receivedAt) });
   // What the company wrote to the customer that isn't tied to this visit: replies from the Inbox, and the agents' own.
   const client = await ctx.db.get(job.customerId);
   const filed = await ctx.db

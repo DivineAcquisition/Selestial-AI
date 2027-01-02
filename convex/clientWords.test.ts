@@ -100,7 +100,7 @@ describe("what was said with a client", () => {
     }
   });
 
-  it("has all of a long HighLevel text, and says so when only its start was kept", async () => {
+  it("has all of a long text by either route, and says so when only its start was kept", async () => {
     const { s } = await withHighLevel(["dispatch"]);
     const long = `Thanks for the clean today. ${"It was lovely and the kitchen looked great. ".repeat(6)}But the front door was left unlocked, please call me.`;
     await arrives(s, { messageId: "long", body: long, from: CUSTOMER_PHONE, to: NUMBER, webhookId: "wh-long" });
@@ -110,9 +110,15 @@ describe("what was said with a client", () => {
     await native.text(long, STRANGER);
     vi.advanceTimersByTime(MINUTE);
     const id = (await native.as.mutation(api.customers.create, { companyId: native.companyId, name: "Newly Saved", phone: STRANGER, kind: "home" })) as unknown as Id<"customers">;
-    const kept = words(await read(native, id)).join();
-    expect(kept).toContain("Thanks for the clean today");
-    expect(kept).toContain("only the start of this text was kept");
+    const kept = async () => words(await read(native, id)).join();
+    expect(await kept()).toContain("left unlocked");
+    expect(await kept()).not.toContain("only the start of this text was kept");
+    // A text from before whole texts were kept still has its first 200 characters and no more.
+    await native.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("smsInbound").collect()) await ctx.db.patch(row._id, { body: `${long.slice(0, 199).trimEnd()}…` });
+    });
+    expect(await kept()).toContain("Thanks for the clean today");
+    expect(await kept()).toContain("only the start of this text was kept");
   });
 
   it("has what was said in the HighLevel connected now, on a thread that began in another", async () => {

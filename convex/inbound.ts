@@ -1,6 +1,6 @@
 /**
- * Texts and opt-outs coming in, from Telnyx's webhook (convex/http.ts, /webhooks/telnyx). Only what is needed to honour the person's choice is kept: never the whole
- * text, at most its first 200 characters with any link taken out, and no IP or device data.
+ * Texts and opt-outs coming in, from Telnyx's webhook (convex/http.ts, /webhooks/telnyx). The conversation keeps the whole
+ * text with any link taken out. A task and the record of a stop hold its first 200 characters. No IP or device data is kept.
  *
  * Keywords are the whole message, trimmed, in any letter case:
  * STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, REVOKE, OPTOUT, OPT OUT: stop every text from this business.
@@ -21,7 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { startReading } from "./dispatchReplies";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { readProfile } from "./lib/compliance/profile";
-import { activeSuppressions, addSuppression, currentPermission, excerpt, lastAsked, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, keptText, lastAsked, liftSuppression, setPermission, withdrawChannel } from "./lib/compliance/permissions";
 import { normalAddress, recipientsAt, type RecipientRecord } from "./lib/compliance/recipients";
 import { CATEGORIES, categoryValidator, type Recipient } from "./lib/compliance/schema";
 import type { Actor } from "./lib/events";
@@ -261,13 +261,13 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     // every text received is kept with it, so the thread is complete. Received and handled even while agents are paused.
     const conversation = await ensureConversation(ctx, companyId, from, args.highlevel ? { provider: "highlevel", sender: to, highlevelConnectionId: args.highlevel.connectionId, highlevelContactId: args.highlevel.contactId, providerConversationId: args.highlevel.providerConversationId } : args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });
     await ctx.db.patch(conversation._id, { lastInboundAt: args.receivedAt });
-    const inboundId = await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.highlevel ? "highlevel" : args.provider === "quo" ? "quo" : "native", providerMessageId: args.highlevel?.providerMessageId ?? args.quo?.providerMessageId, body: excerpt(args.body) ?? "", receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
+    const inboundId = await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.highlevel ? "highlevel" : args.provider === "quo" ? "quo" : "native", providerMessageId: args.highlevel?.providerMessageId ?? args.quo?.providerMessageId, body: keptText(args.body), receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
     // Pictures are fetched from the provider at once (it keeps them only briefly) and kept with the conversation.
     if (args.media?.length) await keepInboundMedia(ctx, { companyId, conversationId: conversation._id, inboundId, items: args.media, at: args.receivedAt });
     // Not a keyword. Someone on record who texts the company's number is answered by a person, and a
     // cleaner's text is also read against their own visits (dispatchReplies.ts).
     // Kept in the client's conversation when the number is a client's or one of its contacts'.
-    const file = async (kind: Doc<"inboundMessages">["kind"], taskId?: Id<"tasks">) => fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind, at: args.receivedAt, taskId });
+    const file = async (kind: Doc<"inboundMessages">["kind"], taskId?: Id<"tasks">) => fileClientText(ctx, { companyId, from, body: keptText(args.body), kind, at: args.receivedAt, taskId });
     const ordinary = async (): Promise<InboundResult> => {
       const known = await recipientsAt(ctx, companyId, "sms", from);
       const clients = await clientsAtPhone(ctx, companyId, from);
@@ -279,7 +279,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // Someone on record texting from a number their record doesn't have: a person answers them, never a new inquiry.
       const linked = known.length === 0 && clients.length === 0 ? args.highlevel?.person : undefined;
       if (!contactOnly && !linked && allowed("sales") && (await salesInboundSms(ctx, { companyId, from, body: args.body, receivedAt: args.receivedAt, known, providerId: args.providerId }))) {
-        if (clients.length > 0) await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt }, clients);
+        if (clients.length > 0) await fileClientText(ctx, { companyId, from, body: keptText(args.body), kind: "message", at: args.receivedAt }, clients);
         return { kind: "ignored", replied: false };
       }
       // A known client's text, or one of its contacts', is Care's: it reads it against their visits, plans and
@@ -288,7 +288,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       if (clients.length > 0 && allowed("customer-care")) {
         const care = await careReceive(ctx, { companyId, channel: "sms", from, text: args.body, receivedAt: args.receivedAt, providerKey: args.providerId ?? `sms:${from}:${args.receivedAt}`, conversationId: conversation._id });
         if (care.taken) {
-          if (!care.repeated) await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt }, clients);
+          if (!care.repeated) await fileClientText(ctx, { companyId, from, body: keptText(args.body), kind: "message", at: args.receivedAt }, clients);
           return { kind: "ignored", replied: false };
         }
       }
@@ -298,10 +298,10 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // A text from someone on no record, that Sales didn't take: the review queue, with a person and a next step.
       else await unknownSender(ctx, companyId, from, args.body, args.receivedAt, conversation);
       const task = await liveTaskByKey(ctx, companyId, `inbound.reply:${from}`);
-      await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt, taskId: task?._id }, clients);
+      await fileClientText(ctx, { companyId, from, body: keptText(args.body), kind: "message", at: args.receivedAt, taskId: task?._id }, clients);
       // A text from exactly one known client is also read by Retention for a stated wish to cancel or a described problem.
-      // It reads the same excerpt the conversation keeps, once per message, and a few an hour per number at most.
-      const read = excerpt(args.body);
+      // It reads the same words the conversation keeps, once per message, and a few an hour per number at most.
+      const read = keptText(args.body);
       if (clients.length === 1 && read && allowed("retention") && (await allow(ctx, `retention-text:${companyId}:${from}`, 6, HOUR))) {
         await enqueueRun(ctx, { companyId, kind: "customer_text", key: `text:${clients[0].customerId}:${args.providerId ?? args.receivedAt}`, customerId: clients[0].customerId, payload: read });
       }

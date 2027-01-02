@@ -2,14 +2,17 @@
  * @vitest-environment edge-runtime
  *
  * The two weeks of visits as a Google Sheet, from Settings › Connected apps and from Chat. Every visit in the window is in
- * it or nothing is queued, a second ask is the same job, and a schedule that changed is a new sheet.
+ * it or nothing is queued, a second ask is the same job, and a schedule that changed is a new sheet. A long one goes into
+ * several, and whoever asked is emailed all of them once every one is made.
  */
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, drainScheduled, NOW, refusal, start, startWithLimits, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { mockEmailOutbox } from "./lib/email/provider";
 import { SCOPE } from "./lib/google/features";
-import { MAX_EXPORT_VISITS, queueScheduleExport } from "./lib/google/schedule";
+import { MAX_EXPORT_VISITS, MAX_SHEET_VISITS, queueScheduleExport } from "./lib/google/schedule";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -23,6 +26,8 @@ beforeEach(() => {
 afterEach(async () => {
   await drainScheduled(t);
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  mockEmailOutbox.length = 0;
 });
 
 /** A company with Drive connected and a folder chosen, and `visits` in the next two weeks. */
@@ -48,7 +53,7 @@ async function setup(visits: number, timezone = "America/Chicago") {
     t.run(async (ctx) => queueScheduleExport(ctx, { company: (await ctx.db.get(companyId))!, connectionId: made.connectionId, folderId: made.folderId, memberId: made.memberId }));
   const sheets = () => t.run(async (ctx) => (await ctx.db.query("googleJobs").collect()).filter((j) => j.kind === "sheet_export"));
   const rows = async (i = 0) => (JSON.parse((await sheets())[i].payload) as { rows: (string | number)[][] }).rows.slice(1);
-  return { as, companyId, visit, ask, sheets, rows };
+  return { as, companyId, memberId: made.memberId, customerId: made.customerId, visit, ask, sheets, rows };
 }
 
 it.each([500, 501, 650])("has every one of %i visits in it, each once", async (count) => {
@@ -126,4 +131,87 @@ it("the button in Settings queues the same sheet", async () => {
   const s = await setup(3);
   expect(await s.as.mutation(api.googleDrive.exportSchedule, { companyId: s.companyId })).toMatchObject({ visits: 3, repeated: false });
   expect(await s.rows()).toHaveLength(3);
+});
+
+describe("a schedule too long for one sheet", () => {
+  type Payload = { title: string; visits: { startsAt: number; endsAt: number; service: string; status: string; customerId: string }[] };
+  const payloads = async (s: Awaited<ReturnType<typeof setup>>) => (await s.sheets()).map((job) => JSON.parse(job.payload) as Payload);
+  /** Google answered for one sheet: made, or refused for good. */
+  const ends = async (jobId: Id<"googleJobs">, outcome: "done" | "failed") => {
+    await t.run((ctx) => ctx.db.patch(jobId, { status: "running" }));
+    await t.mutation(internal.googleWork.finish, { jobId, outcome, ...(outcome === "done" ? { result: JSON.stringify({ webViewLink: `https://docs.google.test/${jobId}` }) } : { error: "The reports folder is no longer authorized." }) });
+  };
+  const notices = () => t.run(async (ctx) => (await ctx.db.query("memberNotices").collect()).map((n) => n.headline));
+  const emails = async () => {
+    await drainScheduled(t);
+    return mockEmailOutbox.filter((row) => row.result === "accepted");
+  };
+  /** The same few visits, made long enough that one sheet can't carry them. */
+  const wordy = async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "mock");
+    const s = await setup(0);
+    for (let i = 0; i < 3; i += 1) await s.visit(NOW + (i + 1) * DAY, `Visit ${i} ${"x".repeat(450_000)}`);
+    return s;
+  };
+
+  it("goes into several with every visit in exactly one of them, in order, from one moment", async () => {
+    t = startWithLimits();
+    const s = await setup(MAX_EXPORT_VISITS);
+    expect(await s.ask()).toMatchObject({ visits: MAX_EXPORT_VISITS, sheets: 3, repeated: false });
+    const parts = await payloads(s);
+    expect(parts.map((part) => [part.title.slice(-8), part.visits.length])).toEqual([1, 2, 3].map((n) => [`(${n} of 3)`, MAX_SHEET_VISITS]));
+    expect(parts.flatMap((part) => part.visits.map((visit) => visit.service))).toEqual(Array.from({ length: MAX_EXPORT_VISITS }, (_, i) => `Visit ${i}`));
+    expect(await s.ask()).toMatchObject({ repeated: true });
+    expect(await s.sheets()).toHaveLength(3);
+    const rows = await t.query(internal.googleDrive.scheduleSheet, { companyId: s.companyId, visits: parts[2].visits });
+    expect(rows).toHaveLength(MAX_SHEET_VISITS + 1);
+    expect([rows[0][5], rows[1][3], rows[1][5]]).toEqual(["Customer", `Visit ${2 * MAX_SHEET_VISITS}`, "Dana Cole"]);
+  });
+
+  it("names no client of another company", async () => {
+    const s = await setup(0);
+    const other = await company(t, "someone", "Beta");
+    const visits = [{ startsAt: NOW, endsAt: NOW + HOUR, service: "Standard clean", status: "scheduled", customerId: s.customerId }];
+    expect((await t.query(internal.googleDrive.scheduleSheet, { companyId: other.companyId, visits }))[1][5]).toBe("");
+  });
+
+  it("emails whoever asked once, with every sheet, when the last one is made", async () => {
+    const s = await wordy();
+    expect(await s.ask()).toMatchObject({ sheets: 3 });
+    const jobs = await s.sheets();
+    await ends(jobs[2]._id, "done");
+    await ends(jobs[0]._id, "done");
+    expect(await emails()).toEqual([]);
+    await ends(jobs[1]._id, "done");
+    const [email, ...more] = await emails();
+    expect(more).toEqual([]);
+    const member = await t.run((ctx) => ctx.db.get(s.memberId));
+    expect(email.to).toBe(member!.email);
+    const links = jobs.map((job) => `https://docs.google.test/${job._id}`);
+    expect(links.map((link) => email.text.includes(link) && email.html.includes(link))).toEqual([true, true, true]);
+    expect(await notices()).toEqual(["Your schedule export is ready"]);
+  });
+
+  it("says so when one can't be made, and a second ask finishes the set", async () => {
+    const s = await wordy();
+    await s.ask();
+    const jobs = await s.sheets();
+    await ends(jobs[0]._id, "done");
+    await ends(jobs[1]._id, "failed");
+    await ends(jobs[2]._id, "done");
+    expect(await emails()).toEqual([]);
+    expect(await notices()).toEqual(["Part of your schedule export wasn't made"]);
+    expect(await s.ask()).toMatchObject({ jobId: jobs[1]._id, repeated: false });
+    expect((await s.sheets()).map((job) => job.status)).toEqual(["done", "queued", "done"]);
+    await ends(jobs[1]._id, "done");
+    expect(await emails()).toHaveLength(1);
+  });
+
+  it("emails nobody who has left the company since", async () => {
+    const s = await wordy();
+    await s.ask();
+    await t.run((ctx) => ctx.db.patch(s.memberId, { status: "removed" }));
+    for (const job of await s.sheets()) await ends(job._id, "done");
+    expect(await emails()).toEqual([]);
+  });
 });
