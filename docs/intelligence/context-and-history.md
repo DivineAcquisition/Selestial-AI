@@ -117,10 +117,32 @@ hours, and in practice most of a day. 100,000 messages are about 1,000 to 2,000 
 ## At volume
 
 `tests/context/scale.mjs` runs on Convex's own backend program in a container on one machine. Half the clients are imported before
-HighLevel is read and half after, four workers write at once, and then the same messages, files and notes are sent again. Every row is
+HighLevel is read and half after, four workers write at once, and then many of the same messages, files and notes are sent again. Every row is
 then checked against the person it was made for. Everyone is made up, HighLevel is never called and no AI is asked.
 
-SCALETABLE
+| | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Contacts / messages | 100 / 400 | 1,000 / 4,000 | 10,000 / 30,000 | 50,000 / 100,000 |
+| Matched to their client | 98 | 980 | 9,800 | 49,000 |
+| Left for a person, all of them on shared numbers | 2 of 2 | 20 of 20 | 200 of 200 | 1,000 of 1,000 |
+| Filed under the wrong person | 0 | 0 | 0 | 0 |
+| Doubled after sending it again | 0 | 0 | 0 | 0 |
+| Findings in the notes, found right | 199 of 199 | 1,980 of 1,980 | 19,800 of 19,800 | 60,000 of 60,000 |
+| Writing 50 messages (middle / slowest 5%) | 1.5 s / 3.8 s | 1.7 s / 2.2 s | 2.4 s / 4.3 s | 2.3 s / 3.0 s |
+| All the messages | 4 s | 30 s | 6 min | 17 min |
+| An agent reads one client's past | 0.07 s / 0.09 s | 0.07 s / 0.09 s | 0.06 s / 0.07 s | 0.07 s / 0.08 s |
+| The same, several agents at once | 0.13 s / 0.17 s | 0.11 s / 0.16 s | 0.10 s / 0.14 s | 0.13 s / 0.17 s |
+| Is it ready? (the status) | 0.06 s / 0.07 s | 0.06 s / 0.07 s | 0.08 s / 0.10 s | 0.11 s / 0.14 s |
+| Matching finished after the last import | 1 s | 8 s | 2 min | 17 min |
+| Writes that met another and were sent again | 0 | 0 | 0 | 0 |
+| Writes past the one-second limit, sent again | 0 | 0 | 5 | 24 |
+| AI calls | 0 | 0 | 0 | 0 |
+
+At 50,000 contacts, the notes and tags of 10,000 clients were read. What was sent again was up to 20,000 messages, 10,000 rows and
+2,000 clients' notes. "Matching finished" is how long
+after the last row the last contact was matched. Until then an agent already reads what was said at that client's own number, but not
+yet their HighLevel notes and tags. One batch of 100 rows took 36 seconds at the largest size, waiting for others. The sizes ran one after another, 1,107 seconds for the third and 3,898 for the fourth, with other checks using the
+same machine during the third. Neither HighLevel's own speed nor Convex's own service is in these figures.
 
 "Found right" is the share of the findings written into the made-up notes that came out, and none came out that wasn't there. The
 notes are eight fixed sentences, so this shows nothing is lost or misfiled at volume. How well real notes are read isn't known until real
@@ -141,7 +163,7 @@ What the runs found, now repaired:
 | History, notes, matching, findings, corrections, what agents and Chat are told | **Implemented and tested** against the real backend functions |
 | HighLevel's answers, texts, emails, cards, AI | **Simulated**: stand-ins that answer as the provider documents |
 | Volume and several workers at once | **Implemented and tested** on one machine, on Convex's own backend program |
-| The screens (HighLevel's page, What your notes say, the client's page) | **Implemented and tested** by component tests. The last two were also looked at in a browser, in both themes, from 320 to 1440 pixels |
+| The screens (HighLevel's page, What your notes say, the client's page) | **Implemented and tested** by component tests, and looked at in a browser with made-up answers, in both themes, from 320 to 1440 pixels (`tests/visual/app.mjs highlevel-reading highlevel-ready client-notes client-noted`) |
 | Notes, tags, opportunities and appointments from a real sub-account | **Unverified**: nobody has read a live one yet |
 | Notices for notes, tags, opportunities and appointments | **Blocked**: the Marketplace app has to be subscribed to them |
 | HighLevel's custom fields | **Blocked**: the app isn't allowed to read their definitions. Not read, and said so on the screen |

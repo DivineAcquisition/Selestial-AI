@@ -239,6 +239,16 @@ On this code, with `main` of January 2 (`e196494c`) merged in:
 | Type check and lint | No errors |
 | Backup and restore at full size | Came back whole, 497 tables, none different. A small one failed twice because the source was still being added to while it was counted; the drill allows for that now ([runbook](../operations/05-recovery-runbook.md)) |
 
+With [what agents know from before](../intelligence/context-and-history.md) added, later on January 2, 2027, on a branch that isn't merged:
+
+| What | Result |
+|---|---|
+| The whole suite (`npm test`) | 1,126 files and 11,509 tests passed, 30 skipped, none failed |
+| Presses and keyboard in a real browser (`tests/interaction/run.mjs`) | 179 of 179 |
+| Volume on a real backend (`tests/context/scale.mjs`) | Four sizes up to 50,000 clients and 100,000 messages, no faults |
+| Type check and lint | No errors |
+| Signed-in journeys, booking, and the backup drill | Not run again for this change |
+
 The skipped tests are run by hand: they ask a paid model, need real samples or a company's data that is kept outside Git, or only measure.
 
 ## What remains
