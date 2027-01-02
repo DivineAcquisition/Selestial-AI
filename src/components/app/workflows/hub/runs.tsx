@@ -8,7 +8,8 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { EmptyState, ListSearch, NoMatches, RecordSplit } from "@/components/app/agentic";
+import { EmptyState, ListSearch, NoMatches } from "@/components/app/agentic";
+import { RecordBeside } from "@/components/app/records/beside";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Outline } from "@/components/app/workflows/studio/outline";
@@ -123,7 +124,7 @@ export function RunHistory({ rows, overview, filters, setFilters, openId, onOpen
       ) : null}
     </div>
   );
-  return <RecordSplit openId={openId} label="Run" wide list={list} record={openId ? <RunDetail key={openId} runId={openId} timezone={timezone} /> : null} onClose={() => onOpen(null)} />;
+  return <RecordBeside back="Run history" openId={openId} label="Run" wide list={list} record={openId ? <RunDetail key={openId} runId={openId} timezone={timezone} /> : null} onClose={() => onOpen(null)} />;
 }
 
 type Args = { workflowId?: string; revision?: number; agent?: string; status?: Status; record?: string; from?: number; until?: number; before?: number };

@@ -134,14 +134,14 @@ describe("Cleaners", () => {
     const html = page(<CleanersScreen />, "q=maria");
     inOrder(html, 'aria-label="Show cleaners as"', 'type="search"', "Filters");
     expect(html).toContain('value="maria"');
-    expect(html).toContain("Invite cleaner<");
-    expect(html).toContain('aria-label="More"');
+    expect(html).toContain("Invite<");
+    expect(html).toContain('aria-label="More for cleaners"');
     expect(html.match(/ui-btn-primary/g)).toHaveLength(1);
     expect(html).not.toContain("Import cleaners<");
     expect(html).toContain('aria-label="Cleaners"');
     const office = page(<CleanersScreen />, "", "office");
-    expect(office).not.toContain('aria-label="More"');
-    expect(office).not.toContain("Invite cleaner<");
+    expect(office).not.toContain('aria-label="More for cleaners"');
+    expect(office).not.toContain("Invite<");
     // Team Pay is the Owner's: its link is not shown to anyone else.
     expect(office).not.toContain("Team Pay");
   });
@@ -187,7 +187,7 @@ describe("Agreements › All", () => {
   it("splits by whose turn it is, then search, then one button for the finer ways to narrow it", () => {
     answers = { "companyAgreements:list": empty, "companyAgreements:catalog": { capabilities: ["view", "draft"], types: [] } };
     const html = page(<Library preset="all" />);
-    inOrder(html, 'aria-label="Whose turn"', "Search agreements", 'aria-label="Narrow it"');
+    inOrder(html, 'aria-label="Whose turn"', "Search agreements", ">Filters");
     for (const label of ["All", "You", "Them", "Signed", "Put away"]) expect(html, label).toContain(label);
     expect(text(html)).toContain("No agreements yet");
   });

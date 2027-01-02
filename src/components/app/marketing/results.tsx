@@ -10,6 +10,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { BrandMark } from "@/components/app/integration-mark";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { useCompany } from "@/components/app/company";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
@@ -18,7 +19,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
-import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 import { calendarDate } from "@/lib/app/finance";
 import { FIGURE, Glass, WHITE } from "@/components/app/white-glass";
@@ -66,19 +66,16 @@ export function ResultsScreen() {
   return (
     <>
       <Headline
-        over={view === "sources" ? "Results, the last 90 days" : "Results"}
-        title={TITLES[view] ?? (!ready ? "Results" : view === "sources" ? sourcesTitle(ready) : adsTitle(ready))}
-        className="mb-6"
-        actions={
-          <div role="tablist" aria-label="Results views" className={cn(trayGroup, "max-w-full overflow-x-auto")}>
-            {VIEWS.map((option) => (
-              <button key={option.id} type="button" role="tab" aria-selected={shown === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-10 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium whitespace-nowrap sm:h-9", shown === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
-                {option.label}
-              </button>
-            ))}
-          </div>
-        }
+        page="/app/agents/marketing/results"
+        title={TITLES[view] ?? (!ready ? "Results" : view === "sources" ? `${sourcesTitle(ready)} The last 90 days.` : adsTitle(ready))}
       />
+      <div role="tablist" aria-label="Results views" className={`${VIEW_TRAY} mb-5`}>
+        {VIEWS.map((option) => (
+          <button key={option.id} type="button" role="tab" aria-selected={shown === option.id} onClick={() => setView(option.id)} className={viewPill(shown === option.id)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
       <div className="grid min-w-0 gap-5">
         {view === "connections" ? (
           <ConnectionsView />

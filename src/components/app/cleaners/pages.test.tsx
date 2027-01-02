@@ -39,13 +39,16 @@ function page(node: React.ReactNode, query = "", role: Role = "owner") {
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const title = (html: string) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").trim();
+/** What the page finds today, said under its fixed name. */
+const says = (html: string) => text(/<p data-page-says[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim();
 const profile = profileAnswers(NOW)["cleanerProfile:profile"] as Parameters<typeof waysIn>[0];
 
 describe("the directory", () => {
   it("answers how many can work, then puts everyone on a shelf with the one thing missing", () => {
     answers = fixture;
     const html = page(<CleanersScreen />);
-    expect(title(html)).toBe("6 can work.");
+    expect(title(html)).toBe("Cleaners");
+    expect(says(html)).toBe("6 can work.");
     const words = text(html);
     expect(words).toContain("Ready 6");
     expect(words).toContain("Almost 2");
@@ -59,7 +62,8 @@ describe("the directory", () => {
     answers = fixture;
     const html = page(<CleanersScreen />, "view=week");
     // Dee has the hours but isn't ready: shown, never counted.
-    expect(title(html)).toBe("2 are free today.");
+    expect(title(html)).toBe("Cleaners");
+    expect(says(html)).toBe("2 are free today.");
     expect(html).toContain("Not ready yet");
     expect(html.match(/data-day-state=/g)).toHaveLength(49);
     expect(html).toContain('data-day-state="clash"');
@@ -112,7 +116,8 @@ describe("onboarding", () => {
   it("counts who waits on the office, and gives each person their steps and one button", () => {
     answers = fixture;
     const html = page(<OnboardingHome />);
-    expect(title(html)).toBe("2 are waiting on you.");
+    expect(title(html)).toBe("Onboarding");
+    expect(says(html)).toBe("2 are waiting on you.");
     expect(html.match(/aria-label="Their steps"/g)).toHaveLength(5);
     for (const button of ["Review Dee Morgan", "Make Theo James active", "Remind Chris Lee", "Remind Priya Nair"]) expect(html).toContain(`aria-label="${button}"`);
     expect(text(html)).toContain("Background check: waiting for you to check");

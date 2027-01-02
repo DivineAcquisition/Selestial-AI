@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useContext, type ReactNode } from "react";
 
 import { ChatContextValue } from "@/components/app/chat/chat-context";
+import { useInSight } from "@/components/app/records/in-sight";
 import { BIG, FOCUS, PRESS, TRACE, WHITE, Who } from "@/components/app/agreements/look";
 import { AgentAvatar } from "@/components/app/agent";
 import { FIGURE, VIEW_TRAY, viewPill } from "@/components/app/glass";
@@ -88,8 +89,9 @@ export const listRow = cn("border-t first:border-0", HAIR);
 export type PillItem<T extends string> = { id: T; label: string; count?: string | number; hint?: string };
 /** A few ways to look at the same list. On a phone they slide sideways. */
 export function Pills<T extends string>({ label, items, at, onPick, className }: { label: string; items: readonly PillItem<T>[]; at: T | null; onPick: (id: T) => void; className?: string }) {
+  const strip = useInSight<HTMLDivElement>(at);
   return (
-    <div role="tablist" aria-label={label} className={cn(VIEW_TRAY, className)}>
+    <div ref={strip} role="tablist" aria-label={label} className={cn(VIEW_TRAY, className)}>
       {items.map((item) => (
         <OpenButton
           key={item.id}

@@ -29,14 +29,13 @@ import { BuildPrompt } from "./prompt";
 import { RunHistory } from "./runs";
 import { Templates } from "./templates";
 
-const CRUMBS = [{ label: "Company", href: "/app" }, { label: "Workflows" }];
 
 export function WorkflowsHub() {
   const company = useCompany();
   if (!mayDo(company, "view"))
     return (
       <div className="grid gap-4">
-        <PageHeader title="Workflows" crumbs={CRUMBS} />
+        <PageHeader title="Workflows" />
         <p className="rounded-2xl white-box px-5 py-8 text-center text-sm text-muted-foreground">You don’t have access to Workflows. Your Owner decides who does, in Settings, Team.</p>
       </div>
     );
@@ -95,7 +94,6 @@ function Hub() {
     <div className="grid gap-5" data-testid="workflows-hub">
       <PageHeader
         title="Workflows"
-        crumbs={CRUMBS}
         actions={
           canDraft ? (
             <ActionMenu
@@ -198,7 +196,7 @@ function Hub() {
 function Loading() {
   return (
     <div className="grid gap-5" aria-busy="true" aria-label="Loading workflows">
-      <PageHeader title="Workflows" crumbs={CRUMBS} />
+      <PageHeader title="Workflows" />
       <Skeleton className="h-36 rounded-2xl" />
       <Skeleton className="h-72 rounded-2xl" />
     </div>

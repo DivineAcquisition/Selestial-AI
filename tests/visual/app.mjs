@@ -516,7 +516,7 @@ const ACTS = {
     if (await expand.isVisible()) await expand.click();
     await page.waitForTimeout(200);
   },
-  "agreement-narrow": async (page) => pressed(page, "Narrow it"),
+  "agreement-narrow": async (page) => pressed(page, "Filters"),
   "agreement-kind": async (page) => page.getByRole("button", { name: /^Priya Shah/ }).click(),
   "agreement-kinds": async (page) => {
     await page.getByRole("button", { name: /^Priya Shah/ }).click();

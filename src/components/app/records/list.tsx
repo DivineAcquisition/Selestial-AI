@@ -8,67 +8,49 @@
  * Everything is sized by the room the list has (`@container/records`), never by the screen: an open record beside it takes some.
  */
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Who } from "@/components/app/agreements/look";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
-import { BIG, FOCUS, PRESS, WHITE, VIEW_TRAY, viewPill } from "@/components/app/glass";
+import { FOCUS, PRESS, VIEW_TRAY, viewPill, WHITE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
 import { CheckCircle2, ChevronRight, CircleDashed, FunnelIcon, Hand, MoreHorizontal, Search, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { breadcrumbsFor } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
+
+import { useInSight } from "./in-sight";
+import { PageTitle, placeOf } from "./title";
 
 const HAIR = "border-[rgb(33_26_53/.08)] dark:border-white/10";
 
 /**
- * Where the reader is and the page's name, both as the navigation has them, with what can be made here at the end of the row.
- * `more` is everything else the page offers, behind one menu in the same place on every page.
+ * The top of a list: where it is, its name, what it finds today, one main press that makes something, and the rest behind
+ * three dots.
  */
-export function RecordHeading({ path, more, action }: { path: string; more?: MenuAction[]; action?: ReactNode }) {
-  const trail = breadcrumbsFor(path);
-  const title = trail.at(-1)?.label ?? "";
+export function RecordHeading({ path, name, says, more, action }: { path: string; name?: string; says?: ReactNode; more?: MenuAction[]; action?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="min-w-0 flex-1 basis-44">
-        <nav aria-label="Breadcrumb">
-          <ol className="flex flex-wrap items-center gap-x-1.5 text-sm font-medium text-muted-foreground">
-            {trail.slice(0, -1).map((crumb, index) => (
-              <li key={crumb.label} className="flex items-center gap-1.5">
-                {index > 0 ? <ChevronRight aria-hidden className="size-3" /> : null}
-                {crumb.href ? (
-                  <Link href={crumb.href} className={cn("rounded hover:text-strong hover:underline", FOCUS)}>
-                    {crumb.label}
-                  </Link>
-                ) : (
-                  crumb.label
-                )}
-              </li>
-            ))}
-          </ol>
-        </nav>
-        <h1 className={BIG}>{title}</h1>
+        <PageTitle path={path} name={name} says={says} />
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2">
-        {more?.length ? (
-          <ActionMenu label={`More for ${title.toLowerCase()}`} actions={more} className={cn("grid size-10 shrink-0 place-items-center rounded-full px-0 text-brand-300 hover:text-brand-300 pointer-coarse:size-11", PRESS)} trigger={<MoreHorizontal aria-hidden className="size-4.5" />} />
-        ) : null}
+        {more?.length ? <MoreActions label={`More for ${placeOf(path, name).name.toLowerCase()}`} actions={more} /> : null}
         {action}
       </div>
     </header>
   );
 }
 
+/** Everything else a page can do, behind three dots, always beside its main press. */
+export const MoreActions = ({ label, actions }: { label: string; actions: MenuAction[] }) => (
+  <ActionMenu label={label} actions={actions} className={cn("grid size-10 shrink-0 place-items-center rounded-full px-0 text-brand-300 hover:text-brand-300 pointer-coarse:size-11", PRESS)} trigger={<MoreHorizontal aria-hidden className="size-4.5" />} />
+);
+
 export type RecordView = { id: string; label: string; /** Left out while it isn't known, and never guessed. */ count?: number | string; hint?: string };
 
 /** The ways to look at the same list, each with how many it holds: what needs a person, all of it, then its parts. On a narrow page they slide, and the one in use is in sight. */
 export function RecordViews({ label, views, at, onPick, children }: { label: string; views: readonly RecordView[]; at: string | null; onPick: (id: string) => void; /** What belongs at the end of the row, such as keeping a list. */ children?: ReactNode }) {
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const [row, on] = [strip.current, strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')];
-    if (!row || !on || row.scrollWidth <= row.clientWidth) return;
-    if (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = on.offsetLeft - 12;
-  }, [at]);
+  const strip = useInSight<HTMLDivElement>(at);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div ref={strip} role="group" aria-label={label} data-testid="record-views" className={cn("relative min-w-0", VIEW_TRAY)}>
@@ -132,21 +114,28 @@ export function RecordSearch({ label, placeholder, value, onChange, wait = 0, fo
   );
 }
 
+/** Every list's way to narrow it, in words and always to the right of its search, with how many filters are on. */
+export function FiltersButton({ count, onPress, expanded, controls }: { count: number; onPress: () => void; /** Where they open on the page itself. Otherwise they open at the side. */ expanded?: boolean; controls?: string }) {
+  return (
+    <Button variant="outline" onClick={onPress} {...(expanded === undefined ? { "aria-haspopup": "dialog" as const } : { "aria-expanded": expanded, "aria-controls": controls })} className="h-10 shrink-0 gap-2 pointer-coarse:h-11">
+      <FunnelIcon aria-hidden className="size-4" />
+      Filters
+      {count ? (
+        <span className="grid h-5 min-w-5 place-items-center rounded-md bg-brand-500 px-1 text-xs leading-none font-semibold text-white tabular-nums">
+          {count}
+          <span className="sr-only"> on</span>
+        </span>
+      ) : null}
+    </Button>
+  );
+}
+
 /** Search, then filters with how many are on, then what else decides what is shown: a day, the order, a list or a board. */
 export function RecordTools({ search, filters, onFilters, children }: { search: ReactNode; /** How many filters are on that the views don't already say. */ filters: number; onFilters: () => void; children?: ReactNode }) {
   return (
     <div data-testid="list-toolbar" className="flex flex-wrap items-center gap-2 px-3 py-3 @2xl/records:px-4">
       {search}
-      <Button variant="outline" onClick={onFilters} aria-haspopup="dialog" className="h-10 gap-2 pointer-coarse:h-11">
-        <FunnelIcon aria-hidden className="size-4" />
-        Filters
-        {filters ? (
-          <span className="grid h-5 min-w-5 place-items-center rounded-md bg-brand-500 px-1 text-xs leading-none font-semibold text-white tabular-nums">
-            {filters}
-            <span className="sr-only"> on</span>
-          </span>
-        ) : null}
-      </Button>
+      <FiltersButton count={filters} onPress={onFilters} />
       {children ? <div className="flex max-w-full flex-wrap items-center gap-2 @2xl/records:ml-auto">{children}</div> : null}
     </div>
   );

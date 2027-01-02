@@ -6,13 +6,13 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Answer, FOCUS } from "@/components/app/agreements/look";
+import { CLIENTS_PATH } from "@/lib/app/clients";
 import { Box, H2, listBox, listRow, Small } from "@/components/app/clients/look";
 import { canManage, useCompany } from "@/components/app/company";
 import { ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usd } from "@/lib/app/agreement-words";
-import { BUILDINGS_PATH } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -24,25 +24,24 @@ export function ContractsScreen() {
   const { companyId, role } = useCompany();
   const data = useQuery(api.commercialBilling.contracts, { companyId });
   const [deciding, setDeciding] = useState<string | null>(null);
-  const back = { href: BUILDINGS_PATH, label: "Back to buildings" };
   if (data === undefined)
     return (
       <div className="grid gap-4">
-        <Answer back={back} title="Contracts" />
+        <Answer page={CLIENTS_PATH} name="Contracts" />
         <Skeleton className="h-64 rounded-3xl" />
       </div>
     );
   if (!data.allowed)
     return (
       <div className="grid gap-4">
-        <Answer back={back} title="Not on your plan yet." />
+        <Answer page={CLIENTS_PATH} name="Contracts" title="Not on your plan yet." />
         <Row picture={<Agent agent="retention" className="size-11" />} title="Contracts and renewals" detail={`${data.why} Contracts you already have keep running.`} />
       </div>
     );
   if (!data.rows.length)
     return (
       <div className="grid gap-4">
-        <Answer back={back} title="No contracts yet." />
+        <Answer page={CLIENTS_PATH} name="Contracts" title="No contracts yet." />
         <Box trace className="flex flex-wrap items-center gap-x-5 gap-y-4">
           <Agent agent="sales" className="size-12" />
           <div className="min-w-0 flex-1 basis-56">
@@ -62,7 +61,7 @@ export function ContractsScreen() {
   const open = data.rows.find((row) => row.id === deciding);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Answer back={back} title={title} />
+      <Answer page={CLIENTS_PATH} name="Contracts" title={title} />
       {first ? (
         <Row
           trace

@@ -92,7 +92,7 @@ export function CreativeSets() {
           <ArrowLeft className="size-4" aria-hidden /> Back to {launch.name}
         </Link>
       ) : null}
-      <Headline over={set?.name ?? "Ad creative sets"} title={step === "choose" ? "What kind of ads do you want to make?" : step === "ads" ? (set!.ready === set!.items.length ? "All approved." : `${set!.items.length === 1 ? "One ad" : `${set!.items.length} ads`} to look at.`) : "Put them to work."} className="mb-0" />
+      <Headline heading="h2" over={set?.name ?? "Ad creative sets"} title={step === "choose" ? "What kind of ads do you want to make?" : step === "ads" ? (set!.ready === set!.items.length ? "All approved." : `${set!.items.length === 1 ? "One ad" : `${set!.items.length} ads`} to look at.`) : "Put them to work."} className="mb-0" />
       {set ? (
         <nav aria-label="Steps">
           <ol className="flex gap-1.5">

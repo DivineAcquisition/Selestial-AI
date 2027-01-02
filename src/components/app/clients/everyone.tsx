@@ -8,11 +8,12 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 
-import { Answer, FOCUS, RoundPress, Who } from "@/components/app/agreements/look";
+import { Answer, FOCUS, Who } from "@/components/app/agreements/look";
+import { FiltersButton } from "@/components/app/records/list";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { ChevronRight, FunnelIcon } from "@/components/icons";
+import { ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select, tableSelection } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { BookVisit, NewClient, Nobody, useClientsMenu } from "./directory";
-import { countOf, NarrowIt, Narrowed, rowSays, rowService, SearchBox, useClientList, useReturnScroll, type Overview, type Row } from "./list";
+import { countOf, NarrowIt, Narrowed, rowSays, rowService, SearchBox, useClientList, useReturnScroll, type Overview, type Row, narrowings } from "./list";
 import { Box, listBox, listRow, MoreMenu, Pills } from "./look";
 import { rememberScroll, useDirectoryState, viewOf } from "./state";
 
@@ -65,21 +66,22 @@ export function EveryoneScreen() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Answer
-        back={{ href: CLIENTS_PATH, label: "Back to clients" }}
-        title={count === undefined ? "Everyone" : view === "all" ? `${count} client${count === "1" ? "" : "s"}.` : `${count} ${NAMES[view]}.`}
+        page={CLIENTS_PATH}
+        name="Everyone"
+        title={count === undefined ? undefined : view === "all" ? `${count} client${count === "1" ? "" : "s"}.` : `${count} ${NAMES[view]}.`}
         actions={
           <>
             <MoreMenu label="More for clients" actions={menu} />
-            <NewClient />
+            <NewClient main />
           </>
         }
       />
       <div data-testid="list-toolbar" className="grid gap-3">
-        <div className="flex items-center gap-2">
-          <SearchBox value={state.q ?? ""} onChange={search} className="flex-1" />
-          <RoundPress icon={FunnelIcon} label="Narrow it" onPress={() => setNarrowing(true)} />
-        </div>
         <Pills label="Client views" at={at} onPick={(id) => update({ view: id === "all" ? undefined : id, attention: undefined, ...(id === "prospects" || id === "archived" ? { rel: undefined } : {}) })} items={SHOWN.map((row) => ({ ...row, count: countOf(overview, row.id), hint: VIEWS.find((v) => v.id === row.id)?.detail }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchBox value={state.q ?? ""} onChange={search} className="min-w-48 flex-1 sm:max-w-96" />
+          <FiltersButton count={narrowings(state, overview).filter((chip) => chip.key !== "q").length} onPress={() => setNarrowing(true)} />
+        </div>
       </div>
       <Narrowed state={state} overview={overview} onClear={update} />
       {manage && chosen.length ? <Together rows={chosen} owners={overview?.owners ?? []} onDone={() => setSelected(new Set())} /> : null}
@@ -114,7 +116,7 @@ export function EveryoneScreen() {
           </Button>
         ) : null}
       </div>
-      <NarrowIt open={narrowing} onClose={() => setNarrowing(false)} state={state} overview={overview} onApply={update} />
+      <NarrowIt title="Filters" open={narrowing} onClose={() => setNarrowing(false)} state={state} overview={overview} onApply={update} />
       <BookVisit booking={booking} onClose={() => setBooking(null)} />
     </div>
   );

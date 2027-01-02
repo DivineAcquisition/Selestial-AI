@@ -66,7 +66,7 @@ function Home({ initial }: { initial?: View }) {
   const view: View | null = asked === "progress" || asked === "setup" ? asked : params.get("step") || initial === "setup" ? "setup" : queue ? (queue.active > 0 || queue.rows.some(waitsOnYou) ? "progress" : "setup") : null;
   return (
     <>
-      <Headline over="Onboarding" title={view === "setup" ? "What new hires are asked." : trackTitle(queue)} />
+      <Headline page="/app/cleaners" name="Onboarding" title={view === "setup" ? "What new hires are asked." : trackTitle(queue)} />
       <CleanersNav />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <ViewTabs<View>

@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { BIG } from "@/components/app/glass";
 import { useDockLift } from "@/components/app/layout";
 import { FormError } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, Check, Lock, Sparkles } from "@/components/icons";
@@ -133,7 +134,7 @@ export function TextingFrame({ help }: { help?: React.ReactNode }) {
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
-          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Set up business texting</h1>
+          <h1 className={BIG}>Set up business texting</h1>
           <p className="mt-1 text-sm text-muted-foreground">Get a dedicated number for your cleaning company. Selestial helps prepare your registration and lets you know when your agents can start texting.</p>
           <p className="mt-1.5 text-xs text-muted-foreground">
             US carriers ask every business that texts customers to register first. This is called A2P 10DLC (application-to-person texting on a regular 10-digit number). It shows carriers who you are and how people agree to your texts, so your messages are delivered instead of filtered.

@@ -121,7 +121,7 @@ export function RetentionReengagementScreen() {
   const eligible = (data?.candidates ?? []).filter((candidate) => candidate.eligible).length;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <SmallHeadline over="Retention, re-engagement" title={!data ? "Reading the records." : eligible ? `${plural(eligible, "former client")} you could ask back.` : "Nobody to ask back right now."} />
+      <SmallHeadline page="/app/agents/retention/re-engagement" title={!data ? "Reading the records." : eligible ? `${plural(eligible, "former client")} you could ask back.` : "Nobody to ask back right now."} />
       {offers?.length ? (
         <Part title="Offers under way" count={offers.length}>
           <Rows>

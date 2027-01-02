@@ -43,6 +43,8 @@ function draw(node: React.ReactNode, { role = "owner" as Role, query = "", param
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/ /g, " ").replace(/\s+/g, " ");
 const headline = (html: string) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").trim();
+/** What the page finds today, said under its fixed name. */
+const says = (html: string) => text(/<p data-page-says[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim();
 const place = () => Object.keys(clientAnswers("owner", new URLSearchParams())).length && (clientAnswers("owner", new URLSearchParams())["clients:profile"] as (args: object) => { properties: { id: string }[] });
 const one = (tab: TabId, who = "hannah", options: Parameters<typeof draw>[1] = {}) => {
   const id = clientIds[who];
@@ -76,7 +78,8 @@ describe("the front of Clients", () => {
 
   it("keeps people who aren't clients yet out of the count of clients", () => {
     const html = draw(<EveryoneScreen />);
-    expect(headline(html)).toBe("11 clients.");
+    expect(headline(html)).toBe("Everyone");
+    expect(says(html)).toBe("11 clients.");
     expect(text(html)).toContain("11 clients");
     expect(text(html)).not.toContain("Priya Shah");
     expect(text(draw(<EveryoneScreen />, { query: "view=prospects" }))).toContain("Priya Shah");

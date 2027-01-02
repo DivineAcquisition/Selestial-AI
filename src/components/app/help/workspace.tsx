@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { PageHeader } from "@/components/app/shell";
 import { ArrowLeft, Info } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -68,7 +69,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-4">
       <PageHeader title="Help & Support" lead="Answers, setup guides, and a direct line to Selestial's team. Everything you send us and every reply stays here." />
-      <div role="tablist" aria-label="Help & Support" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
+      <div role="tablist" aria-label="Help & Support" className={VIEW_TRAY}>
         {tabs.map((entry) => {
           const selected = tab === entry.id;
           const count = entry.id === "requests" ? (overview?.attention ?? 0) : 0;
@@ -90,10 +91,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
                 choose(next);
                 document.getElementById(`${ids}-tab-${next}`)?.focus();
               }}
-              className={cn(
-                "relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-500",
-                selected ? "border-brand-500 text-strong" : "border-transparent text-muted-foreground hover:text-strong",
-              )}
+              className={cn(viewPill(selected), "gap-1.5")}
             >
               {entry.label}
               {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white">{count}</span> : null}

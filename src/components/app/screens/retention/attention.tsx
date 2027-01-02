@@ -26,7 +26,7 @@ export function RetentionAttentionScreen() {
   const row = { now, timezone, onOpen: open };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <SmallHeadline over="Retention, needs attention" title={!cases ? "Reading the cases." : cases.length ? `${plural(cases.length, "case")} ${cases.length === 1 ? "waits" : "wait"} on a person.` : "No case is waiting on a person."} />
+      <SmallHeadline page="/app/agents/retention/needs-attention" title={!cases ? "Reading the cases." : cases.length ? `${plural(cases.length, "case")} ${cases.length === 1 ? "waits" : "wait"} on a person.` : "No case is waiting on a person."} />
       {!cases ? (
         <Skeleton className="h-40 rounded-xl" />
       ) : cases.length ? (

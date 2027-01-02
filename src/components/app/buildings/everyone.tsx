@@ -30,7 +30,7 @@ export function AllBuildings({ board, view, now }: { board: Board; view: "list" 
   const unnamed = board.rows.find((row) => !row.supervisor);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Answer back={{ href: BUILDINGS_PATH, label: "Back to buildings" }} title={view === "week" ? "The week ahead." : `${plural(board.rows.length + board.more, "building")}.`} actions={<Pills label="Show buildings as" at={view} onPick={(next) => router.replace(`${BUILDINGS_PATH}?view=${next}`, { scroll: false })} items={[{ id: "list", label: "List" }, { id: "week", label: "Week" }]} />} />
+      <Answer page={BUILDINGS_PATH} name={view === "week" ? "The week ahead" : "Every building"} title={view === "week" ? undefined : `${plural(board.rows.length + board.more, "building")}.`} actions={<Pills label="Show buildings as" at={view} onPick={(next) => router.replace(`${BUILDINGS_PATH}?view=${next}`, { scroll: false })} items={[{ id: "list", label: "List" }, { id: "week", label: "Week" }]} />} />
       <label className="relative block">
         <span className="sr-only">Find a building</span>
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4.5 z-10 size-5 -translate-y-1/2 text-brand-300" />

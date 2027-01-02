@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
@@ -101,11 +102,10 @@ export function QuotesProposalsScreen() {
   return (
     <div className="min-w-0">
       <Headline
-        over="Quotes & Proposals"
+        page="/app/agents/sales/quotes-proposals"
         title={title}
         actions={
           <>
-            <SegmentedControl label="Show" hideLabel value={view} options={VIEWS} onChange={setView} />
             <Button asChild variant="primary">
               <Link href="/app/agents/sales/new?mode=proposal&segment=commercial&from=quotes">
                 <BuildingsIcon aria-hidden className="size-4" /> New proposal
@@ -114,6 +114,7 @@ export function QuotesProposalsScreen() {
           </>
         }
       />
+      <ViewTabs label="Show" value={view} views={VIEWS} onChange={setView} className="mb-5" />
       {view === "quotes" ? (
         quotes === undefined ? (
           <div className="grid gap-3.5 @2xl/main:grid-cols-2 @5xl/main:grid-cols-3" aria-busy="true"><Skeleton className="h-64 rounded-[1.5rem]" /><Skeleton className="h-64 rounded-[1.5rem]" /><Skeleton className="h-64 rounded-[1.5rem]" /></div>

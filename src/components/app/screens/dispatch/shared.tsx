@@ -4,7 +4,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-import { BIG, RoundPress } from "@/components/app/agreements/look";
+import { RoundPress } from "@/components/app/agreements/look";
+import { PageTitle } from "@/components/app/records/title";
 import { Pills } from "@/components/app/clients/look";
 import { TextInput } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
@@ -181,16 +182,19 @@ export function RangePicker({ range, week = true, steps = false }: { range: Rang
   );
 }
 
-/** A Dispatch page's answer: where the reader is, the headline, the days shown and the page's presses. */
+/** The top of a Dispatch page: its name, what the days shown come to, the days and the page's presses. */
 export function DispatchHead({ page, title, range, steps, children }: { page: string; title: string; range: Range; /** Presses for the day before and the day after. */ steps?: boolean; children: ReactNode }) {
   return (
     <header className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3.5">
       <div className="min-w-0 flex-1 basis-44">
-        <p className="text-sm font-medium text-muted-foreground">
-          {page}, <span className="@2xl/main:hidden">{range.mode === "day" ? range.label : range.when}</span>
-          <span className="hidden @2xl/main:inline">{range.mode === "week" ? "the next 7 days" : range.long}</span>
-        </p>
-        <h1 className={BIG}>{title}</h1>
+        <PageTitle
+          path={page}
+          says={
+            <>
+              {title} <span className="hidden @2xl/main:inline">{range.mode === "week" ? "The next 7 days" : range.long}</span>
+            </>
+          }
+        />
       </div>
       <div className="order-last w-full @4xl/main:order-none @4xl/main:w-auto">
         <RangePicker range={range} steps={steps} />

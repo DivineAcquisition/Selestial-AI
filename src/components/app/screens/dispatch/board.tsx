@@ -3,8 +3,10 @@
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { useState } from "react";
 
-import { Side, TRACE, Who, WHITE, FOCUS, RoundPress } from "@/components/app/agreements/look";
-import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
+import { Side, TRACE, Who, WHITE, FOCUS } from "@/components/app/agreements/look";
+import { RecordBeside } from "@/components/app/records/beside";
+import { FiltersButton } from "@/components/app/records/list";
+import { useOpenRecord } from "@/components/app/agentic/record-split";
 import { Box, FIGURE, linkText, Small } from "@/components/app/clients/look";
 import { useCompany } from "@/components/app/company";
 import { JobRecord } from "@/components/app/detail-panel";
@@ -12,7 +14,7 @@ import { Modal } from "@/components/app/modal";
 import { StatusBadge, usePayments, type VisitPayment } from "@/components/app/payment-badge";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { useNow } from "@/components/app/use-now";
-import { FunnelIcon, Plus } from "@/components/icons";
+import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initialsOf } from "@/lib/app/agreement-words";
@@ -147,11 +149,11 @@ export function DispatchBoardScreen() {
 
   return (
     <>
-      <DispatchHead page="Dispatch Board" title={loading ? "Looking at your visits." : boardTitle(jobs, yours, range.when)} range={range}>
-        <RoundPress icon={FunnelIcon} label="Narrow it" onPress={() => setNarrowing(true)} />
-        <Button variant="outline" size="lg" onClick={() => setAdding(true)}>
+      <DispatchHead page="/app/agents/dispatch/dispatch-board" title={loading ? "Looking at your visits." : boardTitle(jobs, yours, range.when)} range={range}>
+        <FiltersButton count={[only.service, only.cleaner, only.soon].filter((value) => value !== "all").length} onPress={() => setNarrowing(true)} />
+        <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
           <Plus aria-hidden />
-          Add a visit
+          New visit
         </Button>
       </DispatchHead>
 
@@ -178,10 +180,9 @@ export function DispatchBoardScreen() {
         </div>
       ) : null}
 
-      <RecordSplit
+      <RecordBeside back="Dispatch Board"
         openId={openId}
         label="Visit"
-        phoneBack="Dispatch Board"
         onClose={close}
         record={openId ? <JobRecord jobId={openId} /> : null}
         list={
@@ -234,7 +235,7 @@ export function DispatchBoardScreen() {
         }
       />
 
-      <Side open={narrowing} onClose={() => setNarrowing(false)} title="Narrow it">
+      <Side open={narrowing} onClose={() => setNarrowing(false)} title="Filters">
         <div className="grid justify-items-start gap-4">
           <Filter label="Work" value={only.service} onChange={(service) => setOnly({ ...only, service })} options={[{ id: "all", label: "Any" }, ...services.map((service) => ({ id: service, label: service }))]} />
           <Filter label="Cleaner" value={only.cleaner} onChange={(cleaner) => setOnly({ ...only, cleaner })} options={[{ id: "all", label: "Anyone" }, ...cleaners.map(([id, name]) => ({ id, label: name }))]} />

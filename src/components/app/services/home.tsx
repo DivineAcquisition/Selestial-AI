@@ -82,7 +82,7 @@ function Front({ catalog, start, prep }: { catalog: Catalog; start: Start | null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Answer
-        over="Services"
+        page="/app/services"
         title={frontSays(catalog, writing)}
         actions={
           <>

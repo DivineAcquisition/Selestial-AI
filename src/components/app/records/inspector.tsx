@@ -22,10 +22,10 @@ import { Discard, type Unsaved } from "./unsaved";
  * Null until it is known, so nothing is drawn in the wrong place first.
  */
 export function useRoom(): { room: boolean | null; marker: ReactNode } {
-  const marker = useRef<HTMLSpanElement>(null);
+  // Kept as state and not a ref: a page that is still loading draws its marker later, and is measured when it does.
+  const [node, setNode] = useState<HTMLSpanElement | null>(null);
   const [room, setRoom] = useState<boolean | null>(null);
   useEffect(() => {
-    const node = marker.current;
     const page = node?.closest("main") ?? node?.parentElement;
     if (!node || !page) return;
     const read = () => setRoom(getComputedStyle(node).display !== "none");
@@ -33,24 +33,30 @@ export function useRoom(): { room: boolean | null; marker: ReactNode } {
     const watch = new ResizeObserver(read);
     watch.observe(page);
     return () => watch.disconnect();
-  }, []);
-  return { room, marker: <span ref={marker} aria-hidden className="pointer-events-none absolute hidden @4xl/main:block" /> };
+  }, [node]);
+  return { room, marker: <span ref={setNode} aria-hidden className="pointer-events-none absolute hidden @4xl/main:block" /> };
 }
+
+/** A row says which record it opens. Conversations had a name of their own for it first. */
+const ROWS = "[data-record], [data-conversation]";
+const idOf = (row: HTMLElement) => row.dataset.record ?? row.dataset.conversation;
 
 /** Where the keyboard goes when a record closes: its row, or the one that took its place, or what the list says instead. */
 function rowFor(list: HTMLElement | null, was: { id: string; index: number }): HTMLElement | null {
   if (!list) return null;
-  const rows = [...list.querySelectorAll<HTMLElement>("[data-record]")];
-  return rows.find((row) => row.dataset.record === was.id) ?? rows[Math.min(was.index, rows.length - 1)] ?? list.querySelector<HTMLElement>("[data-record-search]");
+  const rows = [...list.querySelectorAll<HTMLElement>(ROWS)];
+  return rows.find((row) => idOf(row) === was.id) ?? rows[Math.min(was.index, rows.length - 1)] ?? list.querySelector<HTMLElement>("[data-record-search]");
 }
 
 export const SPLIT = "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(21.5rem,25.5rem)]";
+
+const SPLIT_WIDE = "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]";
 
 /**
  * The list with its open record. `bare` is for a record that draws its own top, with its own way to close. `sheet={false}` is for
  * a page that has a sheet of its own where there is no room.
  */
-export function RecordSplitView({ openId, label, back, onClose, list, children, bare, sheet = true, room, marker, left, returnTo, focusIn, unsaved }: { openId: string | null; /** What one is, such as "Client". */ label: string; /** The list's name, for the way back. */ back: string; onClose: () => void; list: ReactNode; children: ReactNode; bare?: boolean; sheet?: boolean; room: boolean | null; marker: ReactNode; /** The open record isn't among the rows shown: why, and the way to see it there again. */ left?: { words: string; action?: { label: string; go: () => void } } | null; /** Where the keyboard goes back to, when the page knows better than the rows do: a pin on a map. */ returnTo?: (id: string) => HTMLElement | null; /** Takes the keyboard to what the record opens on. Its panel, unless told. */ focusIn?: () => void; /** Asks about words half written before the record goes. The page guards its own ways out with the same one. */ unsaved?: Unsaved }) {
+export function RecordSplitView({ openId, label, back, onClose, list, children, bare, sheet = true, room, marker, left, returnTo, focusIn, unsaved, wide, extra, flush }: { /** The record has columns of its own, so it has the larger share. */ wide?: boolean; /** What goes beside Close, such as a link to it. */ extra?: ReactNode; /** The record brings its own edges. */ flush?: boolean; openId: string | null; /** What one is, such as "Client". */ label: string; /** The list's name, for the way back. */ back: string; onClose: () => void; list: ReactNode; children: ReactNode; bare?: boolean; sheet?: boolean; room: boolean | null; marker: ReactNode; /** The open record isn't among the rows shown: why, and the way to see it there again. */ left?: { words: string; action?: { label: string; go: () => void } } | null; /** Where the keyboard goes back to, when the page knows better than the rows do: a pin on a map. */ returnTo?: (id: string) => HTMLElement | null; /** Takes the keyboard to what the record opens on. Its panel, unless told. */ focusIn?: () => void; /** Asks about words half written before the record goes. The page guards its own ways out with the same one. */ unsaved?: Unsaved }) {
   const listing = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLElement>(null);
   const was = useRef<{ id: string; index: number } | null>(null);
@@ -59,16 +65,19 @@ export function RecordSplitView({ openId, label, back, onClose, list, children, 
   // Where the open one is among the rows, kept so closing it after it has left the list goes on to the next.
   useEffect(() => {
     if (!openId) return;
-    const index = [...(listing.current?.querySelectorAll<HTMLElement>("[data-record]") ?? [])].findIndex((row) => row.dataset.record === openId);
+    const index = [...(listing.current?.querySelectorAll<HTMLElement>(ROWS) ?? [])].findIndex((row) => idOf(row) === openId);
     was.current = { id: openId, index: index >= 0 ? index : was.current?.id === openId ? was.current.index : 0 };
   });
-  const finish = useCallback(() => (was.current ? (returnTo?.(was.current.id) ?? rowFor(listing.current, was.current)) : null), [returnTo]);
+  /** What was pressed to open it, for a list whose rows don't say which record they are. */
+  const opener = useRef<HTMLElement | null>(null);
+  const finish = useCallback(() => (was.current ? (returnTo?.(was.current.id) ?? rowFor(listing.current, was.current) ?? (opener.current?.isConnected ? opener.current : null)) : null), [returnTo]);
   // A record a person opens takes the keyboard to it, so it can be read and worked at once. One already open when the page
   // arrives, or moved to from inside itself, leaves the keyboard where it is.
   const shown = useRef(openId);
   useEffect(() => {
     const opened = !shown.current && openId;
     shown.current = openId;
+    if (opened && listing.current?.contains(document.activeElement)) opener.current = document.activeElement as HTMLElement;
     if (!opened || !beside) return;
     if (focusIn) focusIn();
     else aside.current?.focus({ preventScroll: true });
@@ -132,7 +141,7 @@ export function RecordSplitView({ openId, label, back, onClose, list, children, 
         </p>
       ) : null}
       {/* Named as the page is, so what is drawn for a whole page lays itself out for the room it has here. */}
-      <div className={cn("@container/main min-w-0 [overflow-wrap:anywhere]", bare ? "h-full" : "p-4 pb-[max(1.5rem,var(--record-clear,0px))]")} onFocusCapture={unsaved?.note}>
+      <div className={cn("@container/main min-w-0 [overflow-wrap:anywhere]", bare ? "h-full" : flush ? "pb-(--record-clear,0px)" : "p-4 pb-[max(1.5rem,var(--record-clear,0px))]")} onFocusCapture={unsaved?.note}>
         {/* One that draws its own top moves from record to record itself, and keeps the keyboard on its own buttons. */}
         <RecordGuard key={bare ? label : openId} onClose={onClose}>
           {children}
@@ -142,9 +151,9 @@ export function RecordSplitView({ openId, label, back, onClose, list, children, 
   ) : null;
 
   return (
-    <div ref={frame} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-4 @6xl/main:gap-5", beside && SPLIT)}>
+    <div ref={frame} className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-4 @6xl/main:gap-5", beside && (wide ? SPLIT_WIDE : SPLIT))}>
       {marker}
-      <div ref={listing} className="min-w-0">
+      <div ref={listing} onClickCapture={unsaved?.holdList} className="min-w-0">
         {list}
       </div>
       {beside ? (
@@ -157,6 +166,7 @@ export function RecordSplitView({ openId, label, back, onClose, list, children, 
             {bare ? null : (
               <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
                 <p className="text-sm font-semibold text-strong">{label} details</p>
+                <span className="ml-auto">{extra}</span>
                 <button type="button" onClick={onClose} aria-label={`Close the ${label.toLowerCase()}`} className={cn("grid size-9 place-items-center rounded-xl border border-control text-strong hover:bg-state-hover pointer-coarse:size-11", FOCUS)}>
                   <X aria-hidden className="size-4" />
                 </button>

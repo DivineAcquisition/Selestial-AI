@@ -10,7 +10,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }), useSearchParams: () => new URLSearchParams("task=t1") }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/recruiter/staffing", useRouter: () => ({ replace: () => undefined }), useSearchParams: () => new URLSearchParams("task=t1") }));
 vi.mock("@/components/app/use-now", () => ({ useNow: () => T }));
 
 const { StaffingRequestsScreen } = await import("./staffing");

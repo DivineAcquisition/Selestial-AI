@@ -11,14 +11,16 @@ import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 
 import { AskAbout, EmptyState, StatusPill } from "@/components/app/agentic";
-import { AddMenu, LayoutToggle, ListSearch, ListToolbar, NoMatches } from "@/components/app/agentic/list-toolbar";
+import { MoreActions, FiltersButton } from "@/components/app/records/list";
+import { RecordBeside } from "@/components/app/records/beside";
+import { LayoutToggle, ListSearch, ListToolbar, NoMatches } from "@/components/app/agentic/list-toolbar";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";
-import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
+import { useOpenRecord } from "@/components/app/agentic/record-split";
 import { Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { ChevronDown, Eye, FunnelIcon, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
+import { ChevronDown, Eye, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -325,8 +327,8 @@ export function CleanersScreen() {
   return (
     <>
       <Headline
-        over="Cleaners"
-        title={view === "week" ? week.title : !data ? "Cleaners" : data.overview.total === 0 ? "Nobody here yet." : data.overview.ready.count === 0 ? "Nobody can work yet." : `${data.overview.ready.count} can work.`}
+        page={CLEANERS_PATH}
+        title={view === "week" ? week.title : !data ? undefined : data.overview.total === 0 ? "Nobody here yet." : data.overview.ready.count === 0 ? "Nobody can work yet." : `${data.overview.ready.count} can work.`}
         actions={
           <>
             <span className="max-sm:hidden">
@@ -334,18 +336,16 @@ export function CleanersScreen() {
             </span>
             {manager ? (
               <>
-                <AddMenu
-                  label="More"
-                  variant="outline"
-                  actions={[
+                <MoreActions label="More for cleaners" actions={[
                     { label: "Add manually", onSelect: () => setAdding(true) },
                     { label: "Import from a file", href: `${CLEANERS_PATH}/import` },
                     data ? { label: "Send portal links to several people", onSelect: () => setInviting(true) } : null,
-                  ]}
-                />
+                  ].filter((action) => action !== null)} />
                 <Button variant="primary" size="sm" onClick={() => setInvitingOne(true)}>
                   <UserPlusIcon aria-hidden />
-                  Invite cleaner
+                  <span>
+                    Invite<span className="max-sm:sr-only"> cleaner</span>
+                  </span>
                 </Button>
               </>
             ) : null}
@@ -374,7 +374,7 @@ export function CleanersScreen() {
             <AttentionPanel items={data.attention} rows={data.rows} onOpen={open} />
           </NeedsYou>
 
-          <RecordSplit
+          <RecordBeside back="Cleaners"
             openId={record.openId}
             label="Cleaner"
             onClose={record.close}
@@ -386,16 +386,13 @@ export function CleanersScreen() {
                   search={<ListSearch label="Search cleaners" placeholder="Search by name, skill, area, crew or subcontractor" value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} className="sm:max-w-80" />}
                   filters={
                     <>
-                      <Button variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-                        <FunnelIcon aria-hidden />
-                        Filters{filterCount ? ` · ${filterCount}` : ""}
-                      </Button>
+                      <FiltersButton count={filterCount} expanded={filtersOpen} controls="cleaner-filters" onPress={() => setFiltersOpen(!filtersOpen)} />
                     </>
                   }
                 />
 
                 {filtersOpen ? (
-                  <div className="grid gap-4 rounded-[1.35rem] border border-border bg-muted/30 p-4">
+                  <div id="cleaner-filters" className="grid gap-4 rounded-[1.35rem] border border-border bg-muted/30 p-4">
                   <Quick overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <FilterSelect label="Worker type" value={state.type} onChange={(type) => update({ type })} options={TYPE_OPTIONS} />

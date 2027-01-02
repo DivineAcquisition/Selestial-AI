@@ -105,7 +105,7 @@ const list = [
     assert.equal((await calls(page, "prospectorCampaigns:pause")).length, 1);
   }],
   ["accounts, to call: the list and who asked to be called back", { screen: "prospector-calls", address: `${ROOT}/accounts`, query: "&view=call" }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "6 people to call." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "6 people to call." }).waitFor();
     await page.getByRole("button", { name: /Call back later/ }).click();
     await page.getByRole("link", { name: /Congress Suites/ }).waitFor();
   }],
@@ -142,7 +142,7 @@ const list = [
     assert.deepEqual((await recorded(page)).map((args) => args.outcome), ["not_interested"]);
   }],
   ["accounts, to visit: the trip is kept when it starts, and its stops can be changed", { screen: "prospector-visits", address: `${ROOT}/accounts`, query: "&view=visit" }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "5 doors, one trip." }).waitFor();
+    await page.getByRole("heading", { level: 2, name: "5 doors, one trip." }).waitFor();
     await page.getByRole("img", { name: /5 stops in order: Congress Suites/ }).waitFor();
     assert.match(await page.getByRole("link", { name: "Open the whole trip in Google Maps" }).getAttribute("href"), /destination=.*Colorado.*waypoints=/);
     await page.getByRole("button", { name: "Change stops" }).click();
@@ -171,7 +171,7 @@ const list = [
     assert.equal(await page.getByRole("button", { name: /^No answer/ }).isDisabled(), true);
   }],
   ["accounts: one list, its views, and an account opens with what can be done from it", { screen: "prospector-accounts", address: `${ROOT}/accounts` }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: /businesses\.$/ }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: /businesses\.$/ }).waitFor();
     const views = page.getByRole("navigation", { name: "Which businesses" });
     assert.equal(await views.getByRole("link", { name: /^Replied/ }).getAttribute("href"), `${ROOT}/conversations`);
     assert.match(await views.getByRole("link", { name: /^Call/ }).getAttribute("href"), /view=call$/);
@@ -188,7 +188,7 @@ const list = [
     await page.getByRole("navigation", { name: "Prospector views" }).getByRole("link", { name: "Activity" }).waitFor();
   }],
   ["conversations: the ones waiting on a person lead, and one opens its account", { screen: "prospector-conversations", address: `${ROOT}/conversations`, ...PHONE }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "1 person is waiting on you." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "1 person is waiting on you." }).waitFor();
     assert.equal(await page.getByRole("list", { name: "Waiting on you" }).getByRole("listitem").count(), 1);
     assert.match(await page.getByRole("link", { name: /What would weekly cost/ }).getAttribute("href"), /conversations\?account=law/);
   }],

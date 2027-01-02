@@ -178,10 +178,12 @@ await check("On a phone: from Needs you to the question, the answer, and back to
   same(await conversations(tab).count(), 1, "the rows that need the owner");
   await shot(tab, "06-phone-list");
   await conversations(tab).first().click();
-  const detail = tab.getByRole("complementary", { name: "Agent conversation" });
+  const detail = tab.getByTestId("record-sheet");
   await detail.getByText(QUESTION).first().waitFor();
-  // The whole page is the conversation: the list is not above it.
-  truthy(!(await conversations(tab).first().isVisible()), "the list is still shown beside the conversation on a phone");
+  // The whole screen is the conversation: the list is under it and out of reach.
+  await tab.waitForTimeout(400);
+  const over = await detail.boundingBox();
+  same([over.x, over.y, over.width, over.height], [0, 0, tab.viewportSize().width, tab.viewportSize().height], "what the conversation covers on a phone");
   await noSidewaysScroll(tab, "the conversation on a phone");
   await shot(tab, "07-phone-question");
   await detail.getByRole("textbox", { name: "Your answer" }).fill(ANSWERS);

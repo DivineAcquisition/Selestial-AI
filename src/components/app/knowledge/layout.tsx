@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
+import { MoreActions } from "@/components/app/records/list";
 import { PageHeader, PageTabs } from "@/components/app/layout";
 import { Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -29,16 +30,11 @@ export function KnowledgeLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <PageHeader
-        title="Company knowledge"
+        title="Knowledge"
         lead="How your company works, in your own words: policies, procedures, service standards and approved answers. Chat and every agent use only what an Owner or Manager approved, and say where it came from."
         actions={
           <>
-            <Link href={TEST_PATH} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              Test what Selestial knows
-            </Link>
-            <Link href={teachPath("templates")} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              Use a template
-            </Link>
+            <MoreActions label="More for knowledge" actions={[{ label: "Test what Selestial knows", href: TEST_PATH }, { label: "Use a template", href: teachPath("templates") }]} />
             <Link href={teachPath()} className={buttonVariants({ variant: "primary", size: "sm" })}>
               <Sparkles aria-hidden /> Teach Selestial
             </Link>

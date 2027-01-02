@@ -62,7 +62,7 @@ export function CrewsScreen() {
   return (
     <>
       <PageHeader
-        title="Cleaners"
+        title="Crews"
         lead="Permanent crews with a lead, and the team put together for each job. Being in a crew never means someone is free: each person is checked for each job."
         actions={
           manager ? (

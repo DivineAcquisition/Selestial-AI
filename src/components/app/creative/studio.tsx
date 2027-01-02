@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { Field, FormError, messageOf, TextInput } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { Door, Doors, Headline } from "@/components/app/one-answer";
@@ -15,7 +16,6 @@ import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lo
 import { Button } from "@/components/ui/button";
 import { LaunchDrafts } from "./launch-drafts";
 import { Spinner } from "@/components/ui/spinner";
-import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { drawAd } from "@/lib/app/creative/draw";
 import { cn } from "@/lib/utils";
 
@@ -816,13 +816,14 @@ export function CreativeStudio() {
   const title = tab === "assets" ? (library.status === "LoadingFirstPage" ? "Your pictures" : assets.length ? `${assets.length}${more ? "+" : ""} ${assets.length === 1 ? "picture" : "pictures"} to use.` : "No pictures yet.") : tab === "compose" ? "One photo. Every size." : tab === "generate" ? "Describe it. AI draws it." : tab === "jobs" ? (jobs ? `${jobs} being made.` : "Nothing being made.") : tab === "publishing" ? "Where your posts go." : null;
   return (
     <div className="grid min-w-0 gap-5">
+      <Headline page="/app/agents/marketing/content-creative" title={title || undefined} className="mb-0" />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Creative Studio" className={trayGroup}>
+        <div role="tablist" aria-label="Creative Studio" className={VIEW_TRAY}>
           {GROUPS.map((option) => {
             const Icon = option.icon;
             const on = option.id === group.id;
             return (
-              <button key={option.id} type="button" role="tab" aria-selected={on} onClick={() => go(option.tabs[0].id)} className={cn("inline-flex h-10 items-center gap-1.5 rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium sm:h-9", on ? trayOn : "text-muted-foreground hover:text-strong")}>
+              <button key={option.id} type="button" role="tab" aria-selected={on} onClick={() => go(option.tabs[0].id)} className={cn(viewPill(on), "gap-1.5")}>
                 <Icon className="size-4" aria-hidden />
                 {option.label}
               </button>
@@ -836,7 +837,6 @@ export function CreativeStudio() {
           </span>
         ) : null}
       </div>
-      {title ? <Headline over="Creative Studio" title={title} className="mb-0" /> : null}
       {tabs.length > 1 ? (
         <nav aria-label={group.label} className="flex flex-wrap gap-2">
           {tabs.map((option) => (

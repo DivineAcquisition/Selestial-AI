@@ -4,12 +4,12 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { ObjectiveListRow, type ObjectiveRow } from "./parts";
@@ -32,7 +32,7 @@ export function ObjectivesList() {
       <PageHeader title="Objectives" lead="What your team is working toward, how close it is, and where you're needed." />
       {status?.off ? <p className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{status.off}</p> : null}
       {status?.canStop ? <OwnerStop stopped={status.stopped} /> : null}
-      <div role="tablist" aria-label="Objectives" className="mb-3 flex flex-wrap gap-1">
+      <div role="tablist" aria-label="Objectives" className={`${VIEW_TRAY} mb-4`}>
         {TABS.map((row) => (
           <button
             key={row.key}
@@ -40,7 +40,7 @@ export function ObjectivesList() {
             type="button"
             aria-selected={tab === row.key}
             onClick={() => setTab(row.key)}
-            className={cn("rounded-full px-3 py-1.5 text-sm", tab === row.key ? "bg-brand-500/12 font-medium text-brand-700 dark:text-brand-300" : "text-muted-foreground hover:bg-muted")}
+            className={viewPill(tab === row.key)}
           >
             {row.label}
           </button>

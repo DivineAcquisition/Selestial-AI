@@ -58,7 +58,7 @@ export function Templates() {
   const at = shelf ?? last;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <Answer back={{ href: AGREEMENTS_ROOT, label: "Agreements" }} title={own.length ? `${own.length} of your own.` : "None of your own yet."} />
+      <Answer page={AGREEMENTS_ROOT} name="Templates" title={own.length ? `${own.length} of your own.` : "None of your own yet."} />
       <FormError message={shelf ? null : error} />
       <div className="grid items-start gap-6 @4xl/main:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-4">

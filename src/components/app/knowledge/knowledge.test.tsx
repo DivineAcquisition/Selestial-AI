@@ -11,6 +11,18 @@ let data: Record<string, unknown> = {};
 let search = "";
 let pathname = "/app/knowledge";
 
+// What is behind the three dots is drawn as if it were open: a closed menu isn't in the page's markup.
+vi.mock("@/components/app/clients/menu", () => ({
+  ActionMenu: ({ label, actions }: { label: string; actions: { label: string; href?: string }[] }) => (
+    <nav aria-label={label}>
+      {actions.map((action) => (
+        <a key={action.label} href={action.href}>
+          {action.label}
+        </a>
+      ))}
+    </nav>
+  ),
+}));
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
