@@ -8,9 +8,16 @@ gradient, eight lines (one per agent), white cards with the agents' own portrait
 |---|---|
 | `callout` | "Your cleaner called out at 5:52." Ends on "Stop being the backup cleaner." |
 | `missed-text` | "You missed a $4,810 text." Ends on "Be the one who replied." |
+| `only-two` | January 2, 2027, 40 seconds, for people who don't know Selestial. "14 things need you today. Only two really do." Ends on "Keep the two. Hand off the rest." |
+| `you-looked` | January 2, 2027, 55 seconds, for people who visited and didn't start. Five objections, each one answered. Ends on "You looked. Now try it." |
 | `carousels` | a: the call-out, b: the missed text, c: the office |
 
-**Rules:** no Selestial plan price anywhere (the Owner's decision). No drawn people: only the eight agents have faces; customers and
+`only-two` is one wall of 14 cards and one camera: `DAY` in its `film.js` holds each card, the agent that takes it and the second it is done.
+Twelve are actions in `convex/lib/permissionCatalog.ts`. The two left, a discount past the limit and a hiring offer, always wait for the owner.
+
+**Rules:** no Selestial plan price anywhere (the Owner's decision, and again on January 2, 2027: the offer is the 7-day free trial).
+`you-looked` says out loud that the trial is free and that our team connects the tools, so a change to either needs a new voice line.
+No drawn people: only the eight agents have faces; customers and
 cleaners are names. Figures are examples and say so. What an agent does alone says it was set that way.
 
 ```bash

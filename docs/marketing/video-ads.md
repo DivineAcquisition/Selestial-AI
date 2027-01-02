@@ -35,6 +35,8 @@ Each film sells one outcome, never the product. They follow one shape, so the se
 | Control: the main objection | *Ask me first* | "AI texting my customers? Not without asking." | Warm | **Make next** |
 | Past customers come back | *Take the day off* | "Sam stopped booking." | Cold | Make after that. The return offer waits for the owner, so the film must show the owner approving it |
 | Client changes handled | *Stay in bed* | "Can we move Friday?" | Cold | Later |
+| The whole office, as one number | **Only two need you** (`videos/feed-ads/only-two`) | "14 things need you today." | Cold | Made January 2, 2027, 9:16 and 4:5 |
+| Every objection, answered with the free trial | **You looked** (`videos/feed-ads/you-looked`) | "You looked at Selestial. You didn't start." | Visited, didn't start | Made January 2, 2027, 9:16 and 4:5. Ends on the free trial |
 | Proof | **Will Cole** (pull request 384) | The approved result, with its disclosure | Watched, didn't book | Made, 9:16. Needs a 4:5 |
 | What the call is | **What happens on the call** (pull request 384) | "Thinking about booking a call?" | Saw the calendar | Made, 9:16. Needs a 4:5 |
 

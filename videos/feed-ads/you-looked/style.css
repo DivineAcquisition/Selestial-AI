@@ -1,0 +1,13 @@
+.q{position:absolute;transform-origin:0 0;background:#fff;color:#100b1f;border-radius:84px;border-bottom-left-radius:22px;padding:54px 72px 62px;font-size:124px;font-weight:570;letter-spacing:-.05em;line-height:1.04;white-space:nowrap;box-shadow:0 60px 90px -40px rgba(14,3,60,.7)}
+.q .ok{position:absolute;right:-62px;top:50%;margin-top:-62px}
+.win{position:absolute;border-radius:44px;background:#fcfbfd;overflow:hidden;box-shadow:0 0 0 3px rgba(255,255,255,.5),0 70px 110px -40px rgba(14,3,60,.8)}
+.bar{height:96px;background:#efeaf9;display:flex;align-items:flex-end;padding:0 26px}
+.tab{height:74px;width:420px;border-radius:24px 24px 0 0;background:#fcfbfd;display:flex;align-items:center;gap:16px;padding:0 22px;font-size:29px;font-weight:500}
+.row{display:flex;align-items:center;gap:24px;height:94px;padding:0 40px;border-top:2px solid #f0ecf7;font-size:36px;font-weight:500;letter-spacing:-.03em;white-space:nowrap;position:relative}
+.box{width:46px;height:46px;border-radius:50%;border:4px solid #cfc6e4;flex:none;position:relative}
+.box svg{position:absolute;left:-4px;top:-4px}
+.job{display:flex;flex-direction:column;justify-content:space-between;padding:32px 32px 30px}
+.day{position:absolute;top:0;width:108px;height:150px;border-radius:28px;background:#f1edfb;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:550;letter-spacing:-.03em}
+.day i{position:absolute;inset:0;background:linear-gradient(180deg,#7d55f5,#5225d2);transform-origin:bottom}
+.day b,.day span{position:relative;font-style:normal}
+.day span{font-size:23px;font-weight:480}.day b{font-size:54px;font-weight:570}
