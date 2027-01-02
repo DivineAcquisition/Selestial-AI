@@ -1249,3 +1249,70 @@ describe("The screens' fixtures", () => {
     expect(shape(JSON.parse(readFileSync(path, "utf8")))).toEqual(shape(JSON.parse(made)));
   });
 });
+
+describe("Staff are reminded of one nobody answered", () => {
+  /** The staff alerts queued over this long, as [hours from now, reason], with both crons looking every quarter of an hour. */
+  const over = async (w: World, hours: number) => {
+    const from = Date.now();
+    const before = new Set((await all(w.t, "supportAlerts")).map((row) => row._id));
+    for (let i = 0; i < hours * 4; i += 1) {
+      await pass(w.t, 15 * MINUTE);
+      await w.t.mutation(internal.supportMail.remindWaiting, {});
+    }
+    return (await all(w.t, "supportAlerts")).filter((row) => !before.has(row._id)).map((row) => [Math.floor((row.at - from) / HOUR), row.reason]);
+  };
+
+  test("a draft waiting to be sent: after an hour, after four, then daily, until staff reply", async () => {
+    process.env.SUPPORT_EMAIL_AGENT = "draft";
+    const w = await world();
+    await registration(w, "rejected");
+    mockChat.script = [DECLINED];
+    await arrive(w.t, { text: asked });
+    expect(await over(w, 49)).toEqual([[1, "waiting"], [4, "waiting"], [24, "waiting"], [48, "waiting"]]);
+    // Staff only: the customer still gets nothing automatic.
+    expect(sent()).toEqual([]);
+    const { _id: requestId } = await requestNow(w.t);
+    const desk = await staff(w.t);
+    const { draft } = (await desk.query(api.supportDesk.request, { requestId })).automation!;
+    await desk.mutation(api.supportEmailAgent.useDraft, { requestId, turnId: draft!.id, body: "Looking into why.", asksForInfo: true });
+    expect(await over(w, 30)).toEqual([]);
+  });
+
+  test("one the agent wouldn't draft for is reminded about the same way, and never twice", async () => {
+    process.env.SUPPORT_EMAIL_AGENT = "draft";
+    const w = await world();
+    await arrive(w.t, { text: "I want a refund" });
+    expect(await over(w, 49)).toEqual([[1, "waiting"], [4, "waiting"], [24, "waiting"], [48, "waiting"]]);
+  });
+
+  test("one the agent passed over: its own reminder after a day, then the daily one", async () => {
+    const w = await world();
+    await arrive(w.t, { text: "I want a refund" });
+    expect(await over(w, 73)).toEqual([[24, "overdue"], [48, "waiting"], [72, "waiting"]]);
+  });
+
+  test("after staff took it over, a reply of theirs that nobody answers is reminded about", async () => {
+    const w = await answered();
+    const { _id: requestId } = await requestNow(w.t);
+    const desk = await staff(w.t);
+    await desk.mutation(api.supportDesk.reply, { requestId, body: "Which notice do you see?", asksForInfo: true });
+    expect(await over(w, 5)).toEqual([]);
+    await arrive(w.t, { to: await replyTo(w.t), text: "It only says declined." });
+    expect(await over(w, 5)).toEqual([[1, "waiting"], [4, "waiting"]]);
+  });
+
+  test("handed back by staff and passed over again with nothing new from the customer: daily, not at every look", async () => {
+    const w = await answered();
+    const { _id: requestId } = await requestNow(w.t);
+    const desk = await staff(w.t);
+    await pass(w.t, HOUR);
+    await desk.mutation(api.supportDesk.reply, { requestId, body: "Try the notice first.", asksForInfo: true });
+    await pass(w.t, HOUR);
+    await desk.mutation(api.supportEmailAgent.resume, { requestId });
+    const alerts = await over(w, 24 * 9);
+    expect(alerts.filter(([, reason]) => reason === "ai_handoff")).toHaveLength(1);
+    expect(alerts.length).toBeLessThanOrEqual(9);
+    const days = alerts.map(([hour]) => Number(hour));
+    expect(days.slice(1).every((hour, at) => hour - days[at] >= 23)).toBe(true);
+  });
+});
