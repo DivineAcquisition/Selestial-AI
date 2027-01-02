@@ -20,8 +20,9 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { classify } from "./inbound";
-import { decideMatch, laterChoice, personHas, RELEASE_ROUTE_MS, relayText, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
+import { decideMatch, laterChoice, matchAddresses, personHas, RELEASE_ROUTE_MS, relayText, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
 import { recipientsAt } from "./lib/compliance/recipients";
+import { forgetRecords, recordsDue } from "./lib/highlevel/records";
 import { conversationAt } from "./lib/quo/route";
 import { salesSettings } from "./lib/sales/settings";
 
@@ -80,10 +81,91 @@ export const link = managerMutation({
       const record = (await ctx.db.get(id)) as { companyId?: Id<"companies"> } | null;
       if (!record || record.companyId !== ctx.companyId) throw userError("That record isn't in this company.");
     }
-    await ctx.db.patch(row._id, { state: "matched", method: "confirmed", confirmedBy: ctx.member._id, customerId: args.customerId, applicantId: args.applicantId, cleanerId: args.cleanerId, why: undefined, updatedAt: Date.now() });
+    const now = Date.now();
+    // It was matched to someone else before: what was read for them by mistake goes, and is read again for the right person.
+    const moved = row.customerId !== undefined && row.customerId !== args.customerId;
+    if (moved) await forgetRecords(ctx, row);
+    await ctx.db.patch(row._id, { state: "matched", method: "confirmed", confirmedBy: ctx.member._id, customerId: args.customerId, applicantId: args.applicantId, cleanerId: args.cleanerId, why: undefined, updatedAt: now, ...(moved ? { recordsReadAt: undefined } : {}) });
+    const connection = await ctx.db.get(row.connectionId);
+    const fresh = (await ctx.db.get(row._id))!;
+    if (connection) await ctx.db.patch(row._id, { recordsDueAt: recordsDue(connection, { ...fresh, recordsDueAt: undefined }, now) });
+    // Everything said before this decision is theirs too, as context: none of it is answered or acted on now.
+    await ctx.scheduler.runAfter(0, internal.highlevelContacts.fileMessages, { contact: row._id });
     await release(ctx, (await ctx.db.get(row._id))!, "received");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.contact_linked", actor: byMember(ctx), subject: { table: "highlevelContacts", id: row._id } });
     return null;
+  },
+});
+
+const FILE_PAGE = 200;
+
+/**
+ * A contact's earlier messages, filed under whoever a person or a clear match now says they are, so an agent reading that
+ * client finds them. Only the record they belong to changes: a message from before is never routed, answered or charged for
+ * because it found its owner. A message still held for a person stops waiting, and its conversation stays with them.
+ */
+export const fileMessages = internalMutation({
+  args: { contact: v.id("highlevelContacts"), cursor: v.optional(v.union(v.string(), v.null())), /** After an import: what was held is kept as context, with nobody asked to answer it. */ settle: v.optional(v.boolean()) },
+  handler: async (ctx, args): Promise<number> => {
+    const contact = await ctx.db.get(args.contact);
+    if (!contact || contact.state !== "matched" || contact.contactId.startsWith("address:")) return 0;
+    const page = await ctx.db.query("highlevelMessages").withIndex("by_company_contact", (q) => q.eq("companyId", contact.companyId).eq("contactId", contact.contactId)).paginate({ numItems: FILE_PAGE, cursor: args.cursor ?? null });
+    let filed = 0;
+    for (const m of page.page) {
+      if (m.connectionId !== contact.connectionId) continue;
+      const held = m.processing === "held_for_review";
+      if (held && !args.settle) continue;
+      const theirs = m.customerId === contact.customerId && m.applicantId === contact.applicantId && m.cleanerId === contact.cleanerId;
+      if (theirs && !held) continue;
+      await ctx.db.patch(m._id, { customerId: contact.customerId, applicantId: contact.applicantId, cleanerId: contact.cleanerId, ...(held ? { processing: "context_only" as const } : {}) });
+      filed += 1;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.highlevelContacts.fileMessages, { contact: args.contact, cursor: page.continueCursor, ...(args.settle ? { settle: true } : {}) });
+    return filed;
+  },
+});
+
+// ── After clients are added or imported ──────────────────────────────────────────────────────────
+
+const REMATCH_PAGE = 100;
+
+/**
+ * Contacts nobody could be matched to, looked at again now that the company has more clients on record. Matched only as
+ * strictly as before (one clear phone or email, never a name), and never over a person's decision. Their earlier messages
+ * become context: an import never makes an agent answer something old.
+ */
+export const rematch = internalMutation({
+  args: { companyId: v.id("companies"), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<number> => {
+    const page = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", args.companyId).eq("state", "review")).paginate({ numItems: REMATCH_PAGE, cursor: args.cursor ?? null });
+    const now = Date.now();
+    const connections = new Map<Id<"highlevelConnections">, Doc<"highlevelConnections"> | null>();
+    let matched = 0;
+    for (const row of page.page) {
+      if (row.method === "confirmed") continue;
+      if (!connections.has(row.connectionId)) connections.set(row.connectionId, await ctx.db.get(row.connectionId));
+      const connection = connections.get(row.connectionId);
+      if (!connection || connection.status === "disconnected") continue;
+      const match = await matchAddresses(ctx, row.companyId, row.phones, row.emails);
+      if (match.state !== "matched") {
+        if (match.why !== row.why) await ctx.db.patch(row._id, { why: match.why });
+        continue;
+      }
+      matched += 1;
+      await ctx.db.patch(row._id, { ...match, updatedAt: now, recordsDueAt: recordsDue(connection, { ...row, ...match }, now) });
+      await ctx.scheduler.runAfter(0, internal.highlevelContacts.fileMessages, { contact: row._id, settle: true });
+      // A thread that waited only because nobody knew them goes back to the agents, unless they wrote in the last day: then
+      // a person is already looking at a message nobody answered, and it stays theirs.
+      for (const phone of row.phones) {
+        const thread = await conversationAt(ctx, row.companyId, phone);
+        if (thread?.owner.kind === "review" && thread.highlevelContactId === row.contactId && (thread.lastInboundAt ?? 0) < now - RELEASE_ROUTE_MS) {
+          await ctx.db.patch(thread._id, { owner: { kind: "agents" }, ownerReason: "Matched to a client added since.", ownerChangedAt: now });
+        }
+      }
+    }
+    for (const connection of connections.values()) if (connection) await ctx.db.patch(connection._id, { rematchedAt: now });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: args.companyId, cursor: page.continueCursor });
+    return matched;
   },
 });
 
@@ -92,7 +174,8 @@ export const dismiss = managerMutation({
   args: { contact: v.id("highlevelContacts") },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.contact);
-    await ctx.db.patch(row._id, { state: "dismissed", method: "confirmed", confirmedBy: ctx.member._id, customerId: undefined, applicantId: undefined, cleanerId: undefined, why: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(row._id, { state: "dismissed", method: "confirmed", confirmedBy: ctx.member._id, customerId: undefined, applicantId: undefined, cleanerId: undefined, why: undefined, updatedAt: Date.now(), recordsDueAt: undefined, recordsReadAt: undefined });
+    await forgetRecords(ctx, row);
     await release(ctx, row, "skipped");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "highlevel.contact_dismissed", actor: byMember(ctx), subject: { table: "highlevelContacts", id: row._id } });
     return null;
@@ -114,8 +197,13 @@ export const learned = internalMutation({
     for (const e of emails) found.push(...(await recipientsAt(ctx, row.companyId, "email", e)));
     const match = decideMatch(found);
     await ctx.db.patch(row._id, { name: args.name?.slice(0, 120) ?? row.name, phones, emails, state: match.state, customerId: match.customerId, applicantId: match.applicantId, cleanerId: match.cleanerId, why: match.why, method: match.state === "matched" ? "matched_address" : undefined, updatedAt: Date.now() });
-    if (match.state === "matched") await release(ctx, (await ctx.db.get(row._id))!, "received");
-    else {
+    if (match.state === "matched") {
+      const connection = await ctx.db.get(row.connectionId);
+      const fresh = (await ctx.db.get(row._id))!;
+      if (connection) await ctx.db.patch(row._id, { recordsDueAt: recordsDue(connection, fresh, Date.now()) });
+      await ctx.scheduler.runAfter(0, internal.highlevelContacts.fileMessages, { contact: row._id });
+      await release(ctx, fresh, "received");
+    } else {
       if (found.length === 0) await offerToSales(ctx, (await ctx.db.get(row._id))!);
       await toInbox(ctx, row);
     }

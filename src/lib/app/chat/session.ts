@@ -55,6 +55,8 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   find_records: { working: "Looking up records", done: "Looked up records" },
   get_record: { working: "Reading a record", done: "Read a record" },
   read_client_conversation: { working: "Reading the conversation", done: "Read the conversation" },
+  read_client_history: { working: "Reading the client's history", done: "Read the client's history" },
+  read_import_findings: { working: "Reading what the import brought in", done: "Read what the import brought in" },
   list_tasks: { working: "Reading tasks", done: "Read tasks" },
   inspect_visit_staffing: { working: "Dispatch is checking the visit", done: "Dispatch checked the visit" },
   request_dispatch_offer: { working: "Dispatch is preparing an offer", done: "Dispatch offer" },

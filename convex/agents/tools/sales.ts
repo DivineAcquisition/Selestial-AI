@@ -205,7 +205,7 @@ export const SALES_TOOLS: AgentTool[] = [
       const { said, unsaid, notes } = await salesThread(ctx, messages);
       const customer = await ctx.db.get(opportunity.customerId);
       const here = new Set(messages.map((row) => row.body.toLowerCase().replace(/\s+/g, " ").slice(0, 60)));
-      const everywhere = customer ? await clientConversation(ctx, customer, { owner: false, limit: 30 }) : null;
+      const everywhere = customer ? await clientConversation(ctx, customer, { owner: false, limit: 30, agent: ctx.run.agent }) : null;
       const elsewhere = everywhere ? { ...everywhere, unsaid: [], lines: everywhere.lines.filter((line) => !here.has(line.text.toLowerCase().replace(/\s+/g, " ").slice(0, 60))) } : null;
       const when = (at: number) => whenWords({ startsAt: at }, ctx.company.timezone);
       return {

@@ -9,11 +9,13 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { CLIENT_AGENTS, clientHistory, highLevelFor, readerFor } from "../../intelligence/clientContext";
 import { clip, resolveAgentContext, type ContextKind } from "../../intelligence/context";
 import { cleanerReadiness } from "../../lib/cleaners/records";
 import { OPEN_STATUSES } from "../../lib/clientCare/requestStatus";
 import { jobAssignments } from "../../lib/dispatch/facts";
 import { staffing } from "../../lib/dispatch/crew";
+import { historyGap } from "../../lib/highlevel/readiness";
 import { concernWords, openConcernsFor } from "../../lib/retention/concerns";
 import type { Agent } from "../../lib/statuses";
 import { clock, dayName } from "../../lib/time";
@@ -81,6 +83,21 @@ async function customer(r: Reading, row: Doc<"customers">): Promise<void> {
     .take(5);
   for (const job of next.filter((one) => one.status === "scheduled").slice(0, 3)) await visit(r, job, false);
   if (!next.length) r.missing.push("No visit is scheduled for this client.");
+  if (r.agent === null || CLIENT_AGENTS.has(r.agent)) await past(r, row);
+}
+
+/** What came before: visits done, quotes, the old system's record and what imported notes seem to say. HighLevel's notes are counted, and read with get_client_history. */
+async function past(r: Reading, row: Doc<"customers">): Promise<void> {
+  const reader = r.agent === null ? { agent: null, money: false, owner: false } : readerFor(r.agent);
+  const history = await clientHistory(r.ctx, r.company, row, reader, r.now);
+  const kinds: Record<(typeof history.items)[number]["standing"], SharedKind> = { record: "verified", confirmed: "owner_preference", set_aside: "owner_preference", old_system: "reported", highlevel: "reported", suggested: "suggestion" };
+  for (const item of history.items) if (item.standing !== "highlevel") add(r, item.standing === "set_aside" ? "constraint" : "record", item.says, kinds[item.standing], item.source, item.at ?? row.createdAt);
+  const crm = history.items.filter((item) => item.standing === "highlevel").length;
+  if (crm) r.missing.push("HighLevel also holds notes or records about them: read get_client_history.");
+  r.missing.push(...history.notKnown);
+  const { connection, shared } = await highLevelFor(r.ctx, r.company._id, r.agent);
+  const gap = connection && shared ? historyGap(connection, r.company.timezone, r.now) : null;
+  if (gap?.unfinished) r.missing.push(gap.words);
 }
 
 async function recovery(r: Reading, row: Doc<"retentionCases">): Promise<void> {

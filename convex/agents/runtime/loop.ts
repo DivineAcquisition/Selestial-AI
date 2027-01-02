@@ -31,6 +31,8 @@ import { actionLabel, innerCall, pastTense } from "./stepWords";
 import { costMicros, estimatedCostMicros, pricedUsage, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { recordUsage } from "../../lib/ai/usage";
 import { RATES_VERSION, type ModelEntry } from "../../lib/ai/registry";
+import { refreshForWork } from "../../highlevelSync";
+import { clientBrief } from "../../intelligence/clientContext";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
 import { mayRun } from "../../intelligence/router";
@@ -264,6 +266,7 @@ export const begin = internalMutation({
     const memory = [...lessons, ...(remembered.length ? [MEMORY_RULE, ...remembered] : [])];
     // What the agent should know about the business now (convex/intelligence/context.ts), within its own sections.
     const business = await agentContext(ctx, run.companyId, run.agent, now);
+    const client = await clientBrief(ctx, company, run.agent, about, now);
     return {
       reserve,
       // Someone is watching this run in a chat: the model's words are shown as they are written.
@@ -278,7 +281,7 @@ export const begin = internalMutation({
       messages,
       together,
       readOnly: run.collab?.readOnly === true,
-      system: systemPrompt({ together, agent: run.agent, companyName: company.name, assistantName: await agentName(ctx, company), timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, business, goal: run.goal }),
+      system: systemPrompt({ together, agent: run.agent, companyName: company.name, assistantName: await agentName(ctx, company), timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, business, client, goal: run.goal }),
     };
   },
 });
@@ -518,6 +521,8 @@ export const gone = internalMutation({
 
 async function work(plain: ActionCtx, args: { runId: Id<"agentRuns"> }): Promise<void> {
   const ctx = steadyCtx(plain);
+  // While HighLevel's history is still loading, this client's own conversation is read first, so a short reply has what it answers.
+  await refreshForWork(ctx, { runId: args.runId });
   const started = await ctx.runMutation(internal.agents.runtime.loop.begin, { runId: args.runId });
   if (!started) return;
   const messages: LLMMessage[] = started.messages;

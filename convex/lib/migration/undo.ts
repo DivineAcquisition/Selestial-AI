@@ -9,6 +9,8 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { forgetRecords } from "../highlevel/records";
+import { dropFindings, findingsOf } from "../imports/findings";
 import { closeChange } from "../services/workflow";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -203,7 +205,11 @@ export async function undoRecord(ctx: MutationCtx, link: Doc<"migrationLinks">):
     case "importedHistory": {
       const id = ctx.db.normalizeId("importedHistory", link.recordId);
       const row = id ? await ctx.db.get(id) : null;
-      if (row && row.companyId === companyId) await ctx.db.delete(row._id);
+      if (!row || row.companyId !== companyId) return;
+      // What was read from this visit's notes, and nobody decided on, goes with it.
+      const said = Date.parse(`${row.day}T12:00:00Z`);
+      for (const found of await findingsOf(ctx, companyId, row.customerId)) if (found.migrationId === row.migrationId && found.writtenAt === said && found.state === "suggested") await ctx.db.delete(found._id);
+      await ctx.db.delete(row._id);
       return;
     }
     case "openingBalances": {
@@ -238,10 +244,24 @@ export async function undoRecord(ctx: MutationCtx, link: Doc<"migrationLinks">):
       for (const view of await ctx.db.query("clientViews").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(20)) await ctx.db.delete(view._id);
       const records = await ctx.db.query("importedRecords").withIndex("by_company_source_external", (q) => q.eq("companyId", companyId).eq("source", link.source)).take(5000);
       for (const record of records) if (record.customerId === customer._id) await ctx.db.delete(record._id);
+      await dropFindings(ctx, companyId, customer._id);
+      await unmatchHighLevel(ctx, companyId, customer._id);
       await ctx.db.delete(customer._id);
       return;
     }
   }
+}
+
+/** HighLevel contacts matched to a client this import made: nobody's again, with their messages kept and what was read for them gone. */
+async function unmatchHighLevel(ctx: MutationCtx, companyId: Id<"companies">, customerId: Id<"customers">) {
+  for (const connection of await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10)) {
+    for (const contact of await ctx.db.query("highlevelContacts").withIndex("by_connection_customer", (q) => q.eq("connectionId", connection._id).eq("customerId", customerId)).take(20)) {
+      await forgetRecords(ctx, contact);
+      const others = contact.applicantId !== undefined || contact.cleanerId !== undefined;
+      await ctx.db.patch(contact._id, { customerId: undefined, recordsDueAt: undefined, recordsReadAt: undefined, ...(others ? {} : { state: "review" as const, method: undefined, why: "The client they were matched to was removed when an import was undone." }) });
+    }
+  }
+  for (const message of await ctx.db.query("highlevelMessages").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customerId)).take(500)) await ctx.db.patch(message._id, { customerId: undefined });
 }
 
 async function removeProperty(ctx: MutationCtx, property: Doc<"properties">) {

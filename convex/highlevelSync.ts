@@ -1,6 +1,6 @@
 /**
  * Reading a company's HighLevel sub-account: webhooks as they arrive, a ten-minute sync that catches what a webhook
- * missed, re-checks for call transcriptions HighLevel writes late, and the one-time 30-day history import.
+ * missed, re-checks for call transcriptions HighLevel writes late, and the history import the Owner chose.
  *
  * Every path records through convex/lib/highlevel/ingest.ts, kept once per HighLevel message id, so a webhook, a
  * sync and the import can overlap without a message being counted twice. Nothing is read before the Owner activates.
@@ -9,10 +9,12 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { endConnection, forgetAgency, highLevelAccess, mirrorToQuality } from "./highlevel";
 import { highLevelApp, highLevelClient, HighLevelError, highLevelType, parseHighLevelMessage, type HighLevelApi, type HighLevelMessage } from "./lib/highlevel/client";
+import { CLIENT_AGENTS, customerOf } from "./intelligence/clientContext";
 import { applyTranscript, recordMessage } from "./lib/highlevel/ingest";
+import { RECORD_EVENTS, readsRecords, recordsDue } from "./lib/highlevel/records";
 import { applyHighLevelTranscription, markUnavailable } from "./lib/quality/comms/ingest";
 
 const MINUTE = 60_000;
@@ -97,6 +99,7 @@ export const webhook = internalMutation({
       if (typeof payload.name === "string" && payload.name.trim()) await ctx.db.patch(connection._id, { locationName: payload.name.trim().slice(0, 120) });
       return "location updated";
     }
+    if (RECORD_EVENTS.has(type)) return noteRecordChange(ctx, connection, payload);
     if (type !== "InboundMessage" && type !== "OutboundMessage") return "ignored";
     if (connection.status === "reconnect_required") return "reconnect required";
     if (connection.capabilities.webhooks !== "available") await ctx.db.patch(connection._id, { capabilities: { ...connection.capabilities, webhooks: "available" } });
@@ -110,6 +113,18 @@ export const webhook = internalMutation({
     return recorded ? (recorded.created ? message.kind : "duplicate message") : "not read";
   },
 });
+
+/** A note, tag, opportunity or appointment changed: that client is read again soon. What the notice says is not used. */
+async function noteRecordChange(ctx: MutationCtx, connection: Doc<"highlevelConnections">, payload: Record<string, unknown>): Promise<string> {
+  const nested = (payload.appointment ?? {}) as Record<string, unknown>;
+  const contactId = [payload.contactId, nested.contactId, payload.type === "ContactTagUpdate" ? payload.id : undefined].find((id): id is string => typeof id === "string");
+  if (!contactId || !readsRecords(connection)) return "ignored";
+  const contact = await ctx.db.query("highlevelContacts").withIndex("by_connection_contact", (q) => q.eq("connectionId", connection._id).eq("contactId", contactId)).first();
+  const due = contact ? recordsDue(connection, { ...contact, recordsReadAt: undefined }, Date.now()) : undefined;
+  if (!contact || due === undefined) return "ignored";
+  await ctx.db.patch(contact._id, { recordsDueAt: due });
+  return "records changed";
+}
 
 // ── Sync ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -169,6 +184,8 @@ export const syncFinish = internalMutation({
       const again = historyWaits(connection.history, now);
       await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, ...(connection.status === "needs_attention" ? { status: "connected" as const, problem: undefined } : {}), ...cursor, ...(again ? { history: { ...connection.history!, state: "running" as const, finishedAt: undefined, at: now } } : {}) });
       if (again) await ctx.scheduler.runAfter(0, internal.highlevelSync.importHistory, { connectionId: connection._id });
+      if (readsRecords(connection)) await ctx.scheduler.runAfter(0, internal.highlevelRecords.run, { connectionId: connection._id });
+      if (await newClientsSince(ctx, connection.companyId, connection.rematchedAt ?? connection.connectedAt)) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: connection.companyId });
     } else if (args.refused) {
       await endConnection(ctx, connection, SYSTEM, "highlevel.reconnect_required", "reconnect_required", "HighLevel ended Selestial's access. Reconnect HighLevel to keep agents informed.");
     } else {
@@ -181,12 +198,20 @@ export const syncFinish = internalMutation({
   },
 });
 
+/** Whether anyone was added to the company's clients since, by whatever route: typed in, imported, or from another system. */
+async function newClientsSince(ctx: MutationCtx, companyId: Id<"companies">, since: number): Promise<boolean> {
+  const waiting = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "review")).first();
+  if (!waiting) return false;
+  const newest = await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "active")).order("desc").first();
+  return newest !== null && newest._creationTime > since;
+}
+
 /** Longer than all the history import's own tries take together. */
 const HISTORY_QUIET = 2 * 60 * MINUTE;
 /** How long after it began the history import is still worth finishing. */
 const HISTORY_TRY_FOR = 7 * 24 * 60 * MINUTE;
 
-/** Whether the 30-day history still has to be read and nothing is reading it. */
+/** Whether the history still has to be read and nothing is reading it. */
 function historyWaits(history: Doc<"highlevelConnections">["history"], now: number): boolean {
   if (!history || history.state === "done" || now - history.startedAt > HISTORY_TRY_FOR) return false;
   return now - (history.state === "failed" ? (history.finishedAt ?? 0) : (history.at ?? history.startedAt)) > HISTORY_QUIET;
@@ -270,7 +295,7 @@ export const sync = internalAction({
   },
 });
 
-// ── The 30-day history, once ─────────────────────────────────────────────────────────────────────
+// ── The history the Owner chose ─────────────────────────────────────────────────────────────────────
 
 export const historyProgress = internalMutation({
   args: { connectionId: v.id("highlevelConnections"), cursor: v.number(), read: v.number(), done: v.boolean(), failed: v.optional(v.boolean()) },
@@ -283,7 +308,7 @@ export const historyProgress = internalMutation({
   },
 });
 
-/** Reads the 30 days before activation, a few pages per run, as context only (recordMessage marks them historical). */
+/** Reads the days before activation the Owner chose (or those before what was read already), a few pages per run, as context only (recordMessage marks them historical). */
 export const importHistory = internalAction({
   args: { connectionId: v.id("highlevelConnections"), attempt: v.optional(v.number()) },
   handler: async (ctx, args): Promise<null> => {
@@ -292,7 +317,7 @@ export const importHistory = internalAction({
     if (connection.status === "disconnected" || connection.status === "reconnect_required") return null;
     const app = highLevelApp();
     const from = connection.history.cursor ?? connection.readFrom;
-    const to = connection.setup.activatedAt;
+    const to = connection.history.until ?? connection.setup.activatedAt;
     try {
       const found = await highLevelAccess(ctx, args.connectionId);
       if (!found || !app) throw new HighLevelError("unauthorized", "HighLevel isn't available on Selestial right now.");
@@ -310,6 +335,87 @@ export const importHistory = internalAction({
     return null;
   },
 });
+
+// ── One client's conversation, just before it is needed ──────────────────────────────────────────
+
+/** Two pages of fifty: what a reply could lean on, and never longer than a few seconds. */
+const REFRESH_PAGES = 2;
+const REFRESH_AGAIN_MS = 5 * MINUTE;
+
+/** The HighLevel conversations to read before an agent relies on this client's, or null when nothing would be added. */
+export const refreshPlan = internalMutation({
+  args: { companyId: v.id("companies"), customerId: v.id("customers") },
+  handler: async (ctx, args) => {
+    const connection = (await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).take(20)).find((c) => c.status !== "disconnected");
+    const now = Date.now();
+    if (!connection || connection.setup.activatedAt === undefined || connection.status === "reconnect_required" || connection.status === "checking") return null;
+    // Only while the history the Owner asked for isn't all here. Afterwards every message already is.
+    if (!connection.history || connection.history.state === "done") return null;
+    const contact = (await ctx.db.query("highlevelContacts").withIndex("by_connection_customer", (q) => q.eq("connectionId", connection._id).eq("customerId", args.customerId)).take(5)).find((c) => c.state === "matched");
+    if (!contact || (contact.refreshedAt ?? 0) > now - REFRESH_AGAIN_MS) return null;
+    const last = await ctx.db.query("highlevelMessages").withIndex("by_company_contact", (q) => q.eq("companyId", args.companyId).eq("contactId", contact.contactId)).order("desc").take(20);
+    const conversationId = last.find((m) => m.connectionId === connection._id && m.conversationId)?.conversationId;
+    if (!conversationId) return null;
+    await ctx.db.patch(contact._id, { refreshedAt: now });
+    return { connectionId: connection._id, conversationId };
+  },
+});
+
+/**
+ * Reads one client's HighLevel conversation now, a couple of pages at most, so an agent about to answer "Yes, let's do it"
+ * doesn't have to wait for the whole history. Anything that goes wrong leaves things as they were: the agent is then told
+ * the conversation is incomplete (lib/clients/said.ts), and asks or brings a person in.
+ */
+export async function refreshConversation(ctx: ActionCtx, companyId: Id<"companies">, customerId: Id<"customers">): Promise<boolean> {
+  try {
+    const plan = await ctx.runMutation(internal.highlevelSync.refreshPlan, { companyId, customerId });
+    const app = highLevelApp();
+    if (!plan || !app) return false;
+    const found = await highLevelAccess(ctx, plan.connectionId);
+    if (!found) return false;
+    const api = highLevelClient(found.token, app.version);
+    let after: string | undefined;
+    for (let page = 0; page < REFRESH_PAGES; page += 1) {
+      const got = await api.messages(plan.conversationId, after);
+      const usable = got.messages.filter((m) => m.kind !== "other");
+      if (usable.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId: plan.connectionId, messages: usable, transcripts: [] });
+      if (!got.next) break;
+      after = got.next;
+    }
+    return true;
+  } catch (error) {
+    console.warn(`highlevel refresh: ${error instanceof HighLevelError ? error.kind : "failed"}`);
+    return false;
+  }
+}
+
+/** The client a run or a Care request is about, when HighLevel's history isn't all here yet. Null costs one small read, which is the usual case. */
+export const unfinishedClient = internalQuery({
+  args: { runId: v.optional(v.id("agentRuns")), careRunId: v.optional(v.id("careRuns")), salesRunId: v.optional(v.id("salesRuns")) },
+  handler: async (ctx, args): Promise<{ companyId: Id<"companies">; customerId: Id<"customers"> } | null> => {
+    const run = args.runId ? await ctx.db.get(args.runId) : null;
+    const care = args.careRunId ? await ctx.db.get(args.careRunId) : null;
+    const sale = args.salesRunId ? await ctx.db.get(args.salesRunId) : null;
+    const companyId = (run ?? care ?? sale)?.companyId;
+    if (!companyId) return null;
+    const connection = (await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10)).find((c) => c.status !== "disconnected");
+    if (!connection?.history || connection.history.state === "done") return null;
+    const message = care?.messageId ? await ctx.db.get(care.messageId) : null;
+    const key = run ? (CLIENT_AGENTS.has(run.agent) ? (run.subjectKey ?? run.entityKey) : undefined) : sale ? `salesOpportunities:${sale.opportunityId}` : message ? `customers:${message.customerId}` : undefined;
+    const customer = await customerOf(ctx, companyId, key);
+    return customer ? { companyId, customerId: customer._id } : null;
+  },
+});
+
+/** Before an agent's work about a client: brings that client's own HighLevel conversation in first, while the rest is still being read. Never fails the work. */
+export async function refreshForWork(ctx: ActionCtx, about: { runId?: Id<"agentRuns">; careRunId?: Id<"careRuns">; salesRunId?: Id<"salesRuns"> }): Promise<void> {
+  try {
+    const client = await ctx.runQuery(internal.highlevelSync.unfinishedClient, about);
+    if (client) await refreshConversation(ctx, client.companyId, client.customerId);
+  } catch (error) {
+    console.warn(`highlevel refresh: ${error instanceof Error ? error.name : "failed"}`);
+  }
+}
 
 // ── Every ten minutes ────────────────────────────────────────────────────────────────────────────
 

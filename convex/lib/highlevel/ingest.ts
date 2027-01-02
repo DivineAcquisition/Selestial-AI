@@ -35,6 +35,7 @@ import { knownFirstName } from "../greeting";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 import { callOutcome, callStatusFinal } from "./calls";
+import { recordsDue } from "./records";
 
 const MINUTE = 60_000;
 const SYSTEM = { kind: "system" as const };
@@ -125,19 +126,22 @@ export async function contactFor(ctx: MutationCtx, connection: Connection, conta
     // Matched again on every message while it waits: a new address may settle it, and so may a client added or imported
     // since it was first seen. A person's decision is never revisited.
     if (row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
+    const due = recordsDue(connection, { ...row, ...patch }, now);
+    if (due !== undefined && due !== row.recordsDueAt) patch.recordsDueAt = due;
     await ctx.db.patch(row._id, patch);
     return (await ctx.db.get(row._id))!;
   }
   const phones = address?.channel === "sms" ? [address.value] : [];
   const emails = address?.channel === "email" ? [address.value] : [];
   const match = await matchAddresses(ctx, connection.companyId, phones, emails);
-  const id = await ctx.db.insert("highlevelContacts", { companyId: connection.companyId, connectionId: connection._id, contactId: key, phones, emails, lastMessageAt: at, updatedAt: now, ...match });
+  const id = await ctx.db.insert("highlevelContacts", { companyId: connection.companyId, connectionId: connection._id, contactId: key, phones, emails, lastMessageAt: at, updatedAt: now, ...match, recordsDueAt: recordsDue(connection, { contactId: key, ...match }, now) });
   // HighLevel may know the contact's other numbers and email, which can settle it without a person.
   if (match.state === "review" && contactId) await ctx.scheduler.runAfter(0, internal.highlevelContacts.lookup, { contact: id, connectionId: connection._id, contactId });
   return (await ctx.db.get(id))!;
 }
 
-async function matchAddresses(ctx: MutationCtx, companyId: Id<"companies">, phones: string[], emails: string[]) {
+/** Who in the company these addresses belong to, decided now. */
+export async function matchAddresses(ctx: MutationCtx, companyId: Id<"companies">, phones: string[], emails: string[]) {
   const found: RecipientRecord[] = [];
   for (const p of phones) found.push(...(await recipientsAt(ctx, companyId, "sms", p)));
   for (const e of emails) found.push(...(await recipientsAt(ctx, companyId, "email", e)));

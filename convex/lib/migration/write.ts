@@ -8,6 +8,7 @@
  *  - an imported price on a plan is proposed as the property's own price, for the Owner to approve;
  *  - no permission to text or email anyone is created. A documented opt-out is kept as an opt-out.
  */
+import { keepFindings } from "../imports/findings";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
@@ -230,6 +231,13 @@ async function keepRowOptOuts(ctx: WriteCtx, values: Record<string, string>, mig
   await keepOptOuts(ctx, values, migration, actor, email, phone);
 }
 
+const FROM: Record<string, string> = { jobber: "Jobber", housecall_pro: "Housecall Pro", instant_shine: "Your old system", csv: "Your imported file" };
+
+/** What a row's notes seem to say about the client, kept as suggestions for a person. The notes stay on the record as they came. */
+async function readNotes(ctx: WriteCtx, migration: Doc<"migrations">, customerId: Id<"customers">, note: string | undefined, writtenAt?: number) {
+  await keepFindings(ctx, { companyId: ctx.companyId, customerId, note, source: "migration", from: FROM[linkSource(migration)] ?? "Your old system", migrationId: migration._id, now: Date.now(), ...(writtenAt !== undefined ? { writtenAt } : {}) });
+}
+
 // ── Customers ────────────────────────────────────────────────────────────────────────────────────────
 
 async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string, actor: Actor): Promise<Outcome> {
@@ -282,6 +290,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
       }
     }
     await keepOptOuts(ctx, values, migration, actor, email, phone);
+    if (fields.includes("notes")) await readNotes(ctx, migration, existing._id, values.notes);
     await refreshClient(ctx, existing._id);
     return { outcome: "updated", table: "customers", id: existing._id, reason: `Updated ${fields.join(", ")}.` };
   }
@@ -320,6 +329,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
   }
   // The older client import finds these too, so the two never make a second copy.
   if (values.externalId?.trim()) await ctx.db.insert("importedRecords", { companyId: ctx.companyId, source: linkSource(migration), externalId: values.externalId.trim().slice(0, 120), customerId, createdAt: now });
+  await readNotes(ctx, migration, customerId, values.notes);
   await refreshClient(ctx, customerId);
   return { outcome: "created", table: "customers", id: customerId };
 }
@@ -641,6 +651,7 @@ async function writeHistory(ctx: WriteCtx, migration: Doc<"migrations">, row: Do
     rowId: row._id,
     createdAt: Date.now(),
   });
+  await readNotes(ctx, migration, customer._id, values.notes, Date.parse(`${day}T12:00:00Z`));
   return { outcome: "created", table: "importedHistory", id, reason: "Kept as read-only history on the client." };
 }
 

@@ -8,10 +8,12 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { managerMutation, managerQuery } from "./lib/builders";
 import { possibleDuplicates, refreshClient } from "./lib/clients/directory";
 import { COMMIT_LIMIT, hasAddress, kindOf, ROW_LIMIT, rowProblems, typeOf, type ImportRow } from "./lib/clients/importing";
+import { keepFindings } from "./lib/imports/findings";
 import { importRowValidator } from "./lib/connectors/schema";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -100,7 +102,7 @@ export const commit = managerMutation({
         }
       }
       try {
-        const customerId = await createClient(ctx, row, args.source, now);
+        const customerId = await createClient(ctx, row, args.source, now, args.label.trim().slice(0, 120) || undefined);
         if (row.externalId?.trim()) await ctx.db.insert("importedRecords", { companyId: ctx.companyId, source: args.source, externalId: row.externalId.trim().slice(0, 120), customerId, createdAt: now });
         inBatch.add(key);
         results.push({ index, name, outcome: "created", customerId });
@@ -111,12 +113,14 @@ export const commit = managerMutation({
     }
     const count = (outcome: string) => results.filter((row) => row.outcome === outcome).length;
     const runId = await ctx.db.insert("clientImportRuns", { companyId: ctx.companyId, importKey, source: args.source, label: text(args.label || "Spreadsheet", "The import name", 120), results, created: count("created"), skipped: count("skipped"), failed: count("failed"), by: ctx.member._id, createdAt: now });
+    // HighLevel contacts that matched nobody may be one of these. Looked at again, as context only: an import answers nobody.
+    if (count("created")) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: ctx.companyId });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "clients.imported", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { source: args.source, created: count("created"), skipped: count("skipped"), failed: count("failed") } });
     return { runId, repeated: false, created: count("created"), skipped: count("skipped"), failed: count("failed"), results };
   },
 });
 
-export async function createClient(ctx: Parameters<typeof refreshClient>[0] & { companyId: Id<"companies"> }, row: ImportRow, source: string, now: number): Promise<Id<"customers">> {
+export async function createClient(ctx: Parameters<typeof refreshClient>[0] & { companyId: Id<"companies"> }, row: ImportRow, source: string, now: number, from?: string): Promise<Id<"customers">> {
   const name = text(row.name, "Name", 160);
   const email = row.email?.trim() ? optionalEmail(row.email.trim()) : undefined;
   const phone = optionalText(row.phone?.trim() || undefined, "Phone", 40);
@@ -145,6 +149,8 @@ export async function createClient(ctx: Parameters<typeof refreshClient>[0] & { 
   if (address) {
     await ctx.db.insert("properties", { companyId: ctx.companyId, customerId, address, kind: kindOf(row) === "commercial" ? "commercial" : kindOf(row) === "short_term_rental" ? "short_term_rental" : "home", status: "active", revision: 1, createdAt: now, updatedAt: now });
   }
+  // What the notes seem to say, for a person to confirm. The notes themselves stay on the client as they came.
+  await keepFindings(ctx, { companyId: ctx.companyId, customerId, note: notes, source: source === "csv" ? "spreadsheet" : "connected_system", from: from ?? (source === "csv" ? "An imported spreadsheet" : source === "jobber" ? "Jobber" : "Housecall Pro"), now });
   await refreshClient(ctx, customerId);
   return customerId;
 }

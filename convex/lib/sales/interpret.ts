@@ -28,6 +28,8 @@ export type ReadInput = {
   askedRooms?: boolean;
   /** Whether a quote is out, which is what makes "yes" or "too expensive" mean something. */
   quoteOut: boolean;
+  /** The last few things said before it, for a message that leans on them. Context only: facts come from the message itself. */
+  before?: { from: "client" | "us"; text: string }[];
   /** When they wrote, so "check with us in February" becomes a date. */
   now?: number;
 };

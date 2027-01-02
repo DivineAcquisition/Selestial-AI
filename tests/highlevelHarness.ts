@@ -4,7 +4,8 @@
  * 2026); a live sub-account has not been used.
  */
 import { api } from "../convex/_generated/api";
-import { highLevelKeyOverride, mockHighLevel, HighLevelError, type HighLevelApi, type HighLevelAppointment, type HighLevelMessage, type HighLevelOpportunity, type HighLevelSentence, type HighLevelTokens, type HighLevelWrite } from "../convex/lib/highlevel/client";
+import { highLevelKeyOverride, mockHighLevel, HighLevelError, type HighLevelApi, type HighLevelAppointment, type HighLevelBooking, type HighLevelDeal, type HighLevelMessage, type HighLevelNote, type HighLevelOpportunity, type HighLevelSentence, type HighLevelTokens, type HighLevelWrite } from "../convex/lib/highlevel/client";
+import type { HistoryChoice } from "../convex/lib/highlevel/schema";
 import { DAY, flush, type qualitySetup } from "./qualityHarness";
 
 export const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -41,7 +42,7 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     locationName: options.locationName ?? "Sparkle Cleaning",
     messages: [] as HighLevelMessage[],
     transcriptions: new Map<string, HighLevelSentence[]>(),
-    contacts: new Map<string, { phones: string[]; emails: string[]; name?: string }>(),
+    contacts: new Map<string, { phones: string[]; emails: string[]; name?: string; tags?: string[] }>(),
     asked: [] as string[],
     refreshes: 0,
     /** An agency install ("agency-code"): the sub-accounts it covers, their names, and the sub-account tokens made. */
@@ -80,6 +81,17 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     /** The next writes' answers, in order; an "uncertain" one still happens. */
     writeAnswers: [] as ("uncertain" | "refused" | "rate_limited" | "unauthorized")[],
     writes: 0,
+    /** What the contact's card holds, as the record reads give it (convex/highlevelRecords.ts). */
+    cardNotes: new Map<string, HighLevelNote[]>(),
+    deals: new Map<string, HighLevelDeal[]>(),
+    bookings: new Map<string, HighLevelBooking[]>(),
+    /** Record reads HighLevel won't allow this install. */
+    notPermitted: new Set<"notes" | "opportunities" | "appointments">(),
+    /** Requests of any kind, for counting. */
+    requests: 0,
+    /** Older messages of one conversation, by its id, for a refresh. */
+    conversationsById: new Map<string, HighLevelMessage[]>(),
+    limited: 0,
   };
   const answer = <T,>(make: () => T): { result: HighLevelWrite | null; made: T | null } => {
     const a = state.writeAnswers.shift();
@@ -88,7 +100,15 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     const made = make();
     return { result: a ? { ok: false, kind: a, words: "fake: uncertain" } : null, made };
   };
+  const allowed = (what: "notes" | "opportunities" | "appointments") => {
+    if (state.notPermitted.has(what)) throw new HighLevelError("not_permitted", `This HighLevel install doesn't allow Selestial to use ${what}.`);
+  };
   const guard = () => {
+    state.requests += 1;
+    if (state.limited > 0) {
+      state.limited -= 1;
+      throw new HighLevelError("rate_limited", "HighLevel is limiting requests right now.");
+    }
     if (state.refuse) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access.");
     if (state.down) throw new HighLevelError("unavailable", "HighLevel could not be reached.");
   };
@@ -104,9 +124,9 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
       guard();
       return [];
     },
-    async messages() {
+    async messages(conversationId) {
       guard();
-      return { messages: state.conversation, next: null };
+      return { messages: state.conversationsById.get(conversationId) ?? state.conversation, next: null };
     },
     async findContact(_location, phone) {
       guard();
@@ -150,6 +170,21 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     async contact(contactId) {
       guard();
       return state.contacts.get(contactId) ?? null;
+    },
+    async notes(contactId) {
+      guard();
+      allowed("notes");
+      return [...(state.cardNotes.get(contactId) ?? [])].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+    },
+    async opportunitiesOf(_location, contactId) {
+      guard();
+      allowed("opportunities");
+      return state.deals.get(contactId) ?? [];
+    },
+    async appointmentsOf(contactId) {
+      guard();
+      allowed("appointments");
+      return state.bookings.get(contactId) ?? [];
     },
     async pipelines() {
       guard();
@@ -257,9 +292,9 @@ export async function install(s: Setup, code = "the-code") {
 }
 
 /** Installs, saves the setup and activates it, as the Owner does in Settings › Connected apps › HighLevel. */
-export async function connectAndActivate(s: Setup, setup: { history?: "none" | "30_days"; agents?: ("sales" | "dispatch" | "customer-care" | "quality" | "retention" | "recruiter")[] } = {}) {
+export async function connectAndActivate(s: Setup, setup: { history?: HistoryChoice; records?: boolean; agents?: ("sales" | "dispatch" | "customer-care" | "quality" | "retention" | "recruiter")[] } = {}) {
   const installed = await install(s);
-  await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: setup.history ?? "none", agents: setup.agents ?? ["sales", "dispatch", "customer-care", "quality", "retention", "recruiter"] });
+  await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: setup.history ?? "none", records: setup.records ?? false, agents: setup.agents ?? ["sales", "dispatch", "customer-care", "quality", "retention", "recruiter"] });
   await s.as.mutation(api.highlevel.activate, { companyId: s.companyId });
   await flush(s.t);
   return installed;

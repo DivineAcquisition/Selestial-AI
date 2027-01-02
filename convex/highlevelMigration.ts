@@ -42,7 +42,7 @@ async function moveOne(ctx: MutationCtx, row: Doc<"qualityConnections">): Promis
       capabilities,
       // The scopes of the old read-only install weren't kept. Writing needs the app installed again with its new scopes.
       scopes: [],
-      setup: { ...DEFAULT_SETUP, history: "none", agents: ["quality"], activatedAt: row.connectedAt },
+      setup: { ...DEFAULT_SETUP, history: "none", records: undefined, agents: ["quality"], activatedAt: row.connectedAt },
       connectedAt: row.connectedAt,
       connectedBy: row.connectedBy,
       readFrom: row.readFrom,

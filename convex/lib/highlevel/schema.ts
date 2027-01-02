@@ -9,6 +9,7 @@
  *   highlevelMessages      every text, email and call read, with its provenance. The original is kept apart from any
  *                          summary or finding drawn from it. Untrusted content: shown as text, never an instruction.
  *   highlevelContacts      a HighLevel contact and the Selestial record it is, once known; unknown ones wait for review.
+ *   highlevelRecords       a matched client's HighLevel notes, tags, opportunities and appointments, as last read. Context only.
  *   highlevelMirrors       what Selestial last wrote into HighLevel for one record (a deal, a visit, a contact's tags),
  *                          so only changes are written, and a write with no answer is looked for before it is made again.
  *   highlevelAgencies      an agency's own token, when the app was installed at agency level or on several sub-accounts.
@@ -46,7 +47,10 @@ export type HighLevelCapabilities = typeof capabilitiesValidator.type;
 
 export const UNKNOWN_CAPABILITIES: HighLevelCapabilities = { messages: "unknown", calls: "unknown", transcripts: "unknown", contacts: "unknown", opportunities: "not_used", appointments: "not_used", webhooks: "unknown", send: "not_used" };
 
-export const HISTORY_CHOICES = ["none", "30_days"] as const;
+export const HISTORY_CHOICES = ["none", "30_days", "90_days", "1_year"] as const;
+export type HistoryChoice = (typeof HISTORY_CHOICES)[number];
+/** How many days before activation each choice reads. */
+export const HISTORY_DAYS: Record<HistoryChoice, number> = { none: 0, "30_days": 30, "90_days": 90, "1_year": 365 };
 
 /** The Owner's choices in setup. Saved as they go, so leaving and coming back keeps them. */
 export const setupValidator = v.object({
@@ -62,6 +66,11 @@ export const setupValidator = v.object({
   notes: v.optional(v.boolean()),
   /** One tag per kind of Selestial record a matched contact is ("selestial client", …). Tags can start HighLevel workflows. */
   tags: v.optional(v.boolean()),
+  /**
+   * Read each matched client's HighLevel notes and tags, and their opportunities and appointments when those are chosen
+   * (convex/highlevelRecords.ts). Context only. Off on a connection set up before this existed, until the Owner turns it on.
+   */
+  records: v.optional(v.boolean()),
   /** Where Sales' deals go: the pipeline, a stage for each open Selestial stage, and from when (older deals aren't copied). */
   pipeline: v.optional(v.object({ id: v.string(), stages: v.object({ new: v.string(), qualifying: v.string(), quoting: v.string() }), since: v.number() })),
   /** The calendar Selestial's visits are shown on. Selestial stays the schedule; HighLevel's copy is never read back. */
@@ -74,7 +83,7 @@ export const setupValidator = v.object({
 });
 export type HighLevelSetup = typeof setupValidator.type;
 
-export const DEFAULT_SETUP: HighLevelSetup = { opportunities: false, appointments: false, history: "30_days", agents: [...HIGHLEVEL_AGENTS] };
+export const DEFAULT_SETUP: HighLevelSetup = { opportunities: false, appointments: false, history: "30_days", agents: [...HIGHLEVEL_AGENTS], records: true };
 
 export const CHANNELS = ["sms", "email", "call", "voicemail"] as const;
 
@@ -110,7 +119,11 @@ export const highlevelTables = {
     /** The earliest message read, from the history choice. */
     readFrom: v.number(),
     /** The 30-day import, run once after activation. */
-    history: v.optional(v.object({ state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")), cursor: v.optional(v.number()), read: v.number(), startedAt: v.number(), /** When it last moved forward or was started again. */ at: v.optional(v.number()), finishedAt: v.optional(v.number()) })),
+    history: v.optional(v.object({ state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")), cursor: v.optional(v.number()), read: v.number(), startedAt: v.number(), /** Where this reading ends, when it reads further back than an earlier one did. Without it, at activation. */ until: v.optional(v.number()), /** When it last moved forward or was started again. */ at: v.optional(v.number()), finishedAt: v.optional(v.number()) })),
+    /** Reading matched clients' notes, tags, opportunities and appointments (convex/highlevelRecords.ts). */
+    recordsRun: v.optional(v.object({ leaseUntil: v.optional(v.number()), lastAt: v.optional(v.number()), failures: v.number(), /** In the Owner's words, when HighLevel won't give some of it. */ problem: v.optional(v.string()) })),
+    /** When contacts nobody was matched to were last looked at again, against clients added since (convex/highlevelContacts.ts). */
+    rematchedAt: v.optional(v.number()),
     syncCursor: v.optional(v.number()),
     /**
      * The last sync stopped part way through its window (it read its pages): the next one carries on from the cursor
@@ -279,12 +292,45 @@ export const highlevelTables = {
     /** Why it waits for review, in words. */
     why: v.optional(v.string()),
     lastMessageAt: v.optional(v.number()),
+    /** When this client's HighLevel notes and the rest are read next, and were last read. Set only on a matched client. */
+    recordsDueAt: v.optional(v.number()),
+    recordsReadAt: v.optional(v.number()),
+    /** When this client's conversation was last read on its own, ahead of the history (convex/highlevelSync.ts refreshPlan). */
+    refreshedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_connection_contact", ["connectionId", "contactId"])
     .index("by_company_state", ["companyId", "state", "lastMessageAt"])
     /** Which HighLevel contact a client is, for what the mirror writes about them (convex/highlevelMirror.ts). */
-    .index("by_connection_customer", ["connectionId", "customerId"]),
+    .index("by_connection_customer", ["connectionId", "customerId"])
+    .index("by_connection_records_due", ["connectionId", "recordsDueAt"]),
+
+  /**
+   * What HighLevel holds about a matched client besides messages: the team's notes, tags, opportunities and
+   * appointments, as last read. HighLevel's word, not Selestial's record: an appointment here books nothing and an
+   * opportunity's value is not a price. Untrusted text, without access codes.
+   */
+  highlevelRecords: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("highlevelConnections"),
+    locationId: v.string(),
+    contactId: v.string(),
+    customerId: v.id("customers"),
+    kind: v.union(v.literal("note"), v.literal("tag"), v.literal("opportunity"), v.literal("appointment")),
+    /** HighLevel's id; for a tag, the tag itself. */
+    remoteId: v.string(),
+    text: v.string(),
+    /** The opportunity's stage and pipeline, or the appointment's calendar, by name when HighLevel gives one. */
+    place: v.optional(v.string()),
+    status: v.optional(v.string()),
+    valueCents: v.optional(v.number()),
+    startsAt: v.optional(v.number()),
+    /** When HighLevel says it was written or last changed. A tag has no time of its own. */
+    at: v.optional(v.number()),
+    readAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_connection_contact", ["connectionId", "contactId"]),
 
   highlevelPendingInstalls: defineTable({
     /** The one-time claim, hashed. The claim itself only ever travels in the installer's own redirect. */
@@ -319,5 +365,7 @@ export const highlevelTables = {
     /** In words, for the Owner. */
     why: v.optional(v.string()),
     updatedAt: v.number(),
-  }).index("by_connection_kind_source", ["connectionId", "kind", "sourceId"]),
+  }).index("by_connection_kind_source", ["connectionId", "kind", "sourceId"])
+    /** Which of a contact's HighLevel records are Selestial's own copies, never read back as news. */
+    .index("by_connection_contact", ["connectionId", "contactId"]),
 };

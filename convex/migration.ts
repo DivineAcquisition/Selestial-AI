@@ -1177,6 +1177,8 @@ async function finishRun(ctx: MutationCtx, migration: Doc<"migrations">, run: Do
   await scheduleCheck(ctx, (await ctx.db.get(migration._id))!);
   await recordEvent(ctx, { companyId: migration.companyId, type: "migration.imported", actor: run.startedBy, subject: { table: "companies", id: migration.companyId }, data: { created: c.created, updated: c.updated, linked: c.linked, skipped: c.skipped, failed: c.failed } });
   await noticeInApp(ctx, { companyId: migration.companyId, kind: attention ? "needs_information" : "batch_finished", headline: "Your import is ready to review", summary: `${words} Some records may need attention before your agents can use them.`, key: `migration.imported:${run._id}` });
+  // HighLevel contacts that matched nobody may be one of the clients just brought in. Context only: nothing old is answered.
+  if (c.created || c.updated) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: migration.companyId });
   // The branded email goes to the Owner, through the shared notice router (its preferences, quiet hours and outbox).
   await notifyMembers(ctx, { companyId: migration.companyId, event: "migration_complete", ref: migration._id, key: run._id, facts: { created: c.created, updated: c.updated, linked: c.linked, skipped: c.skipped, failed: c.failed } });
 }

@@ -5,6 +5,8 @@
  *
  * Every step is written to a deletion record with what it did, and what was kept and why.
  */
+import { forgetRecords } from "../highlevel/records";
+import { dropFindings } from "../imports/findings";
 import { redactAbout, scrubShared } from "../../agents/collab/erase";
 import { endWatchesOn } from "../../agents/collab/subscriptions";
 import { eraseFromKnowledge } from "../knowledge/erase";
@@ -210,13 +212,16 @@ async function eraseHighLevelCopies(ctx: Ctx, erasing: Id<"customers">, phone: s
     contacts.push(...rows.filter((row) => row.customerId === erasing || contactIds.has(`${row.connectionId}:${row.contactId}`) || (phone !== null && row.phones.includes(phone)) || (email !== null && row.emails.includes(email))));
   }
   for (const contact of contacts) {
+    if (contact.customerId === erasing) await forgetRecords(ctx, contact);
     const someoneElse = contact.applicantId !== undefined || contact.cleanerId !== undefined || contact.phones.some((p) => keep.has(p)) || contact.emails.some((e) => keep.has(e));
     if (someoneElse) {
-      await ctx.db.patch(contact._id, { customerId: undefined, ...(contact.customerId === erasing && !contact.applicantId && !contact.cleanerId ? { state: "review" as const, method: undefined } : {}) });
+      await ctx.db.patch(contact._id, { customerId: undefined, recordsDueAt: undefined, recordsReadAt: undefined, ...(contact.customerId === erasing && !contact.applicantId && !contact.cleanerId ? { state: "review" as const, method: undefined } : {}) });
     } else {
       await ctx.db.delete(contact._id);
     }
   }
+  // Whatever else was read from HighLevel for them: notes, tags, opportunities and appointments, from any connection.
+  for (const row of await ctx.db.query("highlevelRecords").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", erasing)).take(MAX_ROWS)) await ctx.db.delete(row._id);
   return { messages, contacts: contacts.length };
 }
 
@@ -567,6 +572,8 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
   steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
   const highlevel = await eraseHighLevelCopies(ctx, customer._id, phone, email);
+  const findings = await dropFindings(ctx, ctx.companyId, customer._id);
+  if (findings) steps.push({ step: "Imported notes", state: "done", detail: `${findings} thing${findings === 1 ? "" : "s"} read from imported notes removed.` });
   if (highlevel.messages || highlevel.contacts) {
     steps.push({ step: "HighLevel", state: "done", detail: `${highlevel.messages} message${highlevel.messages === 1 ? "" : "s"} read from HighLevel blanked and ${highlevel.contacts} HighLevel contact link${highlevel.contacts === 1 ? "" : "s"} removed. HighLevel's own copy stays in the company's sub-account.` });
   }

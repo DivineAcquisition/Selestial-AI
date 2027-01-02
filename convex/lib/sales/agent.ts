@@ -32,6 +32,8 @@ import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setS
 import { priceOpportunity, quotedForOtherDetails, quotePer, quoteService, quoteTax, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
+import { quoteWords } from "../../intelligence/clientContext";
+import { beforeWords, leaningOf, saidBefore } from "../clients/leaning";
 import { accepts, asFacts, asksAnotherWay, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
 import { quoteReminderDesign } from "./quoteRule";
@@ -233,6 +235,24 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
       await setNext(ctx, opportunity, { what: `Check back with ${first} once`, by: "sales", dueAt: planned?.dueAt ?? when });
       step("defer_opportunity", "done", `${first} asked for more time. Deferred, with one check-in planned.`);
       return done("Deferred at the customer's request.");
+    }
+  }
+
+  // ── "Let's do it", with nothing of ours to do ───────────────────────────────────────────────────
+  // They agree to something, or ask for the same again, and this inquiry has no quote and no question of ours open. What
+  // they mean was said somewhere else: in HighLevel before Selestial, by a teammate, or on an old quote. An old price is
+  // never honored, refused or booked on a guess, so a person gets their words with what came before them.
+  const leaning = reading && input.trigger === "reply" && input.messageText ? leaningOf(input.messageText) : null;
+  if (customer && reading && (leaning === "answer" || leaning === "last_time" || leaning === "price") && !opportunity.quoteId && opportunity.agent.asked.length === 0 && reading.facts.length === 0) {
+    const before = await saidBefore(ctx, customer, { text: input.messageText!, at: input.messageAt ?? Date.now() }, "sales");
+    const earlier = before.ours && before.asks ? [] : (await ctx.db.query("salesQuotes").withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", customer._id)).order("desc").take(5)).filter((row) => row.sentAt !== undefined).slice(0, 1);
+    if (before.asks || earlier.length || before.gap?.unfinished) {
+      await escalate(`${name} wrote "${input.messageText!.replace(/\s+/g, " ").slice(0, 80)}", which answers something from before this inquiry.`, "The agent doesn't book or agree to a price from an earlier conversation. Say what stands today, or hand it back and the agent quotes from your current prices.", [
+        { label: `${first} wrote`, detail: input.messageText!.slice(0, 280) },
+        { label: "Before that", detail: beforeWords(before, company.timezone) },
+        ...earlier.map((row) => ({ label: "Earlier quote", detail: quoteWords(row, company.timezone, Date.now()) })),
+      ]);
+      return done("Their message answers something said before this inquiry, so it went to a person with what was said.");
     }
   }
 

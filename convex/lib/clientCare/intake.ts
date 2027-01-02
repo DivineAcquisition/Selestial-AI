@@ -13,6 +13,7 @@
  * question, a reply on an open request of the same kind, a resolved request the client says isn't done, or a
  * new request. Thanks and acknowledgments are kept on the request and open nothing.
  */
+import { beforeWords, leaningOf, saidBefore, type Before } from "../clients/leaning";
 import { straightQuotes } from "../text";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -155,6 +156,12 @@ function summaryOf(intent: Intent, authority: Authority): string {
   return `${SUMMARY[intent.category]}: "${words.replace(/\s+/g, " ").slice(0, 140)}"${authority.as === "contact" ? ` (${authority.name})` : ""}`;
 }
 
+/** "Yes." by itself tells a person nothing, so what it answers is said with it. */
+function generalSummary(text: string, before: Before | null): string {
+  const words = text.replace(/\s+/g, " ").slice(0, 140);
+  return before?.ours && before.asks ? `The client answered "${words.slice(0, 80)}" to: "${before.ours.text.replace(/\s+/g, " ").slice(0, 120)}"` : `The client wrote: "${words}"`;
+}
+
 const SAME_BREATH_MS = 60_000;
 
 /**
@@ -222,7 +229,12 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     const request = await received(asking, message.text);
     touched.set(request._id, { request, text: message.text, answer: true });
   }
-  if (reading.ack && reading.intents.length === 0 && !touched.size) {
+  // "Yes." and "Same as last time." lean on something said before. What that was goes on the request, for whoever takes it
+  // up. It is never taken as leave to book, move, cancel or charge: only an answer to Care's own open question is an answer.
+  const leaning = touched.size ? null : leaningOf(message.text);
+  const before = leaning ? await saidBefore(ctx, customer, { text: message.text, at: message.receivedAt }, "customer-care") : null;
+  const answersUs = reading.ack && before !== null && before.asks && !open.length;
+  if (reading.ack && reading.intents.length === 0 && !touched.size && !answersUs) {
     const latest = open[0];
     if (latest) await received(latest, message.text);
     await ctx.db.patch(message._id, { status: "read", requestIds: latest ? [latest._id] : [], note: "Thanks or an acknowledgment. Nothing new was opened.", reader: reading.reader });
@@ -265,6 +277,7 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
     });
     await addEntry(ctx, request, { kind: "received", text: `${authority.name} wrote: "${message.text.slice(0, 400)}"`, source: { table: "careMessages", id: message._id, label: message.channel === "sms" ? "Text" : "Email" }, at: message.receivedAt });
     if (authority.as === "contact") await addEntry(ctx, request, { kind: "found", text: `${authority.name} is a contact for ${customer.name} (${authority.roles.join(", ") || "no role"})${authority.propertyIds.length ? `, for ${authority.propertyIds.length} ${authority.propertyIds.length === 1 ? "property" : "properties"} only` : ""}. Care acts only within that.` });
+    if (before) await addEntry(ctx, request, { kind: "found", text: beforeWords(before, company.timezone) });
     touched.set(request._id, { request, text: intent.words, answer: false });
   }
   // Words that raise nothing Care recognises: a reply on the open request waiting for the client, or a message for a person.
@@ -279,8 +292,9 @@ export async function applyReading(ctx: MutationCtx, company: Doc<"companies">, 
       const request = await moveRequest(ctx, await received(waiting, message.text), { status: "in_progress", material: true });
       touched.set(request._id, { request, text: message.text, answer: false });
     } else {
-      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: `The client wrote: "${message.text.replace(/\s+/g, " ").slice(0, 140)}"`, requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
+      const request = await openRequest(ctx, { companyId: company._id, customerId: customer._id, authority, conversation, category: "general", summary: generalSummary(message.text, before), requestedOutcome: OUTCOME.general, ask: {}, urgency: reading.serious ? "urgent" : "normal", urgencyReason: reading.serious ?? undefined, reader: reading.reader, origin: message.channel, lastCustomerAt: message.receivedAt });
       await addEntry(ctx, request, { kind: "received", text: `${authority.name} wrote: "${message.text.slice(0, 400)}"`, source: { table: "careMessages", id: message._id, label: message.channel === "sms" ? "Text" : "Email" }, at: message.receivedAt });
+      if (before) await addEntry(ctx, request, { kind: "found", text: beforeWords(before, company.timezone) });
       touched.set(request._id, { request, text: message.text, answer: false });
     }
   }
