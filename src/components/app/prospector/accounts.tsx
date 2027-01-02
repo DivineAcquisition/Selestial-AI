@@ -11,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { TextInput } from "@/components/app/form";
 import { Headline } from "@/components/app/one-answer";
 import { ReturnBanner } from "@/components/app/shell";
@@ -18,7 +19,6 @@ import { ChevronRight, Search } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { AccountDrawer } from "./account";
@@ -78,7 +78,8 @@ export function ProspectorAccountsScreen() {
   return (
     <div className="grid min-w-0 gap-5">
       <ReturnBanner />
-      <nav aria-label="Which businesses" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <Headline className="mb-0" page={ACCOUNTS_PATH} title={view === "call" || view === "visit" || view === "spotted" ? undefined : result?.started ? HEAD[filter](result.counts[filter]) : undefined} />
+      <nav aria-label="Which businesses" className={VIEW_TRAY}>
         {VIEWS.map(({ id, label }) => {
           const on = id === view;
           const n = count(id);
@@ -87,10 +88,10 @@ export function ProspectorAccountsScreen() {
               key={id}
               href={id === "replied" ? `${PROSPECTOR_PATH}/conversations` : id === "all" ? ACCOUNTS_PATH : `${ACCOUNTS_PATH}?view=${id}`}
               aria-current={on ? "page" : undefined}
-              className={cn("inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500", on ? "bg-[#6838ef] text-white" : "bg-card text-foreground ring-1 ring-border ring-inset hover:ring-brand-500/45")}
+              className={viewPill(on)}
             >
               {label}
-              {n !== undefined ? <span className={cn("tabular-nums", on ? "text-white/85" : "text-muted-foreground")}>{n.toLocaleString()}</span> : null}
+              {n !== undefined ? <span className="ml-1.5 text-xs font-normal tabular-nums">{n.toLocaleString()}</span> : null}
             </Link>
           );
         })}
@@ -104,16 +105,12 @@ export function ProspectorAccountsScreen() {
         <Spotted />
       ) : (
         <div className="min-w-0">
-          <Headline
-            over="Accounts"
-            title={result?.started ? HEAD[filter](result.counts[filter]) : "Accounts"}
-            actions={
-              <div className="relative w-64 max-w-full">
+          <div className="mb-4">
+              <div className="relative w-full sm:max-w-96">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, website or city" aria-label="Search accounts" className="pl-9" maxLength={80} />
               </div>
-            }
-          />
+          </div>
           {result === undefined ? (
             <div className="grid gap-2" aria-busy="true" aria-label="Loading accounts">
               {Array.from({ length: 6 }, (_, index) => (

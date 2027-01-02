@@ -9,10 +9,10 @@ import { useQuery } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { TextInput } from "@/components/app/form";
+import { ListSearch, ListToolbar, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Hand, Search } from "@/components/icons";
+import { Hand } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/app/format";
@@ -22,7 +22,6 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { OpportunityDrawer } from "./drawer";
 import { AttentionBadge, ChannelIcon, StageBadge, useOpportunityParam } from "./shared";
-import { SegmentedControl } from "@/components/ui/selection";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -53,20 +52,11 @@ export function SalesConversationsScreen() {
   return (
     <>
       <PageHeader title="Conversations" lead="Texts and emails with people who asked about service. Open one to read it, reply, or take it over from Sales." />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name or words" aria-label="Search conversations" className="pl-9" />
-        </div>
-        <SegmentedControl
-          label="Show"
-          hideLabel
-          density="compact"
-          value={filter}
-          options={FILTERS.map((row) => ({ id: row.id, label: rows && row.id !== "all" ? <>{row.label}<span className="ml-1 tabular-nums opacity-70">{count(row.id)}</span></> : row.label }))}
-          onChange={setFilter}
-        />
-      </div>
+      <ListToolbar
+        className="mb-4"
+        views={<ViewTabs label="Show" value={filter} onChange={setFilter} views={FILTERS.map((row) => ({ id: row.id, label: row.label, count: rows ? count(row.id) : undefined }))} />}
+        search={<ListSearch label="Search conversations" placeholder="Name or words" value={search} onChange={setSearch} />}
+      />
 
       {rows === undefined ? (
         <div className="grid gap-2" aria-busy="true" aria-label="Loading conversations">

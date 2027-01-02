@@ -168,17 +168,18 @@ describe("a role screened by rules the Owner approved", () => {
     expect(await rows.filter({ hasText: "Sam Only-Saturday" }).innerText()).toMatch(/Not met/);
     await shot(page, "s4-list");
     // Both days, 10 to 3, at least three jobs: Dana never said how many jobs, so she is neither in nor out.
-    await page.getByRole("button", { name: /^Days and hours/ }).click();
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const filters = page.getByTestId("applicant-filters");
+    await filters.waitFor();
     for (const day of ["Sat", "Sun"]) await page.getByRole("checkbox", { name: day }).click();
     await page.getByLabel("From", { exact: true }).fill("10:00");
     await page.getByLabel("To", { exact: true }).fill("15:00");
-    await sound(page, "changing the days in the sentence");
-    await page.getByRole("button", { name: "Use these" }).click();
-    await page.getByRole("button", { name: /^Jobs a week/ }).click();
-    await page.getByRole("textbox", { name: "Jobs a week, at least" }).fill("3");
-    await page.keyboard.press("Escape");
+    await sound(page, "the filters");
+    await filters.getByRole("textbox", { name: "Jobs a week, at least" }).fill("3");
+    await page.getByRole("button", { name: "Show 0", exact: true }).click();
+    await filters.waitFor({ state: "detached" });
     await page.getByTestId("unresolved-count").waitFor();
-    await page.getByTestId("match-count").filter({ hasText: /^0 of 2 fit/ }).waitFor();
+    await page.getByTestId("match-count").filter({ hasText: /^0 of 2 applicants/ }).waitFor();
     expect(page.url()).toContain("days=Saturday%2CSunday");
     await sound(page, "a filtered list");
     await shot(page, "s5-filtered");
@@ -186,6 +187,13 @@ describe("a role screened by rules the Owner approved", () => {
     await page.reload();
     await page.getByTestId("unresolved-count").click();
     await page.getByRole("dialog").getByRole("button", { name: /Dana Reyes/ }).click();
+    // She opens beside the list, which keeps its filters, with what she needs next. Her own page is one press further.
+    const beside = page.getByTestId("record-panel");
+    await beside.getByTestId("your-turn").getByRole("button", { name: "Ask Dana" }).waitFor();
+    expect(page.url()).toContain("days=Saturday%2CSunday");
+    await sound(page, "an applicant beside the list");
+    await shot(page, "s5-beside", false);
+    await beside.getByRole("link", { name: "Open the full application" }).click();
 
     await page.getByTestId("role-match").getByText("80 to 100%").waitFor();
     await page.getByTestId("must-have").getByText("3 of 3").waitFor();
@@ -345,31 +353,32 @@ describe("a role screened by rules the Owner approved", () => {
     await page.goto("/app/agents/recruiter/applicants");
     // The first visit prepares the list by itself.
     await until(async () => (await j.t.run((ctx) => ctx.db.query("applicationSearchState").first()))?.status === "ready", "the list to be prepared");
-    await page.getByTestId("match-count").filter({ hasText: "260 are open." }).waitFor({ timeout: 30_000 });
+    await page.getByTestId("match-count").filter({ hasText: /^260 applicants/ }).waitFor({ timeout: 30_000 });
     await sound(page, "the list on a phone");
     await shot(page, "l1-list-390", false);
     for (let index = 0; index < 2; index += 1) await page.getByTestId("show-more").click();
     await page.getByTestId("found-row").nth(60).waitFor();
-    await page.getByRole("button", { name: "Choose several" }).click();
+    await page.getByRole("button", { name: "More for applicants" }).click();
+    await page.getByRole("menuitem", { name: "Choose several" }).click();
     const names = await page.getByRole("checkbox", { name: /^Choose Person/ }).evaluateAll((boxes) => boxes.map((box) => box.getAttribute("aria-label")));
     expect(names.length).toBeGreaterThan(60);
     expect(new Set(names).size).toBe(names.length);
     // The oldest of all, past every old cut-off, is one search away.
-    await page.getByRole("button", { name: "Search by name" }).click();
     await page.getByLabel("Search applicants by name or role").fill("person 000");
-    await page.getByTestId("match-count").filter({ hasText: "1 of 260 fits." }).waitFor();
+    await page.getByTestId("match-count").filter({ hasText: /^1 of 260 applicants/ }).waitFor();
     expect(page.url()).not.toContain("person");
     await page.getByLabel("Search applicants by name or role").fill("");
     await page.goto(`/app/agents/recruiter/applicants?role=${s.needId}&days=Saturday%2CSunday&daymatch=all&hours=600-900&jobs=3&min=80&sort=score&nonsense=1`);
     const wanted = Array.from({ length: 260 }, (_, index) => index).filter((index) => index % 2 === 0 && 1 + (index % 5) >= 3).length;
-    await page.getByTestId("match-count").filter({ hasText: `${wanted} of 260 fit` }).waitFor();
-    await page.getByRole("button", { name: "Save this list" }).click();
+    await page.getByTestId("match-count").filter({ hasText: `${wanted} of 260 applicants` }).waitFor();
+    await page.getByRole("button", { name: "Save this view" }).click();
     await page.getByLabel("Name this list").fill("Weekend, 3 a week");
     await page.getByText("Share with the team").click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByTestId("list-picker").getByRole("button", { name: /Weekend, 3 a week/ }).waitFor();
+    await page.getByTestId("record-views").getByRole("button", { name: /Weekend, 3 a week/ }).waitFor();
     await sound(page, "a kept list on a phone");
-    await page.getByRole("button", { name: "Choose several" }).click();
+    await page.getByRole("button", { name: "More for applicants" }).click();
+    await page.getByRole("menuitem", { name: "Choose several" }).click();
     await page.getByRole("checkbox", { name: /^Choose Person/ }).nth(0).click();
     await page.getByRole("checkbox", { name: /^Choose Person/ }).nth(1).click();
     await page.getByTestId("bulk-bar").getByRole("button", { name: "Put on hold" }).click();

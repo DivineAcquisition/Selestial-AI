@@ -36,6 +36,7 @@ vi.mock("convex/react", () => ({
   useMutation: () => async () => undefined,
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/dispatch/live-jobs", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+vi.mock("@/components/app/records/inspector", async (original) => ({ ...(await original<typeof import("@/components/app/records/inspector")>()), useRoom: () => ({ room: desktop, marker: null }) }));
 vi.mock("@/components/app/use-now", () => ({ useNow: () => sample.now }));
 vi.mock("./live/map", async (original) => ({ ...(await original<typeof import("./live/map")>()), useMaps: () => maps, useMediaQuery: () => desktop }));
 
@@ -67,11 +68,21 @@ const visit = (role: "owner" | "manager" | "office" = "owner", over: Partial<Par
 const first = (markup: string) => text(markup.includes('role="tablist"') ? markup.slice(0, markup.indexOf('role="tablist"')) : markup);
 
 describe("Live Jobs", () => {
-  it("lists every visit with its state, Quality, next step and owner, and a separate list of addresses not on the map", () => {
+  it("lists every visit with its state, next step and owner, and a separate list of addresses not on the map", () => {
     search = "view=list";
     const page = text(html());
     keep("live-jobs-list", html());
-    for (const words of ["Live Jobs", "Dana Whitfield", "Marcus Lee", "Priya Shah", "Sam Ortiz", "Needs attention", "Quality: Not submitted yet", "Respond to the crew's issue.", "Waiting for the offered cleaner to answer.", "Address needs attention · 1", "Not looked up yet", "What these count"]) expect(page, words).toContain(words);
+    for (const words of ["Live Jobs", "Dana Whitfield", "Marcus Lee", "Priya Shah", "Sam Ortiz", "Needs attention", "Respond to the crew's issue.", "Waiting for the offered cleaner to answer.", "Address needs attention · 1", "Not looked up yet", "What these count"]) expect(page, words).toContain(words);
+    // Quality is said once there is something to say: on the row after a visit is submitted, on a card always.
+    const [submitted] = answers["fieldOps:day"] === sample.day ? sample.day.visits.filter((v) => v.customer === "Marcus Lee") : [];
+    const state = (submitted as never as { field: { dims: { quality: { state: string } } } }).field.dims.quality;
+    const was = state.state;
+    state.state = "concern";
+    expect(text(html())).toContain("Quality: ");
+    state.state = was;
+    expect(text(html())).not.toContain("Quality: ");
+    search = "view=board";
+    expect(text(html())).toContain("Quality: Not submitted yet");
     // Counts overlap and say so.
     expect(page).toContain("never added up");
   });
@@ -162,7 +173,7 @@ describe("Live Jobs", () => {
     const markup = html();
     keep("live-jobs-mobile-list", markup);
     expect(text(markup)).toContain("Dana Whitfield");
-    expect(markup).not.toContain('aria-label="Visits"');
+    expect(markup).not.toMatch(/<aside[^>]*aria-label="Visits"/);
     desktop = true;
   });
 });

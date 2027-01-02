@@ -11,9 +11,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { Headline } from "@/components/app/one-answer";
 import { useNow } from "@/components/app/use-now";
-import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -73,10 +73,10 @@ export function ProspectorConversationsScreen() {
   return (
     <div className="min-w-0">
       <Headline
-        over="Conversations"
+        page="/app/agents/prospector/conversations"
         title={!result ? "Conversations" : yours.length ? `${plural(yours.length, "person is", "people are")} waiting on you.` : rows.length ? "Nobody is waiting on you." : "No replies yet."}
-        actions={<SegmentedControl label="Show" hideLabel value={show} options={SHOW.map((row) => ({ id: row.id, label: row.label }))} onChange={setShow} />}
       />
+      <ViewTabs label="Show" value={show} views={SHOW.map((row) => ({ id: row.id, label: row.label }))} onChange={setShow} className="mb-5" />
       {!result ? (
         <div className="grid gap-2" aria-busy="true" aria-label="Loading conversations">
           {Array.from({ length: 5 }, (_, index) => (

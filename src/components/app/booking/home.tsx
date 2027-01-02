@@ -68,7 +68,7 @@ export function BookingFormsHome() {
     <div className="grid gap-5">
       <Headline
         className="mb-0"
-        over="Booking Forms, the last 30 days"
+        page="/app/agents/sales/booking-forms"
         title={overview === undefined ? "Your booking forms" : experiences.length === 0 ? "Let customers book themselves." : total === 0 ? (live ? "No one has booked yet." : "No form is live yet.") : booked ? `${booked} booked ${booked === 1 ? "itself" : "themselves"}.` : `${requests} sent a request.`}
         actions={
           canDraft ? (

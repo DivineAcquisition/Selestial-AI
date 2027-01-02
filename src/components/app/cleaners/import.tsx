@@ -16,7 +16,7 @@ import { FormError, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader } from "@/components/app/shell";
 import { TutorialCard } from "@/components/app/tutorials/offer";
-import { ArrowLeft, Check, FileSpreadsheet, TriangleAlert, Upload } from "@/components/icons";
+import { Check, FileSpreadsheet, TriangleAlert, Upload } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cell, guessColumns, IMPORT_FIELDS, parseCsv, type ImportField } from "@/lib/app/csv";
@@ -81,10 +81,6 @@ export function ImportScreen() {
 
   return (
     <>
-      <Link href={CLEANERS_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft className="size-4" aria-hidden />
-        Cleaners
-      </Link>
       <PageHeader title="Import cleaners" lead="Bring in a list from a spreadsheet. Nothing is written until you have reviewed every row." />
       {step === 1 ? (
         <div className="mb-5">

@@ -44,6 +44,8 @@ function draw(node: React.ReactNode, { role = "owner" as Role, query = "", param
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/ /g, " ").replace(/\s+/g, " ");
 const headline = (html: string) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").trim();
+/** What the page finds today, said under its fixed name. */
+const says = (html: string) => text(/<p data-page-says[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim();
 const place = () => Object.keys(clientAnswers("owner", new URLSearchParams())).length && (clientAnswers("owner", new URLSearchParams())["clients:profile"] as (args: object) => { properties: { id: string }[] });
 const one = (tab: TabId, who = "hannah", options: Parameters<typeof draw>[1] = {}) => {
   const id = clientIds[who];
@@ -80,8 +82,10 @@ describe("what the old notes say", () => {
 describe("the front of Clients", () => {
   it("leads with who needs someone, says why, and puts them first", () => {
     const html = draw(<ClientsScreen />);
-    expect(headline(html)).toBe("5 need you.");
+    // The heading names the page and never changes. How many wait is on the view that shows them.
+    expect(headline(html)).toBe("Clients");
     const words = text(html);
+    expect(words).toMatch(/Need you 5/);
     expect(words.indexOf("One cleaner short")).toBeLessThan(words.indexOf("The lobby bin was missed on Friday"));
     expect(words.indexOf("Call back about the quote")).toBeLessThan(words.indexOf("Acme Offices"));
     // Dana Lee's visit has no cleaner yet, and Dispatch has it in hand: said on the row, never counted.
@@ -91,15 +95,17 @@ describe("the front of Clients", () => {
   });
 
   it("answers a search exactly, and says so when nobody matches", () => {
-    expect(text(draw(<ClientsScreen />, { query: "q=okafor" }))).toMatch(/The Okafors .* 1 on the list/);
+    expect(text(draw(<ClientsScreen />, { query: "q=okafor" }))).toMatch(/The Okafors .* 1 client(?! of)/);
     expect(text(draw(<ClientsScreen />, { query: "q=zzz" }))).toContain("Nobody matches");
     expect(text(draw(<ClientsScreen />, { params: "clients=none" }))).toContain("No clients yet");
-    expect(headline(draw(<ClientsScreen />, { params: "clients=clear" }))).toBe("Nobody is waiting on you.");
+    // Nobody waiting: there is no view for it, rather than one that says 0.
+    expect(text(draw(<ClientsScreen />, { params: "clients=clear" }))).not.toContain("Need you");
   });
 
   it("keeps people who aren't clients yet out of the count of clients", () => {
     const html = draw(<EveryoneScreen />);
-    expect(headline(html)).toBe("11 clients.");
+    expect(headline(html)).toBe("Everyone");
+    expect(says(html)).toBe("11 clients.");
     expect(text(html)).toContain("11 clients");
     expect(text(html)).not.toContain("Priya Shah");
     expect(text(draw(<EveryoneScreen />, { query: "view=prospects" }))).toContain("Priya Shah");

@@ -103,7 +103,7 @@ export function RetentionRecoveryScreen() {
   const waiting = (cases ?? []).filter((card) => card.kind === "recovery").length;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <SmallHeadline over="Retention, recovery" title={!cases ? "Reading the cases." : waiting ? `${plural(waiting, "concern")} still open.` : "No concern is open."} actions={<AddMenu actions={[{ label: "Open a case", onSelect: () => setAdding(true) }]} />} />
+      <SmallHeadline page="/app/agents/retention/recovery" title={!cases ? "Reading the cases." : waiting ? `${plural(waiting, "concern")} still open.` : "No concern is open."} actions={<AddMenu actions={[{ label: "Open a case", onSelect: () => setAdding(true) }]} />} />
       <ListToolbar
         views={
           <ViewTabs

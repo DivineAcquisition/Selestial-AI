@@ -102,10 +102,12 @@ describe("the shared list toolbar", () => {
 });
 
 describe("Clients", () => {
-  it("has the search first, then the way to narrow it, then the views, and one press for a new client", () => {
+  it("has one press for a new client, then the views, then the search with Filters to its right", () => {
     answers = { "clients:directory": [], "clients:needYou": { total: 0, rows: [] } };
     const html = page(<ClientsScreen />);
-    inOrder(html, 'aria-label="Search clients"', 'aria-label="Narrow it"', 'aria-label="Client views"');
+    const at = ['aria-label="New client"', 'aria-label="Client views"', 'aria-label="Search clients"', ">Filters"].map((mark) => html.indexOf(mark));
+    expect(at.every((index) => index > -1), String(at)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html.match(/href="\/app\/clients\/new"/g)?.length).toBeGreaterThan(0);
     expect(html).toContain('aria-label="New client"');
   });
@@ -132,14 +134,14 @@ describe("Cleaners", () => {
     const html = page(<CleanersScreen />, "q=maria");
     inOrder(html, 'aria-label="Show cleaners as"', 'type="search"', "Filters");
     expect(html).toContain('value="maria"');
-    expect(html).toContain("Invite cleaner<");
-    expect(html).toContain('aria-label="More"');
+    expect(html).toContain("Invite<");
+    expect(html).toContain('aria-label="More for cleaners"');
     expect(html.match(/ui-btn-primary/g)).toHaveLength(1);
     expect(html).not.toContain("Import cleaners<");
     expect(html).toContain('aria-label="Cleaners"');
     const office = page(<CleanersScreen />, "", "office");
-    expect(office).not.toContain('aria-label="More"');
-    expect(office).not.toContain("Invite cleaner<");
+    expect(office).not.toContain('aria-label="More for cleaners"');
+    expect(office).not.toContain("Invite<");
     // Team Pay is the Owner's: its link is not shown to anyone else.
     expect(office).not.toContain("Team Pay");
   });
@@ -185,7 +187,7 @@ describe("Agreements › All", () => {
   it("splits by whose turn it is, then search, then one button for the finer ways to narrow it", () => {
     answers = { "companyAgreements:list": empty, "companyAgreements:catalog": { capabilities: ["view", "draft"], types: [] } };
     const html = page(<Library preset="all" />);
-    inOrder(html, 'aria-label="Whose turn"', "Search agreements", 'aria-label="Narrow it"');
+    inOrder(html, 'aria-label="Whose turn"', "Search agreements", ">Filters");
     for (const label of ["All", "You", "Them", "Signed", "Put away"]) expect(html, label).toContain(label);
     expect(text(html)).toContain("No agreements yet");
   });

@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
 import { BrandMark } from "@/components/app/integration-mark";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -155,6 +156,7 @@ export function ContentPlanView({ assets, month, onMonth, look: opensOn }: { ass
   return (
     <div className="grid min-w-0 gap-5">
       <Headline
+        heading="h2"
         over={`Posts, ${monthWords(month)}`}
         title={title}
         className="mb-0"
@@ -232,9 +234,9 @@ export function ContentPlanView({ assets, month, onMonth, look: opensOn }: { ass
         )
       ) : (
         <>
-          <div role="tablist" aria-label="Posts" className={cn(trayGroup, "justify-self-start")}>
+          <div role="tablist" aria-label="Posts" className={VIEW_TRAY}>
             {FILTERS.map((option) => (
-              <button key={option.id} type="button" role="tab" aria-selected={filter === option.id} onClick={() => setFilter(option.id)} className={cn("inline-flex h-10 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium sm:h-8", filter === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
+              <button key={option.id} type="button" role="tab" aria-selected={filter === option.id} onClick={() => setFilter(option.id)} className={viewPill(filter === option.id)}>
                 {option.label}
               </button>
             ))}

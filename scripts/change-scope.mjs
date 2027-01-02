@@ -45,6 +45,7 @@ export const DOCS_READ_BY_CODE = new Map([
   ["docs/economics/06-plan-margin-simulation.md", "the platform margin simulation report, checked by convex/lib/economics/platformSimulator.test.ts"],
   ["docs/operations/", "the runbooks, read and cross-checked by scripts/runbooks.test.mjs"],
   ["docs/releases/", "the release ledger, the drafting instruction and the evidence example, read by scripts/release-notes.mjs"],
+  ["docs/ux/route-coverage.csv", "what kind of page each route is, checked by src/lib/app/route-coverage.test.ts"],
   ["docs/agents/capability-matrix.md", "the agent capability matrix, checked by convex/lib/controls/matrix.test.ts"],
 ]);
 const readByCode = (p) => {

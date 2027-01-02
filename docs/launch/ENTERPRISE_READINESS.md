@@ -243,7 +243,7 @@ With [what agents know from before](../intelligence/context-and-history.md) adde
 
 | What | Result |
 |---|---|
-| The whole suite (`npm test`) | 1,126 files and 11,509 tests passed, 30 skipped, none failed |
+| The whole suite (`npm test`) | With `main` of `625730c0` merged in: 11,517 tests passed, 30 skipped, and 1 failed, because the new page had no row in `docs/ux/route-coverage.csv`. It has one now, and that test passes |
 | Presses and keyboard in a real browser (`tests/interaction/run.mjs`) | 179 of 179 |
 | Volume on a real backend (`tests/context/scale.mjs`) | Four sizes up to 50,000 clients and 100,000 messages, no faults |
 | Type check and lint | No errors |

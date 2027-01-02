@@ -105,7 +105,7 @@ export function AgreementsOverview() {
   if (overview.total === 0 && overview.archived === 0)
     return (
       <div className="grid gap-5">
-        <Answer over="Agreements" title="No agreements yet." />
+        <Answer page="/app/agreements" title="No agreements yet." />
         {setup}
         {canDraft ? (
           <div className="grid gap-3 @3xl/main:grid-cols-3">
@@ -126,7 +126,7 @@ export function AgreementsOverview() {
   return (
     <div className="grid gap-5">
       <Answer
-        over="Agreements"
+        page="/app/agreements"
         title={you.count === 0 ? "Nothing needs you." : `${you.count} need${you.count === 1 ? "s" : ""} you.`}
         actions={
           <>

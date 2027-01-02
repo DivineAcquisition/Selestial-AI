@@ -173,7 +173,7 @@ export function RetentionContinuityScreen() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <SmallHeadline
-        over="Retention, plans and renewals"
+        page="/app/agents/retention/continuity-renewals"
         title={!data ? "Checking the plans." : mismatched ? `${plural(mismatched, "plan")} ${mismatched === 1 ? "doesn’t" : "don’t"} match the records.` : data.plans.length ? "Every plan matches the records." : "No plan is running."}
       />
       <FormError message={error} />

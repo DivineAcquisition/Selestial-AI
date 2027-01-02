@@ -37,11 +37,9 @@ export function SetupHelpCard({ tutorialId, placement, continueLabel, className 
   const { open } = tutorials;
   const words = tutorial.media ? `Watch how to ${tutorial.short ?? tutorial.title.toLowerCase()}` : `Read how to ${tutorial.short ?? tutorial.title.toLowerCase()}`;
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl white-box px-3 py-2.5 text-sm", className)}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-500/10 text-brand-300" aria-hidden>
-        <PlayCircle className="size-[1.125rem]" />
-      </span>
-      <div className="grid min-w-0 flex-1 gap-0.5">
+    <div className={cn("flex items-center gap-2 text-sm", className)}>
+      <PlayCircle className="size-[1.125rem] shrink-0 text-brand-300" aria-hidden />
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
         <p className="font-medium text-strong">Need a hand?</p>
         <button
           type="button"

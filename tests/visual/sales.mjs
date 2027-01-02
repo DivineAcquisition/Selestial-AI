@@ -56,11 +56,11 @@ const list = [
     const row = page.getByRole("group", { name: "Stage to show" });
     const inRow = async () => (await row.getByRole("button").allInnerTexts()).map((t) => t.trim().split(/\s*\n\s*/).join(" "));
     const columns = async () => (await page.locator("[data-stages]").getByRole("heading").allInnerTexts()).map((t) => t.trim());
-    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "$164 waiting on a yes." }).waitFor();
     assert.deepEqual(await inRow(), ["0 New", "1 Details", "0 Quote ready", "1 Quote sent", "0 Booking", "2 Won"]);
     assert.deepEqual(await columns(), ["Details", "Quote sent", "Won"], "a stage with no work has a column");
-    await page.getByRole("group", { name: "Pipeline" }).getByText("Commercial").click();
-    await page.getByRole("heading", { level: 1, name: "$4,200 waiting on a yes." }).waitFor();
+    await page.getByRole("tablist", { name: "Pipeline" }).getByText("Commercial").click();
+    await page.locator("[data-page-says]").filter({ hasText: "$4,200 waiting on a yes." }).waitFor();
     assert.deepEqual(await inRow(), ["2 New", "0 Qualify", "1 Walkthrough", "1 Bid", "1 Proposal sent", "1 Changes", "1 Agreement", "1 Start-up", "1 Won"]);
     assert.deepEqual(await columns(), ["New", "Walkthrough", "Bid", "Proposal sent", "Changes", "Agreement", "Start-up", "Won"]);
     assert.match(page.url(), /pipeline=commercial/);
@@ -120,7 +120,7 @@ const list = [
     assert.deepEqual((await page.getByRole("menuitem", { name: /^Move to/ }).allInnerTexts()).map((t) => t.trim()), ["Move to Won", "Move to Lost"]);
   }],
   ["pipeline: a deal moves by its menu, a lost one asks why, and lost deals have their own door", { screen: "pipeline", address: "/app/agents/sales/pipeline" }, async (page) => {
-    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "$164 waiting on a yes." }).waitFor();
     await page.getByRole("button", { name: "More for Dana Reed" }).click();
     await page.getByRole("menuitem", { name: "Move to Quote ready" }).click();
     assert.deepEqual((await calls(page, "pipeline:update")).map((args) => args.place), ["ready"]);
@@ -157,7 +157,7 @@ const list = [
     await page.getByRole("tab", { name: /^Conversation/ }).click();
     await page.getByRole("tabpanel").getByText("Can you do Thursdays instead?").waitFor();
     await page.getByRole("button", { name: "Pipeline", exact: true }).click();
-    await page.getByRole("heading", { level: 1, name: "$164 waiting on a yes." }).waitFor();
+    await page.locator("[data-page-says]").filter({ hasText: "$164 waiting on a yes." }).waitFor();
   }],
   ["booking: one step at a time, in the address, with nothing lost and Back returning", STEPS, async (page) => {
     const shown = () => page.evaluate(() => [...document.querySelectorAll("section[id]")].filter((node) => !node.hidden && ["customer", "service", "schedule", "payment", "review"].includes(node.id)).map((node) => node.id));

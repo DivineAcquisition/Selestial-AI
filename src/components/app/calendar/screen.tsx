@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useChat, useDescribeChatPage } from "@/components/app/chat/chat-context";
+import { BIG } from "@/components/app/glass";
 import { useCompany, mayUse } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
@@ -438,7 +439,7 @@ export function CalendarScreen() {
     <div data-page="full" data-whole-window={whole || undefined} className="-mx-app-gutter -mt-5 -mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] flex min-w-0 flex-col gap-3 px-3 pt-4 pb-3 sm:-mt-6 sm:px-4 lg:h-[calc(100dvh-var(--app-chrome-height))] lg:min-h-[36rem]">
       {/* The toolbar: compact, and it wraps rather than scrolls on a narrow screen. */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="mr-1 font-heading text-[1.625rem] leading-8 text-strong">Calendar</h1>
+        <h1 className={`${BIG} mr-1`}>Calendar</h1>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" onClick={() => update({ date: null })} aria-keyshortcuts="T">
             Today

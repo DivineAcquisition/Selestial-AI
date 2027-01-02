@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Internal Booking · Sales" };
 export default function Page() {
   return (
     <>
-      <SetupHelpCard tutorialId="setup-first-booking" placement="sales.internal_booking" className="mb-5" />
       <InternalBookingScreen />
+      <SetupHelpCard tutorialId="setup-first-booking" placement="sales.internal_booking" className="mt-6" />
     </>
   );
 }

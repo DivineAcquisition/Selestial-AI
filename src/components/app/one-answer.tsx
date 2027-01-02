@@ -8,16 +8,23 @@ import type { ReactNode } from "react";
 
 import { BIG, PRESS, TRACE } from "@/components/app/glass";
 import { OpenButton } from "@/components/app/open-button";
+import { PageTitle } from "@/components/app/records/title";
 import { ChevronRight, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-/** The page's answer, in a short sentence, with where the reader is above it. */
-export function Headline({ over, title, actions, heading: Title = "h1", className }: { over: ReactNode; title: ReactNode; actions?: ReactNode; /** h2 where another title already names the page. */ heading?: "h1" | "h2"; className?: string }) {
+/** The page's answer, in a short sentence, with where the reader is above it. On a list, `page` names it and the answer is said under the name. */
+export function Headline({ over, title, actions, heading: Title = "h1", className, page, name }: { over?: ReactNode; /** A list's own address. */ page?: string; name?: string; title: ReactNode; actions?: ReactNode; /** h2 where another title already names the page. */ heading?: "h1" | "h2"; className?: string }) {
   return (
     <header className={cn("mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
-      <div className="min-w-0 flex-[1_1_16rem]">
-        <p className="text-sm font-medium text-muted-foreground">{over}</p>
-        <Title className={cn("mt-1", BIG)}>{title}</Title>
+      <div className={cn("min-w-0", page ? "flex-1 basis-44" : "flex-[1_1_16rem]")}>
+        {page ? (
+          <PageTitle path={page} name={name} says={title} heading={Title} />
+        ) : (
+          <>
+            <p className="text-sm font-medium text-muted-foreground">{over}</p>
+            <Title className={cn("mt-1", BIG)}>{title}</Title>
+          </>
+        )}
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

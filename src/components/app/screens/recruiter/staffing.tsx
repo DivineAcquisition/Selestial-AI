@@ -43,7 +43,7 @@ export function StaffingRequestsScreen() {
   const params = useSearchParams();
   const requests = useQuery(api.recruiter.staffingRequests, { companyId });
   const chosen = params.get("task");
-  const header = <PageHeader title="Staffing requests" lead="When Dispatch can't cover a visit, it asks Recruiter. See who is already in your hiring pipeline, what each still needs, and ask them about their availability." crumbs={[{ label: "Recruiter", href: "/app/agents/recruiter" }, { label: "Staffing requests" }]} />;
+  const header = <PageHeader title="Staffing requests" lead="When Dispatch can't cover a visit, it asks Recruiter. See who is already in your hiring pipeline, what each still needs, and ask them about their availability." />;
   if (!requests || !now) {
     return (
       <>

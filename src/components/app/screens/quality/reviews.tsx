@@ -10,6 +10,7 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { FormError, TextArea, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -166,9 +167,7 @@ export function QualityReviewsScreen() {
   return (
     <>
       <PageHeader title="Reviews" lead="Every visit the crew reports done, compared with the standard that applied. A complete record is documentation, not proof of how the service looked." />
-      <div className="mb-4 flex gap-2" role="group" aria-label="Which reviews">
-        {(["open", "all"] as const).map((s) => <Button key={s} size="sm" variant={scope === s ? "secondary" : "ghost"} aria-pressed={scope === s} onClick={() => setScope(s)}>{s === "open" ? "Open" : "All recent"}</Button>)}
-      </div>
+      <ViewTabs className="mb-4" label="Which reviews" value={scope} onChange={setScope} views={[{ id: "open", label: "Open" }, { id: "all", label: "All recent" }]} />
       <Panel flush>
         {reviews === undefined ? (
           <div className="grid gap-2 p-4" aria-busy="true"><Skeleton className="h-16 rounded-xl" /><Skeleton className="h-16 rounded-xl" /></div>

@@ -45,37 +45,53 @@ const path = (page) => decodeURIComponent(new URL(page.url()).pathname);
 const goes = (page, to, press) => Promise.all([page.waitForURL((url) => `${decodeURIComponent(url.pathname)}${url.search}`.startsWith(to)), press()]);
 
 const PRESSES = [
-  () => check("front: the first who needs you is open beside the list, and a press opens another there", front(), async (page) => {
-    const panel = page.getByRole("complementary", { name: "Client" });
-    await panel.getByRole("heading", { name: "Hannah Morales" }).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("open"), null);
-    await page.getByRole("list", { name: "Clients in this view" }).getByRole("link", { name: /Theo Grant/ }).click();
+  () => check("front: nothing opens by itself, a press opens a client beside the list, and Back closes them", front(), async (page) => {
+    const panel = page.getByRole("complementary", { name: "Client", exact: true });
+    const list = page.getByRole("list", { name: "Clients in this view" });
+    await list.getByRole("link", { name: /Theo Grant/ }).waitFor();
+    assert.equal(await panel.count(), 0);
+    const whole = (await list.boundingBox()).width;
+    await list.getByRole("link", { name: /Theo Grant/ }).click();
     await panel.getByRole("heading", { name: "Theo Grant" }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("open"), ids.theo);
     assert.equal(path(page), "/app/clients");
+    assert.ok((await list.boundingBox()).width < whole);
     await page.goBack();
-    await panel.getByRole("heading", { name: "Hannah Morales" }).waitFor();
+    await panel.waitFor({ state: "detached" });
+    assert.equal((await list.boundingBox()).width, whole, "closed, the panel leaves no empty column");
   }),
-  () => check("front on a phone: there is only the list, and a press opens the client's own page", front(), async (page) => {
+  () => check("front on a phone: a press opens the client over the list, with the way back at the top, and their own page a press further", front(), async (page) => {
     const row = page.getByRole("link", { name: /Theo Grant/ });
     await row.waitFor();
-    assert.equal(await page.getByRole("complementary", { name: "Client" }).count(), 0);
-    await goes(page, `/app/clients/${ids.theo}`, () => row.click());
+    const sheet = page.getByTestId("record-sheet");
+    assert.equal(await sheet.count(), 0);
+    await row.click();
+    await sheet.getByRole("heading", { name: "Theo Grant" }).waitFor();
+    await page.clock.runFor(600);
+    await sheet.getByRole("button", { name: "Clients" }).click();
+    await page.clock.runFor(600);
+    await sheet.waitFor({ state: "detached" });
+    await page.waitForFunction((id) => document.activeElement?.getAttribute("data-record") === id, ids.theo);
+    await row.click();
+    await goes(page, `/app/clients/${ids.theo}`, () => sheet.getByRole("link", { name: "Open the whole page" }).click());
   }, { width: 390 }),
   () => check("front on a phone: a link that names a client still shows them, with a way to close", front(`&open=${ids.theo}`), async (page) => {
-    const panel = page.getByRole("complementary", { name: "Client" });
-    await panel.getByRole("heading", { name: "Theo Grant" }).waitFor();
-    await button(panel, "Close").click();
-    await panel.waitFor({ state: "detached" });
+    const sheet = page.getByTestId("record-sheet");
+    await sheet.getByRole("heading", { name: "Theo Grant" }).waitFor();
+    await page.clock.runFor(600);
+    await page.keyboard.press("Escape");
+    await page.clock.runFor(600);
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(new URL(page.url()).searchParams.get("open"), null);
   }, { width: 390 }),
   () => check("front: the views and a search narrow the same list, and stay in the address", front(), async (page) => {
     const list = page.getByRole("list", { name: "Clients in this view" });
-    await page.getByRole("tab", { name: /^Need you/ }).click();
+    await button(page, /^Need you/).click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("view") === "need");
     assert.equal(await list.getByRole("listitem").count(), records.needYou.all.total);
-    await page.getByRole("tab", { name: /^Rentals/ }).click();
+    await button(page, /^Rentals/).click();
     await list.getByText("Northshore Rentals").waitFor();
-    await page.getByRole("tab", { name: /^All/ }).click();
+    await button(page, /^All \d/).click();
     await page.getByRole("searchbox", { name: "Search clients" }).fill("okafor");
     await page.clock.runFor(400);
     await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === "okafor");
@@ -84,8 +100,8 @@ const PRESSES = [
     await page.waitForFunction(() => new URL(location.href).searchParams.get("q") === null);
   }),
   () => check("front: every way to narrow it is in one panel", front(), async (page) => {
-    await button(page, "Narrow it").click();
-    const panel = page.getByRole("dialog", { name: "Narrow it" });
+    await button(page, "Filters").click();
+    const panel = page.getByRole("dialog", { name: "Filters" });
     await panel.getByRole("button", { name: /A visit is short of cleaners/ }).click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("attention") === "schedule");
     await panel.getByText("Put away", { exact: true }).click();

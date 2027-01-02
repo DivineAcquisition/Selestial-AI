@@ -17,11 +17,11 @@ import { useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill, BIG } from "@/components/app/glass";
 import { Flag, Lock } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
-import { focusRing } from "@/components/ui/selection/tokens";
 import { useNow } from "@/components/app/use-now";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +75,7 @@ function Header({ periodWords, checkedAt, actions }: { periodWords: React.ReactN
       <HomeSwitch current="performance" />
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_22rem]">
-          <h1 className="font-heading text-[1.75rem] leading-9 font-semibold tracking-tight text-strong sm:text-[2rem] sm:leading-10">Performance</h1>
+          <h1 className={BIG}>Performance</h1>
           {periodWords ? <p className="mt-1 type-ui text-fg-secondary">{periodWords}</p> : null}
           {checkedAt ? (
             <p className="mt-0.5 type-meta text-muted-foreground">
@@ -274,7 +274,7 @@ function Tabs({ value, onChange }: { value: View; onChange: (view: View) => void
       <div className="@4xl/main:hidden">
         <Select<View> aria-label="Section" value={value} onValueChange={(next) => next && onChange(next)} options={VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] }))} />
       </div>
-      <div role="tablist" aria-label="Performance sections" className="hidden gap-1 overflow-x-auto border-b border-line @4xl/main:flex">
+      <div role="tablist" aria-label="Performance sections" className={cn(VIEW_TRAY, "hidden @4xl/main:flex")}>
         {VIEWS.map((v, index) => (
           <button
             key={v}
@@ -286,7 +286,7 @@ function Tabs({ value, onChange }: { value: View; onChange: (view: View) => void
             tabIndex={value === v ? 0 : -1}
             onClick={() => onChange(v)}
             onKeyDown={(event) => move(event, index)}
-            className={cn("relative -mb-px shrink-0 whitespace-nowrap px-3 pt-1.5 pb-2.5 type-ui font-medium transition-colors duration-150 motion-reduce:transition-none", value === v ? "text-strong after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand-500" : "text-muted-foreground hover:text-strong", focusRing)}
+            className={viewPill(value === v)}
           >
             {VIEW_LABELS[v]}
           </button>

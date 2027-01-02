@@ -60,7 +60,7 @@ export function SubcontractorsScreen() {
   return (
     <>
       <PageHeader
-        title="Cleaners"
+        title="Subcontractors"
         lead="Companies that supply their own cleaners. Each worker has their own record and is checked like anyone else; the company's contact can see only their own workers."
         actions={
           manager ? (

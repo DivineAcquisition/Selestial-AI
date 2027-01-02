@@ -4,8 +4,9 @@
 import { useState } from "react";
 
 import { EmptyState } from "@/components/app/agentic/empty";
+import { RecordBeside } from "@/components/app/records/beside";
 import { ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
-import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
+import { useOpenRecord } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -63,7 +64,7 @@ export function QualityCasesScreen() {
           </label>
         }
       />
-      <RecordSplit
+      <RecordBeside back="Cases"
         wide
         openId={openId}
         label="Quality case"

@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field } from "@/components/app/form";
 import { PageHeader } from "@/components/app/shell";
-import { ArrowLeft } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -121,9 +120,6 @@ export function PortfolioScreen() {
   const atRisk = ending.reduce((sum, contract) => sum + (contract.undividedCents ?? groupValue(view!.rows, figures, contract.contractId)), 0);
   return (
     <>
-      <Link href={CLIENTS_PATH} className="mb-3 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft aria-hidden className="size-4" /> Clients
-      </Link>
       <PageHeader title="Portfolio" lead="Your commercial sites beside each other, from the same records as each contract. Only the Owner sees this." />
       {data === undefined ? (
         <Skeleton className="h-64 rounded-2xl" />

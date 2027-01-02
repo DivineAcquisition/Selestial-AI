@@ -32,7 +32,6 @@ import { ChangeLine, Checks, Jobs } from "./windows";
 
 type All = NonNullable<ReturnType<typeof useQuery<typeof api.services.changes>>>["changes"];
 type One = NonNullable<ReturnType<typeof useQuery<typeof api.services.change>>>;
-const HOME = { href: SERVICES_ROOT, label: "Services" };
 const EVERY = { href: `${SERVICES_ROOT}/changes`, label: "Every change" };
 const shortDay = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const who = (by: string) => (by.startsWith("Selestial") ? "Selestial" : firstName(by));
@@ -64,7 +63,8 @@ export function ChangesList() {
   const rows = groups[at];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Answer back={HOME} title={count ? `${count} ${count === 1 ? "change waits" : "changes wait"} for ${data.canPublish ? "your" : "the Owner’s"} yes.` : "Nothing is waiting."} actions={<Pills label="Which changes" items={[{ id: "waiting", label: "Waiting", count }, { id: "soon", label: "Coming up", count: groups.soon.length }, { id: "done", label: "Done", count: groups.done.length }]} at={at} onPick={setPicked} />} />
+      <Answer page="/app/services" name="Changes" title={count ? `${count} ${count === 1 ? "change waits" : "changes wait"} for ${data.canPublish ? "your" : "the Owner’s"} yes.` : "Nothing is waiting."} />
+      <Pills label="Which changes" items={[{ id: "waiting", label: "Waiting", count }, { id: "soon", label: "Coming up", count: groups.soon.length }, { id: "done", label: "Done", count: groups.done.length }]} at={at} onPick={setPicked} />
       {at === "waiting" && rows.length ? (
         <ul className="grid gap-2.5">
           {rows.map((row, i) => (

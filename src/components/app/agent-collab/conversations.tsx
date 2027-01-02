@@ -10,9 +10,10 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AGENT_NAME, type AgentId } from "@/components/app/agent";
+import { RecordBeside } from "@/components/app/records/beside";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
-import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
+import { useOpenRecord } from "@/components/app/agentic/record-split";
 import { canManage, useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { TriangleAlert } from "@/components/icons";
@@ -134,11 +135,10 @@ export function AgentConversations() {
             ) : null}
           </div>
         </div>
-        <RecordSplit
+        <RecordBeside back="Agent conversations"
           wide
           openId={openId}
           label="Agent conversation"
-          phoneBack="Agent conversations"
           onClose={close}
           record={openId ? <ConversationDetail conversationId={openId} /> : null}
           list={

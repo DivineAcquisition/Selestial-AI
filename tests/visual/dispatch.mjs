@@ -36,16 +36,17 @@ async function check(name, { screen, address, query = "", width = 1440, height =
   await context.close();
 }
 const names = (page, column) => page.getByRole("region", { name: column, exact: true }).getByRole("heading", { level: 3 }).allInnerTexts();
-const h1 = (page) => page.getByRole("heading", { level: 1 }).innerText();
+/** What the page finds today, said under its fixed name. */
+const says = async (page, words) => assert.ok((await page.locator("[data-page-says]").innerText()).startsWith(words), `${await page.locator("[data-page-says]").innerText()} isn't "${words}"`);
 const param = (page, key) => page.evaluate((name) => new URL(location.href).searchParams.get(name), key);
 
 /** As app-fixture.ts numbers the board's visits. */
 const ID = (n) => `visit${String(n).padStart(27, "0")}`;
-const over = (page, words) => page.waitForFunction((text) => document.querySelector("h1").previousElementSibling.innerText.replace(/\s+/g, " ") === text, words);
+const over = (page, words) => page.waitForFunction((text) => document.querySelector("[data-page-says]")?.innerText.replace(/\s+/g, " ").endsWith(text), words);
 
 const jobs = [
   check("the board says whose move each visit is, once each", BOARD, async (page) => {
-    assert.equal(await h1(page), "2 need you.");
+    await says(page, "2 need you.");
     assert.deepEqual(await names(page, "Your move"), ["Priya Shah", "Okafor household"]);
     assert.deepEqual(await names(page, "Nobody asked"), ["Northshore Rentals, Unit 4B"]);
     assert.deepEqual(await names(page, "Asking"), ["Hannah Morales", "Bright Smiles Orthodontics and Pediatric Dentistry"]);
@@ -67,15 +68,15 @@ const jobs = [
   check("on a phone the visit takes the page, and the way back is to the same card", { ...BOARD, ...PHONE }, async (page) => {
     const card = page.getByRole("button", { name: "Marcus Reed", exact: true });
     await card.click();
-    await page.getByRole("complementary", { name: "Visit" }).waitFor();
-    assert.equal(await card.isVisible(), false);
+    await page.getByTestId("record-sheet").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Marcus Reed", exact: true }).count(), 0, "the board behind it is out of reach");
     await page.getByRole("button", { name: "Dispatch Board", exact: true }).click();
     await card.waitFor();
-    assert.equal(await card.evaluate((node) => node === document.activeElement), true);
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes("Marcus Reed"));
   }),
   check("narrowing the board says so and never hides a clash", BOARD, async (page) => {
-    await page.getByRole("button", { name: "Narrow it" }).click();
-    const side = page.getByRole("dialog", { name: "Narrow it" });
+    await page.getByRole("button", { name: "Filters" }).click();
+    const side = page.getByRole("dialog", { name: "Filters" });
     await side.getByRole("combobox").nth(0).click();
     await page.getByRole("option", { name: "Standard clean" }).click();
     await side.getByRole("button", { name: "Show 3 visits" }).click();
@@ -85,7 +86,7 @@ const jobs = [
     assert.equal((await names(page, "Your move")).length, 2);
   }),
   check("the week says which day is short and how full each person is", WEEK, async (page) => {
-    assert.equal(await h1(page), "Monday is thin.");
+    await says(page, "Monday is thin.");
     await page.getByText("4 visits are short a cleaner on Monday.").locator("visible=true").waitFor();
     // What an unanswered offer holds is still time for the work it was for, so asking Grace doesn't make the day look shorter.
     await page.getByText("11.5 hours free across the team, and 13 to fill.").locator("visible=true").waitFor();
@@ -105,10 +106,10 @@ const jobs = [
   }),
   check("a day's name opens it as lanes, and the week comes back", WEEK, async (page) => {
     await page.getByTitle("See Tuesday, December 15").click();
-    await over(page, "Schedule, Tuesday, December 15");
+    await over(page, "Tuesday, December 15");
     await page.getByRole("button", { name: "The day before" }).click();
-    await over(page, "Schedule, Monday, December 14");
-    assert.equal(await h1(page), "One clash on Mon, Dec 14.");
+    await over(page, "Monday, December 14");
+    await says(page, "One clash on Mon, Dec 14.");
     await page.getByRole("tab", { name: "7 days" }).click();
     await page.getByRole("table").waitFor();
   }),

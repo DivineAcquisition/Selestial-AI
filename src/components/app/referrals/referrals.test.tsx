@@ -5,7 +5,7 @@ import { activePartner, appliedPartner, busyOverview, emptyOverview, newcomer, r
 
 const mutate = vi.fn(async () => undefined);
 vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => mutate, useAction: () => mutate }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/referrals", useRouter: () => ({ replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const { ReferEarnView, payoutReadiness, referralStages } = await import("./refer-earn");
 const { invitationAllowed, readSeen } = await import("./invitation");

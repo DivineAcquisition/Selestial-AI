@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
@@ -9,10 +8,10 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PageHeader } from "@/components/app/shell";
 import { IntegrationMark } from "@/components/app/integration-mark";
-import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from "@/components/icons";
+import { CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FINANCE_PATH, moment } from "@/lib/app/finance";
+import { moment } from "@/lib/app/finance";
 import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 import { SaveLine, useUnsavedWarning } from "@/components/app/settings/save-bar";
@@ -57,10 +56,6 @@ function Setup() {
   }
   return (
     <>
-      <Link href={FINANCE_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-strong">
-        <ArrowLeft className="size-4" aria-hidden />
-        Revenue
-      </Link>
       <PageHeader title="Payments setup" lead="Where your customers' payments go, and how your invoices are made. Selestial's own plan is separate, under Settings › Plan & usage." />
       {!data ? (
         <div className="grid gap-5 lg:grid-cols-2">

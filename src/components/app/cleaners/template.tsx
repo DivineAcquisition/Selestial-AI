@@ -10,15 +10,15 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { ArrowLeft, PenLine, Plus, RotateCcw } from "@/components/icons";
+import { PenLine, Plus, RotateCcw } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -59,17 +59,6 @@ export function TemplateScreen() {
   const shown = data?.definitions.filter((def) => tab === "all" || def.appliesTo.includes(tab)) ?? [];
   return (
     <>
-      <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft className="size-4" aria-hidden />
-        Onboarding setup
-      </Link>
-      <p role="note" className="mb-4 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
-        <span className="font-semibold">Changes here apply at once,</span> to everyone the checklist covers, with no draft, preview or review. To change what new cleaners see, use{" "}
-        <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="font-medium text-brand-300 underline underline-offset-4">
-          Onboarding setup
-        </Link>
-        . To resolve one person&apos;s item, open their profile instead.
-      </p>
       <PageHeader
         title="Live checklist"
         lead="The rules in force today, for rare corrections. What each kind of worker needs, and what an unmet item holds up."
@@ -90,15 +79,22 @@ export function TemplateScreen() {
           ) : null
         }
       />
+      <p role="note" className="mb-4 rounded-2xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-4 py-3 text-sm text-strong">
+        <span className="font-semibold">Changes here apply at once,</span> to everyone the checklist covers, with no draft, preview or review. To change what new cleaners see, use{" "}
+        <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="font-medium text-brand-300 underline underline-offset-4">
+          Onboarding setup
+        </Link>
+        . To resolve one person&apos;s item, open their profile instead.
+      </p>
       <FormError message={error} />
       {!data ? (
         <Skeleton className="h-96 rounded-2xl" />
       ) : (
         <div className="grid gap-4">
           {!data.saved ? <p className="rounded-xl border border-info/30 bg-info/5 px-4 py-3 text-sm text-strong">This is Selestial&apos;s suggested starting checklist. {owner ? "Change anything and it becomes your company's own." : "The Owner can change it."}</p> : null}
-          <div role="tablist" aria-label="Worker type" className="flex flex-wrap gap-1.5">
+          <div role="tablist" aria-label="Worker type" className={VIEW_TRAY}>
             {TABS.map((value) => (
-              <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={cn("h-9 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", tab === value ? "border-brand-500 bg-brand-500/10 text-brand-300" : "border-border bg-card text-muted-foreground hover:text-strong")}>
+              <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={viewPill(tab === value)}>
                 {value === "all" ? "Everyone" : `${ENGAGEMENT_SHORT[value]}s`}
               </button>
             ))}

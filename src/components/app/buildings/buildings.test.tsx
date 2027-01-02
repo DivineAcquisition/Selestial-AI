@@ -65,13 +65,16 @@ function page(node: React.ReactNode, query = "", role: Role = "owner", superviso
 const building = (query = "", role: Role = "owner") => page(<ClientProfileScreen customerId={records.customerId} tab="properties" propertyId={records.propertyId} />, query, role);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const title = (html: string) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "");
+/** What the page finds today, said under its fixed name. */
+const says = (html: string) => text(/<p data-page-says[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "").trim();
 const fill = `part=shifts&shift=${records.jobId}`;
 
 describe("the week of buildings", () => {
   it("says what waits for a person first, and names who was asked elsewhere", () => {
     at("yes");
     const html = page(<BuildingsScreen />);
-    expect(title(html)).toBe("Dispatch needs one yes.");
+    expect(title(html)).toBe("Buildings");
+    expect(says(html)).toBe("Dispatch needs one yes.");
     const words = text(html);
     expect(words).toContain("Northwind HQ Needs your yes");
     expect(words).toContain("Harbor Clinic Asked Ana, waiting");
@@ -125,7 +128,7 @@ describe("the week of buildings", () => {
     expect(locked).toContain("/app/settings/billing?tab=plan");
     expect(page(<BuildingsScreen />, "", "manager")).not.toContain("See plans");
     at("yes", { "commercialFacilities:board": { ...records.at.yes!.board, rows: [] } });
-    expect(title(page(<BuildingsScreen />))).toBe("Add your first building.");
+    expect(says(page(<BuildingsScreen />))).toBe("Add your first building.");
   });
 });
 

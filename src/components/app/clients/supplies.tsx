@@ -11,7 +11,6 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { PageHeader } from "@/components/app/shell";
-import { ArrowLeft } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
@@ -431,12 +430,7 @@ export function SuppliesScreen({ back = true }: { /** Off where there is no Clie
   const data = useQuery(api.commercialSupplies.overview, { companyId });
   return (
     <>
-      {back ? (
-      <Link href={CLIENTS_PATH} className="mb-3 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft aria-hidden className="size-4" /> Clients
-      </Link>
-      ) : null}
-      <PageHeader title="Supplies and work orders" lead="What is kept at each commercial site and in the storeroom, what is low, and what has been asked for. Selestial orders and pays for nothing." />
+      <PageHeader crumbs={back ? undefined : []} title="Supplies and work orders" lead="What is kept at each commercial site and in the storeroom, what is low, and what has been asked for. Selestial orders and pays for nothing." />
       {data === undefined ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data.allowed ? (

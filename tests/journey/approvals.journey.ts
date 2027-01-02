@@ -47,7 +47,7 @@ it.each([
   await page.goto("/app/approvals");
   await still(page);
 
-  const count = async () => Number((await page.getByRole("heading", { level: 1 }).innerText()).match(/^(\d+) waiting for you/)![1]);
+  const count = async () => Number((await page.locator("[data-page-says]").innerText()).match(/^(\d+) waiting for you/)![1]);
   const before = await count();
   expect(before).toBe(await page.locator("article[data-decision]").count());
   // The soonest is next: the only one outlined, and the only filled button.

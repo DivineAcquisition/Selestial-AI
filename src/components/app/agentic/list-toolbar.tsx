@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The list toolbar Applicants set, shared: one row with the views first, then search, then the layout
+ * The list toolbar, shared: the views first, then search with its filters, then the layout
  * choice; every way to add behind one "Add" menu in the page header; a search that stays when the view
  * changes and can arrive in the address (`?q=`); and a "nothing matches" state that reads differently
  * from a list that is truly empty, with a way to clear what hides the rows.
@@ -11,6 +11,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useState, type ReactNode } from "react";
 
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
+import { useInSight } from "@/components/app/records/in-sight";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { Plus, Search } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
@@ -44,10 +46,11 @@ export function useListSearch(param = "q"): [string, (next: string) => void] {
 
 export type ListView<T extends string = string> = { id: T; label: string; count?: number | string; hint?: string };
 
-/** The views of one list, as tabs. Each says how many it holds when the count is known. */
-export function ViewTabs<T extends string>({ label, views, value, onChange }: { label: string; views: readonly ListView<T>[]; value: T; onChange: (next: T) => void }) {
+/** The views of one list, as white pills on a lavender tray. Each says how many it holds when the count is known. */
+export function ViewTabs<T extends string>({ label, views, value, onChange, className }: { className?: string; label: string; views: readonly ListView<T>[]; value: T; onChange: (next: T) => void }) {
+  const strip = useInSight<HTMLDivElement>(value);
   return (
-    <div role="tablist" aria-label={label} className={trayGroup}>
+    <div ref={strip} role="tablist" aria-label={label} className={cn(VIEW_TRAY, className)}>
       {views.map((entry) => (
         <button
           key={entry.id}
@@ -56,10 +59,10 @@ export function ViewTabs<T extends string>({ label, views, value, onChange }: { 
           aria-selected={value === entry.id}
           title={entry.hint}
           onClick={() => onChange(entry.id)}
-          className={cn(trayItem(value === entry.id, "default"), "gap-1.5", focusRing)}
+          className={viewPill(value === entry.id)}
         >
           {entry.label}
-          {entry.count !== undefined ? <span className="text-xs font-normal tabular-nums text-muted-foreground">{entry.count}</span> : null}
+          {entry.count !== undefined ? <span className="ml-1.5 text-xs font-normal tabular-nums">{entry.count}</span> : null}
         </button>
       ))}
     </div>
@@ -69,10 +72,10 @@ export function ViewTabs<T extends string>({ label, views, value, onChange }: { 
 /** The search box. `label` is read aloud; `placeholder` says what it searches. */
 export function ListSearch({ label, placeholder, value, onChange, className }: { label: string; placeholder: string; value: string; onChange: (next: string) => void; className?: string }) {
   return (
-    <label className={cn("relative block w-full sm:w-auto sm:min-w-48 sm:max-w-72 sm:flex-1", className)}>
+    <label className={cn("relative block min-w-44 flex-1 sm:max-w-96", className)}>
       <span className="sr-only">{label}</span>
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input type="search" value={value} maxLength={SEARCH_LIMIT} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-field bg-(--field-bg) pr-3 pl-9 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+      <input type="search" value={value} maxLength={SEARCH_LIMIT} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-10 w-full rounded-xl border border-field bg-(--field-bg) pr-3 pl-9 pointer-coarse:h-11 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
     </label>
   );
 }
@@ -91,18 +94,17 @@ export function LayoutToggle<T extends string>({ label, value, options, onChange
 }
 
 /**
- * One row: the views, then search, then the layout choice. `filters` sit after the search for lists that
- * keep a filter or two beside it. The search narrows before anything wraps; on a phone the views wrap
- * above a full-width search.
+ * The views on a line of their own, then the search with its filters to its right and the layout choice at the far end: the
+ * same places as on Clients, Applicants and Live Jobs (docs/ux/layout-system.md).
  */
 export function ListToolbar({ views, search, filters, layout, className }: { views?: ReactNode; search: ReactNode; filters?: ReactNode; layout?: ReactNode; className?: string }) {
   return (
-    <div data-testid="list-toolbar" className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div data-testid="list-toolbar" className={cn("grid grid-cols-[minmax(0,1fr)] gap-3", className)}>
       {views}
-      <div className="ms-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-1 sm:flex-nowrap">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {search}
         {filters}
-        {layout}
+        {layout ? <div className="flex max-w-full flex-wrap items-center gap-2 @2xl/main:ml-auto">{layout}</div> : null}
       </div>
     </div>
   );

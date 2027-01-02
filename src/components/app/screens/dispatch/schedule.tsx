@@ -415,11 +415,11 @@ export function DispatchScheduleScreen() {
 
   return (
     <>
-      <DispatchHead page="Schedule" title={plan ? scheduleTitle(plan.days, live, range.when, timezone) : "Looking at your team."} range={range} steps>
+      <DispatchHead page="/app/agents/dispatch/schedule" title={plan ? scheduleTitle(plan.days, live, range.when, timezone) : "Looking at your team."} range={range} steps>
         <MoreMenu label="More actions" actions={[{ label: "Create a booking", href: "/app/agents/sales/new?mode=booking&from=dispatch" }]} />
-        <Button variant="outline" size="lg" onClick={() => setAdding(true)}>
+        <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
           <Plus aria-hidden />
-          Add a visit
+          New visit
         </Button>
       </DispatchHead>
 

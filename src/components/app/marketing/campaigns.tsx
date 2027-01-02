@@ -11,6 +11,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { BrandMark } from "@/components/app/integration-mark";
+import { VIEW_TRAY, viewPill } from "@/components/app/glass";
 import { EmptyState } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
@@ -19,7 +20,6 @@ import { useNow } from "@/components/app/use-now";
 import { ArrowRight, BarChart3, FolderClosed, Plus, PriceTagIcon, Rocket } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
-import { trayGroup, trayOn } from "@/components/ui/selection/tokens";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -224,18 +224,10 @@ export function CampaignsScreen() {
   return (
     <>
       <Headline
-        over="Campaigns"
+        page="/app/agents/marketing/campaigns"
         title={title}
-        className="mb-6"
         actions={
           <>
-            <div role="tablist" aria-label="Campaign views" className={trayGroup}>
-              {VIEWS.map((option) => (
-                <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={cn("inline-flex h-10 items-center rounded-[var(--tray-item-radius,calc(var(--radius)*0.8))] px-3 text-sm font-medium sm:h-9", view === option.id ? trayOn : "text-muted-foreground hover:text-strong")}>
-                  {option.label}
-                </button>
-              ))}
-            </div>
             {canWork ? (
               <>
                 {launches?.open ? (
@@ -251,6 +243,13 @@ export function CampaignsScreen() {
           </>
         }
       />
+      <div role="tablist" aria-label="Campaign views" className={`${VIEW_TRAY} mb-5`}>
+        {VIEWS.map((option) => (
+          <button key={option.id} type="button" role="tab" aria-selected={view === option.id} onClick={() => setView(option.id)} className={viewPill(view === option.id)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-5">
         {list && !list.access.ok ? <p className="rounded-xl border border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 px-3.5 py-3 text-sm text-strong">{list.access.reason}</p> : null}
         {!list ? (

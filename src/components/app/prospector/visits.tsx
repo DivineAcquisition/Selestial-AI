@@ -82,8 +82,8 @@ export function VisitList() {
   return (
     <div className="grid min-w-0 gap-6">
       <div className="min-w-0">
-        <Headline
-          over={`Accounts, to visit ${today}`}
+        <Headline heading="h2"
+          over={`To visit ${today}`}
           title={stops.length > 1 ? `${stops.length} doors, one trip.` : stops.length === 1 ? "One door to knock on." : trip.done ? "That's the trip done." : "No doors yet."}
           actions={
             stops.length && may ? (

@@ -208,6 +208,35 @@ export function visible<T extends VisitLike>(visits: T[], filters: Filters, team
   return visits.filter((visit) => (filters.status === "cancelled" || !visit.cancelled) && matches(visit, filters, teams)).sort(byUrgency);
 }
 
+/** The visits a person is looking for by typing: the client, the address, who is on it or was asked, and the service. */
+export function searchVisits<T extends Searchable>(visits: T[], text: string): T[] {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return visits;
+  return visits.filter((visit) => {
+    const said = [visit.customer, visit.field.street, visit.field.propertyLabel, visit.serviceType, ...visit.crew.map((member) => member.name), ...(visit.offers ?? []).map((offer) => offer.name)].filter(Boolean).join(" ").toLowerCase();
+    return words.every((word) => said.includes(word));
+  });
+}
+type Searchable = { customer?: string | null; serviceType: string; crew: { name: string }[]; offers?: { name: string }[]; field: { street?: string | null; propertyLabel?: string | null } };
+
+/**
+ * The ways to look at a day, each with how many it holds under the other filters. They are the status filter and "needs
+ * attention", so a link made with either opens the same view. Cancelled visits have one only on a day that has some.
+ */
+export type DayView = { id: string; label: string; hint: string; count: number };
+export function dayViews(visits: VisitLike[], filters: Filters, teams: { id: string; cleanerIds: string[] }[]): DayView[] {
+  const held = (over: Partial<Filters>) => visible(visits, { ...filters, status: "all", attention: false, ...over }, teams).length;
+  return [
+    { id: "attention", label: "Needs attention", hint: "At least one reason a person is needed now. Each reason is on the visit.", count: held({ attention: true }) },
+    { id: "all", label: "All", hint: "Every visit in the day that is not cancelled.", count: held({}) },
+    ...STAGES.map((stage) => ({ id: stage.id as string, label: stage.label, hint: stage.hint, count: held({ status: stage.id }) })),
+    ...(visits.some((visit) => visit.cancelled) || filters.status === "cancelled" ? [{ id: "cancelled", label: "Cancelled", hint: "Cancelled visits.", count: held({ status: "cancelled" }) }] : []),
+  ];
+}
+export const dayViewOf = (filters: Filters): string => (filters.status !== "all" ? filters.status : filters.attention ? "attention" : "all");
+/** The filters a view doesn't already say: what the Filters button counts. */
+export const extraFilters = (filters: Filters): number => activeFilterCount(filters) - (filters.status !== "all" ? 1 : 0) - (filters.attention && filters.status === "all" ? 1 : 0);
+
 /** Needs attention first, then by start. Completed sinks below what is still running. */
 export function byUrgency(a: VisitLike, b: VisitLike): number {
   const rank = (v: VisitLike) => (v.field.attention.length > 0 ? 0 : v.field.dims.execution === "completed" || v.cancelled ? 2 : 1);

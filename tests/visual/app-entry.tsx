@@ -136,6 +136,9 @@ import { buildingAnswers, buildingCalls, buildingIds } from "./buildings-fixture
 import { serviceAnswers, serviceCalls, ServicesApp, softLinks } from "./services-fixture";
 import { clientAnswers, clientCalls, clientIds } from "./clients-fixture";
 import { highLevelAnswers } from "./highlevel-fixture";
+import { foundAnswers, liveAnswers } from "./records-fixture";
+import { townMap } from "../journey/mocks/town-map";
+import { LiveJobsScreen } from "@/components/app/screens/dispatch/live-jobs";
 import { agreementAnswers, agreementCalls, agreementIds, agreementTemplates, signingAnswer } from "./agreements-fixture";
 import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { PaymentReturn } from "@/components/app/billing/payment-return";
@@ -496,6 +499,20 @@ function AgentArtScreen() {
 if (screen.startsWith("client")) Object.assign((window as HarnessWindow).__answers!, clientAnswers(role, params));
 // HighLevel's page (./highlevel-fixture.ts).
 if (screen === "highlevel") Object.assign((window as HarnessWindow).__answers!, highLevelAnswers(params));
+// A day of visits, and applicants a company screens by rules (./records-fixture.ts).
+if (screen === "live-jobs") {
+  Object.assign((window as HarnessWindow).__answers!, liveAnswers(params));
+  // The made-up town the journeys use (../journey/mocks/town-map.ts). `?map=off` is a page with no map key.
+  if (params.get("map") !== "off") (window as Window & { __mapsKey?: string }).__mapsKey = "made-up-town";
+  townMap();
+}
+if (screen === "recruiter-applicants" && params.get("rules")) Object.assign((window as HarnessWindow).__answers!, foundAnswers((window as HarnessWindow).__answers!));
+// `?wait=a:b,c:d` leaves those questions unanswered, as on a slow line, and `?fail=a:b` has the server refuse them.
+for (const name of (params.get("wait") ?? "").split(",").filter(Boolean)) delete (window as HarnessWindow).__answers![name];
+for (const name of (params.get("fail") ?? "").split(",").filter(Boolean))
+  (window as HarnessWindow).__answers![name] = () => {
+    throw new Error("The server didn't answer.");
+  };
 // Buildings, as the test backend answered them (./buildings-fixture.ts).
 if (screen.startsWith("building")) Object.assign((window as HarnessWindow).__answers!, buildingAnswers(role, params));
 const buildingPlace = buildingIds.places[params.get("place") ?? ""] ?? buildingIds.propertyId;
@@ -651,6 +668,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   pipeline: () => <PipelineScreen />,
   "dispatch-board": () => <DispatchBoardScreen />,
   "recruiter-applicants": () => <ApplicantsScreen />,
+  "live-jobs": () => <LiveJobsScreen />,
   "sales-quotes": () => <QuotesProposalsScreen />,
   cleaners: () => <CleanersScreen />,
   "cleaners-onboarding": () => <OnboardingHome />,
