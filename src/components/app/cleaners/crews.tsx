@@ -29,7 +29,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Avatar, ReadinessBadge } from "./bits";
-import { CLEANERS_PATH, profilePath } from "./state";
+import { profilePath } from "./state";
 import { CleanersNav } from "./local-nav";
 import { Checkbox, Select } from "@/components/ui/selection";
 
@@ -39,7 +39,6 @@ type Person = ForJob["people"][number];
 type Result = FunctionReturnType<typeof api.crews.assembleForJob>;
 
 const DAY = 86_400_000;
-const CREWS_PATH = `${CLEANERS_PATH}/crews`;
 
 function setJobParam(jobId: string | null) {
   const url = new URL(window.location.href);

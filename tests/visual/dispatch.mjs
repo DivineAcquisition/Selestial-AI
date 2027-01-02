@@ -36,7 +36,6 @@ async function check(name, { screen, address, query = "", width = 1440, height =
   await context.close();
 }
 const names = (page, column) => page.getByRole("region", { name: column, exact: true }).getByRole("heading", { level: 3 }).allInnerTexts();
-const h1 = (page) => page.getByRole("heading", { level: 1 }).innerText();
 /** What the page finds today, said under its fixed name. */
 const says = async (page, words) => assert.ok((await page.locator("[data-page-says]").innerText()).startsWith(words), `${await page.locator("[data-page-says]").innerText()} isn't "${words}"`);
 const param = (page, key) => page.evaluate((name) => new URL(location.href).searchParams.get(name), key);
