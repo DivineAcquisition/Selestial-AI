@@ -2,9 +2,11 @@
  * Public cleaning contracts from SAM.gov, the US government's own feed (docs/prospector/08-five-views.md). One shared read for
  * everyone: a notice is public, so nothing about a company is ever sent, and a company's own marks live elsewhere.
  *
- * CONTRACT UNVERIFIED. The request and field names follow GSA's published page (open.gsa.gov, "Get Opportunities Public API"), which
- * could only be read through search results on January 2, 2027. They are kept in `requestUrl` and `noticeOf`. Before
- * SAM_GOV_USE is set to "approved", read that page against them and make one request by hand. Until then nothing is called.
+ * READ AGAINST THE DOCUMENTATION, NEVER CALLED. The request, its limits, the fields and the answers' codes follow GSA's published page
+ * (open.gsa.gov/api/get-opportunities-public-api, v2, read on January 2, 2027). They are kept in `requestUrl` and `noticeOf`. Three
+ * things that page doesn't settle, to see in one real answer before SAM_GOV_USE is set to "approved": how a deadline is written (none of its
+ * examples has one), whether a notice's own page opens without signing in, and how many requests a day this key gets. Until then nothing
+ * is called.
  *
  *  - GET https://api.sam.gov/opportunities/v2/search with Selestial's own free key (SAM_GOV_API_KEY, server side only).
  *  - Two questions a day cover the country: NAICS 561720 (janitorial services) and PSC S201 (custodial-janitorial), posted in
@@ -102,16 +104,27 @@ export function deadlineOf(value: unknown): { at?: number; words?: string } {
 }
 
 const OPEN = /^(solicitation|combined synopsis\/solicitation)$/i;
-const PLANNED = /^(presolicitation|sources sought|special notice)$/i;
+const PLANNED = /^(pre[- ]?solicitation|sources sought|special notice)$/i;
+
+/**
+ * Where a person reads it. The feed gives an address, no address, the word "null", or one on the old beta site that is gone: for all but the first,
+ * the same page by its number. An address anywhere else isn't this feed's, and the record isn't kept.
+ */
+function pageOf(uiLink: unknown, noticeId: string): string | null {
+  const link = text(uiLink, 400);
+  const own = /^[a-z0-9-]{3,64}$/i.test(noticeId) ? `https://sam.gov/opp/${noticeId}/view` : null;
+  if (!link || link === "null" || /^https:\/\/beta\.sam\.gov\//i.test(link)) return own;
+  return /^https:\/\/([a-z0-9-]+\.)*sam\.gov\//i.test(link) ? link : null;
+}
 
 /** One record as a notice, or null when it isn't a building-cleaning request with somewhere to read it. */
 export function noticeOf(row: Record<string, unknown>, now: number): Notice | null {
   const noticeId = text(row.noticeId, 64);
   const title = text(row.title, 240);
-  const url = text(row.uiLink, 400);
+  const url = noticeId ? pageOf(row.uiLink, noticeId) : null;
   const naics = text(row.naicsCode, 10);
   const psc = text(row.classificationCode, 10);
-  if (!noticeId || !title || !url || !/^https:\/\/([a-z0-9-]+\.)*sam\.gov\//i.test(url)) return null;
+  if (!noticeId || !title || !url) return null;
   if (!isBuildingCleaning({ title, naics, psc })) return null;
   const solicitation = text(row.solicitationNumber, 80);
   const issuer = text(row.fullParentPathName, 400)?.split(".").map((part) => part.trim()).filter(Boolean).at(-1) ?? text(row.department, 200) ?? "A federal agency";
@@ -186,6 +199,7 @@ export async function readSam(now: number): Promise<SamAnswer> {
   const seen = new Set<string>();
   let received = 0;
   let whole = true;
+  let nothing = 0;
   for (const query of SAM_QUERIES) {
     let read = 0;
     for (let page = 0; page < SAM_PAGES; page += 1) {
@@ -194,6 +208,12 @@ export async function readSam(now: number): Promise<SamAnswer> {
         response = await providerFetch(requestUrl(query, page, now, key), { method: "GET", headers: { Accept: "application/json" } }, 45_000);
       } catch {
         return failureFor(0, null);
+      }
+      // "No Data found", as the feed says it. One question can have none; nothing already here is taken down for it.
+      if (response.status === 404) {
+        whole = false;
+        if (page === 0) nothing += 1;
+        break;
       }
       if (!response.ok) return failureFor(response.status, response.headers.get("retry-after"));
       const json = (await response.json().catch(() => null)) as { totalRecords?: unknown; opportunitiesData?: unknown } | null;
@@ -217,5 +237,7 @@ export async function readSam(now: number): Promise<SamAnswer> {
       }
     }
   }
+  // No cleaning contract anywhere in the country for a year is an address that moved, not an answer.
+  if (nothing === SAM_QUERIES.length) return failureFor(404, null);
   return { kind: "ok", notices: newestByKey(found), received, whole };
 }

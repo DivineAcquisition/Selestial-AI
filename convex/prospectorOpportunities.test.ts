@@ -36,7 +36,11 @@ describe("reading a public notice", () => {
   it("keeps only the cleaning of buildings, with somewhere official to read it", () => {
     for (const title of ["Hood and duct cleaning", "Dry cleaning of uniforms", "Hazardous waste cleanup"]) expect(read({ title }), title).toBeNull();
     expect(read({ uiLink: "https://sam.gov.evil.example/opp/n1" })).toBeNull();
-    expect(read({ uiLink: undefined })).toBeNull();
+    // No address, the word "null" (both in the feed's own examples) or the old beta site: the same page, by its number.
+    for (const uiLink of [undefined, "null", "https://beta.sam.gov/opp/n1/view"]) expect(read({ noticeId: "5b345bbb7127b91a", uiLink })?.url).toBe("https://sam.gov/opp/5b345bbb7127b91a/view");
+    expect(read({ noticeId: "../../evil", uiLink: undefined })).toBeNull();
+    // As its documentation writes them: no place, a number with spaces around it, and a type with one in it.
+    expect(read({ placeOfPerformance: null, solicitationNumber: " 47PF0018R0023 ", type: "Pre solicitation", responseDeadLine: null })).toMatchObject({ solicitation: "47PF0018R0023", state: "planned" });
     expect(read({ title: "Custodial services", naicsCode: "238220", classificationCode: "Z1AA" })).not.toBeNull();
   });
 
@@ -91,6 +95,20 @@ describe("Opportunities", () => {
       const researchId = await ctx.db.insert("publicResearchRuns", { companyId: c.companyId, agent: "prospector", provider: "claude", question: "Test", location: "Austin, TX", cacheKey: "test", state: "done", findings: [], options: { domains: [], excludeDomains: [], includeX: false }, attempts: 1, createdAt: NOW } as never);
       await ctx.db.insert("prospectorSpotted", { companyId: c.companyId, kind: "openings", key: String(change.sourceUrl ?? change.name), name: "Linden Dental Studio", fact: "A second clinic opens in February.", place: "Austin, TX 78701", sourceUrl: "https://news.example/linden", sourceName: "news.example", researchId, status: "new", at: NOW - DAY, ...change } as never);
     });
+
+  it("takes its \"No Data found\" as an answer to one question, and never as a reason to take anything down", async () => {
+    const c = await cleaner(t);
+    rows = [samRow({ noticeId: "here" })];
+    await refresh();
+    respond = (url) => (url.searchParams.has("ncode") ? new Response("No Data found", { status: 404 }) : new Response(JSON.stringify({ totalRecords: 1, opportunitiesData: [samRow({ noticeId: "other", title: "Custodial services, Annex", classificationCode: "S201" })] }), { status: 200 }));
+    expect(await refresh()).toMatchObject({ ran: true });
+    expect(titles(await list(c)).sort()).toEqual(["Custodial services, Annex", "Janitorial services, Federal Building"]);
+    // Nothing at all for either question is an address that moved. What is here stays, and the feed says it couldn't be read.
+    respond = () => new Response("No Data found", { status: 404 });
+    await refresh();
+    expect(titles(await list(c))).toHaveLength(2);
+    expect(await t.run(async (ctx) => (await ctx.db.query("directoryLoads").order("desc").first())!)).toMatchObject({ state: "failed" });
+  });
 
   it("puts open bids first, soonest to close first, and never calls anything else a bid", async () => {
     const c = await cleaner(t);
