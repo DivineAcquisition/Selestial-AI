@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 
 import type { BrowserContext, BrowserContextOptions, Page } from "playwright";
 
+import { answerSignUp } from "../../monitoring/checks/sign-up.mjs";
 import { BASE, CODE, api, passBotCheck, skipWelcomeVideo, testNumber } from "../e2e/auth-lib.mjs";
 import { fakeAutumn } from "../fakeAutumn";
 import { fakeStripe } from "../fakeStripe";
@@ -112,14 +113,7 @@ async function signUp(page: Page) {
   await page.goto("/");
   await page.getByRole("link", { name: "Start free trial" }).first().click();
   await page.waitForURL((url) => url.pathname === "/signup");
-  await page.getByLabel("Work email").fill(OWNER.email);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Password", { exact: true }).fill(OWNER.password);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Full name").fill(OWNER.name);
-  await page.getByLabel("Date of birth").fill("1985-04-02");
-  await page.getByRole("checkbox", { name: /I agree to Selestial/ }).check();
-  await page.getByRole("button", { name: "Create account" }).click();
+  await (await answerSignUp(page, { ...OWNER, birth: "1985-04-02" })).click();
   await page.waitForURL((url) => url.pathname === "/auth/check-email");
   await page.getByLabel("Code").fill(CODE);
   await page.getByRole("button", { name: "Confirm email" }).click();
