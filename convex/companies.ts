@@ -15,6 +15,7 @@ import { isTimezone } from "./lib/availability";
 import { acceptTerms, NOT_CURRENT } from "./lib/compliance/agreements";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { isOn } from "./lib/prospector/release";
 import { roleOf } from "./lib/roles";
 import { agentValidator } from "./lib/statuses";
 import { applyPolicy } from "./lib/controls/policy";
@@ -155,6 +156,8 @@ export const get = companyQuery({
     timezone: ctx.company.timezone,
     pausedAgents: ctx.company.pausedAgents,
     role: ctx.role,
+    // Whether Prospector's five views are on for this company (docs/prospector/08-five-views.md). Every function behind them checks again.
+    ...(isOn("views", ctx.companyId) ? { prospectorViews: true as const } : {}),
   }),
 });
 

@@ -720,6 +720,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("prospectorTouches", "Calls and visits the team made to those businesses: how each ended, and the notes."),
   del("prospectorWatches", "What Prospector watches for the company, and when it last looked."),
   del("prospectorSpotted", "Businesses, bids and public posts those watches found, with their sources."),
+  del("prospectorNoticeMarks", "Which public cleaning contracts the company followed or dismissed."),
   del("prospectorLinks", "The walkthrough and quote links in Prospector's emails, with how often each page was opened."),
   del("prospectorRequests", "Walkthrough and quote requests made from those links: who asked, for which site, and where each went."),
   keep("prospectorMessages", "That a prospecting email was sent or received, when, and how it ended: commercial-email sending records. The words, subject and sender are removed; the recipient is kept only as a hash.", {

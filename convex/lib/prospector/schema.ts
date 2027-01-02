@@ -22,6 +22,7 @@
  *  - prospectorImports: an uploaded list, what was kept and why the rest was not.
  *  - prospectorTouches: calls and visits a person made with Prospector's research, and how each ended.
  *  - prospectorExclusions: the company's do-not-contact list for prospecting (domains, addresses, names).
+ *  - prospectorNoticeMarks: which public cleaning contracts the company follows or dismissed.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -192,6 +193,11 @@ export const prospectorTables = {
     nextAction: v.optional(v.string()),
     /** The run that found it, for "first results ready". */
     runId: v.optional(v.id("prospectorRuns")),
+    /** The directory place it was saved from, when it was (lib/directory/schema.ts). The row may be gone after a refresh; this record stays. */
+    placeId: v.optional(v.id("directoryPlaces")),
+    /** Saved in Discover by a person. Taking the mark off never takes anything else off. */
+    savedAt: v.optional(v.number()),
+    savedBy: v.optional(v.id("members")),
     /** The last batch step that worked on it in that run, so a step never takes the same business twice. */
     doneStep: v.optional(v.string()),
     /** Paid lookups of its address tried so far; a lookup that failed for a passing reason is tried once more. */
@@ -233,6 +239,8 @@ export const prospectorTables = {
     .index("by_company_domain", ["companyId", "domain"])
     .index("by_company_name", ["companyId", "nameKey"])
     .index("by_company_opportunity", ["companyId", "opportunityId"])
+    .index("by_company_place", ["companyId", "placeId"])
+    .index("by_company_saved", ["companyId", "savedAt"])
     .index("by_managed_by", ["managedBy"])
     .index("by_run", ["runId", "stage"])
     // Accounts search, so an account outside the most recently updated is still found by its name.
@@ -347,6 +355,26 @@ export const prospectorTables = {
     autoEnroll: v.optional(v.boolean()),
     /** The credits the Owner authorized for this search. Paid steps stop at it, as at the monthly cap. */
     creditCeiling: v.optional(v.number()),
+    /**
+     * What became of the businesses a search brought back, step by step, so an empty result can be explained. Counts only:
+     * no name, address or answer of a source is here.
+     */
+    trace: v.optional(
+      v.object({
+        places: v.array(v.string()),
+        asked: v.number(),
+        received: v.number(),
+        /** Left out before they became accounts: nothing to know them by, or already here. */
+        unplaceable: v.number(),
+        known: v.number(),
+        added: v.number(),
+        /** Set aside by the free checks, by which one. */
+        setAside: v.record(v.string(), v.number()),
+        suitable: v.number(),
+        problem: v.optional(v.string()),
+        at: v.number(),
+      }),
+    ),
     queuedAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
@@ -445,6 +473,7 @@ export const prospectorTables = {
     settledAt: v.optional(v.number()),
   })
     .index("by_company_key", ["companyId", "key"])
+    .index("by_company_at", ["companyId", "at"])
     .index("by_status_at", ["status", "at"])
     .index("by_run", ["runId"]),
 
@@ -526,6 +555,9 @@ export const prospectorTables = {
     /** When it was handed to the mailbox; kept once sent, cleared if the mailbox didn't take it. */
     sentAt: v.optional(v.number()),
     receivedAt: v.optional(v.number()),
+    /** A person opened this reply. Absent on an inbound message: nobody has yet. */
+    readAt: v.optional(v.number()),
+    readBy: v.optional(v.id("members")),
     /** An inbound reply's classification, its reasons and what was done. */
     category: v.optional(replyCategoryValidator),
     summary: v.optional(v.string()),
@@ -823,4 +855,17 @@ export const prospectorTables = {
   })
     .index("by_company_status_at", ["companyId", "status", "at"])
     .index("by_company_key", ["companyId", "key"]),
+
+  /** What a company decided about a public notice (lib/directory/schema.ts publicNotices). No row: nobody has decided. */
+  prospectorNoticeMarks: defineTable({
+    companyId: v.id("companies"),
+    noticeId: v.id("publicNotices"),
+    status: v.union(v.literal("tracked"), v.literal("dismissed"), v.literal("new")),
+    /** The notice's revision when a person last opened it, so a change since is said. */
+    seenRevision: v.number(),
+    by: v.id("members"),
+    updatedAt: v.number(),
+  })
+    .index("by_company_notice", ["companyId", "noticeId"])
+    .index("by_company_status", ["companyId", "status", "updatedAt"]),
 };

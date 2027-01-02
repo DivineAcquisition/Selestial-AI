@@ -164,6 +164,8 @@ crons.interval("marketing looks for Meta leads that never arrived", { hours: 1 }
 crons.interval("marketing conversion feedback the Owner turned on", { minutes: 15 }, internal.marketingConversions.sweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
 crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
+// Public cleaning contracts from SAM.gov, read once a day for every company (docs/prospector/08-five-views.md). Off until its switch, key and check are in place.
+crons.daily("public cleaning contracts are read", { hourUTC: 9, minuteUTC: 17 }, internal.directory.refreshNotices, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
 // Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.

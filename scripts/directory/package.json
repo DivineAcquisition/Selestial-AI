@@ -1,0 +1,10 @@
+{
+  "name": "selestial-directory-loader",
+  "private": true,
+  "description": "What scripts/directory/load.mjs reads Overture's release files with. Apart from the app's own dependencies, which never need it.",
+  "type": "module",
+  "dependencies": {
+    "hyparquet": "1.35.4",
+    "hyparquet-compressors": "1.1.6"
+  }
+}

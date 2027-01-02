@@ -28,7 +28,7 @@ import { recordEvent } from "./lib/events";
 import { agentState, researchState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
 import { placesFor, type Place } from "./lib/prospector/places";
-import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
+import { openCharge, receiptByKey, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
@@ -41,6 +41,8 @@ import { noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type Provi
 import { providerFetch } from "./lib/prospector/providers/transport";
 import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FinderAnswer, FoundCompany, FoundPerson, PeopleAnswer, PersonAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
+import { lookupResult } from "./lib/prospector/lookup";
+import { isStopped, STOP_WORDS } from "./lib/prospector/release";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
 import { monthOf, settingsOf } from "./lib/prospector/settings";
 import { GENERAL_RELEASE_AT, isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
@@ -60,6 +62,8 @@ type ContactJob = {
   orgId: Id<"prospectorOrganizations">;
   domain: string | null;
   needPerson: boolean;
+  /** What its paid search is charged under: once per business, or once per press when a person asked again. */
+  lookupKey: string;
   readSite: boolean;
   published: boolean;
   /** A person the company's list named without an address: looked up by name at the domain first (Hunter's Email Finder). */
@@ -138,8 +142,9 @@ export const plan = internalMutation({
   handler: async (ctx, args): Promise<Plan | null> => {
     let run = await leaseRun(ctx, args.runId);
     if (!run) return null;
-    // A batch, or one business a person chose ("prepare": verify, prepare and send for that business alone).
-    if (run.kind !== "first_batch" && run.kind !== "research_batch" && run.kind !== "prepare") {
+    // A batch, or one business a person chose ("prepare": verify, prepare and send for that business alone; "lookup": find and verify
+    // who to write to there, and stop).
+    if (run.kind !== "first_batch" && run.kind !== "research_batch" && run.kind !== "prepare" && run.kind !== "lookup") {
       await finishRun(ctx, run._id, { status: "skipped", result: "Nothing to do for this kind of work yet." });
       return null;
     }
@@ -156,7 +161,7 @@ export const plan = internalMutation({
     }
     // Research the Owner approved by itself stops before anyone is verified, written to or sent to.
     const confirmed = agentState(company, settings);
-    const researchOnly = !confirmed.ok && run.kind !== "prepare" && researchState(company, settings).ok;
+    const researchOnly = !confirmed.ok && run.kind !== "prepare" && run.kind !== "lookup" && researchState(company, settings).ok;
     const state = researchOnly ? ({ ok: true } as const) : confirmed;
     if (!state.ok) {
       await finishRun(ctx, run._id, { status: "blocked", result: "Waiting: Prospector isn't working right now.", blockedReason: state.reason, retryInMs: 60 * MINUTE });
@@ -169,7 +174,7 @@ export const plan = internalMutation({
       return null;
     }
     if (!current) {
-      await finishRun(ctx, run._id, { status: "done", result: resultWords(run) });
+      await finishRun(ctx, run._id, { status: "done", result: run.kind === "lookup" ? await lookupResult(ctx, run) : resultWords(run) });
       return null;
     }
     if (current.state !== "running") run = await setStep(ctx, run, current.key, "running", current.state === "blocked" ? "Trying again" : undefined);
@@ -208,7 +213,8 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
       .query("prospectorOrganizations")
       .withIndex("by_company_stage", (q) => q.eq("companyId", company._id).eq("stage", "new"))
       .take(CHUNK.claim * 3);
-    const free = waiting.filter((org) => org.runId === undefined).slice(0, limit - run.counts.found);
+    // One saved from Discover is a bookmark: free, and never taken up by work that can use credits until a person asks for it.
+    const free = waiting.filter((org) => org.runId === undefined && org.source.kind !== "directory").slice(0, limit - run.counts.found);
     for (const org of free) await ctx.db.patch(org._id, { runId: run._id, doneStep: undefined, updatedAt: now });
     // Businesses an earlier batch left waiting (on a verification source, a week's ceiling) are taken up again.
     for (const stage of ["researched", "ready"] as const) {
@@ -226,6 +232,11 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
   }
   if (run.counts.found >= limit || run.discoveredAt !== undefined) {
     await setStep(ctx, run, "find", "done", `${run.counts.found} found`);
+    return { kind: "continue" };
+  }
+  if (isStopped("searches")) {
+    await ctx.db.patch(run._id, { discoveredAt: now });
+    await setStep(ctx, (await ctx.db.get(run._id))!, "find", "done", STOP_WORDS.searches);
     return { kind: "continue" };
   }
   const views = await providerViews(ctx, company._id, settings.sources);
@@ -253,16 +264,25 @@ async function findStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, s
   };
 }
 
+/** Counts what the free checks decided in the run's trace: suitable, or which check set it aside. */
+async function traceFit(ctx: MutationCtx, runId: Id<"prospectorRuns">, check: string | null): Promise<void> {
+  const trace = (await ctx.db.get(runId))?.trace;
+  if (!trace) return;
+  await ctx.db.patch(runId, { trace: check === null ? { ...trace, suitable: trace.suitable + 1 } : { ...trace, setAside: { ...trace.setAside, [check]: (trace.setAside[check] ?? 0) + 1 } } });
+}
+
 async function applyVerdict(ctx: MutationCtx, run: Run, org: Org, verdict: Verdict, now: number): Promise<"suitable" | "set_aside"> {
   const fit = { verdict: verdict.verdict, checks: verdict.checks, checkedAt: now };
   if (verdict.verdict === "suitable") {
     await ctx.db.patch(org._id, { stage: "suitable", fit, setAsideReason: undefined, doneStep: "fit", nextAction: "Find the person who buys cleaning.", updatedAt: now });
     await bump(ctx, run._id, { suitable: 1 });
+    await traceFit(ctx, run._id, null);
     return "suitable";
   }
   const reason = verdict.verdict === "unknown" ? `Couldn't be placed in your service area: ${verdict.reason ?? "no address"}` : (verdict.reason ?? "Doesn't fit your strategy.");
   await ctx.db.patch(org._id, { stage: "set_aside", fit, setAsideReason: reason.slice(0, 200), doneStep: "fit", nextAction: undefined, updatedAt: now });
   await bump(ctx, run._id, { setAside: 1 });
+  await traceFit(ctx, run._id, verdict.verdict === "unknown" ? "unplaced" : (verdict.checks.find((check) => check.ok === false)?.key ?? "other"));
   return "set_aside";
 }
 
@@ -338,9 +358,10 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
     const named = usable.some((c) => c.emailOrigin === "provided" || c.role !== "other");
     const readSite = Boolean(org.domain) && org.siteReadAt === undefined && (settings.mode === "focused" || !named);
     // Hunter's lookups by name and by address, each asked once per person.
+    const lookup = run.kind === "lookup";
     const seekRow = !named && org.domain && hunterOn ? contacts.find((c) => !c.email && c.state === "candidate" && c.lookedUpAt === undefined && splitName(c.name)) : undefined;
     const seekName = seekRow ? splitName(seekRow.name)! : null;
-    const identifyRow = settings.mode === "focused" && hunterOn ? usable.find((c) => c.emailOrigin === "provided" && !c.title && c.enrichedAt === undefined) : undefined;
+    const identifyRow = !lookup && settings.mode === "focused" && hunterOn ? usable.find((c) => c.emailOrigin === "provided" && !c.title && c.enrichedAt === undefined) : undefined;
     if (named && !readSite && !identifyRow) {
       await ctx.db.patch(org._id, { stage: "researched", doneStep: "contacts", nextAction: "Verify the address before anything is sent.", updatedAt: now });
       await bump(ctx, run._id, { contacts: 1 });
@@ -350,6 +371,7 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
       orgId: org._id,
       domain: org.domain ?? null,
       needPerson: !named,
+      lookupKey: lookup && (await settledBefore(ctx, run.companyId, `lookup:${org._id}`)) ? `lookup:${org._id}:${run._id}` : `lookup:${org._id}`,
       readSite,
       published: usable.length > 0,
       ...(seekRow && seekName ? { seek: { contactId: seekRow._id, ...seekName } } : {}),
@@ -358,6 +380,12 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
   }
   if (!items.length) return { kind: "continue" };
   return { kind: "contacts", lookup: hunterOn, mode: settings.mode, items };
+}
+
+/** Whether a step under this key was already made, and paid for or not: asked again on purpose, it is a step of its own. */
+async function settledBefore(ctx: MutationCtx, companyId: Id<"companies">, key: string): Promise<boolean> {
+  const receipt = await receiptByKey(ctx, companyId, key);
+  return receipt !== null && receipt.status !== "pending" && receipt.status !== "failed";
 }
 
 /** The contacts to try at a business, best first: a buyer's role, then an address someone stated. */
@@ -403,7 +431,16 @@ async function verifyStep(ctx: MutationCtx, run: Run, company: Doc<"companies">,
     return { kind: "continue" };
   }
   const views = await providerViews(ctx, company._id, settings.sources);
-  const verifier = sourcesFor(views, "verification")[0] ?? null;
+  // A lookup checks the one address its price covered. Another address found beside it waits for a person to ask.
+  const checked =
+    run.kind === "lookup" &&
+    (
+      await ctx.db
+        .query("prospectorReceipts")
+        .withIndex("by_run", (q) => q.eq("runId", run._id))
+        .take(20)
+    ).some((row) => row.operation === "email_verifier" && row.status !== "failed");
+  const verifier = checked ? null : (sourcesFor(views, "verification")[0] ?? null);
   const items: { orgId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts">; email: string }[] = [];
   for (const org of orgs) {
     const all = await candidatesFor(ctx, run, org, settings);
@@ -436,6 +473,8 @@ async function verifyStep(ctx: MutationCtx, run: Run, company: Doc<"companies">,
       ? all.length
         ? SUPPRESSED
         : "No email address found for someone who buys cleaning. Add one, or upload a list with contacts."
+      : checked
+        ? "The address that was found can't be written to."
       : !verifier && contacts.some((c) => needsVerification(c, now))
         ? `Waiting for an email verification source (${views.find((view) => view.provider === "hunter")?.stateWords.toLowerCase() ?? "not configured"}). Nothing is sent to an unverified address.`
         : (eligibility(contacts[0]!, now).reason ?? "No address can be written to.");
@@ -566,6 +605,10 @@ export const saveDiscovered = internalMutation({
     runId: v.id("prospectorRuns"),
     batches: v.array(v.object({ target: v.string(), provider: providerValidator, companies: v.array(companyValidator) })),
     platformCalls: v.array(discoveryCallValidator),
+    /** For the trace: where it looked, how many questions were asked, and what one of them ran into. */
+    places: v.optional(v.array(v.string())),
+    asked: v.optional(v.number()),
+    problem: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
@@ -579,12 +622,16 @@ export const saveDiscovered = internalMutation({
     for (let i = 0; i < longest; i += 1) for (const batch of args.batches) if (batch.companies[i]) queue.push({ target: batch.target, provider: batch.provider, company: batch.companies[i]! });
     let added = 0;
     let duplicates = 0;
+    let unplaceable = 0;
     for (const row of queue) {
       if (added >= limit) break;
       const domain = domainOf(row.company.domain);
       const address = placeAddress(row.company.address);
       // A place with no website is kept only when the source gave where it is (Data Axle's local businesses).
-      if (domain ? WEBMAIL.has(domain) : !address) continue;
+      if (domain ? WEBMAIL.has(domain) : !address) {
+        unplaceable += 1;
+        continue;
+      }
       const nameKey = nameKeyOf(row.company.name);
       const byDomain = domain
         ? await ctx.db
@@ -628,7 +675,11 @@ export const saveDiscovered = internalMutation({
     for (const call of args.platformCalls) {
       await platformReceipt(ctx, run, { key: call.key, provider: call.provider, operation: "company_search", providerUnits: call.units, costMicros: call.costMicros, note: `Searched with Selestial's ${PROVIDER_INFO[call.provider].name} account; finding businesses isn't charged.` });
     }
-    await ctx.db.patch(run._id, { discoveredAt: now, counts: { ...run.counts, found: run.counts.found + added } });
+    await ctx.db.patch(run._id, {
+      discoveredAt: now,
+      counts: { ...run.counts, found: run.counts.found + added },
+      trace: { places: args.places ?? [], asked: args.asked ?? args.batches.length, received: queue.length, unplaceable, known: duplicates, added, setAside: run.trace?.setAside ?? {}, suitable: run.trace?.suitable ?? 0, ...(args.problem ? { problem: args.problem.slice(0, 200) } : {}), at: now },
+    });
     const fresh = (await ctx.db.get(run._id))!;
     await setStep(ctx, fresh, "find", "done", `${fresh.counts.found} found${duplicates ? `, ${duplicates} already known` : ""}`);
     return null;
@@ -704,13 +755,17 @@ export const openPaid = internalMutation({
     const company = run ? await ctx.db.get(run.companyId) : null;
     const settings = run ? await settingsOf(ctx, run.companyId) : null;
     if (!run || !company || !settings) return { ok: false, reason: "Prospector is no longer set up." };
+    if (isStopped("lookups")) return { ok: false, reason: STOP_WORDS.lookups };
     // A search the Owner authorized with a credit ceiling stops at it, as at the monthly limit.
     if (run.creditCeiling !== undefined) {
       const receipts = await ctx.db
         .query("prospectorReceipts")
         .withIndex("by_run", (q) => q.eq("runId", run._id))
         .take(2000);
-      const committed = receipts.filter((row) => row.key !== args.key).reduce((sum, row) => sum + row.credits + row.reservedCredits, 0);
+      // A settled receipt keeps what it had set aside, so a batch's ceiling counts what was charged twice and stops early. That is how campaign
+      // searches behave today, and letting them go on to the whole ceiling is the Owner's decision (docs/prospector/08-five-views.md, D1).
+      const counted = (row: Doc<"prospectorReceipts">) => (run.kind === "lookup" ? (row.status === "pending" ? row.reservedCredits : row.credits) : row.credits + row.reservedCredits);
+      const committed = receipts.filter((row) => row.key !== args.key).reduce((sum, row) => sum + counted(row), 0);
       const card = activeRateCard();
       const price = card ? priceOf(card, args.task, 1) : null;
       if (committed + (price ?? 0) > run.creditCeiling) return { ok: false, reason: `This search reached the ${run.creditCeiling} credits you authorized for it. Start another search to go further.` };
@@ -1108,6 +1163,13 @@ export const blockRun = internalMutation({
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return null;
     const step = run.steps.find((s) => s.state === "running");
+    // A person is waiting for this one: it ends and says why, rather than trying again behind their back. They can press again.
+    if (run.kind === "lookup") {
+      if (step) await setStep(ctx, run, step.key, "failed", args.reason.slice(0, 160));
+      await finishRun(ctx, run._id, { status: "failed", result: args.reason });
+      if (run.organizationId) await ctx.db.patch(run.organizationId, { nextAction: args.reason.slice(0, 200), updatedAt: Date.now() });
+      return null;
+    }
     if (step) await setStep(ctx, run, step.key, "blocked", args.reason.slice(0, 160));
     await finishRun(ctx, run._id, { status: "blocked", result: `Waiting: ${PROGRESS_WORDS[step?.key ?? "find"].toLowerCase()} paused.`, blockedReason: args.reason, retryInMs: args.retryInMs ?? 30 * MINUTE });
     return null;
@@ -1145,9 +1207,11 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
   // Ask for more than the batch needs: the fit checks set some aside.
   const each = Math.max(5, Math.min(100, Math.ceil((plan.limit * 2) / Math.max(1, plan.queries.length))));
   let lastFailure: Failure | null = null;
+  let asked = 0;
   for (const query of plan.queries) {
     for (const provider of plan.providers) {
       let answer: DiscoverAnswer;
+      asked += 1;
       const input = { places: plan.places, keywords: query.keywords, limit: each };
       if (provider === "data_axle") {
         answer = await dataAxleDiscover(input);
@@ -1162,7 +1226,14 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     }
   }
   if (!batches.length && lastFailure?.retry) return lastFailure.words;
-  await ctx.runMutation(internal.prospectorWork.saveDiscovered, { runId, batches, platformCalls });
+  await ctx.runMutation(internal.prospectorWork.saveDiscovered, {
+    runId,
+    batches,
+    platformCalls,
+    places: plan.places.map((place) => [place.city, place.state].filter(Boolean).join(", ")),
+    asked,
+    ...(lastFailure ? { problem: lastFailure.words } : {}),
+  });
   return null;
 }
 
@@ -1224,7 +1295,7 @@ async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     const published = (site?.ok ? site.emails.length : 0) > 0 || item.published || foundByName;
     const look = !deferred && !foundByName && item.needPerson && item.domain && !(plan.mode === "broader" && published);
     if (look && plan.lookup) {
-      const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: `lookup:${item.orgId}`, task: "prospector_email_lookup", operation: "domain_search", organizationId: item.orgId });
+      const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: item.lookupKey, task: "prospector_email_lookup", operation: "domain_search", organizationId: item.orgId });
       const refused = opened.ok ? (opened.repeated ? null : await hold(ctx, opened)) : opened.reason;
       if (refused) {
         blocked = refused;

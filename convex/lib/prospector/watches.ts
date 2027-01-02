@@ -20,6 +20,7 @@ import { startResearch } from "../research/start";
 import { agentState } from "./access";
 import { domainOf, nameKeyOf } from "./fit";
 import { placesFor, type Place } from "./places";
+import { isStopped, STOP_WORDS } from "./release";
 import { settingsOf, targetLabel } from "./settings";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -75,6 +76,7 @@ export type CanLook = { ok: true; credits: number; settings: Doc<"prospectorSett
 
 /** Whether a watch can look now, or what stops it, in words. */
 export async function canLook(ctx: Ctx, company: Doc<"companies">, now: number, kind?: WatchKind): Promise<CanLook> {
+  if (isStopped("watches")) return { ok: false, reason: STOP_WORDS.watches };
   const settings = await settingsOf(ctx, company._id);
   const state = agentState(company, settings);
   if (!state.ok) return { ok: false, reason: state.reason };

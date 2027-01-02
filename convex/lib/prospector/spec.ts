@@ -323,7 +323,7 @@ export const STAGE_WORDS: Record<Stage, string> = {
 export const ORG_KINDS = ["business", "management_company", "owner"] as const;
 export type OrgKind = (typeof ORG_KINDS)[number];
 
-export const SOURCES = ["upload", "hunter", "apollo", "data_axle", "website", "manual", "referral"] as const;
+export const SOURCES = ["upload", "hunter", "apollo", "data_axle", "website", "manual", "referral", "directory"] as const;
 export type SourceKind = (typeof SOURCES)[number];
 export const sourceKindValidator = literals(SOURCES);
 
@@ -335,6 +335,7 @@ export const SOURCE_WORDS: Record<SourceKind, string> = {
   website: "The business's own website",
   manual: "Added by your team",
   referral: "Referred in a reply",
+  directory: "The business directory (Overture Maps)",
 };
 
 /** A verification answer, mapped from each provider's own words. "stale" is computed from age, not returned. */
@@ -383,7 +384,7 @@ export type Confidence = (typeof CONFIDENCES)[number];
 
 // ── Runs ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export const RUN_KINDS = ["first_batch", "research_batch", "import", "find_contacts", "verify", "prepare", "send", "reply"] as const;
+export const RUN_KINDS = ["first_batch", "research_batch", "import", "find_contacts", "verify", "prepare", "send", "reply", "lookup"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 export const RUN_STATES = ["queued", "running", "done", "skipped", "blocked", "failed", "cancelled"] as const;
 export type RunState = (typeof RUN_STATES)[number];

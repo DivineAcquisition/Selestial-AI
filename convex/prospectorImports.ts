@@ -24,8 +24,10 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOptOut } from "./lib/migration/rules";
 import { requireWorkspace } from "./lib/prospector/access";
+import { openWorkspace } from "./lib/prospector/business";
 import { roleFromTitle, splitName } from "./lib/prospector/contacts";
 import { domainOf, knownRecords, nameKeyOf, WEBMAIL } from "./lib/prospector/fit";
+import { isOn } from "./lib/prospector/release";
 import { wakeBlocked } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
 import { settingsOf } from "./lib/prospector/settings";
@@ -73,6 +75,8 @@ export const importRows = managerMutation({
   handler: async (ctx, args) => {
     requireWorkspace(ctx.company);
     if (args.rows.length > MAX_ROWS) throw userError(`A list can have at most ${MAX_ROWS} rows. Split it and upload the rest separately.`);
+    // With the five views a list can be the very first thing (docs/prospector/08-five-views.md). It authorizes nothing.
+    if (isOn("views", ctx.companyId)) await openWorkspace(ctx, ctx.company, Date.now());
     const settings = await settingsOf(ctx, ctx.companyId);
     if (!settings) throw userError("Open Prospector's onboarding first.");
     const target = args.target && (isSegment(args.target) || settings.customSegments.some((row) => `custom:${row.key}` === args.target)) ? args.target : undefined;

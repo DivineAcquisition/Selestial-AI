@@ -18,7 +18,7 @@
  * each email: suppression, opt-outs, eligibility, the limits, the hours and the permission.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import { recordEvent, type Actor } from "../events";
@@ -53,7 +53,7 @@ export function randomKey(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function openSequenceOf(ctx: MutationCtx, organizationId: Id<"prospectorOrganizations">): Promise<Doc<"prospectorSequences"> | null> {
+export async function openSequenceOf(ctx: Pick<MutationCtx, "db"> | Pick<QueryCtx, "db">, organizationId: Id<"prospectorOrganizations">): Promise<Doc<"prospectorSequences"> | null> {
   const rows = await ctx.db
     .query("prospectorSequences")
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))

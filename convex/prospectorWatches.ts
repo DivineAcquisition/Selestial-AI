@@ -121,9 +121,12 @@ export const add = managerMutation({
         stage: "new",
         owner: "prospector",
         source: { kind: "manual", ref: "watch", at: now },
+        savedAt: now,
+        savedBy: ctx.member._id,
         createdAt: now,
         updatedAt: now,
       }));
+    if (already && already.savedAt === undefined) await ctx.db.patch(already._id, { savedAt: now, savedBy: ctx.member._id });
     // Kept with its source for a person to read. Never cited in an email: nobody at Selestial has checked the page.
     await ctx.db.insert("prospectorFacts", { companyId: ctx.companyId, organizationId, topic: "other", kind: "fact", statement: row.fact.slice(0, 300), source: { kind: "manual", label: row.sourceName, url: row.sourceUrl }, retrievedAt: row.at, confidence: "medium", usable: false });
     await decide(ctx, row, { status: "added", organizationId });

@@ -11,8 +11,9 @@
 import type { Doc } from "../../_generated/dataModel";
 import { agentVerdict } from "../billing/access";
 import { userError } from "../errors";
+import { isStopped, STOP_WORDS } from "./release";
 
-export type State = { ok: true } | { ok: false; code: "suspended" | "paused" | "plan" | "not_released" | "not_confirmed" | "outreach_paused"; reason: string };
+export type State = { ok: true } | { ok: false; code: "suspended" | "paused" | "plan" | "not_released" | "not_confirmed" | "outreach_paused" | "stopped"; reason: string };
 
 export function workspaceState(company: Doc<"companies">): State {
   const verdict = agentVerdict(company, "prospector");
@@ -43,6 +44,7 @@ export function researchState(company: Doc<"companies">, settings: Pick<Doc<"pro
 export function outreachState(company: Doc<"companies">, settings: Pick<Doc<"prospectorSettings">, "status" | "outreachPausedUntil" | "outreachPauseReason"> | null, now: number): State {
   const agent = agentState(company, settings);
   if (!agent.ok) return agent;
+  if (isStopped("outreach")) return { ok: false, code: "stopped", reason: STOP_WORDS.outreach };
   if (settings?.outreachPausedUntil !== undefined && settings.outreachPausedUntil > now) {
     const until = new Date(settings.outreachPausedUntil).toUTCString().slice(0, 16);
     return { ok: false, code: "outreach_paused", reason: settings.outreachPauseReason ? `${settings.outreachPauseReason} New outreach is paused until ${until} unless you resume it. Replies and research continue.` : `New outreach is paused until ${until}. Replies and research continue.` };

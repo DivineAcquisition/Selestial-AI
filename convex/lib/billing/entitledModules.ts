@@ -49,6 +49,7 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   prospectorTouches: { agent: "prospector" },
   prospectorWatches: { agent: "prospector" },
   prospectorCampaigns: { agent: "prospector" },
+  prospectorDiscover: { agent: "prospector" },
   // Walkthrough hours are set for Prospector's links (docs/prospector/05-campaigns.md).
   salesWalkthroughs: { agent: "prospector" },
   prospectorImports: { agent: "prospector" },

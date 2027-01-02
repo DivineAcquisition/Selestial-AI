@@ -35,6 +35,10 @@ export const VIEWS = {
   replied: ["replied"],
   sales: ["handed_off"],
   set_aside: ["set_aside", "finished", "do_not_contact", "new"],
+  // The five views' own cuts (docs/prospector/08-five-views.md): one just saved is waiting for a contact, not set aside.
+  ready: ["ready"],
+  needs_contact: ["new", "suitable", "researched"],
+  aside: ["set_aside", "finished", "do_not_contact"],
 } as const satisfies Record<string, readonly Stage[] | null>;
 export type View = keyof typeof VIEWS;
 
@@ -67,7 +71,7 @@ async function orgFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, o
   return org;
 }
 
-async function contactsOf(ctx: QueryCtx | MutationCtx, org: Doc<"prospectorOrganizations">): Promise<Doc<"prospectorContacts">[]> {
+export async function contactsOf(ctx: QueryCtx | MutationCtx, org: Doc<"prospectorOrganizations">): Promise<Doc<"prospectorContacts">[]> {
   return ctx.db
     .query("prospectorContacts")
     .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
@@ -90,7 +94,7 @@ async function messagesOf(ctx: QueryCtx | MutationCtx, sequence: Doc<"prospector
 }
 
 /** The person Prospector is (or was last) writing to, for a list row. */
-function leadContact(org: Doc<"prospectorOrganizations">, contacts: Doc<"prospectorContacts">[]): Doc<"prospectorContacts"> | null {
+export function leadContact(org: Doc<"prospectorOrganizations">, contacts: Doc<"prospectorContacts">[]): Doc<"prospectorContacts"> | null {
   return contacts.find((c) => c._id === org.activeContactId) ?? contacts.find((c) => c.state === "replied" || c.state === "active") ?? contacts.find((c) => c.email) ?? contacts[0] ?? null;
 }
 
@@ -129,7 +133,7 @@ function answers(org: Doc<"prospectorOrganizations">, query: string): boolean {
  * The accounts a search finds, newest first: among the most recently updated (`recent`), and among every account of
  * the company through the name's search index and the website's own index, so an older account is found as well.
  */
-async function searchAccounts(ctx: QueryCtx, companyId: Id<"companies">, query: string, recent: Doc<"prospectorOrganizations">[]): Promise<Doc<"prospectorOrganizations">[]> {
+export async function searchAccounts(ctx: QueryCtx, companyId: Id<"companies">, query: string, recent: Doc<"prospectorOrganizations">[]): Promise<Doc<"prospectorOrganizations">[]> {
   const terms = query.split(" ").slice(0, 8).join(" ");
   const byName = await ctx.db
     .query("prospectorOrganizations")
@@ -295,6 +299,9 @@ export async function accountRecord(ctx: QueryCtx, companyId: Id<"companies">, o
 
 // ── Conversations ─────────────────────────────────────────────────────────────────────────────────────
 
+/** When opening a reply began to be kept (January 2, 2027). An older one is never shown as new. */
+export const READING_KEPT_FROM = Date.UTC(2027, 0, 2);
+
 const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review", "has_provider", "renewal_later", "wrong_contact", "complaint"];
 
 /** Replies from people, newest first, with what Prospector did. Mail programs' and mail servers' notes are left out. */
@@ -332,10 +339,22 @@ export async function listConversations(ctx: QueryCtx, companyId: Id<"companies"
       owner: org.owner,
       what: org.nextAction ?? null,
       waitingForYou: Boolean(pending),
+      // Nobody has opened their newest words yet. Replies from before reading was kept count as read.
+      unread: message.readAt === undefined && (message.receivedAt ?? message.createdAt) >= READING_KEPT_FROM,
+      needsReview: message.category === "needs_review" || message.category === "wrong_contact" || message.category === "complaint",
+      messageId: message._id,
     });
     if (rows.length >= Math.max(1, Math.min(60, args.limit ?? 60))) break;
   }
   return { started: true as const, rows };
+}
+
+/** A person opened an account's replies: every one that came in is read. Who did is kept on the reply, for the team to see. */
+export async function markRepliesReadAs(ctx: MutationCtx & Who, args: { organizationId: Id<"prospectorOrganizations"> }): Promise<null> {
+  const org = await orgFor(ctx, ctx.companyId, args.organizationId);
+  const now = Date.now();
+  for (const sequence of (await sequencesOf(ctx, org)).slice(0, 5)) for (const message of await messagesOf(ctx, sequence)) if (message.direction === "in" && message.readAt === undefined) await ctx.db.patch(message._id, { readAt: now, readBy: ctx.member._id });
+  return null;
 }
 
 // ── A person's actions on an account ─────────────────────────────────────────────────────────────────
