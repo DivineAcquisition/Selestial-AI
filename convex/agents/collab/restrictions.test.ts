@@ -138,6 +138,7 @@ describe("a very long message", () => {
     ["yeses and a no", "Yes, " + "sure ".repeat(2000) + "but no"],
     ["separators", "yes" + " ,.!".repeat(2000) + "x"],
     ["don'ts", "don't ".repeat(1500) + "text"],
+    ["four times the don'ts", "don't ".repeat(6000) + "text"],
     ["a list", "Don't call, " + "text, ".repeat(1500) + "or email her"],
     ["fillers", "don't " + "please actually just ".repeat(700) + "send it"],
     ["names", "asked " + "not to be ".repeat(1200)],
