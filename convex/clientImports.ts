@@ -114,7 +114,7 @@ export const commit = managerMutation({
     const count = (outcome: string) => results.filter((row) => row.outcome === outcome).length;
     const runId = await ctx.db.insert("clientImportRuns", { companyId: ctx.companyId, importKey, source: args.source, label: text(args.label || "Spreadsheet", "The import name", 120), results, created: count("created"), skipped: count("skipped"), failed: count("failed"), by: ctx.member._id, createdAt: now });
     // HighLevel contacts that matched nobody may be one of these. Looked at again, as context only: an import answers nobody.
-    if (count("created")) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: ctx.companyId });
+    await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: ctx.companyId, batch: runId });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "clients.imported", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { source: args.source, created: count("created"), skipped: count("skipped"), failed: count("failed") } });
     return { runId, repeated: false, created: count("created"), skipped: count("skipped"), failed: count("failed"), results };
   },

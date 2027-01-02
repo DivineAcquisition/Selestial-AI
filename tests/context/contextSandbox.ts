@@ -4,6 +4,7 @@
  */
 import { v } from "convex/values";
 
+import type { Id } from "../../convex/_generated/dataModel";
 import { internalMutation, internalQuery } from "../../convex/_generated/server";
 import { clientBrief } from "../../convex/intelligence/clientContext";
 import { UNKNOWN_CAPABILITIES } from "../../convex/lib/highlevel/schema";
@@ -42,18 +43,27 @@ export const contacts = internalQuery({
 export const audit = internalQuery({
   args: { companyId: v.id("companies"), table: v.union(v.literal("highlevelMessages"), v.literal("highlevelRecords"), v.literal("importedFindings"), v.literal("customers")), cursor: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
-    const page = await (ctx.db.query(args.table) as any).withIndex(args.table === "customers" ? "by_company_status" : args.table === "highlevelMessages" ? "by_company_contact" : args.table === "importedFindings" ? "by_company_state" : "by_company_customer", (q: any) => q.eq("companyId", args.companyId)).paginate({ numItems: 1000, cursor: args.cursor });
+    const by = { numItems: 1000, cursor: args.cursor };
+    const { companyId } = args;
+    const page: { page: { customerId?: Id<"customers">; body?: string; text?: string; evidence?: string; kind?: string }[]; isDone: boolean; continueCursor: string } =
+      args.table === "customers"
+        ? await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", companyId)).paginate(by)
+        : args.table === "highlevelMessages"
+          ? await ctx.db.query("highlevelMessages").withIndex("by_company_contact", (q) => q.eq("companyId", companyId)).paginate(by)
+          : args.table === "highlevelRecords"
+            ? await ctx.db.query("highlevelRecords").withIndex("by_company_customer", (q) => q.eq("companyId", companyId)).paginate(by)
+            : await ctx.db.query("importedFindings").withIndex("by_company_state", (q) => q.eq("companyId", companyId)).paginate(by);
     const names = new Map<string, string | null>();
     let wrong = 0;
     let unfiled = 0;
     for (const row of page.page) {
       if (args.table === "customers") continue;
       if (!row.customerId) { unfiled += 1; continue; }
-      if (!names.has(row.customerId)) names.set(row.customerId, (await ctx.db.get(row.customerId) as { name: string } | null)?.name ?? null);
+      if (!names.has(row.customerId)) names.set(row.customerId, (await ctx.db.get(row.customerId))?.name ?? null);
       const whose = /#(\d+)/.exec(row.body ?? row.text ?? row.evidence ?? "")?.[1];
       if (names.get(row.customerId) !== `P${String(whose).padStart(6, "0")}`) wrong += 1;
     }
-    return { count: page.page.length, wrong, unfiled, kinds: args.table === "importedFindings" ? page.page.map((row: { kind: string }) => row.kind) : [], cursor: page.isDone ? null : page.continueCursor };
+    return { count: page.page.length, wrong, unfiled, kinds: args.table === "importedFindings" ? page.page.map((row) => row.kind!) : [], cursor: page.isDone ? null : page.continueCursor };
   },
 });
 
@@ -66,9 +76,4 @@ export const brief = internalQuery({
 export const ready = internalQuery({
   args: { connectionId: v.id("highlevelConnections"), turn: v.number() },
   handler: async (ctx, args) => readinessFor(ctx, (await ctx.db.get(args.connectionId))!),
-});
-
-export const waiting = internalQuery({
-  args: { companyId: v.id("companies") },
-  handler: async (ctx, args) => (await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", args.companyId).eq("state", "review")).take(2000)).length,
 });

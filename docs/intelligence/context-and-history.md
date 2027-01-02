@@ -114,3 +114,36 @@ HighLevel allows 100 requests in 10 seconds and 200,000 a day for a sub-account.
 each for opportunities and appointments. 25,000 matched clients are 100,000 requests: under one day's allowance, but at least three
 hours, and in practice most of a day. 100,000 messages are about 1,000 to 2,000 requests.
 
+## At volume
+
+`tests/context/scale.mjs` runs on Convex's own backend program in a container on one machine. Half the clients are imported before
+HighLevel is read and half after, four workers write at once, and then the same messages, files and notes are sent again. Every row is
+then checked against the person it was made for. Everyone is made up, HighLevel is never called and no AI is asked.
+
+SCALETABLE
+
+"Found right" is the share of the findings written into the made-up notes that came out, and none came out that wasn't there. The
+notes are eight fixed sentences, so this shows nothing is lost or misfiled at volume. How well real notes are read isn't known until real
+ones are tried: `noteFacts.test.ts` has the kinds of wording that are covered.
+
+What the runs found, now repaired:
+
+- **Reading history could stop for a company with about 320 clients or more.** For each new contact in a page of 100 messages, the
+  company's people were read again. They are now read once (`scanned`, `lib/compliance/recipients.ts`).
+- **Adding many clients did the same** for each row of a file, in the older import by API. Repaired with it.
+- **Each batch of a file began its own pass over every unmatched contact.** Now only the last one's runs.
+- **Messages are written 50 at a time**, not 100: a page took half the second one change may run, with 5,000 clients.
+
+## What is shown, and what isn't
+
+| Part | State |
+|---|---|
+| History, notes, matching, findings, corrections, what agents and Chat are told | **Implemented and tested** against the real backend functions |
+| HighLevel's answers, texts, emails, cards, AI | **Simulated**: stand-ins that answer as the provider documents |
+| Volume and several workers at once | **Implemented and tested** on one machine, on Convex's own backend program |
+| The screens (HighLevel's page, What your notes say, the client's page) | **Implemented and tested** by component tests. The last two were also looked at in a browser, in both themes, from 320 to 1440 pixels |
+| Notes, tags, opportunities and appointments from a real sub-account | **Unverified**: nobody has read a live one yet |
+| Notices for notes, tags, opportunities and appointments | **Blocked**: the Marketplace app has to be subscribed to them |
+| HighLevel's custom fields | **Blocked**: the app isn't allowed to read their definitions. Not read, and said so on the screen |
+| How well real companies' notes are understood | **Unverified**: fixed wording in English only |
+| An AI reading of notes the rules don't understand | **Not built**: it would cost the company AI money, so it is the Owner's decision. Such notes stay whole on the client |

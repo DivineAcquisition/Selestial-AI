@@ -103,11 +103,12 @@ async function run(contacts, messages) {
   // Matching runs by itself after an import. Waited for, not helped.
   start = performance.now();
   const shared = Array.from({ length: Math.min(contacts, messages) }, (_, i) => i).filter((i) => shares(i) || (shares(i + 1) && i + 1 < contacts)).length;
-  for (let still = -1, same = 0; same < 5; ) {
-    const left = await call(db, "contextSandbox:waiting", { companyId });
+  for (let still = -1, same = 0; same < 15; ) {
+    let left = 0;
+    for (let cursor = null, first = true; first || cursor; first = false) { const page = await call(db, "contextSandbox:contacts", { connectionId, cursor }); left += page.rows.filter((row) => row.state !== "matched").length; cursor = page.cursor; }
     same = left === still ? same + 1 : 0;
     still = left;
-    if (left === Math.min(2000, shared) && same >= 3) break;
+    if (left === shared) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   out.matchingSeconds = seconds(start);

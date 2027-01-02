@@ -135,8 +135,13 @@ const REMATCH_PAGE = 100;
  * become context: an import never makes an agent answer something old.
  */
 export const rematch = internalMutation({
-  args: { companyId: v.id("companies"), cursor: v.optional(v.union(v.string(), v.null())) },
+  args: { companyId: v.id("companies"), cursor: v.optional(v.union(v.string(), v.null())), /** The import batch it follows. */ batch: v.optional(v.id("clientImportRuns")) },
   handler: async (ctx, args): Promise<number> => {
+    // A file comes in many batches, and each asks for this. Once a later one is in, its own pass looks at everyone.
+    if (args.batch) {
+      const latest = await ctx.db.query("clientImportRuns").withIndex("by_company", (q) => q.eq("companyId", args.companyId)).order("desc").first();
+      if (latest && latest._id !== args.batch) return 0;
+    }
     const page = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", args.companyId).eq("state", "review")).paginate({ numItems: REMATCH_PAGE, cursor: args.cursor ?? null });
     const now = Date.now();
     const connections = new Map<Id<"highlevelConnections">, Doc<"highlevelConnections"> | null>();
@@ -164,7 +169,7 @@ export const rematch = internalMutation({
       }
     }
     for (const connection of connections.values()) if (connection) await ctx.db.patch(connection._id, { rematchedAt: now });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: args.companyId, cursor: page.continueCursor });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.highlevelContacts.rematch, { companyId: args.companyId, cursor: page.continueCursor, ...(args.batch ? { batch: args.batch } : {}) });
     return matched;
   },
 });
