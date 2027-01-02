@@ -388,20 +388,26 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
       <Panel title="Optional records">
         <div className="grid gap-2 text-sm">
           <p className="text-muted-foreground">Texts, emails, call transcriptions and their contacts are always read. These are only used if you choose them.</p>
-          <label className="flex flex-wrap items-center gap-2">
+          <label className="flex items-start gap-2">
             <Checkbox checked={setup.records === true} disabled={!can || busy} onCheckedChange={(checked) => change({ records: checked })} />
-            <span className="text-strong">Notes and tags about your clients</span>
-            <span className="text-xs text-muted-foreground">so agents know what your team wrote down. To read only: a tag is never permission to message someone. Custom fields aren&apos;t read.</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Notes and tags about your clients</span>
+              <span className="text-xs text-muted-foreground">so agents know what your team wrote down. To read only: a tag is never permission to message someone. Custom fields aren&apos;t read.</span>
+            </span>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex items-start gap-2">
             <Checkbox checked={setup.opportunities} disabled={!can || busy} onCheckedChange={(checked) => change({ opportunities: checked })} />
-            <span className="text-strong">Opportunities</span>
-            <span className="text-xs text-muted-foreground">so Sales keeps your HighLevel pipeline in step. Needs Sales allowed below.</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Opportunities</span>
+              <span className="text-xs text-muted-foreground">so Sales keeps your HighLevel pipeline in step. Needs Sales allowed below.</span>
+            </span>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex items-start gap-2">
             <Checkbox checked={setup.appointments} disabled={!can || busy} onCheckedChange={(checked) => change({ appointments: checked })} />
-            <span className="text-strong">Appointments</span>
-            <span className="text-xs text-muted-foreground">Upcoming visits shown on a HighLevel calendar. Selestial&apos;s schedule stays the truth: changes made only in HighLevel aren&apos;t read back. Needs Dispatch allowed below.</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-strong">Appointments</span>
+              <span className="text-xs text-muted-foreground">Upcoming visits shown on a HighLevel calendar. Selestial&apos;s schedule stays the truth: changes made only in HighLevel aren&apos;t read back. Needs Dispatch allowed below.</span>
+            </span>
           </label>
         </div>
       </Panel>
@@ -450,7 +456,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
                   <Checkbox checked={on} disabled={!can || busy} onCheckedChange={(checked) => change({ agents: checked ? [...setup.agents, line.agent] : setup.agents.filter((a: Agent) => a !== line.agent) })} />
                   {line.name}
-                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm">Answers texts and emails; missed calls go to a person</Badge> : line.today === "texts" ? <Badge variant="success" size="sm">Answers texts; emails and missed calls go to a person</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
+                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm" className="h-auto whitespace-normal text-left">Answers texts and emails; missed calls go to a person</Badge> : line.today === "texts" ? <Badge variant="success" size="sm" className="h-auto whitespace-normal text-left">Answers texts; emails and missed calls go to a person</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
                 </label>
                 <p className="mt-1 text-xs text-muted-foreground">{line.gets}</p>
               </li>
