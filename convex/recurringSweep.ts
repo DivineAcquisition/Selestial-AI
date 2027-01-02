@@ -11,9 +11,11 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { recurringOn } from "./lib/recurring/controls";
 import { markInvoice, markJob, refreshPlan } from "./lib/recurring/project";
 import { publishedSpec } from "./lib/services/store";
-import { loadAny, salesRef, serviceRef, termsOf } from "./lib/recurring/sources";
+import { loadAny, salesRef, serviceRef, termsOf, type PlanRef } from "./lib/recurring/sources";
 
 const PAGE = 50;
+/** Plans worked out in one step of a rebuild: each reads its visits, bills and property, and a step may only read so much. */
+const PLANS = 8;
 
 /** One plan that changed. The row that asked for it goes first, so a change made while this runs asks again. */
 export const refresh = internalMutation({
@@ -57,7 +59,8 @@ export const sweep = internalMutation({
   },
 });
 
-const STAGES = ["service", "sales", "jobs", "invoices", "gone"] as const;
+/** Visits and bills are named first, so each plan is worked out once and not again for every one of them. */
+const STAGES = ["jobs", "invoices", "service", "sales", "gone"] as const;
 type Stage = (typeof STAGES)[number];
 
 /**
@@ -71,19 +74,20 @@ export const rebuild = internalMutation({
     if (!op || op.state !== "running" || op.kind !== "rebuild") return null;
     const stage = op.stage as Stage;
     const cursor = op.cursor ?? null;
-    const page = await pageOf(ctx, op.companyId, stage, cursor, op.startedAt);
-    for (const ref of page.refs) await ctx.scheduler.runAfter(0, internal.recurringSweep.refresh, { ref });
+    const page = await pageOf(ctx, op.companyId, stage, cursor, op.startedAt, PLANS);
+    // Worked out here, a few plans to a step. One step for each plan took a fifth of a second of waiting for every one of them.
+    for (const ref of page.refs) await refreshPlan(ctx, ref as PlanRef);
     const next = page.isDone ? STAGES[STAGES.indexOf(stage) + 1] : stage;
     const now = Date.now();
-    await ctx.db.patch(op._id, { done: op.done + page.count, stage: next ?? "gone", cursor: page.isDone ? undefined : page.cursor, updatedAt: now, ...(next ? {} : { state: "done" as const }) });
+    await ctx.db.patch(op._id, { done: op.done + (stage === "service" || stage === "sales" ? page.count : 0), stage: next ?? "gone", cursor: page.isDone ? undefined : page.cursor, updatedAt: now, ...(next ? {} : { state: "done" as const }) });
     if (next) await ctx.scheduler.runAfter(0, internal.recurringSweep.rebuild, { operationId: op._id });
     return null;
   },
 });
 
 /** `now` is when the work began, so every page of it reads the same range. */
-async function pageOf(ctx: MutationCtx, companyId: Id<"companies">, stage: Stage, cursor: string | null, now: number): Promise<{ refs: string[]; count: number; isDone: boolean; cursor: string }> {
-  const opts = { cursor, numItems: PAGE };
+async function pageOf(ctx: MutationCtx, companyId: Id<"companies">, stage: Stage, cursor: string | null, now: number, plans = PAGE): Promise<{ refs: string[]; count: number; isDone: boolean; cursor: string }> {
+  const opts = { cursor, numItems: stage === "service" || stage === "sales" ? plans : PAGE };
   if (stage === "service") {
     const page = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", companyId)).paginate(opts);
     return { refs: page.page.map((row) => serviceRef(row._id)), count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
@@ -95,12 +99,12 @@ async function pageOf(ctx: MutationCtx, companyId: Id<"companies">, stage: Stage
   if (stage === "jobs") {
     // Old visits are found through their plan. The ones from last month on are named, so a day's list has them.
     const page = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", companyId).gte("startsAt", now - 31 * 86_400_000)).paginate(opts);
-    for (const row of page.page) if (!row.recurring) await markJob(ctx, row._id);
+    for (const row of page.page) if (!row.recurring) await markJob(ctx, row._id, false);
     return { refs: [], count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
   }
   if (stage === "invoices") {
     const page = await ctx.db.query("invoices").withIndex("by_company_created", (q) => q.eq("companyId", companyId)).order("desc").paginate({ cursor, numItems: 25 });
-    for (const row of page.page) if (!row.recurring) await markInvoice(ctx, row._id);
+    for (const row of page.page) if (!row.recurring) await markInvoice(ctx, row._id, false);
     return { refs: [], count: page.page.length, isDone: page.isDone, cursor: page.continueCursor };
   }
   // Rows whose plan is gone.
@@ -233,7 +237,7 @@ export const startRebuild = internalMutation({
       .first();
     if (last?.state === "running") return { operationId: last._id, already: true };
     const now = Date.now();
-    const operationId = await ctx.db.insert("recurringOperations", { companyId: args.companyId, key: `rebuild:${now}`, kind: "rebuild", state: "running", stage: "service", done: 0, problems: [], by: { kind: "system" }, startedAt: now, updatedAt: now });
+    const operationId = await ctx.db.insert("recurringOperations", { companyId: args.companyId, key: `rebuild:${now}`, kind: "rebuild", state: "running", stage: STAGES[0], done: 0, problems: [], by: { kind: "system" }, startedAt: now, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.recurringSweep.rebuild, { operationId });
     return { operationId, already: false };
   },

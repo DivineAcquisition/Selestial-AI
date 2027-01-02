@@ -65,14 +65,15 @@ export async function refOfJob(ctx: Ctx, job: Pick<Doc<"jobs">, "_id" | "company
   return visit ? { ref: salesRef(visit.planId), day: visit.date } : null;
 }
 
-/** A visit was made, moved, finished, cancelled or staffed. It carries its plan's name, so a day can be listed without asking each visit. */
-export async function markJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<void> {
+/** A visit was made, moved, finished, cancelled or staffed. It carries its plan's name, so a day can be listed without asking each visit.
+ * `andPlan` is off only while the whole list is made, when every plan is worked out afterwards anyway. */
+export async function markJob(ctx: MutationCtx, jobId: Id<"jobs">, andPlan = true): Promise<void> {
   if (!recurringOn()) return;
   const job = await ctx.db.get(jobId);
   const of = job ? await refOfJob(ctx, job) : null;
   if (!job || !of) return;
   if (job.recurring?.ref !== of.ref) await ctx.db.patch(job._id, { recurring: { on: true, ref: of.ref } });
-  await markPlan(ctx, job.companyId, of.ref);
+  if (andPlan) await markPlan(ctx, job.companyId, of.ref);
 }
 
 /** The plan an invoice bills: named on it, by the month or contract it is for, or by its visit. */
@@ -91,13 +92,13 @@ export async function refOfInvoice(ctx: Ctx, invoice: Doc<"invoices">): Promise<
 }
 
 /** An invoice was made, or money on it moved. */
-export async function markInvoice(ctx: MutationCtx, invoiceId: Id<"invoices">): Promise<void> {
+export async function markInvoice(ctx: MutationCtx, invoiceId: Id<"invoices">, andPlan = true): Promise<void> {
   if (!recurringOn()) return;
   const invoice = await ctx.db.get(invoiceId);
   const ref = invoice ? await refOfInvoice(ctx, invoice) : null;
   if (!invoice || !ref) return;
   if (invoice.recurring?.ref !== ref) await ctx.db.patch(invoice._id, { recurring: { on: true, ref } });
-  await markPlan(ctx, invoice.companyId, ref);
+  if (andPlan) await markPlan(ctx, invoice.companyId, ref);
   await markDays(ctx, invoice);
 }
 

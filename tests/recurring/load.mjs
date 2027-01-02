@@ -160,22 +160,22 @@ async function profile(backend, admin, name, specs) {
     stages.push(stage);
     must(`${name}: ${users} people reading`, stage.errors === 0 && stage.all.p95 <= 500, `p50 ${stage.all.p50} ms, p95 ${stage.all.p95} ms, p99 ${stage.all.p99} ms, ${stage.all.calls} screens, ${stage.errors} errors${stage.firstErrors.length ? `: ${stage.firstErrors[0]}` : ""}`);
   }
-  // Changes, by ten people at once, each to a client of their own.
+  // Changes, by ten people at once, each to a client of their own; and before that by one person, with nobody else about.
+  const alone = [];
   const mutated = [];
   const rows = (await c.owner.query("recurring:plans", { companyId: c.companyId, state: "running", paginationOpts: { numItems: 50, cursor: null } })).page;
-  await Promise.all(
-    Array.from({ length: 10 }, async (_, i) => {
-      for (const row of rows.slice(i * 4, i * 4 + 4)) {
-        const planId = row.ref.slice(8);
-        const shown = await c.owner.query("recurringChanges:preview", { companyId: c.companyId, ref: row.ref, change: { kind: "pause", from: today(9) } });
-        const t = performance.now();
-        await c.owner.mutation("servicePlans:pause", { companyId: c.companyId, planId, expectedRevision: shown.count, from: today(9), shown: shown.visits.map((visit) => visit.jobId) });
-        mutated.push(performance.now() - t);
-      }
-    }),
-  );
+  const change = async (row, took) => {
+    const shown = await c.owner.query("recurringChanges:preview", { companyId: c.companyId, ref: row.ref, change: { kind: "pause", from: today(9) } });
+    const person = signedIn(backend, `owner_${name}`);
+    const t = performance.now();
+    await person.mutation("servicePlans:pause", { companyId: c.companyId, planId: row.ref.slice(8), expectedRevision: shown.count, from: today(9), shown: shown.visits.map((visit) => visit.jobId) });
+    took.push(performance.now() - t);
+  };
+  for (const row of rows.slice(40, 50)) await change(row, alone);
+  await Promise.all(Array.from({ length: 10 }, async (_, i) => { for (const row of rows.slice(i * 4, i * 4 + 4)) await change(row, mutated); }));
+  say(`${name}: one person pausing ${alone.length} plans: p50 ${Math.round(at(alone, 0.5))} ms, p95 ${Math.round(at(alone, 0.95))} ms`);
   must(`${name}: pausing ${mutated.length} plans, ten people at once`, at(mutated, 0.95) <= 800, `p50 ${Math.round(at(mutated, 0.5))} ms, p95 ${Math.round(at(mutated, 0.95))} ms`);
-  report.profiles.push({ name, clients, cleaners, visits, seededSeconds: seeded, listSeconds: listed, stages, changes: { calls: mutated.length, p50: Math.round(at(mutated, 0.5)), p95: Math.round(at(mutated, 0.95)) } });
+  report.profiles.push({ name, clients, cleaners, visits, seededSeconds: seeded, listSeconds: listed, stages, changesAlone: { calls: alone.length, p50: Math.round(at(alone, 0.5)), p95: Math.round(at(alone, 0.95)) }, changes: { calls: mutated.length, p50: Math.round(at(mutated, 0.5)), p95: Math.round(at(mutated, 0.95)) } });
   return c;
 }
 
@@ -213,7 +213,7 @@ async function collisions(backend, admin, specs) {
   // The last included visit, wanted by 40 people for 40 visits.
   const serviceId = await c.publish(specs.monthly);
   await c.owner.mutation("recurringControls:set", { companyId: c.companyId, control: "memberships", on: true, reason: "Load test" });
-  const terms = { name: "Two a month", summary: "", serviceId, alsoServiceIds: [], cadence: "twice_per_month", monthlyCents: 39_900, visits: 3, extraVisitDiscountBps: 0, firstClean: null, propertyKinds: [], rolloverMonths: 0, mostHeld: 0, minimumMonths: 0, cancellation: "Tell us", atEnd: "expire" };
+  const terms = { name: "Two a month", summary: "", serviceId, alsoServiceIds: [], cadence: "twice_per_month", monthlyCents: 39_900, visits: 3, extraVisitDiscountBps: 0, firstClean: null, propertyKinds: [], rolloverMonths: 0, mostHeld: 0, minimumMonths: 0, cancellation: "Tell us two weeks before your next month begins.", atEnd: "expire" };
   const offer = await c.owner.mutation("memberships:saveOffer", { companyId: c.companyId, terms });
   await c.owner.mutation("memberships:publishOffer", { companyId: c.companyId, offerId: offer.offerId, expectedRevision: offer.revision });
   const [version] = await c.owner.query("memberships:current", { companyId: c.companyId, offerIds: [offer.offerId] });

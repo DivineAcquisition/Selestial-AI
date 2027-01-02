@@ -74,7 +74,7 @@ export const prepare = managerMutation({
       .first();
     if (last?.state === "running" || (last?.state === "done" && !args.again)) return { operationId: last._id, started: false };
     const now = Date.now();
-    const operationId = await ctx.db.insert("recurringOperations", { companyId: ctx.companyId, key: `rebuild:${last ? last._id : "first"}`, kind: "rebuild", state: "running", stage: "service", done: 0, problems: [], by: byMember(ctx), startedAt: now, updatedAt: now });
+    const operationId = await ctx.db.insert("recurringOperations", { companyId: ctx.companyId, key: `rebuild:${last ? last._id : "first"}`, kind: "rebuild", state: "running", stage: "jobs", done: 0, problems: [], by: byMember(ctx), startedAt: now, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.recurringSweep.rebuild, { operationId });
     return { operationId, started: true };
   },
