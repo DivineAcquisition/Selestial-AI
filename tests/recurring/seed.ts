@@ -9,7 +9,12 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "../../convex/_generated/server";
 
 const DAY = 86_400_000;
-const bare = <D extends { _id: unknown; _creationTime: number }>({ _id, _creationTime, ...row }: D) => row;
+/** A record as it would be written again: without what the database itself adds, and without these. */
+function bare<D extends { _id: unknown; _creationTime: number }, K extends keyof D = never>(row: D, ...keys: K[]): Omit<D, "_id" | "_creationTime" | K> {
+  const left = { ...row };
+  for (const key of ["_id", "_creationTime", ...keys] as (keyof D)[]) delete left[key];
+  return left;
+}
 const CADENCES = ["every_7_days", "every_14_days", "every_14_days", "every_28_days", "once_per_month"] as const;
 const STEP = { every_7_days: 7, every_14_days: 14, every_28_days: 28, once_per_month: 30, twice_per_month: 15 } as const;
 
@@ -97,7 +102,7 @@ export const rows = internalQuery({
   args: { cursor: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     const page = await ctx.db.query("recurringPlanIndex").paginate({ cursor: args.cursor, numItems: 200 });
-    return { rows: page.page.map(({ _id, _creationTime, projectedAt, checkAt, ...row }) => row), cursor: page.continueCursor, done: page.isDone };
+    return { rows: page.page.map((row) => bare(row, "projectedAt", "checkAt")), cursor: page.continueCursor, done: page.isDone };
   },
 });
 /** A membership with one visit left, and `count` visits two people will want it for, at the same moment. */

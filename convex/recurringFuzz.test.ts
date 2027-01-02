@@ -10,9 +10,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { client, clientsPlan, prepared, recurringEnv, salesPlan, settle, shop } from "../tests/recurringHarness";
-import { seeded } from "../tests/recurringReference";
+import { seeded, without } from "../tests/recurringReference";
 import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import { totalsOf } from "./lib/recurring/project";
 
 const SEEDS = (process.env.FUZZ_SEEDS ?? "1,2,3").split(",").map(Number);
@@ -53,7 +53,7 @@ it.each(SEEDS)("the list stays true to the plans, whatever happens to them (seed
       if ((error as { data?: unknown }).data === undefined) throw new Error(`FAULT, seed ${seed}, ${name}, after ${done.slice(-8).join(" > ")}: ${String(error).slice(0, 400)}`);
     }
   };
-  const facts = ({ _id, _creationTime, projectedAt, checkAt, ...row }: Doc<"recurringPlanIndex">) => row as Record<string, unknown>;
+  const facts = (row: Doc<"recurringPlanIndex">) => without(row, "_id", "_creationTime", "projectedAt", "checkAt");
 
   for (let step = 0; step < STEPS; step += 1) {
     const now = await read();
@@ -132,5 +132,4 @@ it.each(SEEDS)("the list stays true to the plans, whatever happens to them (seed
     expect({ running: totals.running, paused: totals.paused, pending: totals.pending, ended: totals.ended, attention: totals.attention }, where).toEqual({ running: live("running"), paused: live("paused"), pending: live("pending"), ended: live("ended"), attention: seen.rows.filter((row) => row.attention).length });
   }
   expect(done.length).toBeGreaterThan(STEPS / 3);
-  void (null as Id<"companies"> | null);
 }, 120_000);

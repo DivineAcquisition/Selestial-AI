@@ -20,9 +20,8 @@ beforeEach(() => void (restore = recurringEnv()));
 afterEach(() => restore());
 
 const SCHEDULES: Schedule[] = ["every_7_days", "every_14_days", "every_28_days", "twice_per_month", "once_per_month"];
-const COLLECT = ["link", "draft", "by_hand"] as const;
 /** What a finished first visit and the start of the second month leave behind. */
-const ROWS: { priced: "visit" | "month"; collect: (typeof COLLECT)[number]; basis: string; visit: string[]; month: string[] }[] = [
+const ROWS: { priced: "visit" | "month"; collect: "link" | "draft" | "by_hand"; basis: string; visit: string[]; month: string[] }[] = [
   { priced: "visit", collect: "link", basis: "per_visit", visit: ["open"], month: [] },
   { priced: "visit", collect: "draft", basis: "by_hand", visit: [], month: [] },
   { priced: "visit", collect: "by_hand", basis: "by_hand", visit: [], month: [] },

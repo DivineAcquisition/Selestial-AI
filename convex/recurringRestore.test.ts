@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { refusal, type T } from "../tests/harness";
 import { DAY, enrolled, finish, money, moneyEnv, soon, stripe, taken, visits } from "../tests/recurringMoneyHarness";
+import { without } from "../tests/recurringReference";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
@@ -29,8 +30,7 @@ const putBack = (t: T, kept: Record<string, Row[]>) =>
         const old = was.get(now._id);
         if (!old) await ctx.db.delete(now._id as never);
         else {
-          const { _id, _creationTime, ...fields } = old;
-          await ctx.db.replace(now._id as never, fields as never);
+          await ctx.db.replace(now._id as never, without(old, "_id", "_creationTime") as never);
         }
       }
     }

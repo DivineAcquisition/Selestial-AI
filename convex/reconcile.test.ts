@@ -237,6 +237,8 @@ describe("Every company function is bound to the support session", () => {
     // Staff console: whether single sign-on is offered to a company (convex/singleSignOn.ts). Staff only, and recorded.
     for (const name of ["staffStatus", "setOpen", "staffTurnOff"]) outsideWorkspace.add(`./singleSignOn.ts:${name}`);
     outsideWorkspace.add("./enterprise.ts:saveDraft");
+    // Staff console: looking again at one company's recurring bills (convex/recurringHealth.ts). Staff who may recover work only; it adds the records up and moves no money.
+    outsideWorkspace.add("./recurringHealth.ts:tryAgain");
     // Staff console: Selestial Objectives for one company, its switch (admin only, recorded) and its status (staff only) (convex/objectives.ts).
     outsideWorkspace.add("./objectives.ts:setAvailability");
     outsideWorkspace.add("./objectives.ts:staffStatus");
