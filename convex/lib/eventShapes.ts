@@ -19,7 +19,7 @@ export const actorValidator = v.union(
   /** A subcontractor company's authorized contact acting through their portal link. */
   v.object({ kind: v.literal("subcontractor_contact"), subcontractorId: v.id("subcontractors"), linkId: v.id("portalLinks") }),
   /** A customer acting through a Retention link. The link is the authorization; the customer id says who it was issued to. */
-  v.object({ kind: v.literal("customer"), customerId: v.id("customers"), linkId: v.id("retentionLinks") }),
+  v.object({ kind: v.literal("customer"), customerId: v.id("customers"), linkId: v.union(v.id("retentionLinks"), v.id("planLinks")) }),
   /** A cleaner or customer answering a Quality request through its private link. The request names who it was issued to. */
   v.object({ kind: v.literal("quality_link"), requestId: v.id("qualityRequests") }),
   /** A client's contact acting through the facility portal. The grant names them and the sites they were given. */

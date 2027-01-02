@@ -365,3 +365,22 @@ export const changeVersion = managerMutation({
   },
 });
 
+
+/** The version of each of these that can be joined now. */
+export const current = companyQuery({
+  args: { offerIds: v.array(v.id("membershipOffers")) },
+  handler: async (ctx, args) => {
+    await requireControl(ctx, ctx.companyId, "visible");
+    const out = [];
+    for (const id of args.offerIds.slice(0, 20)) {
+      const offer = await owned(ctx, id);
+      if (offer.status !== "published" || !offer.publishedVersion) continue;
+      const version = await ctx.db
+        .query("membershipVersions")
+        .withIndex("by_offer_version", (q) => q.eq("offerId", offer._id).eq("version", offer.publishedVersion!))
+        .unique();
+      if (version) out.push({ versionId: version._id, name: version.terms.name, visits: version.terms.visits, monthlyCents: version.terms.monthlyCents });
+    }
+    return out;
+  },
+});

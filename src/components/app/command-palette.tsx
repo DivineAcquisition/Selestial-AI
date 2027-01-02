@@ -171,7 +171,8 @@ function Body({ onChoose, onClose }: { onChoose: () => void; onClose: () => void
   const looking = searches && typed.length >= 2;
   const clients = looking && found?.for === typed ? found.clients : undefined;
 
-  const viewer = useMemo(() => ({ role: company.role, limited: company.limited, areas: company.areas, workflowPowers: company.workflowPowers, access: entitlements?.agents }), [company.role, company.limited, company.areas, company.workflowPowers, entitlements]);
+  const recurring = useQuery(api.recurring.access, { companyId: company.companyId });
+  const viewer = useMemo(() => ({ role: company.role, limited: company.limited, areas: company.areas, workflowPowers: company.workflowPowers, access: entitlements?.agents, recurring: recurring?.on === true }), [recurring, company.role, company.limited, company.areas, company.workflowPowers, entitlements]);
   const destinations = useMemo(() => destinationsFor(viewer, mayDo(company, "view")), [viewer, company]);
 
   const go = (href: string) => {

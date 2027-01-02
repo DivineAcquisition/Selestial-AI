@@ -92,7 +92,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "chat" | "services" | "customers" | "buildings" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "chat" | "services" | "customers" | "recurring" | "buildings" | "cleaners" | "agreements" | "knowledge" | "finance" | "workflows" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -189,6 +189,17 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "office",
     accessNote: "Everyone reads and adds clients. Access instructions and private notes are for Owners and Managers. Archiving is the Owner's or a Manager's. Billing is the Owner's, as in Revenue.",
+  },
+  {
+    // Right after Clients (the owner's brief of January 2, 2027). Shown only where Convex says it is on for the company.
+    id: "recurring",
+    label: "Recurring",
+    section: "shared",
+    purpose: "Every repeating client in one place: their plans, the visits coming up, what they owe and what needs someone today.",
+    path: `${APP_ROOT}/recurring`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Everyone reads plans and visits. Owners and Managers start and change plans. Money is for the Owner and whoever they gave Revenue to. The switches are the Owner's (docs/recurring/00-architecture.md).",
   },
   {
     id: "buildings",
@@ -330,6 +341,16 @@ export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: s
 /** One workflow, open in the builder. Reached from Workflows, a chat that drafted it, and an agent's Playbook. */
 export const WORKFLOW_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/workflows/[workflowId]`, label: "Workflow", purpose: "One workflow on the canvas: its steps, rules, messages, tests, revisions and the work running under it." },
+];
+
+/** Pages inside Recurring. The first four are its parts beside the overview; the rest are reached from them. */
+export const RECURRING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/recurring/plans`, label: "Plans", purpose: "Every repeating plan, one line each, with the one picked open beside the list: what was agreed, its visits, its money and its history." },
+  { path: `${APP_ROOT}/recurring/visits`, label: "Visits", purpose: "Visits to repeating clients by day, the same ones as Calendar and Dispatch, and the days a plan couldn't book." },
+  { path: `${APP_ROOT}/recurring/billing`, label: "Billing", purpose: "Repeating clients' bills over Revenue's own invoices, and a check that each agrees with its payments. The Owner, and whoever they gave Revenue to." },
+  { path: `${APP_ROOT}/recurring/memberships`, label: "Memberships", purpose: "What the company offers as a monthly membership, its versions, and who has each." },
+  { path: `${APP_ROOT}/recurring/new`, label: "New plan", purpose: "A plan set up in four saved steps, and started once as it was reviewed." },
+  { path: `${APP_ROOT}/recurring/settings`, label: "Settings", purpose: "What may run for the company's repeating clients, each its own switch. The Owner's." },
 ];
 
 /** The guided move from other software. Reached from Settings › Import & Migration, setup, search and the empty Clients, Cleaners and Services lists. */

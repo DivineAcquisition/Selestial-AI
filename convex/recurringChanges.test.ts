@@ -46,7 +46,7 @@ describe("A change does what its preview said", () => {
     expect(shown.visits.map((visit) => visit.day)).toEqual(["2027-03-09", "2027-03-16"]);
     expect(shown.next).toEqual(["2027-03-23", "2027-03-30", "2027-04-06"]);
     expect(shown.effects[0]!.words).toBe("2 booked visits are taken off the schedule.");
-    await s.as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId: idOf(ref), expectedRevision: shown.count!, from: "2027-03-08", until: "2027-03-23", shown: shown.visits.map((visit) => visit.jobId) });
+    await s.as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId: idOf<"servicePlans">(ref), expectedRevision: shown.count!, from: "2027-03-08", until: "2027-03-23", shown: shown.visits.map((visit) => visit.jobId) });
     await settle(s.t);
     expect((await jobsOf(s, ref)).filter((job) => job.status === "scheduled").map((job) => job.planDate)).toEqual(["2027-03-02", "2027-03-23"]);
   });
@@ -72,7 +72,7 @@ describe("A change does what its preview said", () => {
     await settle(s.t);
     const manager = await addMember(s.t, s.as, s.companyId, "manager-1", "manager");
     const shown = await s.as.query(api.recurringChanges.preview, { companyId: s.companyId, ref, change: { kind: "pause", from: "2027-03-08" } });
-    const pause = (as: Shop["as"]) => as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId: idOf(ref), expectedRevision: shown.count!, from: "2027-03-08", shown: shown.visits.map((visit) => visit.jobId) });
+    const pause = (as: Shop["as"]) => as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId: idOf<"servicePlans">(ref), expectedRevision: shown.count!, from: "2027-03-08", shown: shown.visits.map((visit) => visit.jobId) });
     const both = await Promise.allSettled([pause(s.as), pause(manager)]);
     expect(both.map((one) => one.status).sort()).toEqual(["fulfilled", "rejected"]);
   });

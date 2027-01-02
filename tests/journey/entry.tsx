@@ -101,6 +101,7 @@ const HiringOfferPage = lazy(async () => ({ default: (await import("@/components
 const JobPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).JobPage }));
 const FocusPage = lazy(async () => ({ default: (await import("@/components/cleaner/job-page")).FocusPage }));
 const CarePage = lazy(async () => ({ default: (await import("@/components/public/care-page")).CarePage }));
+const PlanPage = lazy(async () => ({ default: (await import("@/components/public/plan-page")).PlanPage }));
 const MyWorkVisit = lazy(async () => ({ default: (await import("@/components/cleaner/my-work")).MyWorkVisit }));
 const MyWorkHome = lazy(async () => ({ default: (await import("@/components/cleaner/my-work")).MyWorkHome }));
 /** A free resource with its real page body; the site's own header and footer read a server this journey has none of. */
@@ -119,6 +120,7 @@ function outside(pathname: string): React.ReactNode {
   if (kind === "c" && first === "job" && second) return <JobPage token={second} view={third === "photos" || third === "delay" ? third : "job"} />;
   if (kind === "c" && (first === "checklist" || first === "photos") && second) return <FocusPage token={second} />;
   if (kind === "c" && first === "care" && second) return <CarePage token={second} />;
+  if (kind === "c" && first === "plan" && second) return <PlanPage token={second} />;
   if (kind === "work" && first && second === "visit" && third) return <MyWorkVisit companyId={first as never} assignmentId={third as never} view="job" />;
   if (kind === "work" && first) return <MyWorkHome companyId={first as never} />;
   if (kind === "resources" && first) return <ResourceBody slug={first} />;

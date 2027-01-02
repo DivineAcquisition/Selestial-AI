@@ -375,8 +375,6 @@ export const recurringTables = {
     can: v.object({ skip: v.boolean(), move: v.boolean(), pause: v.boolean(), end: v.boolean(), extra: v.boolean(), money: v.boolean() }),
     expiresAt: v.number(),
     revoked: v.optional(v.object({ at: v.number(), by: v.union(v.id("members"), v.literal("system")), reason: v.string() })),
-    /** A code sent to the address on file, for anything about money. Kept only as a hash. */
-    code: v.optional(v.object({ hash: v.string(), until: v.number(), tries: v.number(), sentAt: v.number() })),
     createdBy: v.id("members"),
     createdAt: v.number(),
     updatedAt: v.number(),

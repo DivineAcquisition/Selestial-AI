@@ -492,7 +492,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "memberships", index: "by_company_state" },
   { table: "membershipLots", index: "by_company_customer" },
   { table: "membershipEntries", index: "by_company_customer" },
-  { table: "planLinks", index: "by_company_customer", omit: ["publicId", "code"], why: "Half of a client's private link, and a one-time code." },
+  { table: "planLinks", index: "by_company_customer", omit: ["publicId"], why: "Half of a client's private link." },
   { table: "planAsks", index: "by_company_state" },
   { table: "moneyChecks", index: "by_company_started" },
   { table: "moneyDifferences", index: "by_company_status" },

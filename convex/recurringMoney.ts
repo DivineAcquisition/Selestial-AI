@@ -111,7 +111,11 @@ export const workDay = internalMutation({
     };
     let collected = 0;
     let count = 0;
-    for (const payment of payments) if (payment.status === "succeeded" && (await isOurs(payment.invoiceId))) (collected += keptCents(payment)), (count += 1);
+    for (const payment of payments) {
+      if (payment.status !== "succeeded" || !(await isOurs(payment.invoiceId))) continue;
+      collected += keptCents(payment);
+      count += 1;
+    }
     let refunded = 0;
     for (const refund of refunds) if (BACK.includes(refund.status) && (await isOurs(refund.invoiceId))) refunded += refund.amountCents;
     const row = await ctx.db

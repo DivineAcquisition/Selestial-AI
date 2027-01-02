@@ -17,6 +17,8 @@ export type Viewer = {
   workflowPowers?: readonly WorkflowPower[];
   /** What the plan includes. Undefined while it isn't known: until then no agent is offered. */
   access?: readonly { agent: string; state: string }[];
+  /** Recurring is switched on for the company. */
+  recurring?: boolean;
 };
 export type PaletteDestination = { key: string; label: string; hint: string; href: string; agent: AgentId | null; words: string };
 
@@ -41,7 +43,7 @@ export function matchesWords(query: string, text: string): boolean {
 export function destinationsFor(viewer: Viewer, mayViewWorkflows: boolean): PaletteDestination[] {
   const company = forAreas(forLimited(NAV_ITEMS, viewer.limited), viewer.areas).flatMap((item): PaletteDestination[] => {
     const href = hrefFor(item);
-    const allowed = item.id === "workflows" ? mayViewWorkflows : maySee(item, viewer);
+    const allowed = item.id === "workflows" ? mayViewWorkflows : maySee(item, viewer) && (item.id !== "recurring" || viewer.recurring === true);
     return href && allowed ? [{ key: item.id, label: item.label, hint: "", href, agent: null, words: `${item.label} ${item.purpose}` }] : [];
   });
   const agents = agentsFor(viewer).flatMap((agent): PaletteDestination[] => {

@@ -1473,6 +1473,7 @@ import type * as permissions from "../permissions.js";
 import type * as personnel from "../personnel.js";
 import type * as phoneScreens from "../phoneScreens.js";
 import type * as pipeline from "../pipeline.js";
+import type * as planLinks from "../planLinks.js";
 import type * as plans from "../plans.js";
 import type * as platformEconomics from "../platformEconomics.js";
 import type * as platformMetrics from "../platformMetrics.js";
@@ -3113,6 +3114,7 @@ declare const fullApi: ApiFromModules<{
   personnel: typeof personnel;
   phoneScreens: typeof phoneScreens;
   pipeline: typeof pipeline;
+  planLinks: typeof planLinks;
   plans: typeof plans;
   platformEconomics: typeof platformEconomics;
   platformMetrics: typeof platformMetrics;
