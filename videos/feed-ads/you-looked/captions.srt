@@ -12,7 +12,7 @@ Fair. Let's go through why.
 
 4
 00:00:06,450 --> 00:00:09,157
-A I, texting my customers? No.
+AI, texting my customers? No.
 
 5
 00:00:09,400 --> 00:00:10,786
@@ -20,7 +20,7 @@ Good. Don't let it.
 
 6
 00:00:11,050 --> 00:00:14,984
-New quotes start on, ask me first. It writes. You hit send.
+New quotes start on “Ask me first.” It writes. You hit send.
 
 7
 00:00:15,550 --> 00:00:17,096
@@ -80,4 +80,4 @@ Not for you? Cancel before it ends, and you never pay for the plan.
 
 21
 00:00:50,500 --> 00:00:52,313
-Selestial dot I O.
+Selestial.io.

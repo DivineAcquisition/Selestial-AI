@@ -60,4 +60,4 @@ Keep the two. Hand off the rest.
 
 16
 00:00:35,350 --> 00:00:37,973
-Start free, at celestial dot I O.
+Start free, at selestial.io.
