@@ -48,3 +48,17 @@ it("no box is orange or green", () => {
   );
   expect(toned).toEqual([]);
 });
+
+/** The edge a box takes on a condition is often a string of its own, on the same line or just after. */
+it("no box turns orange or green at the edge", () => {
+  const TONED = /["`][^"`]*\bborder-(?:warning|success)\b/;
+  const edged = screens.filter((file) => {
+    const lines = readFileSync(file, "utf8").split("\n");
+    return lines.some((line, at) => {
+      if (/\brounded-(?:full|md)\b/.test(line)) return false;
+      if (/\brounded-(?:lg|xl|2xl|3xl)\b[^"`]*\b(?:p|px|py)-/.test(line) && TONED.test(line)) return true;
+      return /\bwhite-box\b[^"`]*["`],$/.test(line.trim()) && TONED.test(lines.slice(at + 1, at + 4).join("\n"));
+    });
+  });
+  expect(edged).toEqual([]);
+});

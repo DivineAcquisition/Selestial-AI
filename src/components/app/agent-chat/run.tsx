@@ -106,7 +106,7 @@ function InlineApproval({ approval }: { approval: NonNullable<Step["approval"]> 
   const outcome = outcomeOf(approval);
   const Icon = outcome.icon;
   return (
-    <Arrive data-approval={approval.status} className={cn("rounded-2xl border p-3", pending ? "border-warning/50 bg-card shadow-[0_0_0_4px_rgba(240,180,92,0.06)]" : "border-border bg-card")}>
+    <Arrive data-approval={approval.status} className={cn("rounded-2xl white-box p-3", pending && "border-brand-500/35")}>
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border", TONE[outcome.tone])}>
           <Icon className="size-3.5" aria-hidden />

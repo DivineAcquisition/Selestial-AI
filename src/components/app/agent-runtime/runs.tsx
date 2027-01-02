@@ -399,7 +399,7 @@ function RunView({ run, timezone, outcome, changedAt }: { run: Run; timezone: st
       </header>
       <p role="status" aria-live="polite" className="empty:hidden">
         {outcome ? (
-          <span key={changedAt} data-run-outcome={outcome.tone} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none", outcome.tone === "done" ? "border-success/40 bg-success/10 text-success-foreground" : outcome.tone === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive-foreground" : "border-border bg-muted/60 text-strong")}>
+          <span key={changedAt} data-run-outcome={outcome.tone} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium animate-in fade-in-0 slide-in-from-top-1 motion-reduce:animate-none", outcome.tone === "done" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : outcome.tone === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive-foreground" : "border-border bg-muted/60 text-strong")}>
             {outcome.tone === "done" ? <CheckCircle2 aria-hidden className="size-4" /> : outcome.tone === "failed" ? <XCircle aria-hidden className="size-4" /> : null}
             {outcome.words}
           </span>

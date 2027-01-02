@@ -310,7 +310,6 @@ function IntegrationCard({ integration, highlight, overview, onOpen }: { integra
         aria-haspopup="dialog"
         className={cn(
           "group flex h-full w-full items-start gap-3 rounded-xl white-box p-3 text-left transition-colors hover:border-brand-500/40 hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-muted/40",
-          live?.state === "connected" ? "border-success/40" : "border-border",
         )}
       >
         <IntegrationMark id={integration.id} size="md" />

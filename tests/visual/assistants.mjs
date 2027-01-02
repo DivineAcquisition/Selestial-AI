@@ -1,9 +1,11 @@
 /**
- * Settings › Assistants in a real browser, by keyboard alone: `node tests/visual/assistants.mjs`. The Owner gives an
+ * Settings › Assistants in a real browser, by keyboard alone: `node tests/visual/assistants.mjs [screenshot-dir]`. The Owner gives an
  * assistant read-only access, sees the token once, closes it and finds it nowhere on the page; then revokes access, with
  * a question first. Everything is made up (./app-fixture.ts) and nothing is sent.
  */
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 
 import { base, browser, close } from "./app-server.mjs";
 
@@ -31,7 +33,8 @@ try {
   assert.deepEqual((await calls("mcpAccess:createToken")).map(({ name, scopes, days }) => ({ name, scopes, days })), [{ name: "Claude Code", scopes: ["objectives:read", "capacity:read"], days: 30 }], "read-only unless drafting is chosen");
   assert.equal(await page.locator("#developer-secret").inputValue(), TOKEN);
   await press(/stored it/);
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+  // The form and the token's box fade out together, so there can be two of them on the way.
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
   assert.ok(!(await page.content()).includes(TOKEN), "the token is gone once the box is closed");
   await press("Revoke Planning helper");
   await page.getByRole("alertdialog").waitFor();
@@ -42,7 +45,10 @@ try {
   assert.deepEqual(errors, []);
   console.log("ok   Assistants by keyboard: read-only access, a token shown once, and revoking");
 } catch (error) {
-  if (process.argv[2]) await page.screenshot({ path: process.argv[2], fullPage: true });
+  if (process.argv[2]) {
+    mkdirSync(process.argv[2], { recursive: true });
+    await page.screenshot({ path: path.join(process.argv[2], "assistants.png"), fullPage: true });
+  }
   throw error;
 } finally {
   await context.close();
