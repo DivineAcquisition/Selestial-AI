@@ -66,8 +66,8 @@ export function MoneyChart({ data, href }: { data: Data; timezone: string; href:
             )}
           </Small>
         </div>
-        <Small className="ml-auto text-right">
-          <span className="font-semibold text-strong tabular-nums">{usd(data.expectedCents)}</span> expected next, if nothing changes
+        <Small className="@md/main:ml-auto @md/main:text-right">
+          <span className="font-semibold text-strong tabular-nums">{usd(data.expectedCents)}</span> expected next from plans running now
         </Small>
       </div>
       {data.total.known && !bars.some((bar) => bar.cents > 0) ? <Small>No payments from repeating clients yet. They show here as they come in.</Small> : null}

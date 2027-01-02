@@ -49,9 +49,9 @@ export function RecurringBilling() {
 
 function Amount({ label, cents, under, late }: { label: string; cents: number; under?: string; late?: boolean }) {
   return (
-    <Box className="grid content-start gap-1.5 p-4 @2xl/main:p-5">
+    <Box className="grid content-start gap-1.5 p-3.5 @2xl/main:p-5">
       <span className="text-sm font-medium text-muted-foreground">{label}</span>
-      <Figure className={late ? "text-destructive-foreground" : undefined}>{usd(cents)}</Figure>
+      <Figure className={cn("text-[1.3rem] @2xl/main:text-[1.75rem]", late && "text-destructive-foreground")}>{usd(cents)}</Figure>
       {under ? <Small>{under}</Small> : null}
     </Box>
   );
@@ -67,7 +67,7 @@ function Body() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {data ? (
-        <div className="grid grid-cols-1 gap-3.5 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 @xs/main:grid-cols-2 @2xl/main:gap-3.5 @4xl/main:grid-cols-4">
           <Amount label="Owed to you" cents={data.owedCents} under={data.overdueCents ? `${usd(data.overdueCents)} of it is late` : many(data.openInvoices, "open bill")} />
           <Amount label="Didn't go through" cents={data.failedCents} late={data.failedCents > 0} under={data.unknownCents ? `And ${usd(data.unknownCents)} the bank hasn't confirmed` : data.recovery ? many(data.recovery, "bill") : "Nothing to recover"} />
           <Amount label="On its way" cents={data.onItsWayCents} under="With the bank, not received yet" />

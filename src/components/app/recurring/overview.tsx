@@ -39,9 +39,9 @@ export function RecurringOverview() {
 
 function Tile({ label, value, under, href }: { label: string; value: React.ReactNode; under: React.ReactNode; href: string }) {
   return (
-    <Link href={href} className={cn("grid content-start gap-2 rounded-3xl p-4 @2xl/main:p-5", PRESS)}>
+    <Link href={href} className={cn("grid content-start gap-1.5 rounded-3xl p-3.5 @2xl/main:gap-2 @2xl/main:p-5", PRESS)}>
       <span className="text-sm font-medium text-muted-foreground">{label}</span>
-      <Figure>{value}</Figure>
+      <Figure className="text-[1.3rem] @2xl/main:text-[1.75rem]">{value}</Figure>
       <span className="text-sm leading-snug text-muted-foreground">{under}</span>
     </Link>
   );
@@ -54,7 +54,7 @@ function Front({ access }: { access: Access }) {
   if (!data)
     return (
       <div className="grid gap-4" aria-busy="true" aria-label="Loading">
-        <div className="grid grid-cols-1 gap-3.5 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 @xs/main:grid-cols-2 @2xl/main:gap-3.5 @4xl/main:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-32 rounded-3xl" />
           ))}
@@ -66,7 +66,7 @@ function Front({ access }: { access: Access }) {
   const limited = "Your access covers some branches, so there is no total here.";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid grid-cols-1 gap-3.5 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 @xs/main:grid-cols-2 @2xl/main:gap-3.5 @4xl/main:grid-cols-4">
         {money ? <Tile label="Fixed monthly fees" value={usd(money.monthlyCents)} under={money.visitsMonthCents ? `Plus about ${usdShort(money.visitsMonthCents)} a month billed by the visit` : "A month, before tax"} href={`${RECURRING_PATH}/plans?state=running`} /> : null}
         <Tile label="Running plans" value={plans ? plans.running.toLocaleString("en-US") : <Unknown why={limited} />} under={plans ? [plans.paused ? `${plans.paused} paused` : null, plans.pending ? `${plans.pending} start later` : null].filter(Boolean).join(", ") || "None paused" : "Open the list"} href={`${RECURRING_PATH}/plans?state=running`} />
         <Tile label="Visits in 7 days" value={`${visits.count.toLocaleString("en-US")}${visits.more ? "+" : ""}`} under="Booked with your clients" href={`${RECURRING_PATH}/visits?when=week`} />
@@ -74,7 +74,10 @@ function Front({ access }: { access: Access }) {
       </div>
       <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-4", access.can.money && "@4xl/main:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
         {access.can.money ? <ComingIn /> : null}
-        <NeedsYou access={access} />
+        {/* On a phone what needs someone comes before how the month went. */}
+        <div className="order-first min-w-0 @4xl/main:order-none">
+          <NeedsYou access={access} />
+        </div>
       </div>
       <NextVisits now={now} />
     </div>
