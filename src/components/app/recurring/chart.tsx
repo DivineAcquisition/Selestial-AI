@@ -71,7 +71,7 @@ export function MoneyChart({ data, href }: { data: Data; timezone: string; href:
         </Small>
       </div>
       {data.total.known && !bars.some((bar) => bar.cents > 0) ? <Small>No payments from repeating clients yet. They show here as they come in.</Small> : null}
-      <div ref={box} hidden={data.total.known && !bars.some((bar) => bar.cents > 0)} className="relative [--bar:var(--color-brand-500)] dark:[--bar:var(--color-brand-400)]">
+      <div ref={box} hidden={data.total.known && !bars.some((bar) => bar.cents > 0)} className="relative [--bar:var(--color-brand-500)] dark:[--bar:var(--color-brand-600)]">
         <svg viewBox={`0 0 ${width} ${H}`} className="h-auto w-full" role="img" aria-labelledby={id} onMouseLeave={() => setAt(null)}>
           <title id={id}>Money received from repeating clients, and what is expected next. The same figures are in the table below.</title>
           {[0, max / 2, max].map((tick) => (
