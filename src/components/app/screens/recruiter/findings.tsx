@@ -99,7 +99,7 @@ export function FindingCard({ finding, compact = false }: { finding: FindingView
     });
 
   return (
-    <article className={cn("rounded-2xl border bg-background p-4", finding.status === "needs_attention" ? "border-warning/40" : finding.status === "ready" ? "border-brand-500/30" : "border-border")} aria-label={title}>
+    <article className={cn("rounded-2xl white-box p-4", finding.status === "needs_attention" || finding.status === "ready" ? "border-brand-500/35" : "")} aria-label={title}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-strong">{finding.headline}</h3>

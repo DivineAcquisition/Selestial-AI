@@ -59,7 +59,7 @@ export function DetailView({ detail, now, timezone, onOpen, actions, quality }: 
         {detail.job && detail.job.assignments.length > 0 ? (
           <ul className="mt-3 grid gap-1.5">
             {detail.job.assignments.map((row) => (
-              <li key={row.id} className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm", row.status === "accepted" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : row.status === "offered" ? "border-dashed border-warning/60" : "border-border opacity-70")}>
+              <li key={row.id} className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm", row.status === "accepted" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" : row.status === "offered" ? "border-dashed border-brand-500/35" : "border-border opacity-70")}>
                 <span>
                   <span className="font-medium text-strong">{row.cleaner}</span>{" "}
                   <span className="text-muted-foreground">

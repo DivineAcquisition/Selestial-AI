@@ -206,8 +206,8 @@ export function CriteriaList({ results }: { results: Screening["results"] }) {
 }
 
 export const RECOMMENDATION: Record<Screening["recommendation"], { label: string; tone: string }> = {
-  advance: { label: "Recruiter suggests an interview", tone: "border-success/40 bg-success/5" },
-  clarify: { label: "Recruiter suggests asking the applicant first", tone: "border-warning/50 bg-warning/5" },
+  advance: { label: "Recruiter suggests an interview", tone: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" },
+  clarify: { label: "Recruiter suggests asking the applicant first", tone: "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15" },
   review_requirement: { label: "A fixed requirement is not met: a person decides", tone: "border-destructive/40 bg-destructive/5" },
 };
 

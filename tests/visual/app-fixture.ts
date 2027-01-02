@@ -622,6 +622,8 @@ export const answers: Record<string, unknown> = {
   "sales:drafts": [],
   "proposals:list": proposals,
   "applications:list": applicantRows,
+  // A company that doesn't screen by rules: the page lists the newest at each step (convex/applicantSearch.ts state).
+  "applicantSearch:state": { offered: false, ready: false, built: 0 },
   "recruiter:staffingRequests": [
     { taskId: "task_urgent", kind: "urgent_hire", title: "Urgent hire: nobody can cover Tuesday’s deep clean", what: "Everyone who works in 78701 is booked or said no.", dueAt: NOW + 5 * HOUR, about: null },
     { taskId: "task_gap", kind: "staffing_gap", title: "Staffing gap: Friday mornings", what: "Three weekly visits have one cleaner between them.", dueAt: NOW - 2 * HOUR, about: null },

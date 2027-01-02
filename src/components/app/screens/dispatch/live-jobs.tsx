@@ -497,7 +497,7 @@ function FiltersBar({ filters, onChange, data, attentionCount }: { filters: Filt
         type="button"
         aria-pressed={filters.attention}
         onClick={() => onChange({ ...filters, attention: !filters.attention })}
-        className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", filters.attention ? "border-warning bg-warning/15 text-strong" : "border-border text-muted-foreground hover:text-strong")}
+        className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", filters.attention ? "border-brand-500 bg-brand-500/10 text-strong" : "border-border text-muted-foreground hover:text-strong")}
       >
         <ShapeIcon shape="diamond" size={14} />
         Needs attention
@@ -530,7 +530,7 @@ function Summary({ summary, attention, onAttention }: { summary: Day["summary"];
             </>
           );
           return d.key === "needsAttention" ? (
-            <button key={d.key} type="button" onClick={onAttention} aria-pressed={attention} title={d.def} className={cn("rounded-xl border px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500", attention ? "border-warning bg-warning/10" : value ? "border-warning/50 bg-card" : "border-border bg-card")}>
+            <button key={d.key} type="button" onClick={onAttention} aria-pressed={attention} title={d.def} className={cn("rounded-xl white-box px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500", attention ? "border-brand-500 bg-brand-500/10" : value ? "border-brand-500/35" : "")}>
               {inner}
             </button>
           ) : (
@@ -601,7 +601,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
       aria-pressed={selected}
       className={cn(
         "grid w-full gap-1.5 rounded-xl white-box p-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
-        selected ? GLOW : f.attention.length ? "border-warning/50" : "border-border",
+        selected ? GLOW : f.attention.length ? "border-brand-500/35" : "",
       )}
     >
       <span className="flex items-start gap-2">

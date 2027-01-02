@@ -385,7 +385,7 @@ function ThreadPlanCard({ planId }: { planId: string }) {
 function NoticeLine({ tone, text }: { tone: "info" | "warning" | "error"; text: string }) {
   const Icon = tone === "error" ? TriangleAlert : tone === "warning" ? CircleSlash : Info;
   return (
-    <p role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed", tone === "error" ? "border-destructive/30 bg-destructive/5 text-destructive-foreground" : tone === "warning" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted/60 text-muted-foreground")}>
+    <p role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed", tone === "error" ? "border-destructive/30 bg-destructive/5 text-destructive-foreground" : tone === "warning" ? "border-brand-500/25 bg-brand-500/[.06] dark:bg-brand-500/15 text-strong" : "border-border bg-muted/60 text-muted-foreground")}>
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       {text}
     </p>

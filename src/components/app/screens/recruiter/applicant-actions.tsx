@@ -78,7 +78,7 @@ export function ContactFix({ detail }: { detail: Detail }) {
       </form>
       {detail.contact.status === "relay_unverified" && board ? (
         role === "owner" ? (
-          <div className="grid gap-1.5 border-t border-warning/30 pt-2.5">
+          <div className="grid gap-1.5 border-t border-brand-500/25 pt-2.5">
             <p className="text-xs text-muted-foreground">
               Or, if you&apos;ve checked that {board}&apos;s forwarding address reaches your applicants, confirm it once. Recruiter then writes through it for this applicant and every other {board} applicant waiting on the same thing. You can take it back in Recruiter&apos;s Playbook.
             </p>
