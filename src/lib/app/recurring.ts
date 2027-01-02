@@ -3,6 +3,7 @@
  * address: a plan is named by its kind and id, and its section by a word.
  */
 import { usd } from "./finance";
+import type { ObligationState } from "../../../convex/lib/notices/schema";
 
 export const RECURRING_PATH = "/app/recurring";
 export const RECURRING_TABS = [
@@ -123,5 +124,5 @@ export function activityWords(type: string, facts: Record<string, string | numbe
   const count = typeof facts.visits === "number" ? many(facts.visits, "visit") : typeof facts.cancelled === "number" && facts.cancelled > 0 ? `${many(facts.cancelled, "visit")} taken off` : null;
   return { what: TYPES[type] ?? type.split(".").at(-1)!.replaceAll("_", " "), more: [isDay ? dayWords(day) : null, count, typeof facts.reason === "string" && facts.reason ? facts.reason : null].filter(Boolean).join(" · ") || null };
 }
-export const NOTICE_STATE: Record<string, string> = { due: "waiting to go", awaiting_approval: "waits for your yes", queued: "on its way", held: "waiting for the right hour", sent: "sent", delivered: "delivered", failed: "didn't arrive", not_sent: "not sent", superseded: "replaced by a newer one", told: "told by your team", uncertain: "not confirmed" };
+export const NOTICE_STATE: Record<ObligationState, string> = { awaiting_approval: "waits for your yes", pending: "on its way", sent: "sent", delivered: "delivered", unknown: "not confirmed, and not sent again by itself", blocked: "couldn't go", failed: "didn't arrive", met: "they were told another way", superseded: "replaced by a newer one", preview: "nothing was sent: you're only previewing" };
 export { dayWords, many };

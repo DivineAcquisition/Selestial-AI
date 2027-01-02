@@ -76,9 +76,12 @@ directly above the agents they choose between.
    unless one of its tabs is really built (`disclosedTabs`): its name opens
    the coming-soon page, which says what each tab will do.
 5. **Shared business navigation**, under "Company": Services, Clients,
-   Buildings, Cleaners, Library (Knowledge and Agreements), Revenue, Move to Selestial. Company-wide.
+   Recurring, Buildings, Cleaners, Library (Knowledge and Agreements), Revenue, Move to Selestial. Company-wide.
    Buildings (the owner's decision of December 26, 2026) is the week of offices and commercial sites; one building's own page
    stays at its property's address under Clients (`docs/commercial/04-pages.md`).
+   Recurring (January 2, 2027) is every repeating plan from Clients and Sales in one place: Overview, Plans, Visits, Billing
+   and Memberships (`docs/recurring/00-architecture.md`). It shows only where `RECURRING_WORKSPACE` is on and the Owner hasn't
+   hidden it.
    Move to Selestial (December 11, 2026) is for Owners and Managers: export guides for the
    software a company is leaving, then upload, review and import (`docs/migration/00-migration.md`).
    Library is a heading that opens to its two items. It has no page or

@@ -221,3 +221,20 @@ export const dryRun = internalMutation({
     return null;
   },
 });
+
+/** Makes one company's list again from its plans, for staff (docs/recurring/09-runbook.md). One at a time. */
+export const startRebuild = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const last = await ctx.db
+      .query("recurringOperations")
+      .withIndex("by_company_kind", (q) => q.eq("companyId", args.companyId).eq("kind", "rebuild"))
+      .order("desc")
+      .first();
+    if (last?.state === "running") return { operationId: last._id, already: true };
+    const now = Date.now();
+    const operationId = await ctx.db.insert("recurringOperations", { companyId: args.companyId, key: `rebuild:${now}`, kind: "rebuild", state: "running", stage: "service", done: 0, problems: [], by: { kind: "system" }, startedAt: now, updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.recurringSweep.rebuild, { operationId });
+    return { operationId, already: false };
+  },
+});

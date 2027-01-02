@@ -356,7 +356,7 @@ function Activity({ plan }: { plan: Plan }) {
   if (!data) return <Skeleton className="h-64 rounded-2xl" />;
   const rows = [
     ...data.events.map((event) => ({ key: event.id as string, at: event.at, text: `${event.who} ${activityWords(event.type, event.facts).what}`, more: activityWords(event.type, event.facts).more })),
-    ...data.notices.map((notice) => ({ key: notice.id as string, at: notice.at, text: `${RULES[notice.rule] ?? "A message"} to the client: ${NOTICE_STATE[notice.state] ?? notice.state.replaceAll("_", " ")}`, more: notice.why })),
+    ...data.notices.map((notice) => ({ key: notice.id as string, at: notice.at, text: `${RULES[notice.rule] ?? "A message"} to the client: ${NOTICE_STATE[notice.state]}`, more: notice.why })),
   ].sort((a, b) => b.at - a.at);
   if (!rows.length) return <Small>Nothing has changed since it began.</Small>;
   return (

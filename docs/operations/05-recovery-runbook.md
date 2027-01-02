@@ -126,6 +126,10 @@ npx convex run restoration:status
 | Google jobs `queued`, `running`, `uncertain` | The calendar, Drive or Ads object by its key | The worker reconciles uncertain writes by key before retrying. Public writes (a review reply, an ad going live, a conversion report) are held while the company is suspended. At release, one that has waited more than 24 hours is **cancelled as out of date** and the Owner is told in the app; a fresher one runs. A restored copy that is not production never writes to Google at all. |
 | Activation tasks, agent runs | Their outputs | Work that completed is not run again (idempotency keys and tool-run receipts). |
 
+Saved cards come first. A visit that was finished and charged after the backup looks unfinished in the restored records, and closing it
+again charges the card again. Before `restoration:release`, run `recurringRecovery:stopCharging` and `recurringRecovery:compare`
+(`docs/recurring/09-runbook.md`, "After a restore"). Charging stays off for a company until nothing at its bank is missing here.
+
 ### Messages that lost their timers
 
 Each message is sent by its own scheduled timer. A restore brings back the rows but not the timers, and nothing
