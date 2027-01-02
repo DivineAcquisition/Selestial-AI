@@ -1,0 +1,16 @@
+{
+  "name": "selestial-monitoring",
+  "private": true,
+  "type": "module",
+  "description": "The checks Checkly runs against production (docs/operations/15-production-checks.md). Apart from the site's own dependencies.",
+  "scripts": {
+    "try": "checkly test --record",
+    "preview": "checkly deploy --preview",
+    "deploy": "checkly deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "checkly": "10.15.2",
+    "typescript": "5.9.3"
+  }
+}

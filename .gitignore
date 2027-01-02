@@ -68,6 +68,8 @@ videos/lessons/build/
 
 # The compiler CI type-checks with
 /tools/typescript/node_modules
+/monitoring/node_modules
+/monitoring/test-results
 
 # Feed ads: carousel slides and mixes are made again from videos/feed-ads
 videos/feed-ads/carousels/k/

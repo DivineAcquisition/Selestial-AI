@@ -87,6 +87,11 @@ const TAKES = /^\S+(?:\s+out)?\s+(?:to\s+)?(?!(?:is|are|was|were|looks?|seems?|s
 
 const clauses = (sentence: string) => sentence.split(/[,;]|\b(?:but|so|then|instead|because|since)\b|(?<!\bgo\s)(?<!\bgo ahead\s)\band\b(?=\s+(?:please\s+)?(?:text|e-?mail|call|message|send|book|schedule|assign|tell|contact|confirm)\b)/i);
 const sentences = (text: string) => text.split(/(?<=[.!?\n])\s*/);
+/** What `after` says before its sentence, or its half of one, ends. */
+function firstPart(after: string): string {
+  const end = after.search(/[.;!?\n]/);
+  return end === -1 ? after : after.slice(0, end);
+}
 
 /** Whether these words plainly tell someone to do it. A question about it doesn't, a polite request does. */
 function told(text: string, kind: Kind): boolean {
@@ -106,9 +111,8 @@ function told(text: string, kind: Kind): boolean {
 /** What one "don't" forbids: the first thing named right after it, and what is listed with it ("text, call or email her"). */
 function forbidden(after: string): Set<Kind> {
   const found = new Set<Kind>();
-  const sentence = after.split(/[.;!?\n]/)[0]!;
   let rest = after.trimStart();
-  if (HOLDS.test(sentence) && ANYTHING.test(rest)) return new Set(KINDS);
+  if (ANYTHING.test(rest) && HOLDS.test(firstPart(after))) return new Set(KINDS);
   const thought = /^think\b/i.test(rest);
   rest = rest.replace(WISH, "");
   // "I don't think we contacted her" is what they believe happened.
@@ -120,14 +124,15 @@ function forbidden(after: string): Set<Kind> {
   const all = end === -1 ? rest : rest.slice(0, end);
   // A comma ends it unless it is a list: "don't call, text or email her" against "don't text her, she's at work".
   const parts = all.split(/,\s*/);
+  const held = HOLDS.test(all);
   const list = parts.length > 1 && /^(?:or|nor|and)\b|\b(?:or|nor)\b/i.test(parts[parts.length - 1]!);
   for (const [at, part] of (list ? parts : parts.slice(0, 1)).entries()) {
     for (const [nth, item] of part.split(/\b(?:or|nor|and)\b/i).entries()) {
       const words = item.trim().replace(/^(?:to|on)\s+/i, "");
       const kind = KINDS.find((one) => VERB[one].test(words));
       if (!kind) continue;
-      const whole = list || nth > 0 || part.includes(" or ") ? all : words;
-      if (!HOLDS.test(whole) && (NARROWS.test(words) || TOPIC.test(words) || /^assign(?:ing)?\s+(?!(?:it|them|anyone|anybody|this|that|the|a|any)\b)\w+/i.test(words))) continue;
+      const untilThen = list || nth > 0 || part.includes(" or ") ? held : HOLDS.test(words);
+      if (!untilThen && (NARROWS.test(words) || TOPIC.test(words) || /^assign(?:ing)?\s+(?!(?:it|them|anyone|anybody|this|that|the|a|any)\b)\w+/i.test(words))) continue;
       if (at === 0 || list) found.add(kind);
     }
   }
@@ -137,21 +142,38 @@ function forbidden(after: string): Set<Kind> {
 /** The limits a person's own words set. Pure. */
 export function restrictionsIn(text: string): Restriction[] {
   const found = new Set<Restriction>();
+  // The sentence being read and the last "instead" in it, kept from one "don't" to the next. Looking for them from the
+  // start each time made a message of nothing but "don't" take time by the square of its length.
+  let read = 0;
+  let began = 0;
+  let ends = -1;
+  let instead = -1;
   for (const match of text.matchAll(NOT)) {
+    const from = match.index + match[0].length;
+    if (from > ends) {
+      const part = firstPart(text.slice(from));
+      ends = from + part.length;
+      const last = [...part.matchAll(/\binstead\b/gi)].at(-1);
+      instead = last ? from + last.index : -1;
+    }
+    // What ends a sentence right against the "don't" ends the one it is in, as sentences() has it.
+    const since = text.slice(read, Math.max(read, match.index - 1));
+    began = Math.max(began, ...[".", "!", "?", "\n"].map((mark) => read + since.lastIndexOf(mark) + 1).filter((at) => at > read));
+    read += since.length;
     const before = text.slice(0, match.index);
-    const after = text.slice(match.index + match[0].length);
+    const after = text.slice(from);
     const word = match[0].toLowerCase();
-    const sentence = sentences(before).at(-1) ?? "";
+    const sentence = text.slice(began, match.index);
     // "Don't send it without calling" asks for the call, and "don't stop texting" for the texts.
     if (word === "without" && new RegExp(NOT.source, "i").test(sentence)) continue;
     if (word === "stop" && /(?:n[o'’]?t|never)\s*$/i.test(before)) continue;
     // They were asked not to be contacted, whoever says so.
     if (/^\s*(?:want|like|wish)\s+(?:to be|being)\s+(?:contacted|texted|called|e-?mailed|messaged)\b/i.test(after)) found.add("no_contact");
     // "They don't text back" is about them. Only "don't" and "never" take a subject.
-    if (/^(?:do|never)/.test(word) && SUBJECT.test(before) && !(/\b(?:we|i)\s*$/i.test(before) && WISH.test(after.trimStart()))) continue;
-    if (/\binstead\b/i.test(after.split(/[.;!?\n]/)[0]!)) continue;
+    if (/^(?:do|never)/.test(word) && SUBJECT.test(before.trimEnd().slice(-20)) && !(/\b(?:we|i)\s*$/i.test(before) && WISH.test(after.trimStart()))) continue;
+    if (instead >= from) continue;
     // "If she doesn't confirm, don't book it" depends on something: not a limit unless it also says until when.
-    if (/^\s*(?:and\s+|but\s+)?(?:if|unless|when|whenever|once)\b/i.test(sentence) && !HOLDS.test(after.split(/[.;!?\n]/)[0]!)) continue;
+    if (/^\s*(?:and\s+|but\s+)?(?:if|unless|when|whenever|once)\b/i.test(sentence) && !HOLDS.test(text.slice(from, ends))) continue;
     // "Hold off" alone, or for now: from all of it.
     if (word.startsWith("hold") && /^\s*(?:$|[.,;!?\n]|(?:please\s+)?(?:for now|until|till|for a (?:bit|while)|a (?:bit|while))\b)/i.test(after)) for (const kind of KINDS) found.add(kind);
     for (const kind of forbidden(after)) found.add(kind);
