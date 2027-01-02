@@ -6,6 +6,7 @@
  *   node tests/recurring/load.mjs                         Startup, Growing and Established, then the collisions
  *   PROFILES=large node tests/recurring/load.mjs          startup, growing, established, large, enterprise
  *   USERS=10,50,100 SECONDS=10                            how many people read at once, and for how long each time
+ *   NOTICES=10000                                         how many of the provider's notices; about ten a second on one machine
  *   REPORT=<file>                                         the numbers, as JSON
  *   KEEP=1                                                leaves the backend running and prints nothing secret
  *
@@ -26,6 +27,7 @@ const PROFILES = { startup: [50, 5], growing: [250, 25], established: [750, 75],
 const wanted = (process.env.PROFILES ?? "startup,growing,established").split(",");
 const USERS = (process.env.USERS ?? "10,50,100").split(",").map(Number);
 const SECONDS = Number(process.env.SECONDS ?? 10);
+const NOTICES = Number(process.env.NOTICES ?? 2_000);
 const DAY = 86_400_000;
 const began = Date.now();
 const report = { at: new Date().toISOString(), commit: process.env.COMMIT ?? null, environment: "throwaway Convex backend in a container on one machine", provider: "none", profiles: [], collisions: [], failures: [] };
@@ -240,9 +242,9 @@ async function collisions(backend, admin, specs) {
   const revisions = await Promise.all(refs.map(async (id) => (await c.owner.query("recurring:plan", { companyId: c.companyId, ref: `service:${id}` }))));
   must("500 requests to pause 50 plans leave each paused once", revisions.every((plan) => plan.pause?.from === today(8)) && !asked.odd.length, `${revisions.filter((plan) => plan.pause).length} of 50 paused, ${asked.odd.length} unexplained${asked.odd.length ? `: ${asked.odd[0]}` : ""}`);
 
-  // 10,000 notices, each of 100 said 100 times, signed as the provider signs them.
+  // Each of 100 notices said many times over, signed as the provider signs them.
   const say100 = Array.from({ length: 100 }, (_, i) => JSON.stringify({ id: `evt_load_${i}`, type: "payment_intent.succeeded", account: "acct_nobody", livemode: false, data: { object: { id: `pi_load_${i}`, object: "payment_intent" } } }));
-  const queue = Array.from({ length: 10_000 }, (_, i) => say100[i % 100]);
+  const queue = Array.from({ length: NOTICES }, (_, i) => say100[i % 100]);
   const bad = [];
   const t = Date.now();
   await Promise.all(Array.from({ length: 64 }, async () => {
@@ -255,7 +257,7 @@ async function collisions(backend, admin, specs) {
     }
   }));
   const receipts = await counts(admin, "providerReceipts");
-  must("10,000 notices of 100 events are 100", receipts === 100, `${receipts} kept in ${Math.round((Date.now() - t) / 1000)} s, ${bad.length} asked to be sent again`);
+  must(`${NOTICES.toLocaleString("en-US")} notices of 100 events are 100`, receipts === 100, `${receipts} kept in ${Math.round((Date.now() - t) / 1000)} s, ${bad.length} asked to be sent again`);
   const forged = await fetch(`${backend.site}/webhooks/stripe`, { method: "POST", headers: { "stripe-signature": `t=${Math.floor(Date.now() / 1000)},v1=${"0".repeat(64)}`, "content-type": "application/json" }, body: say100[0].replace("evt_load_0", "evt_forged") });
   must("a notice nobody signed is refused", forged.status >= 400 && (await counts(admin, "providerReceipts")) === 100, String(forged.status));
   return c;
