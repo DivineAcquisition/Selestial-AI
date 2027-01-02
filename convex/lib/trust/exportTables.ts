@@ -441,6 +441,11 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "prospectorProviders", index: "by_company_provider" },
   { table: "prospectorReceipts", index: "by_company_key" },
   { table: "prospectorSpend", index: "by_company_month" },
+  { table: "prospectorWallets", index: "by_company" },
+  { table: "prospectorLots", index: "by_company" },
+  { table: "prospectorHolds", index: "by_company_key" },
+  { table: "prospectorWalletEntries", index: "by_company_at" },
+  { table: "prospectorPurchases", index: "by_company" },
   { table: "prospectorSequences", index: "by_company_state", omit: ["replyKey"], why: "Half of the address replies come back to, and the key in the opt-out link: with it, anyone could post into the thread or opt the person out." },
   // The thread's reply key is also in its emails' words: in the opt-out link Prospector writes into every email
   // (…/prospector/unsubscribe?t=<key>), in the reply address p-<key>@… an answer is sent to, and in whatever a reply

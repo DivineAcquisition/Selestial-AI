@@ -1,6 +1,7 @@
 "use client";
 
 /** What Prospector may use this month, what it used, and a receipt for each step: what was asked, what came of it, and what it cost. */
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -9,7 +10,7 @@ import { Modal } from "@/components/app/modal";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ago } from "@/lib/app/format";
+import { ago, longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -17,6 +18,15 @@ import { ACCOUNTS_PATH, PROSPECTOR_PATH } from "../shared";
 import type { Shell } from "./frame";
 
 export function CreditsDialog({ open, onClose, credits }: { open: boolean; onClose: () => void; credits: Shell["credits"] }) {
+  if (credits?.wallet)
+    return (
+      <Modal open={open} onClose={onClose} title="Prospector credits" description={`${credits.wallet.available.toLocaleString()} left${credits.wallet.held ? `, and ${credits.wallet.held.toLocaleString()} set aside for work under way` : ""}.`}>
+        <div className="grid gap-4">
+          <Wallet wallet={credits.wallet} cap={credits.cap} used={credits.used + credits.held} />
+          <Receipts />
+        </div>
+      </Modal>
+    );
   return (
     <Modal open={open} onClose={onClose} title="Prospector credits" description={credits ? `${credits.used.toLocaleString()} used this month${credits.held ? `, ${credits.held.toLocaleString()} set aside for work under way` : ""}. ${credits.remaining.toLocaleString()} left of the ${credits.cap.toLocaleString()} it may use.` : undefined}>
       <div className="grid gap-4">
@@ -29,6 +39,44 @@ export function CreditsDialog({ open, onClose, credits }: { open: boolean; onClo
         <Receipts />
       </div>
     </Modal>
+  );
+}
+
+/** Prospector's own credits: what comes with the plan, what was bought, and what came in and ended. Nothing here buys or changes anything. */
+function Wallet({ wallet, cap, used }: { wallet: NonNullable<NonNullable<Shell["credits"]>["wallet"]>; cap: number; used: number }) {
+  const { companyId, timezone } = useCompany();
+  const history = useQuery(api.prospectorDiscover.wallet, { companyId });
+  const facts: [string, string, string | null][] = [
+    [wallet.trial ? "With your trial" : "With your plan", wallet.included.toLocaleString(), wallet.endsAt ? `Used first. What is left ends ${longDay(wallet.endsAt, timezone)}.` : wallet.why],
+    ["Bought", wallet.purchased.toLocaleString(), "These carry over from month to month."],
+    ["Your monthly limit", `${used.toLocaleString()} of ${cap.toLocaleString()}`, "Used or set aside this month. Work stops here, however many credits are left."],
+  ];
+  return (
+    <>
+      <dl className="divide-y divide-border rounded-2xl white-box px-4 text-sm">
+        {facts.map(([label, value, hint]) => (
+          <div key={label} className="flex items-start justify-between gap-4 py-3">
+            <dt className="min-w-0">
+              <span className="block font-medium text-strong">{label}</span>
+              {hint ? <span className="block text-muted-foreground">{hint}</span> : null}
+            </dt>
+            <dd className="shrink-0 font-semibold text-strong tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {history?.rows.length ? (
+        <ul aria-label="Credits in and out" className="divide-y divide-border rounded-2xl white-box px-4">
+          {history.rows.map((row) => (
+            <li key={row.id} className="flex justify-between gap-4 py-2.5 text-sm">
+              <span>
+                {row.words}, {longDay(row.at, timezone)}
+              </span>
+              <span className="font-semibold text-strong tabular-nums">{row.change > 0 ? `+${row.change.toLocaleString()}` : `−${Math.abs(row.change).toLocaleString()}`}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
 

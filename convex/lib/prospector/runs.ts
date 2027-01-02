@@ -14,6 +14,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { ledgerFor, settleAwaiting } from "./credits";
 import { PROGRESS, type ProgressKey, type RunKind, type Step } from "./spec";
 
 const MINUTE = 60_000;
@@ -60,6 +61,9 @@ export async function enqueueRun(
     counts: input.kind === "prepare" && input.contactId ? { ...zeroCounts(), contacts: 1 } : zeroCounts(),
     attempts: 0,
     nextAttemptAt: now + (input.delayMs ?? 0),
+    // Said once, here. Only what a person asks for is paid from the proposed credits: work that repeats by itself was authorized at today's prices, so
+    // it keeps them until someone agrees to others.
+    ...(input.startedBy.kind !== "agent" && ledgerFor(input.companyId) === "wallet" ? { ledger: "wallet" as const } : {}),
     startedBy: input.startedBy,
     queuedAt: now,
   });
@@ -94,6 +98,8 @@ export type RunEnd = { status: "done" | "skipped" | "blocked" | "failed" | "canc
 export async function finishRun(ctx: MutationCtx, runId: Id<"prospectorRuns">, end: RunEnd): Promise<void> {
   const now = Date.now();
   const terminal = end.status !== "blocked";
+  // Nothing stays set aside for work that is over: what was found and never checked is given back (credits.ts).
+  if (terminal) await settleAwaiting(ctx, runId);
   await ctx.db.patch(runId, {
     status: end.status,
     result: end.result.slice(0, 600),

@@ -61,7 +61,8 @@ export async function takeRecruiterSetupAllowance(ctx: MutationCtx, input: { com
 
 /** Gives one unit back: the free answer failed or was stopped, so it did not use the allowance. */
 export async function returnAllowance(ctx: MutationCtx, execution: Pick<Doc<"aiExecutions">, "companyId" | "env" | "allowance">, now: number): Promise<void> {
-  if (!execution.allowance) return;
+  // Prospector's own credits are given back where they were set aside (lib/prospector/wallet/ledger.ts).
+  if (!execution.allowance || execution.allowance === "prospector_wallet") return;
   const row = await rowFor(ctx, execution.companyId, execution.env, execution.allowance);
   if (row && row.used > 0) await ctx.db.patch(row._id, { used: row.used - 1, updatedAt: now });
 }

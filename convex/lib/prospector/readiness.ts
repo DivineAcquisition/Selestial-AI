@@ -28,7 +28,7 @@ import { salesLinksConfigured } from "../sales/links";
 import { scheduleReadiness } from "../sales/walkthroughs";
 import { outreachState, workspaceState } from "./access";
 import { businessSettingsOf, coverageConfig, hasCoverageConfig } from "./area";
-import { spendOf } from "./credits";
+import { spendOf, stepPrice } from "./credits";
 import { mailboxView, offeredMailboxOf, otherInboxWords } from "./mailbox";
 import { providerViews, sourcesFor } from "./providers/index";
 import { replyAddressFor } from "./replies";
@@ -109,7 +109,7 @@ export async function readinessOf(
 
   // ── Verification ──
   const card = activeRateCard();
-  const verifyPrice = card ? priceOf(card, "prospector_email_verification", 1) : null;
+  const verifyPrice = card ? stepPrice(company._id, "prospector_email_verification") : null;
   const verifiers = sourcesFor(views, "verification");
   const spend = settings ? await spendOf(ctx, company, settings.limits.monthlyCreditCap, now) : null;
   if (!verifiers.length) add("verification", "waiting_on_selestial", "Email verification is waiting for Selestial's verification provider. Prospector never writes to an address it couldn't verify, and a list you upload isn't proof of verification.", "selestial");

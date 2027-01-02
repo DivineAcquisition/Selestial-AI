@@ -13,7 +13,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
-import { pricing } from "../billing/access";
 import { userError } from "../errors";
 import { policyOf } from "../controls/policy";
 import { byMember, recordEvent } from "../events";
@@ -21,7 +20,7 @@ import type { Role } from "../roles";
 import { agentState } from "./access";
 import { prospectingArea } from "./area";
 import { eligibility, needsVerification, splitName } from "./contacts";
-import { receiptByKey, spendOf } from "./credits";
+import { ledgerFor, receiptByKey, spendOf, stepPrice } from "./credits";
 import { checkFit, knownRecords } from "./fit";
 import { providerViews, sourcesFor } from "./providers/index";
 import { isStopped, STOP_WORDS } from "./release";
@@ -41,7 +40,7 @@ export const AGAIN_AFTER_DAYS = 30;
 const LIVE: ReadonlySet<Run["status"]> = new Set(["queued", "running", "blocked"]);
 
 export type Quote =
-  | { ok: true; /** The most it can use. */ credits: number; parts: { words: string; credits: number }[]; remaining: number; cap: number; /** The Owner's first paid step: confirming it also sets Prospector up, with this much a month at most. */ starts: boolean }
+  | { ok: true; /** The most it can use. */ credits: number; parts: { words: string; credits: number }[]; remaining: number; cap: number; /** What is left, in words. */ left: string; /** One price for finding and checking, charged only when the address is good. */ together: boolean; /** The Owner's first paid step: confirming it also sets Prospector up, with this much a month at most. */ starts: boolean }
   | { ok: false; code: "have_it" | "busy" | "owned" | "blocked" | "setup" | "no_way" | "limit" | "recent"; reason: string; fix?: { label: string; href: string } };
 
 const usable = (contacts: readonly Doc<"prospectorContacts">[]) => contacts.filter((c) => c.email && (c.state === "candidate" || c.state === "active"));
@@ -89,14 +88,18 @@ export async function quoteFor(ctx: Ctx, company: Doc<"companies">, org: Org, ro
     const hunter = views.find((view) => view.provider === "hunter")!;
     return no("setup", hunter.enabled ? hunter.words : "Hunter is turned off in Prospector's Playbook, and it is what finds addresses.", hunter.enabled ? undefined : { label: "Open the Playbook", href: `${PATH}/playbook` });
   }
-  const look = pricing("prospector_email_lookup", 1);
-  const check = pricing("prospector_email_verification", 1);
-  if (!look.ok || !check.ok) return no("setup", "Selestial hasn't published a price for this yet.");
-  const parts = [...(waiting ? [] : [{ words: "Find who buys cleaning", credits: look.credits }]), { words: "Check their address", credits: check.credits }];
+  const look = stepPrice(company._id, "prospector_email_lookup");
+  const check = stepPrice(company._id, "prospector_email_verification");
+  if (look === null || check === null) return no("setup", "Selestial hasn't published a price for this yet.");
+  // On the proposed Prospector credits finding someone and checking their address are one price (credits.ts).
+  const together = ledgerFor(company._id) === "wallet" && !waiting;
+  const parts = together ? [{ words: "Find who buys cleaning and check their address", credits: look }] : [...(waiting ? [] : [{ words: "Find who buys cleaning", credits: look }]), { words: "Check their address", credits: check }];
   const credits = parts.reduce((sum, part) => sum + part.credits, 0);
   const spend = await spendOf(ctx, company, settings!.limits.monthlyCreditCap, now);
+  const left = spend.wallet ? `${spend.wallet.available.toLocaleString()} Prospector credit${spend.wallet.available === 1 ? "" : "s"} left` : `${spend.remaining.toLocaleString()} of ${spend.cap.toLocaleString()} credits are left this month`;
+  if (spend.wallet && spend.wallet.available < credits) return no("limit", [`This can use up to ${credits} Prospector credits, and ${spend.wallet.available} ${spend.wallet.available === 1 ? "is" : "are"} left.`, spend.wallet.why].filter(Boolean).join(" "));
   if (spend.remaining < credits) return no("limit", `This can use up to ${credits} credits, and ${spend.remaining} of Prospector's ${spend.cap} are left this month.`, { label: "Change the limit", href: `${PATH}/playbook` });
-  return { ok: true, credits, parts, remaining: spend.remaining, cap: spend.cap, starts };
+  return { ok: true, credits, parts, remaining: spend.remaining, cap: spend.cap, left, together, starts };
 }
 
 /**

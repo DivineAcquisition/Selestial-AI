@@ -100,6 +100,11 @@ export async function openExecution(
     variant?: Variant;
     /** A Selestial-paid allowance that may pay for this work instead of credits (lib/billing/allowance.ts). */
     allowance?: "recruiter_setup";
+    /**
+     * Prospector's own credits pay for it (lib/prospector/wallet/ledger.ts), so none of the plan's are held or charged. It is still one piece of
+     * work here, under the same plan check and the Owner's limits for one piece of work, at the price it has there.
+     */
+    wallet?: { credits: number; policyVersion: string };
   },
 ): Promise<Opened> {
   const existing = await ctx.db
@@ -167,12 +172,44 @@ export async function openExecution(
   }
   const controls = account?.controls;
   // Hard limits first: nothing over them runs, approved or not.
-  if (controls?.maxPerExecution !== undefined && price.credits > controls.maxPerExecution) {
-    return { ok: false, block: "budget", message: `This needs ${price.credits} credits, more than the ${controls.maxPerExecution}-credit maximum for one piece of work. Nothing was started. The Owner can raise the maximum in Plan & Usage.` };
+  const asked = input.wallet?.credits ?? price.credits;
+  if (controls?.maxPerExecution !== undefined && asked > controls.maxPerExecution) {
+    return { ok: false, block: "budget", message: `This needs ${asked} credits, more than the ${controls.maxPerExecution}-credit maximum for one piece of work. Nothing was started. The Owner can raise the maximum in Plan & Usage.` };
   }
   const threshold = controls?.approvalThreshold ?? controls?.perRunLimit;
-  if (threshold !== undefined && price.credits > threshold && !input.authorized) {
-    return { ok: false, block: "needs_authorization", message: `This needs ${price.credits} credits, above the ${threshold}-credit approval threshold. The Owner can raise the threshold in Plan & Usage.` };
+  if (threshold !== undefined && asked > threshold && !input.authorized) {
+    return { ok: false, block: "needs_authorization", message: `This needs ${asked} credits, above the ${threshold}-credit approval threshold. The Owner can raise the threshold in Plan & Usage.` };
+  }
+  if (input.wallet) {
+    const executionId = await ctx.db.insert("aiExecutions", {
+      companyId: input.company._id,
+      env: price.env,
+      key: input.key,
+      agent: input.agent,
+      feature: input.feature,
+      task: input.task,
+      units: input.units,
+      rateCardVersion: price.card.version,
+      rate: 0,
+      credits: 0,
+      autonomous: input.autonomous,
+      memberId: input.memberId,
+      // Nothing of the plan's to hold: the reservation step finds it reserved and asks billing nothing.
+      state: "reserved",
+      lockAttempts: 0,
+      lockExpiresAt: now + HOLD_MS[input.task],
+      settlement: "none",
+      settleAttempts: 0,
+      source: input.source,
+      origin: input.origin ?? (input.autonomous ? "automatic" : "member"),
+      link: input.link,
+      variant: input.variant,
+      allowance: "prospector_wallet",
+      history: [{ at: now, kind: "allowance", credits: 0, note: `Paid with ${input.wallet.credits} Prospector credits on ${input.wallet.policyVersion}. None of the plan's credits are used.` }],
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { ok: true, executionId, credits: input.wallet.credits, repeated: false };
   }
   const budget = controls?.agentBudgets?.[input.agent];
   if (budget !== undefined) {
@@ -226,7 +263,7 @@ export async function endLapsedHold(ctx: MutationCtx, row: Doc<"aiExecutions">, 
     // Free setup work: nothing was held, and its allowance unit is given back.
     await ctx.db.patch(row._id, { state: "expired", settlement: "none", charged: 0, updatedAt: now });
     await returnAllowance(ctx, row, now);
-    await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so this free setup answer was given back." });
+    await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: row.allowance === "prospector_wallet" ? "The work never reported back. Prospector's own receipt says what became of its credits." : "The work never reported back, so this free setup answer was given back." });
     return;
   }
   await ctx.db.patch(row._id, { state: "expired", settlement: "released", charged: 0, settleProblem: "The work did not finish before its hold expired; the credits went back.", updatedAt: now });
@@ -335,6 +372,7 @@ export async function finishExecution(ctx: MutationCtx, executionId: Id<"aiExecu
     const completed = "completedUnits" in outcome ? Math.max(0, Math.min(execution.units, Math.floor(outcome.completedUnits))) : 0;
     await ctx.db.patch(executionId, { state: completed > 0 ? "completed" : "ended" in outcome ? outcome.ended : "failed", completedUnits: completed, charged: 0, settlement: "none", updatedAt: now });
     if (completed === 0) await returnAllowance(ctx, execution, now);
+    if (execution.allowance === "prospector_wallet") return noteExecution(ctx, executionId, { kind: completed > 0 ? "completed" : "ended" in outcome ? outcome.ended : "failed", credits: 0, note: "None of the plan's credits were used. Prospector's own receipt says what it cost." });
     await noteExecution(ctx, executionId, completed > 0 ? { kind: "completed", credits: 0, note: "Completed under the free initial Recruiter setup. No credits were charged." } : { kind: "ended" in outcome ? outcome.ended : "failed", credits: 0, note: "Nothing was completed, so this free setup answer was given back." });
     return;
   }

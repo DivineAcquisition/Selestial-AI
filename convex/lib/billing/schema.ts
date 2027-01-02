@@ -222,7 +222,7 @@ export const billingTables = {
      * Work that a narrowly scoped, audited allowance paid for instead of the company's credits (lib/billing/allowance.ts).
      * No credits are held or charged for it; `credits` keeps what it would have cost, for the record.
      */
-    allowance: v.optional(v.literal("recruiter_setup")),
+    allowance: v.optional(v.union(v.literal("recruiter_setup"), v.literal("prospector_wallet"))),
     /** Every step of its charge, in order: opened, held, confirmed, released, and why. */
     history: v.optional(v.array(v.object({ at: v.number(), kind: v.string(), credits: v.optional(v.number()), note: v.optional(v.string()) }))),
     createdAt: v.number(),

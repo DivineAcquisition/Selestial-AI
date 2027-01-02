@@ -22,6 +22,8 @@ import { providerViews } from "./lib/prospector/providers/index";
 import { isOn, isStopped } from "./lib/prospector/release";
 import { settingsOf } from "./lib/prospector/settings";
 import { campaignRows, shellOf } from "./lib/prospector/shell";
+import { balanceOf } from "./lib/prospector/wallet/ledger";
+import { USEFUL, type Product } from "./lib/prospector/wallet/policy";
 import { markRepliesReadAs } from "./lib/prospector/workspace";
 import { literals } from "./lib/statuses";
 import { chooseAs, createCampaignAs } from "./prospectorCampaigns";
@@ -258,6 +260,20 @@ export const sources = companyQuery({
 const TASK_WORDS: Record<string, string> = { prospector_account_research: "Business researched", prospector_email_lookup: "Contact found", prospector_email_verification: "Address checked", prospector_message_draft: "Email written by AI", prospector_reply_reading: "Reply read by AI", research_brief: "A watch's look" };
 const RECEIPT_WORDS: Record<Doc<"prospectorReceipts">["status"], string> = { pending: "Being settled", charged: "Charged", free: "Not charged", failed: "Didn't run, not charged", released: "Given back" };
 
+const ENTRY_WORDS: Record<"grant" | "purchase" | "expiry" | "reversal", string> = { grant: "Credits for the month", purchase: "Credits bought", expiry: "Ended with the month", reversal: "Taken back with a refund" };
+
+/** Where Prospector has credits of its own (release.ts; off everywhere today): what is left, and what came in and ended. Its work is in `receipts`. */
+export const wallet = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    open(ctx.company);
+    if (!isOn("wallet", ctx.companyId)) return null;
+    const entries = await ctx.db.query("prospectorWalletEntries").withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(400);
+    const rows = entries.flatMap((row) => (row.kind === "grant" || row.kind === "purchase" || row.kind === "expiry" || row.kind === "reversal" ? [{ id: row._id, words: row.key === "grant:trial" ? "Credits for your trial" : ENTRY_WORDS[row.kind], change: row.change, at: row.at }] : []));
+    return { ...(await balanceOf(ctx, ctx.company, Date.now())), rows: rows.slice(0, 12) };
+  },
+});
+
 /** The newest receipts: what was asked, what came of it, and what it cost. */
 export const receipts = companyQuery({
   args: { before: v.optional(v.number()) },
@@ -266,12 +282,13 @@ export const receipts = companyQuery({
     const rows = await ctx.db.query("prospectorReceipts").withIndex("by_company_at", (q) => (args.before ? q.eq("companyId", ctx.companyId).lt("at", args.before) : q.eq("companyId", ctx.companyId))).order("desc").take(31);
     const out = [];
     for (const row of rows.slice(0, 30)) {
-      // Selestial's own free searches are kept as receipts for its costs. They are nobody's charge.
-      if (row.units === 0) continue;
+      // Selestial's own free searches are kept as receipts for its costs. They are nobody's charge. The check that is part of finding someone is
+      // on that receipt.
+      if (row.units === 0 || row.partOf) continue;
       const org = row.organizationId ? await ctx.db.get(row.organizationId) : null;
       const run = row.runId ? await ctx.db.get(row.runId) : null;
       const campaign = run?.campaignId ? await ctx.db.get(run.campaignId) : null;
-      out.push({ id: row._id, what: TASK_WORDS[row.task] ?? "Work", business: org ? { id: org._id, name: org.name } : null, campaign: campaign?.name ?? null, status: row.status, statusWords: RECEIPT_WORDS[row.status], credits: row.credits, held: row.status === "pending" ? row.reservedCredits : 0, note: row.note ?? null, at: row.at });
+      out.push({ id: row._id, what: USEFUL[row.product as Product]?.words ?? TASK_WORDS[row.task] ?? "Work", business: org ? { id: org._id, name: org.name } : null, campaign: campaign?.name ?? null, status: row.status, statusWords: RECEIPT_WORDS[row.status], credits: row.credits, held: row.status === "pending" ? row.reservedCredits : 0, note: row.note ?? null, at: row.at });
     }
     return { rows: out, next: rows.length > 30 ? rows[29]!.at : null };
   },

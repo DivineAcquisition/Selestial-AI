@@ -96,9 +96,11 @@ function Strip({ strip }: { strip: NonNullable<Shell["strip"]> }) {
 }
 
 function CreditsButton({ credits, onPress }: { credits: NonNullable<Shell["credits"]>; onPress: () => void }) {
-  const share = credits.cap ? Math.max(0, Math.min(1, credits.remaining / credits.cap)) : 0;
+  const of = credits.wallet ? credits.wallet.available + credits.wallet.held : credits.cap;
+  const share = of ? Math.max(0, Math.min(1, credits.remaining / of)) : 0;
+  const words = credits.wallet ? `${credits.remaining.toLocaleString()} Prospector credits left` : `${credits.remaining.toLocaleString()} of ${credits.cap.toLocaleString()} Prospector credits left this month`;
   return (
-    <button type="button" onClick={onPress} data-testid="prospector-credits" aria-label={`${credits.remaining.toLocaleString()} of ${credits.cap.toLocaleString()} Prospector credits left this month. See what was used`} className={cn("inline-flex h-11 items-center gap-2 rounded-lg border border-control bg-card px-3 text-sm font-medium text-strong hover:bg-state-hover sm:h-control-sm", FOCUS)}>
+    <button type="button" onClick={onPress} data-testid="prospector-credits" aria-label={`${words}. See what was used`} className={cn("inline-flex h-11 items-center gap-2 rounded-lg border border-control bg-card px-3 text-sm font-medium text-strong hover:bg-state-hover sm:h-control-sm", FOCUS)}>
       <Coins aria-hidden className="size-4 text-brand-300" />
       <span className="tabular-nums">{credits.remaining.toLocaleString()}</span>
       <span className="text-muted-foreground max-sm:hidden">credits left</span>

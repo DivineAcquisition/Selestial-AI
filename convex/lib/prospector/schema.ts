@@ -355,6 +355,8 @@ export const prospectorTables = {
     autoEnroll: v.optional(v.boolean()),
     /** The credits the Owner authorized for this search. Paid steps stop at it, as at the monthly cap. */
     creditCeiling: v.optional(v.number()),
+    /** Which credits pay for it, decided when it was asked for: the proposed Prospector credits, or (absent) the plan's. */
+    ledger: v.optional(v.literal("wallet")),
     /**
      * What became of the businesses a search brought back, step by step, so an empty result can be explained. Counts only:
      * no name, address or answer of a source is here.
@@ -465,6 +467,18 @@ export const prospectorTables = {
     note: v.optional(v.string()),
     executionId: v.optional(v.id("aiExecutions")),
     /**
+     * Paid from the proposed separate Prospector credits (wallet/ledger.ts) instead of the plan's. Decided when the work was asked for, and
+     * never changed. Absent: the plan's credits, as before.
+     */
+    ledger: v.optional(v.literal("wallet")),
+    product: v.optional(v.string()),
+    policyVersion: v.optional(v.string()),
+    holdId: v.optional(v.id("prospectorHolds")),
+    /** Found, and waiting for the check that is part of its price: this person's address decides whether it is charged at all. */
+    awaiting: v.optional(v.id("prospectorContacts")),
+    /** The check that is part of another receipt's price, so it has none of its own. */
+    partOf: v.optional(v.id("prospectorReceipts")),
+    /**
      * Tries at this step, when more than one: a receipt settled as failed did nothing and charged nothing, so the
      * step opens it again with a new execution (lib/prospector/credits.ts). Absent: the first try.
      */
@@ -482,6 +496,8 @@ export const prospectorTables = {
     companyId: v.id("companies"),
     /** "2026-12", in the company's time zone. */
     month: v.string(),
+    /** The proposed Prospector credits are counted apart, in a row of their own. Absent: the plan's credits. */
+    ledger: v.optional(v.literal("wallet")),
     reserved: v.number(),
     used: v.number(),
     /** Credits used by task, for the Overview and margins. */

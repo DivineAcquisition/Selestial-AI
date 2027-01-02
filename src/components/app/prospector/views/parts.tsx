@@ -154,7 +154,7 @@ function Agree({ organizationId, price, onDone }: { organizationId: Id<"prospect
         </li>
       </ul>
       <p className="text-sm text-muted-foreground">
-        You have {price.remaining.toLocaleString()} of {price.cap.toLocaleString()} left this month. If nobody is found, or their address can’t be checked, that step isn’t charged. Nobody is written to.
+        {price.left}. {price.together ? "If nobody is found, or their address is no good, nothing is charged." : "If nobody is found, or their address can’t be checked, that step isn’t charged."} Nobody is written to.
       </p>
       {price.starts ? (
         <p className="flex items-start gap-2 rounded-2xl bg-brand-500/[.07] px-4 py-3 text-sm text-strong dark:bg-brand-500/20">

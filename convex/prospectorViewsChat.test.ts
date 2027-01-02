@@ -138,7 +138,7 @@ describe("Prospector's views in Chat", () => {
     // Four are left: enough for one of the two that could be looked up.
     const preview = await chat("prospector_find_contacts", { accountIds: ids }, "preview");
     expect(preview.preview.summary).toBe("Find contacts at 1 business for up to 3 credits");
-    expect(preview.preview.lines.join(" ")).toMatch(/Cedar Dental: the 4 credits left this month don't reach this far/);
+    expect(preview.preview.lines.join(" ")).toMatch(/Cedar Dental: the 4 credits left don't reach this far/);
   });
 
   it("keeps each tool to its role, and another company's records out of reach", async () => {

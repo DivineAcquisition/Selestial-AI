@@ -43,6 +43,7 @@ async function plan(ctx: ToolCtx, value: unknown) {
   const left: string[] = [];
   let remaining = Infinity;
   let cap = 0;
+  let words = "";
   let starts = false;
   for (const org of orgs) {
     const quote = await quoteFor(ctx, ctx.company, org, ctx.role, now);
@@ -50,14 +51,14 @@ async function plan(ctx: ToolCtx, value: unknown) {
       left.push(`${org.name}: ${quote.reason}`);
       continue;
     }
-    ({ remaining, cap } = quote);
+    ({ remaining, cap, left: words } = quote);
     starts = quote.starts;
     // Priced together: what the ones before it can use is set against what is left.
     const used = ready.reduce((sum, row) => sum + row.credits, 0);
-    if (used + quote.credits > remaining) left.push(`${org.name}: the ${remaining} credits left this month don't reach this far.`);
+    if (used + quote.credits > remaining) left.push(`${org.name}: the ${remaining} credits left don't reach this far.`);
     else ready.push({ org, credits: quote.credits });
   }
-  return { orgs, ready, left, remaining, cap, starts, most: ready.reduce((sum, row) => sum + row.credits, 0) };
+  return { orgs, ready, left, words, cap, starts, most: ready.reduce((sum, row) => sum + row.credits, 0) };
 }
 
 export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
@@ -152,7 +153,7 @@ export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
     input: { type: "object", properties: { accountIds: { type: "array", items: { type: "string", max: 64 }, maxItems: AT_ONCE, description: "The accounts' ids." } } },
     preview: async (ctx, args) => {
       if (!on(ctx)) return OFF;
-      const { orgs, ready, left, remaining, cap, starts, most } = await plan(ctx, args.accountIds);
+      const { orgs, ready, left, words, cap, starts, most } = await plan(ctx, args.accountIds);
       if (!orgs.length) return refused("None of those is one of this company's accounts. Save a business first with prospector_save_business.");
       if (!ready.length) return refused(left.join(" "));
       return {
@@ -162,7 +163,7 @@ export const PROSPECTOR_VIEW_TOOLS: ChatTool[] = [
           lines: [
             `Looked up: ${ready.map((row) => `${row.org.name} (up to ${row.credits})`).join(", ")}.`,
             ...(left.length ? [`Left out: ${left.join(" ")}`] : []),
-            `${remaining.toLocaleString()} of ${cap.toLocaleString()} credits are left this month. A step that finds nothing isn't charged.`,
+            `${words}. A step that finds nothing isn't charged.`,
             ...(starts ? [`This is Prospector's first paid step, so it also turns Prospector on with a limit of ${cap.toLocaleString()} credits a month.`] : []),
             "Nobody is written to.",
           ],

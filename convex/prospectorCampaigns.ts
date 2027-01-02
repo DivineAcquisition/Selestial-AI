@@ -49,7 +49,7 @@ import {
   type Bucket,
 } from "./lib/prospector/campaigns";
 import { currentVerification, eligibility } from "./lib/prospector/contacts";
-import { spendOf } from "./lib/prospector/credits";
+import { ledgerFor, spendOf, throughToAddress } from "./lib/prospector/credits";
 import { mailboxView, offeredMailboxOf } from "./lib/prospector/mailbox";
 import { offerOf } from "./lib/prospector/outreach";
 import { optOutUrl } from "./lib/prospector/optout";
@@ -73,8 +73,12 @@ const PAGE = 25;
 const line = (value: string, max: number) => value.replace(/\s+/g, " ").trim().slice(0, max);
 const list = (values: readonly string[], max: number, each = 80) => [...new Set(values.map((value) => line(value, each)).filter(Boolean))].slice(0, max);
 
-/** The credits a search would use per business found through to a verified address, at the active card's prices. Null: not priced yet. */
-export function perBusiness(): number | null {
+/**
+ * The credits a search would use per business found through to a verified address, at the active card's prices. Null: not priced yet. For a company
+ * with Prospector's own credits on, a search a person starts is priced on those (lib/prospector/credits.ts); one that repeats by itself isn't.
+ */
+export function perBusiness(companyId?: Id<"companies">): number | null {
+  if (companyId && ledgerFor(companyId) === "wallet") return throughToAddress(companyId);
   const card = activeRateCard();
   if (!card) return null;
   let sum = 0;
@@ -189,7 +193,7 @@ export const campaign = companyQuery({
       .take(500);
     const nextSendAt = row.status === "active" ? scheduled.map((s) => s.nextSendAt ?? Infinity).reduce((a, b) => Math.min(a, b), Infinity) : Infinity;
     const results = await resultsOf(ctx, row);
-    const per = perBusiness();
+    const per = perBusiness(ctx.companyId);
     return {
       id: row._id,
       name: row.name,
@@ -558,14 +562,14 @@ export async function searchPlan(ctx: Acting, args: { id: Id<"prospectorCampaign
     const check = readiness.checks.find((c) => c.area === (listOnly ? "verification" : "discovery"));
     throw userError(`${check?.reason ?? "This isn't available."}${listOnly ? "" : " You can import your own list meanwhile."}`, "not_allowed");
   }
-  const per = perBusiness();
+  const per = perBusiness(ctx.companyId);
   if (per === null) throw userError("Searching uses paid steps whose price Selestial hasn't published yet, so it can't be authorized. You can import your own list meanwhile.", "not_allowed");
   const count = Math.max(5, Math.min(CEILINGS.firstBatch, Math.floor(args.count)));
   const spend = await spendOf(ctx, ctx.company, Math.max(settings.limits.monthlyCreditCap, row.schedule.monthlyCreditCap), now);
   // Left out: what finding this many through to a verified address is expected to use, within what is left.
   const ceiling = Math.floor(args.creditCeiling ?? Math.min(per * count, spend.remaining));
   if (ceiling < per) throw userError(`Authorize at least ${per} credits: one business found through to a verified address uses about that.`);
-  if (ceiling > spend.remaining) throw userError(`That is more than the ${spend.remaining} credits left in this month's limit.`);
+  if (ceiling > spend.remaining) throw userError(spend.wallet ? `That is more than the ${spend.remaining} Prospector credits you can use now.` : `That is more than the ${spend.remaining} credits left in this month's limit.`);
   if (!row.targets.length) throw userError("Choose at least one kind of business first.");
 
   const targets = cleanTargets([...new Set([...settings.targets, ...row.targets])], settings.customSegments);

@@ -28,7 +28,7 @@ import { recordEvent } from "./lib/events";
 import { agentState, researchState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
 import { placesFor, type Place } from "./lib/prospector/places";
-import { openCharge, receiptByKey, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
+import { openCharge, receiptByKey, recordProviderCost, releaseStale, settleAwaiting, settleCharge, walletStepPrice } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
@@ -50,6 +50,7 @@ import { GENERAL_RELEASE_AT, isSegment, PROGRESS_WORDS, providerStateValidator, 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const AGENT = { kind: "agent" as const, agent: "prospector" as const };
+const LIVE_RUNS: ReadonlySet<string> = new Set(["queued", "running", "blocked"]);
 const CHUNK = { claim: 100, fit: 25, enrich: 8, contacts: 5, verify: 10, prepare: 10 };
 /** Businesses left half-way by an earlier batch (waiting on a source, a week's ceiling) are taken up again after this. */
 const CARRY_AFTER_MS = DAY;
@@ -174,6 +175,7 @@ export const plan = internalMutation({
       return null;
     }
     if (!current) {
+      await settleAwaiting(ctx, run._id);
       await finishRun(ctx, run._id, { status: "done", result: run.kind === "lookup" ? await lookupResult(ctx, run) : resultWords(run) });
       return null;
     }
@@ -764,10 +766,10 @@ export const openPaid = internalMutation({
         .take(2000);
       // A settled receipt keeps what it had set aside, so a batch's ceiling counts what was charged twice and stops early. That is how campaign
       // searches behave today, and letting them go on to the whole ceiling is the Owner's decision (docs/prospector/08-five-views.md, D1).
-      const counted = (row: Doc<"prospectorReceipts">) => (run.kind === "lookup" ? (row.status === "pending" ? row.reservedCredits : row.credits) : row.credits + row.reservedCredits);
+      const counted = (row: Doc<"prospectorReceipts">) => (run.kind === "lookup" || run.ledger === "wallet" ? (row.status === "pending" ? row.reservedCredits : row.credits) : row.credits + row.reservedCredits);
       const committed = receipts.filter((row) => row.key !== args.key).reduce((sum, row) => sum + counted(row), 0);
       const card = activeRateCard();
-      const price = card ? priceOf(card, args.task, 1) : null;
+      const price = run.ledger === "wallet" ? await walletStepPrice(ctx, run._id, args.task, args.contactId) : card ? priceOf(card, args.task, 1) : null;
       if (committed + (price ?? 0) > run.creditCeiling) return { ok: false, reason: `This search reached the ${run.creditCeiling} credits you authorized for it. Start another search to go further.` };
     }
     const opened = await openCharge(ctx, {
@@ -780,6 +782,7 @@ export const openPaid = internalMutation({
       funding: "platform",
       operation: args.operation,
       runId: run._id,
+      ledger: run.ledger ?? "shared",
       ...(args.organizationId ? { organizationId: args.organizationId } : {}),
       ...(args.contactId ? { contactId: args.contactId } : {}),
     });
@@ -913,6 +916,8 @@ export const applyContacts = internalMutation({
 
     // A person a source found in a buying role.
     let chosen: (FoundPerson & { role: Role }) | null = null;
+    /** They are new here. Someone already on record is nothing new, which the proposed credits don't charge for. */
+    let chosenId: Id<"prospectorContacts"> | undefined;
     if (people?.kind === "ok") chosen = choosePerson(people.people.filter((p) => !known.excludedEmails.has(p.email)), roles);
     if (chosen && (await fresh(chosen.email)) && args.provider) {
       const name = [chosen.firstName, chosen.lastName].filter(Boolean).join(" ") || undefined;
@@ -935,6 +940,7 @@ export const applyContacts = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      chosenId = contactId;
       have.add(chosen.email);
       added += 1;
       if (chosen.position) await fact(ctx, org, { topic: "contact_role", statement: `${name ?? "A person"} is listed as ${chosen.position}`, source: { kind: args.provider, label: PROVIDER_INFO[args.provider].name }, confidence: "medium", contactId });
@@ -965,7 +971,7 @@ export const applyContacts = internalMutation({
 
     // The lookup is charged only when it gave Prospector someone to write to; its cost is recorded either way.
     if (args.receiptId) {
-      if (people && people.kind !== "failure") await settleCharge(ctx, args.receiptId, { done: true, completedUnits: chosen ? 1 : 0, providerUnits: people.providerUnits, costMicros: people.costMicros, note: chosen ? "Found a person in a buying role." : "Nobody in a buying role found; not charged." });
+      if (people && people.kind !== "failure") await settleCharge(ctx, args.receiptId, { done: true, completedUnits: (run.ledger === "wallet" ? chosenId : chosen) ? 1 : 0, ...(chosenId ? { contactId: chosenId } : {}), providerUnits: people.providerUnits, costMicros: people.costMicros, note: chosen ? "Found a person in a buying role." : "Nobody in a buying role found; not charged." });
       else await settleCharge(ctx, args.receiptId, { done: false, note: people?.kind === "failure" ? people.words : "Not looked up." });
     }
     if (people?.kind === "failure" && args.provider) {
@@ -1133,15 +1139,18 @@ export const applyVerify = internalMutation({
       if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, note: "The person asked not to be contacted." });
       await ctx.db.patch(contact._id, { state: "do_not_contact", eligibility: { ok: false, reason: "Asked not to be contacted.", at: now }, updatedAt: now });
       if (contact.email) await ctx.db.insert("prospectorExclusions", { companyId: run.companyId, kind: "email", value: contact.email, reason: "The person asked the data source to remove their address.", addedBy: { kind: "reply" }, createdAt: now });
+      await settleAwaiting(ctx, run._id, contact._id);
       return {};
     }
     if (answer.kind === "pending") {
       if (args.receiptId) await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, note: "Still being checked by the provider." });
       await ctx.db.patch(contact._id, { verification: { result: "unknown", providerResult: "pending", provider: "hunter", checkedAt: now }, updatedAt: now });
+      await settleAwaiting(ctx, run._id, contact._id);
       return {};
     }
     const result = mapVerification(answer.status);
-    const counted = result !== "unknown";
+    // The plan's credits pay for any definite answer. The proposed ones pay only for an address that can be written to.
+    const counted = run.ledger === "wallet" ? eligibility({ ...contact, verification: { result, provider: "hunter", checkedAt: now } }, now).ok : result !== "unknown";
     let receiptId = args.receiptId;
     if (receiptId) {
       const settled = await settleCharge(ctx, receiptId, { done: true, completedUnits: counted ? 1 : 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: `Verification: ${answer.status}.` });
@@ -1152,6 +1161,7 @@ export const applyVerify = internalMutation({
       verification: { result, providerResult: answer.status, provider: "hunter", checkedAt: now, ...(receiptId ? { receiptId } : {}), ...(rechecked ? { rechecked } : {}) },
       updatedAt: now,
     });
+    await settleAwaiting(ctx, run._id, contact._id);
     return {};
   },
 });
@@ -1430,15 +1440,23 @@ export const sweep = internalMutation({
     const stale = await ctx.db
       .query("prospectorReceipts")
       .withIndex("by_status_at", (q) => q.eq("status", "pending").lt("at", now - Math.max(30 * MINUTE, LEASE_MS * 5)))
-      .take(100);
-    for (const receipt of stale) await releaseStale(ctx, receipt);
+      .take(300);
+    let released = 0;
+    for (const receipt of stale) {
+      if (released >= 100) break;
+      // Found, and waiting for a check its run is still to make: a day at most, and its run settles it when it ends.
+      if (receipt.awaiting && receipt.runId && receipt.at > now - DAY && LIVE_RUNS.has((await ctx.db.get(receipt.runId))?.status ?? "")) continue;
+      if (receipt.awaiting && receipt.runId) await settleAwaiting(ctx, receipt.runId, receipt.awaiting);
+      else await releaseStale(ctx, receipt);
+      released += 1;
+    }
     // One-time connection states are useless once expired; a day later they are deleted.
     const spent = await ctx.db
       .query("prospectorOAuthStates")
       .withIndex("by_expires", (q) => q.lt("expiresAt", now - 24 * 60 * MINUTE))
       .take(100);
     for (const row of spent) await ctx.db.delete(row._id);
-    return { retried, failed, resumed, released: stale.length };
+    return { retried, failed, resumed, released };
   },
 });
 

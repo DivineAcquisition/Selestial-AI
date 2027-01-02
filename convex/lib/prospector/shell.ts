@@ -53,7 +53,7 @@ export async function shellOf(ctx: QueryCtx, company: Doc<"companies">, now: num
     started: settings !== null,
     status: settings?.status ?? ("not_started" as const),
     counts: { opportunities: opportunities.counts.all, replies: waiting.length },
-    credits: spend ? { kind: "limit" as const, remaining: spend.remaining, used: spend.used, held: spend.reserved, cap: spend.cap } : null,
+    credits: spend ? { remaining: spend.remaining, used: spend.used, held: spend.reserved, cap: spend.cap, wallet: spend.wallet } : null,
     strip: await stripOf(ctx, company, settings, waiting, now),
   };
 }

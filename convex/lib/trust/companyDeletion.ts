@@ -731,6 +731,11 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("prospectorExclusions", "Requests not to be written to by the company's prospecting: proof an opt-out was honoured. The address, domain or name is kept only as a hash.", { hashed: ["value"], personal: ["reason"], counsel: true }),
   keep("prospectorReceipts", "Each paid Prospector lookup or AI step and its credit charge: Selestial's billing ledger, beside the AI executions it settles.", { personal: ["note"] }),
   keep("prospectorSpend", "Prospector's monthly credit totals: Selestial's billing ledger. No personal data."),
+  keep("prospectorWallets", "A company's balance of Prospector credits: Selestial's billing ledger. No personal data."),
+  keep("prospectorLots", "Prospector credits that came in together: Selestial's billing ledger. No personal data."),
+  keep("prospectorHolds", "Prospector credits set aside for one piece of work: Selestial's billing ledger. No personal data."),
+  keep("prospectorWalletEntries", "Every change to a company's Prospector credits: Selestial's billing ledger. No personal data."),
+  keep("prospectorPurchases", "Payments for Prospector credits, by the provider's own ids: Selestial's billing ledger. No personal data."),
   del("migrationRecords", "Records brought from another system."),
   // Developer access: the API and its webhooks (convex/lib/developer/schema.ts). A credential never outlives its company.
   del("developerAccess", "Whether the company could use the Selestial API, and Selestial's decisions about it."),

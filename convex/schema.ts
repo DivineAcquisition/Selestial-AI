@@ -100,6 +100,7 @@ import { mobileTables } from "./lib/mobile/schema";
 import { marketingTables } from "./lib/marketing/schema";
 import { directoryTables } from "./lib/directory/schema";
 import { prospectorTables } from "./lib/prospector/schema";
+import { walletTables } from "./lib/prospector/wallet/schema";
 import { complaintPinValidator } from "./lib/clientCare/complaintPin";
 import { returnOfferPinValidator } from "./lib/retention/returnOfferPin";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
@@ -1793,6 +1794,7 @@ export default defineSchema({
   ...marketingTables,
   // Prospector, the company's commercial acquisition agent. Nothing here is Selestial's own Growth (docs/prospector).
   ...prospectorTables,
+  ...walletTables,
   // Public places and public contract notices, shared by every company and owned by none (docs/prospector/08-five-views.md).
   ...directoryTables,
   ...calendarTables,
