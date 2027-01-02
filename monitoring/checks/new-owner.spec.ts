@@ -20,7 +20,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     test("goes from the marketing site to the last step of sign-up", async ({ page }) => {
       const broke = watch(page);
       await page.goto("https://www.selestial.io/");
-      // It comes in above the page and pushes it down, so it is answered first. Kept in this browser; nothing is sent.
+      // Answered first, as a visitor would. The choice is kept in this browser; nothing is sent.
       await page.getByRole("region", { name: "Cookie choices" }).getByRole("button", { name: "Reject optional" }).click();
       await page.getByRole("link", { name: "Start free trial" }).first().click();
       await page.waitForURL((url) => url.pathname === "/signup");
