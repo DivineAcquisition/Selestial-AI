@@ -21,6 +21,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
+import { controlOn } from "./lib/recurring/controls";
 import { automaticSettled, cardSaved } from "./lib/finance/savedCard";
 import { FINAL_DISPUTES } from "./lib/finance/invoiceState";
 import { recompute } from "./lib/finance/ledger";
@@ -335,8 +336,10 @@ export const claimSaved = internalMutation({
     if (payment.stripe.createTries === 0) {
       const invoice = (await ctx.db.get(payment.invoiceId))!;
       const others = invoice.totals.processingCents - payment.amountCents;
-      if (payment.status !== "processing" || authorization?.status !== "active" || invoice.status !== "open" || invoice.totals.balanceCents - others < payment.amountCents) {
-        await ctx.db.patch(payment._id, { status: "canceled", problem: "What was owed changed before the card was charged, so it wasn't.", updatedAt: Date.now() });
+      // Read in this same step, the last one before the bank is asked: switched off a moment ago, nothing new is sent.
+      const stopped = !(await controlOn(ctx, payment.companyId, "collect"));
+      if (stopped || payment.status !== "processing" || authorization?.status !== "active" || invoice.status !== "open" || invoice.totals.balanceCents - others < payment.amountCents) {
+        await ctx.db.patch(payment._id, { status: "canceled", problem: stopped ? "Charging saved cards was switched off before the card was charged, so it wasn't." : "What was owed changed before the card was charged, so it wasn't.", updatedAt: Date.now() });
         const after = await recompute(ctx, payment.invoiceId);
         // Still owed: asked for by link when the permission is gone, or worked out again for what is left.
         if (after.status === "open" && after.totals.balanceCents - after.totals.processingCents > 0) {

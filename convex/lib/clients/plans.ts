@@ -20,6 +20,8 @@ import type { Schedule } from "../services/spec";
 import { publishedSpec } from "../services/store";
 import { liveTaskByKey, openTask } from "../taskState";
 import { refreshClient } from "./directory";
+import { followVisit } from "../recurring/benefits";
+import { controlOn } from "../recurring/controls";
 import { markService } from "../recurring/project";
 import type { Pause } from "./pauses";
 
@@ -61,6 +63,22 @@ export function pausedNow(plan: Pick<Doc<"servicePlans">, "bookedThrough">, paus
   return { state: pause.until || !reached ? "active" : "paused", pausedFrom: pause.from, pausedUntil: pause.until };
 }
 
+/**
+ * What a plan holds once it is to end. One that ends later than the visits booked so far goes on running, so the days before
+ * its last are still booked as they come up; bookAhead ends it when it reaches the day. Ended at once, a plan told to stop in
+ * eight weeks stopped after four, and nobody came for the rest.
+ */
+export function endedNow(plan: Pick<Doc<"servicePlans">, "bookedThrough" | "kind" | "state">, endsOn: string, today: string): "active" | "ended" {
+  const reached = plan.bookedThrough !== undefined && endsOn <= addDays(plan.bookedThrough, 1);
+  return plan.kind === "recurring" && plan.state === "active" && !reached && endsOn > today ? "active" : "ended";
+}
+
+/** The price agreed for a day: the plan's own, or the last change to it that had started by then. */
+export function priceOn(plan: Pick<Doc<"servicePlans">, "priceCents" | "prices" | "billing">, day: string): { visitCents: number | null; monthCents: number | null } {
+  const change = (plan.prices ?? []).filter((row) => row.from <= day).sort((a, b) => b.from.localeCompare(a.from) || b.at - a.at)[0];
+  return { visitCents: change ? change.visitCents : plan.priceCents, monthCents: plan.billing?.kind === "monthly" ? (change?.monthCents ?? plan.billing.cents) : null };
+}
+
 /** A day on the plan's own schedule at or shortly before `from` (or its first day), and its days of the month. */
 function anchorNear(cadence: Schedule, startsOn: string, from: string): { start: string; daysOfMonth?: number[] } {
   const first = dayNumber(startsOn);
@@ -95,7 +113,9 @@ export async function upcomingPlanVisits(ctx: QueryCtx, plan: Doc<"servicePlans"
  * kept pricing the plan's visits).
  */
 async function visitTerms(ctx: MutationCtx, plan: Doc<"servicePlans">, service: Doc<"services">, day: string, first: boolean): Promise<{ priceCents: number | null; durationMinutes: number }> {
-  const agreed = { priceCents: first && plan.firstVisit?.priceCents != null ? plan.firstVisit.priceCents : plan.priceCents, durationMinutes: first && plan.firstVisit ? plan.firstVisit.durationMinutes : plan.durationMinutes };
+  const agreed = { priceCents: first && plan.firstVisit?.priceCents != null ? plan.firstVisit.priceCents : priceOn(plan, day).visitCents, durationMinutes: first && plan.firstVisit ? plan.firstVisit.durationMinutes : plan.durationMinutes };
+  // A change the Owner made to this plan's price is what was agreed from then on, whatever the property's price does later.
+  if (plan.prices?.some((row) => row.from <= day)) return agreed;
   const prices = await ctx.db
     .query("propertyPrices")
     .withIndex("by_company_property_service", (q) => q.eq("companyId", plan.companyId).eq("propertyId", plan.propertyId).eq("serviceId", plan.serviceId))
@@ -139,6 +159,7 @@ export async function rememberCancelledDay(ctx: MutationCtx, job: Doc<"jobs">): 
  */
 export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, actor: Actor): Promise<{ booked: number; problems: string[] }> {
   if (plan.kind !== "recurring" || plan.state !== "active" || !plan.cadence || plan.migration?.held) return { booked: 0, problems: [] };
+  if (!(await controlOn(ctx, plan.companyId, "book_visits"))) return { booked: 0, problems: [] };
   const company = (await ctx.db.get(plan.companyId))!;
   const service = await ctx.db.get(plan.serviceId);
   if (!service || service.status !== "active") {
@@ -194,9 +215,10 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
           arrivalWindowMinutes: plan.arrivalWindowMinutes,
           ...(isFirst && plan.firstVisit?.note ? { instructions: `First visit: ${plan.firstVisit.note}` } : plan.scopeNote ? { instructions: plan.scopeNote } : {}),
         },
-        { planId: plan._id, planDate: day, priceSource: "plan" },
+        { planId: plan._id, planDate: day, priceSource: "plan", preferredCleanerIds: plan.preferredCleanerIds },
       );
       await holdPlanVisit(ctx, plan, jobId);
+      await followVisit(ctx, jobId);
       booked += 1;
       isFirst = false;
     } catch (error) {
@@ -204,7 +226,7 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
       problems.push(`${day}: ${why}`);
     }
   }
-  await ctx.db.patch(plan._id, { ...(plan.pausedFrom && !plan.pausedUntil ? pausedNow({ bookedThrough: through }, { from: plan.pausedFrom }) : {}), bookedThrough: through, updatedAt: Date.now() });
+  await ctx.db.patch(plan._id, { ...(plan.pausedFrom && !plan.pausedUntil ? pausedNow({ bookedThrough: through }, { from: plan.pausedFrom }) : {}), ...(plan.endsOn && endedNow({ kind: plan.kind, state: plan.state, bookedThrough: through }, plan.endsOn, today) === "ended" ? { state: "ended" as const } : {}), bookedThrough: through, updatedAt: Date.now() });
   await markService(ctx, plan);
   if (problems.length) {
     const key = `plan.booking:${plan._id}`;

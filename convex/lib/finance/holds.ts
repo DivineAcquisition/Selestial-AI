@@ -31,6 +31,8 @@ import { currentStripeAccount } from "./stripeState";
 import { cardOf, PROVIDER_NAME, stillReached, withCard, type HoldAccount, type HoldProvider } from "./holdAccount";
 import { SQUARE_CARD_SCOPES } from "./square";
 import { readySquareConnection } from "./squareState";
+import { followVisit } from "../recurring/benefits";
+import { controlOn } from "../recurring/controls";
 import { markJob } from "../recurring/project";
 
 /** What follows a payment that arrived: the booking, other open payments, tasks (financeStripe.paymentSettled). Given, so this file never loads function modules. */
@@ -444,6 +446,8 @@ async function wait(ctx: MutationCtx, hold: Hold, f: Facts): Promise<void> {
   const again = await factsOf(ctx, hold);
   const amount = Math.min(again.owedCents, again.capCents);
   if (amount < MIN_CENTS[hold.provider]) return void (await move(ctx, hold, "not_needed", {}, { reason: "What is left is less than a card can hold." }));
+  // Switched off: nothing new is asked of the bank. Looked at again within the hour; letting a hold go is never stopped.
+  if (!(await controlOn(ctx, hold.companyId, "collect"))) return void (await note(ctx, hold, { nextActionAt: f.now + HOUR }));
   await start(ctx, hold, "authorize", amount, {});
 }
 
@@ -501,6 +505,7 @@ async function tend(ctx: MutationCtx, hold: Hold, f: Facts, by?: Actor): Promise
 async function collectHeld(ctx: MutationCtx, hold: Hold, f: Facts, by?: Actor): Promise<void> {
   const amount = Math.min(f.owedCents, f.capCents, hold.capturableCents ?? 0);
   if (amount < MIN_CENTS[hold.provider]) return void (await start(ctx, hold, "release", hold.capturableCents ?? 0, { reason: "What is left is less than a card can take.", by }));
+  if (!(await controlOn(ctx, hold.companyId, "collect"))) return void (await note(ctx, hold, { nextActionAt: f.now + HOUR }));
   await start(ctx, hold, "capture", amount, { by });
 }
 
@@ -786,6 +791,7 @@ export async function permissionStopped(ctx: MutationCtx, authorization: Doc<"pa
 
 /** The visit was moved, cancelled or finished. */
 export async function visitChanged(ctx: MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<void> {
+  await followVisit(ctx, job._id);
   await markJob(ctx, job._id);
   const hold = await holdForJob(ctx, job);
   if (hold && hold.state !== "captured") await look(ctx, hold._id);

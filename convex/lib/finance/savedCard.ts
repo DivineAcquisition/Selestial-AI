@@ -25,6 +25,7 @@ import { HOLDING } from "./holdRules";
 import { holdForInvoice, look, permissionStopped, visitChanged } from "./holds";
 import { prepareDraft } from "./collections";
 import { disputeState, inDepositStage } from "./invoiceState";
+import { controlOn } from "../recurring/controls";
 import { accountFields, cardOf, withCard, type HoldAccount } from "./holdAccount";
 import { recompute } from "./ledger";
 import { automaticChargesAllowed } from "./switches";
@@ -240,6 +241,8 @@ export async function collect(ctx: MutationCtx, invoiceId: Id<"invoices">, by?: 
     const early = await whyNotYet(ctx, invoice, by);
     return done(early ? { state: early.state, why: early.why } : await ask(ctx, invoice, "The customer agreed to a hold on their card, and there isn't one."));
   }
+  // The emergency stop (docs/recurring/03-controls-and-rollback.md). What is owed is still owed, and the customer can still pay by link.
+  if (!(await controlOn(ctx, invoice.companyId, "collect"))) return later(60 * MINUTE, "Charging saved cards is switched off for now. Nothing is charged until it is on again.");
   const account = await savedCardAccount(ctx, invoice.companyId);
   if (!account || account.accountId !== authorization.stripe.accountId || account.livemode !== authorization.stripe.livemode) return done(await ask(ctx, invoice, "The saved card is on a Stripe account that isn't connected any more."));
 

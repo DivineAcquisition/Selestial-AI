@@ -14,6 +14,8 @@ import { emptyTotals, liveInvoiceForJob, paidByFee, recompute } from "./ledger";
 import { cleanLines } from "./money";
 import { newPublicId } from "./payLinks";
 import type { InvoiceLine } from "./schema";
+import { priceOn } from "../clients/plans";
+import { controlOn } from "../recurring/controls";
 import { markService } from "../recurring/project";
 import { dueAfterDays, invoiceNumber, settingsOf, settingsRow } from "./settings";
 
@@ -67,6 +69,7 @@ export async function invoiceForVisit(ctx: MutationCtx, job: Doc<"jobs">): Promi
   const live = await liveInvoiceForJob(ctx, job);
   if (live) return live._id;
   if (plan.billing?.kind !== "per_visit" || plan.billing.collect === "draft" || job.recovery || !job.priceCents || (await paidByFee(ctx, job))) return null;
+  if (!(await controlOn(ctx, job.companyId, "make_invoices"))) return null;
   const name = job.serviceSnapshot?.name ?? job.serviceType;
   return makeInvoice(ctx, { plan, job, line: { description: `${name} · ${longDate(job.planDate ?? new Date(job.startsAt).toISOString().slice(0, 10))}`, unitCents: job.priceCents, ...(job.serviceSnapshot?.serviceId ? { serviceId: job.serviceSnapshot.serviceId } : {}) } });
 }
@@ -80,9 +83,14 @@ export async function billMonth(ctx: MutationCtx, planId: Id<"servicePlans">, to
   const plan = await ctx.db.get(planId);
   const billing = plan?.billing;
   if (!plan || billing?.kind !== "monthly" || !billing.nextOn || billing.nextOn > today) return null;
+  // Switched off: nothing is made and its date doesn't move, so the month is still there when it is switched on again.
+  if (!(await controlOn(ctx, plan.companyId, "make_invoices"))) return null;
   const from = billing.nextOn;
   const next = nextMonth(from, billing.anchorDay ?? Number(from.slice(8)));
-  const over = plan.state === "ended" || (plan.endsOn !== undefined && from >= plan.endsOn);
+  // A month that began before the plan's last day is still owed, though the plan was ended meanwhile. It is never collected by
+  // itself then: the Owner looks at a draft, because what a client owes for a last month is for a person to say.
+  const over = plan.endsOn !== undefined ? from >= plan.endsOn : plan.state === "ended";
+  const last = plan.state === "ended";
   await ctx.db.patch(planId, { billing: { ...billing, nextOn: over ? undefined : next }, updatedAt: Date.now() });
   await markService(ctx, plan);
   const paused = plan.state === "paused" || (plan.pausedFrom !== undefined && from >= plan.pausedFrom && (plan.pausedUntil === undefined || from < plan.pausedUntil));
@@ -92,7 +100,7 @@ export async function billMonth(ctx: MutationCtx, planId: Id<"servicePlans">, to
   const missed = from < addDays(today, -MISSED_AFTER_DAYS);
   // A plan a manager set up is always drafted, so only one that would have been charged is news.
   if (missed && billing.collect !== "draft") await sayMissed(ctx, plan.companyId);
-  return makeInvoice(ctx, { plan, month: { from, through }, draft: missed || billing.collect === "draft", line: { description: `${service?.name ?? "Monthly plan"} · ${longDate(from)} to ${longDate(through)}`, unitCents: billing.cents, ...(service ? { serviceId: service.key } : {}) } });
+  return makeInvoice(ctx, { plan, month: { from, through }, draft: missed || last || billing.collect === "draft", line: { description: `${service?.name ?? "Monthly plan"} · ${longDate(from)} to ${longDate(through)}`, unitCents: priceOn(plan, from).monthCents ?? billing.cents, ...(service ? { serviceId: service.key } : {}) } });
 }
 
 /** One task for the company, however many plans and months it is about: each month is a draft of its own. */

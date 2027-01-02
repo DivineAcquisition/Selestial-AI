@@ -37,6 +37,16 @@ type Ctx = MutationCtx & MemberAccess;
 
 const planRefOf = (plan: Pick<Doc<"recurringPlans">, "_id">) => `recurringPlans:${plan._id}`;
 
+const STALE = "This plan changed after you opened it. Look at what the change does now, then make it again.";
+/** What a change was prepared from: the plan as it was, and the visits it was said to touch. Left out by screens that don't show them. */
+const preparedValidator = v.optional(v.object({ revision: v.string(), shown: v.array(v.id("jobs")) }));
+type Prepared = { revision: string; shown: Id<"jobs">[] } | undefined;
+function same(plan: Doc<"recurringPlans">, prepared: Prepared, touched: readonly { job: Doc<"jobs"> }[]) {
+  if (!prepared) return;
+  const ids = (rows: readonly string[]) => [...rows].sort().join(",");
+  if (prepared.revision !== `p${plan.currentVersion}.${plan.changes ?? 0}` || ids(prepared.shown) !== ids(touched.map((row) => row.job._id))) throw userError(STALE);
+}
+
 /** A person changed the plan: whatever was prepared for it before this is out of date. */
 async function changed(ctx: MutationCtx, planId: Id<"recurringPlans">) {
   const plan = await ctx.db.get(planId);
@@ -233,7 +243,7 @@ export const skipVisit = companyMutation({
 
 /** Pauses the plan from a date: scheduled visits in the pause are cancelled, and none are made until it ends. */
 export const pause = companyMutation({
-  args: { planId: v.id("recurringPlans"), from: v.string(), until: v.optional(v.string()), reason: v.string(), client: v.optional(choiceValidator) },
+  args: { planId: v.id("recurringPlans"), from: v.string(), until: v.optional(v.string()), reason: v.string(), prepared: preparedValidator, client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
     if (plan.status !== "active") throw userError("Only an active plan can be paused.");
@@ -242,6 +252,7 @@ export const pause = companyMutation({
     const reason = text(args.reason, "The reason", 300);
     const joined = joinPause(pauseOf(plan), { from: args.from, until: args.until ? addDays(args.until, 1) : undefined }, todayIn(plan.timezone));
     if ("refused" in joined) throw userError(joined.refused);
+    same(plan, args.prepared, (await futureVisits(ctx, plan, args.from)).filter((row) => !args.until || row.visit.date <= args.until));
     let cancelled = 0;
     const displaced: Displaced[] = [];
     const dates: number[] = [];
@@ -262,11 +273,12 @@ export const pause = companyMutation({
 });
 
 export const resume = companyMutation({
-  args: { planId: v.id("recurringPlans"), from: v.string(), client: v.optional(choiceValidator) },
+  args: { planId: v.id("recurringPlans"), from: v.string(), prepared: preparedValidator, client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
     if (!standingPause(pauseOf(plan), todayIn(plan.timezone)) && plan.status !== "paused") throw userError("This plan isn't paused.");
     if (!isDate(args.from) || args.from < todayIn(plan.timezone)) throw userError("Resume today or later.");
+    if (args.prepared) same(plan, args.prepared, await futureVisits(ctx, plan, args.from));
     await ctx.db.patch(plan._id, { status: "active", pause: undefined, updatedAt: Date.now() });
     const fresh = (await ctx.db.get(plan._id))!;
     await replaceFrom(ctx, fresh, args.from, "Plan resumed", byMember(ctx));
@@ -323,6 +335,7 @@ export const changeFuture = companyMutation({
     serviceKey: v.optional(v.string()),
     quoteInput: v.optional(quoteInputValidator),
     reason: v.string(),
+    prepared: preparedValidator,
     client: v.optional(choiceValidator),
   },
   handler: async (ctx, args) => {
@@ -330,6 +343,7 @@ export const changeFuture = companyMutation({
     if (plan.status === "ended") throw userError("This plan has ended.");
     if (!isDate(args.effectiveFrom) || args.effectiveFrom < todayIn(plan.timezone)) throw userError("Changes start today or later.");
     if (plan.endDate && args.effectiveFrom > plan.endDate) throw userError("That date is after the plan ends.");
+    if (args.prepared) same(plan, args.prepared, await futureVisits(ctx, plan, args.effectiveFrom));
     const reason = text(args.reason, "The reason", 300);
     const versions = await versionsOf(ctx, plan._id);
     const current = versionFor(versions, args.effectiveFrom) ?? versions[versions.length - 1]!;
@@ -462,11 +476,12 @@ export async function afterPlanExpiry(ctx: MutationCtx, approval: Doc<"approvals
 
 /** Ends the plan after a date. Visits after it are cancelled; nothing already done or invoiced changes. */
 export const end = companyMutation({
-  args: { planId: v.id("recurringPlans"), lastDate: v.string(), reason: v.string(), client: v.optional(choiceValidator) },
+  args: { planId: v.id("recurringPlans"), lastDate: v.string(), reason: v.string(), prepared: preparedValidator, client: v.optional(choiceValidator) },
   handler: async (ctx, args) => {
     const plan = await owned(ctx, args.planId);
     if (plan.status === "ended") return { cancelled: 0, customerNotice: null };
     if (!isDate(args.lastDate)) throw userError("Choose the last date of service.");
+    if (args.prepared) same(plan, args.prepared, (await futureVisits(ctx, plan, addDays(args.lastDate, 1))).filter((row) => row.visit.date > args.lastDate));
     const reason = text(args.reason, "The reason", 300);
     let cancelled = 0;
     const displaced: Displaced[] = [];

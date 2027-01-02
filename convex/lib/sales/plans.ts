@@ -35,6 +35,7 @@ import { moveSold, soldAlready } from "../jobs/visits";
 import { createVisit } from "./visits";
 import { checkinDeadline, mergedDetails } from "../properties/requirements";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
+import { controlOn } from "../recurring/controls";
 import { markJob, markSales } from "../recurring/project";
 
 export const HORIZON_DAYS = 56;
@@ -187,7 +188,7 @@ export function pausedPlan(plan: Pick<Doc<"recurringPlans">, "generatedThrough">
  * that already has a visit is passed over. Returns how many visits it made.
  */
 export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans">, actor: Actor, options: { firstJobAt?: { startsAt: number; endsAt: number } } = {}): Promise<number> {
-  if (plan.status !== "active") return 0;
+  if (plan.status !== "active" || !(await controlOn(ctx, plan.companyId, "book_visits"))) return 0;
   const company = await ctx.db.get(plan.companyId);
   if (!company) return 0;
   const versions = await versionsOf(ctx, plan._id);
@@ -409,7 +410,7 @@ function monthBefore(month: string): string {
  * discarded is not drafted again; it shows in Finance as not invoiced.
  */
 export async function draftMonthlyInvoice(ctx: MutationCtx, plan: Doc<"recurringPlans">): Promise<Id<"invoices"> | null> {
-  if (plan.billing !== "monthly_consolidated") return null;
+  if (plan.billing !== "monthly_consolidated" || !(await controlOn(ctx, plan.companyId, "make_invoices"))) return null;
   const lastMonth = monthBefore(todayIn(plan.timezone).slice(0, 7));
   const startMonth = plan.startDate.slice(0, 7);
   if (startMonth > lastMonth) return null;

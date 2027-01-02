@@ -11,9 +11,10 @@ import { emptyTotals, recompute } from "../finance/ledger";
 import { linesTotal } from "../finance/money";
 import type { InvoiceLine } from "../finance/schema";
 import { settingsOf, settingsRow } from "../finance/settings";
+import { controlOn } from "../recurring/controls";
 import { todayIn } from "../sales/plans";
 import { openTask } from "../taskState";
-import { amountFor, daysCovered, monthsToCheck, monthWords, readyToDraft, type Service } from "./fees";
+import { amountFor, daysCovered, firstDay, lastDay, monthsToCheck, monthWords, readyToDraft, type Service } from "./fees";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Fee = Doc<"contractFees">;
@@ -61,6 +62,17 @@ export function everySite(sites: readonly SiteService[], inContract: number): Se
   return to && to < from ? null : { from, to };
 }
 
+/** Whether every site in service was paused from the month's first day to its last. */
+async function pausedAllMonth(ctx: Ctx, sites: readonly SiteService[], month: string): Promise<boolean> {
+  const covered = sites.filter((site) => daysCovered(month, site.service));
+  if (!covered.length) return false;
+  for (const site of covered) {
+    const pause = (await ctx.db.get(site.planId))?.pause;
+    if (!pause || pause.from > firstDay(month) || (pause.until !== undefined && pause.until < lastDay(month))) return false;
+  }
+  return true;
+}
+
 const sitesInContract = async (ctx: Ctx, contract: Doc<"serviceContracts">) => (await ctx.db.get(contract.setupId))?.sites.length ?? 0;
 
 /** Why a month can't be drafted though some of it had service: the price covers sites that weren't all in service. */
@@ -106,6 +118,11 @@ export async function draftFee(ctx: MutationCtx, contract: Doc<"serviceContracts
   const fee = feeFor(await feesOf(ctx, contract._id), month);
   if (!fee) return null;
   const sites = await siteServices(ctx, contract);
+  // Nobody came all month because everybody agreed they wouldn't. Whether that month is owed is in the agreement, not here.
+  if (!again && (await pausedAllMonth(ctx, sites, month))) {
+    await askOnce(ctx, contract, `contract-fee-paused:${contract._id}:${month}`, `Is ${monthWords(month)}'s fee owed by ${(await ctx.db.get(contract.customerId))?.name ?? "a client"}?`, "Service was paused for the whole month, so its fee wasn't drafted. If the agreement says it is owed, draft it from the contract's Money page.");
+    return null;
+  }
   const inContract = await sitesInContract(ctx, contract);
   const held = heldWords(fee, month, sites, inContract);
   if (held) {
@@ -191,7 +208,7 @@ async function askOnce(ctx: MutationCtx, contract: Doc<"serviceContracts">, key:
 /** Drafts every month that is ready and has none, this month and the two before it. */
 export async function draftDueFees(ctx: MutationCtx, contract: Doc<"serviceContracts">): Promise<number> {
   const fees = await feesOf(ctx, contract._id);
-  if (!fees.length) return 0;
+  if (!fees.length || !(await controlOn(ctx, contract.companyId, "make_invoices"))) return 0;
   const sites = await siteServices(ctx, contract);
   const service = wholeService(sites);
   if (!service) return 0;

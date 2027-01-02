@@ -6,6 +6,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { standingPause } from "../clients/pauses";
+import { priceOn } from "../clients/plans";
 import { feeFor, feesOf } from "../commercial/feeDrafts";
 import { addDays, cadenceLabel, pricingSchedule, type Cadence } from "../sales/cadence";
 import { pauseOf, todayIn, versionFor, versionsOf } from "../sales/plans";
@@ -100,7 +101,8 @@ export async function serviceTerms(ctx: Ctx, plan: Doc<"servicePlans">, timezone
   const billing = plan.billing;
   const basis: Basis = !billing ? "by_hand" : billing.kind === "monthly" ? "monthly_fee" : "per_visit";
   const monthly = basis === "monthly_fee";
-  const cents = billing ? billing.cents : plan.priceCents;
+  const price = priceOn(plan, today);
+  const cents = monthly ? price.monthCents : plan.prices?.some((row) => row.from <= today) ? price.visitCents : (billing?.cents ?? plan.priceCents);
   return {
     ref: serviceRef(plan._id),
     source: "service",
@@ -125,7 +127,7 @@ export async function serviceTerms(ctx: Ctx, plan: Doc<"servicePlans">, timezone
     collect: billing?.collect ?? "by_hand",
     cents,
     unit: monthly ? "month" : "visit",
-    monthlyCents: monthly ? billing!.cents : 0,
+    monthlyCents: monthly ? (cents ?? 0) : 0,
     visitsMonthCents: !monthly && cents !== null && plan.cadence ? Math.round(cents * scheduleFacts(plan.cadence).monthlyAverage) : 0,
     billsOn: monthly && !ended && !plan.migration?.held ? (billing!.nextOn ?? null) : null,
     bookedThrough: plan.bookedThrough ?? null,

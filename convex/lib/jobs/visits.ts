@@ -66,7 +66,7 @@ const createVisitArgsObject = v.object(createVisitArgs);
 export type CreateVisitArgs = typeof createVisitArgsObject.type;
 
 /** Where a visit came from, when not the booking form: a plan and the day of its series. */
-export type VisitOrigin = { planId: Id<"servicePlans">; planDate: string; priceSource?: "plan" };
+export type VisitOrigin = { planId: Id<"servicePlans">; planDate: string; priceSource?: "plan"; /** Who the client usually has: asked first when they can come. */ preferredCleanerIds?: Id<"cleaners">[] };
 
 /**
  * A correction visit for a retention case. It is on the visit before Dispatch first looks at it, so
@@ -170,7 +170,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
       ...(arrival > 0 ? { arrivalWindowMinutes: arrival } : {}),
       ...(args.hardDeadlineAt !== undefined ? { hardDeadlineAt: deadlineFor(args.hardDeadlineAt, args.endsAt) } : {}),
       ...(args.instructions?.trim() ? { instructions: text(args.instructions, "Instructions", 4000) } : {}),
-      ...(origin ? { planId: origin.planId, planDate: origin.planDate } : {}),
+      ...(origin ? { planId: origin.planId, planDate: origin.planDate, ...(origin.preferredCleanerIds?.length ? { preferredCleanerIds: origin.preferredCleanerIds } : {}) } : {}),
       ...(recovery ? { recovery: { caseId: recovery.caseId, originalJobId: recovery.originalJobId }, ...(recovery.avoidCleanerIds?.length ? { avoidCleanerIds: recovery.avoidCleanerIds } : {}) } : {}),
       createdAt: Date.now(),
     });

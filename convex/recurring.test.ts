@@ -58,7 +58,7 @@ describe("One list for two kinds of plan", () => {
     const planId = service.slice("service:".length) as never;
     const plan = (await s.as.query(api.servicePlans.forClient, { companyId: s.companyId, customerId: (await row(s, service))!.customerId })).plans[0]!;
     const shown = await s.as.query(api.servicePlans.affected, { companyId: s.companyId, planId, from: "2027-03-02" });
-    await s.as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId, expectedRevision: plan.revision, from: "2027-03-02", shown: shown.visits.map((visit) => visit.jobId) });
+    await s.as.mutation(api.servicePlans.pause, { companyId: s.companyId, planId, expectedRevision: plan.revision, from: "2027-03-02", shown: shown.visits.map((visit) => visit.id) });
     await settle(s.t);
     vi.setSystemTime(Date.UTC(2027, 2, 3, 18));
     await s.t.mutation(internal.recurringSweep.refresh, { ref: service });

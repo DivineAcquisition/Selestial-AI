@@ -14,10 +14,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { addDays } from "./lib/agreements/store";
-import { companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { companyQuery, managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
 import { refreshClient } from "./lib/clients/directory";
 import { joinPause } from "./lib/clients/pauses";
-import { bookAhead, HORIZON_DAYS, instantOn, pausedNow, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
+import { bookAhead, endedNow, HORIZON_DAYS, instantOn, pausedNow, priceOn, seriesDays, upcomingPlanVisits } from "./lib/clients/plans";
 import { visitSummary } from "./lib/clients/signals";
 import { crewAffected, tellCrewTogether, type Displaced } from "./lib/dispatch/displaced";
 import { userError } from "./lib/errors";
@@ -27,6 +27,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { cancelVisit, moveSold, soldAlready } from "./lib/jobs/visits";
 import { isManager } from "./lib/roles";
 import { dayOfMonth } from "./lib/booking/repeat";
+import { liveInvoiceForJob, paidByFee } from "./lib/finance/ledger";
 import { collectSoon } from "./lib/finance/savedCard";
 import { billMonth } from "./lib/finance/planBilling";
 import { quote, scheduleFacts, type QuoteInput } from "./lib/services/engine";
@@ -44,7 +45,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STALE = "This plan changed after you opened it. Reload to see the latest, then make your change again.";
 
 /** The price, time and crew of a plan's visits, from the engine. Refused when the job cannot be priced firmly. */
-async function pricePlan(ctx: Ctx, input: { propertyId: Id<"properties">; serviceId: Id<"services">; cadence: Schedule | null; quoteInput: QuoteInput; startsOn: string }) {
+export async function pricePlan(ctx: Ctx, input: { propertyId: Id<"properties">; serviceId: Id<"services">; cadence: Schedule | null; quoteInput: QuoteInput; startsOn: string }) {
   const property = await owned(ctx, input.propertyId);
   const service = await owned(ctx, input.serviceId);
   const live = await publishedSpec(ctx, service);
@@ -154,7 +155,13 @@ function checkDay(day: string, label: string) {
 export const create = managerMutation({
   fullPlan: true,
   args: { ...planInput, customerId: v.id("customers"), startTime: v.string(), arrivalWindowMinutes: v.number(), scopeNote: v.optional(v.string()), agreementId: v.optional(v.id("agreements")), start: v.boolean() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => makePlan(ctx, args),
+});
+
+type NewPlan = { propertyId: Id<"properties">; serviceId: Id<"services">; kind: "recurring" | "standing"; cadence: Schedule | null; startsOn: string; quoteInput: unknown; customerId: Id<"customers">; startTime: string; arrivalWindowMinutes: number; scopeNote?: string; agreementId?: Id<"agreements">; start: boolean; /** Chosen while setting it up in Recurring. A saved card never is: only the client can allow that. */ collect?: "link" | "draft"; preferredCleanerIds?: Id<"cleaners">[] };
+
+/** Makes the plan, whoever asks: the form in Clients, or a draft somebody reviewed in Recurring (convex/recurringEnroll.ts). */
+export async function makePlan(ctx: MutationCtx & MemberAccess, args: NewPlan): Promise<{ planId: Id<"servicePlans">; booked: number; problems: string[] }> {
     const customer = await owned(ctx, args.customerId);
     const property = await owned(ctx, args.propertyId);
     if (property.customerId !== customer._id) throw userError("That property belongs to a different client.");
@@ -188,10 +195,10 @@ export const create = managerMutation({
       priceCents: priced.perVisitCents,
       firstVisit: priced.firstVisit ? { priceCents: priced.firstVisit.priceCents, durationMinutes: priced.firstVisit.durationMinutes, note: "" } : null,
       scopeNote: optionalText(args.scopeNote, "Notes for the crew", 1000) ?? "",
-      preferredCleanerIds: [],
+      preferredCleanerIds: args.preferredCleanerIds ?? [],
       ...(args.agreementId ? { agreementId: args.agreementId } : {}),
       // A month's fee is drafted for the Owner on the plan's own date each month. Its visits are never invoiced one by one.
-      ...(priced.monthlyCents !== null && args.kind === "recurring" ? { billing: { kind: "monthly" as const, cents: priced.monthlyCents, collect: "draft" as const, nextOn: args.startsOn, anchorDay: dayOfMonth(args.startsOn) } } : {}),
+      ...(priced.monthlyCents !== null && args.kind === "recurring" ? { billing: { kind: "monthly" as const, cents: priced.monthlyCents, collect: args.collect ?? ("draft" as const), nextOn: args.startsOn, anchorDay: dayOfMonth(args.startsOn) } } : args.collect === "link" && args.kind === "recurring" && priced.perVisitCents !== null ? { billing: { kind: "per_visit" as const, cents: priced.perVisitCents, collect: "link" as const } } : {}),
       skipped: [],
       revision: 1,
       createdBy: byMember(ctx),
@@ -203,8 +210,7 @@ export const create = managerMutation({
     await refreshClient(ctx, customer._id);
     await markService(ctx, { _id: planId, companyId: ctx.companyId });
     return { planId, ...result };
-  },
-});
+}
 
 async function ownedPlan(ctx: Ctx, planId: Id<"servicePlans">, expectedRevision: number) {
   const plan = await owned(ctx, planId);
@@ -382,12 +388,13 @@ export const end = managerMutation({
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
     if (plan.state === "ended") throw userError("This plan has already ended.");
+    if (plan.endsOn && plan.endsOn <= args.from) throw userError(`This plan already ends on ${plan.endsOn}.`);
     checkDay(args.from, "The day it ends");
     const reason = optionalText(args.reason, "The reason", 300);
     if (!reason) throw userError("Say why the plan ends.");
     const gone = await cancelShown(ctx, plan, args.from, undefined, args.shown, `The plan ended: ${reason}`, false);
     const cancelled = gone.length;
-    await ctx.db.patch(plan._id, { state: "ended", endsOn: args.from, revision: plan.revision + 1, updatedAt: Date.now() });
+    await ctx.db.patch(plan._id, { state: endedNow(plan, args.from, dayOf(Date.now(), ctx.company.timezone)), endsOn: args.from, revision: plan.revision + 1, updatedAt: Date.now() });
     await markService(ctx, plan);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.ended", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, from: args.from, cancelled, reason } });
     await refreshClient(ctx, plan.customerId);
@@ -448,6 +455,66 @@ export const changeSeries = managerMutation({
     return { cancelled, ...result, customerNotice };
   },
 });
+
+/**
+ * A new price from a day, worked out by Services as any price is (the service as it is published, and the property's own
+ * approved price). Only the Owner makes it, and says how the client agreed. Visits done, billed or already sold keep the price
+ * they had. A saved card was allowed up to the old amount: a charge above it is asked for by link until the client agrees to
+ * the new one themselves (lib/finance/savedCard.ts).
+ */
+export const newPrice = managerQuery({
+  args: { planId: v.id("servicePlans"), from: v.string() },
+  handler: async (ctx, args) => {
+    const plan = await owned(ctx, args.planId);
+    checkDay(args.from, "The first day of the new price");
+    const now = priceOn(plan, args.from);
+    const priced = await pricePlan(ctx, { propertyId: plan.propertyId, serviceId: plan.serviceId, cadence: plan.cadence, quoteInput: JSON.parse(plan.quoteInput) as QuoteInput, startsOn: args.from });
+    const card = plan.billing?.collect === "card" ? await planPermission(ctx, plan) : null;
+    const after = priced.monthlyCents ?? priced.perVisitCents;
+    return { now, next: { visitCents: priced.perVisitCents, monthCents: priced.monthlyCents }, lines: priced.lines, changes: priced.perVisitCents !== now.visitCents || (now.monthCents !== null && priced.monthlyCents !== now.monthCents), overPermission: card !== null && after > card.maxCents, visits: (await unsold(ctx, plan, args.from)).length, revision: plan.revision };
+  },
+});
+
+export const changePrice = ownerMutation({
+  fullPlan: true,
+  args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), visitCents: v.number(), monthCents: v.optional(v.number()), agreed: v.string() },
+  handler: async (ctx, args) => {
+    const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
+    if (plan.state === "ended") throw userError("This plan has ended.");
+    checkDay(args.from, "The first day of the new price");
+    if (args.from < dayOf(Date.now(), ctx.company.timezone)) throw userError("A new price starts today or later.");
+    const agreed = optionalText(args.agreed, "How the client agreed", 300);
+    if (!agreed) throw userError("Say how the client agreed to the new price.");
+    const priced = await pricePlan(ctx, { propertyId: plan.propertyId, serviceId: plan.serviceId, cadence: plan.cadence, quoteInput: JSON.parse(plan.quoteInput) as QuoteInput, startsOn: args.from });
+    // The amount comes from Services. What the page sent only says which amount the person saw.
+    if (priced.perVisitCents !== args.visitCents || (priced.monthlyCents ?? undefined) !== args.monthCents) throw userError("The price in Services changed after you looked. Look again before changing the plan.");
+    const now = priceOn(plan, args.from);
+    if (now.visitCents === priced.perVisitCents && (now.monthCents === null || now.monthCents === priced.monthlyCents)) throw userError("That is the price this plan already has.");
+    if (now.monthCents !== null && priced.monthlyCents === null) throw userError("This plan is a monthly package, and its service is now priced by the visit. End it and start a new plan instead.");
+    const at = Date.now();
+    const changed = await unsold(ctx, plan, args.from);
+    for (const job of changed) await ctx.db.patch(job._id, { priceCents: priced.perVisitCents });
+    await ctx.db.patch(plan._id, { prices: [...(plan.prices ?? []).filter((row) => row.from !== args.from), { from: args.from, visitCents: priced.perVisitCents, ...(now.monthCents !== null ? { monthCents: priced.monthlyCents! } : {}), agreed, by: ctx.member._id, at }], revision: plan.revision + 1, updatedAt: at });
+    await markService(ctx, plan);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "plan.price_changed", actor: byMember(ctx), subject: { table: "customers", id: plan.customerId }, data: { planId: plan._id, from: args.from, visits: changed.length } });
+    return { visits: changed.length };
+  },
+});
+
+/** The plan's booked visits from a day that nobody has been billed for. */
+async function unsold(ctx: QueryCtx, plan: Doc<"servicePlans">, from: string): Promise<Doc<"jobs">[]> {
+  const out: Doc<"jobs">[] = [];
+  for (const job of await upcomingPlanVisits(ctx, plan, from)) if (!(await liveInvoiceForJob(ctx, job)) && !(await paidByFee(ctx, job)) && !job.purchase) out.push(job);
+  return out;
+}
+
+async function planPermission(ctx: QueryCtx, plan: Doc<"servicePlans">): Promise<Doc<"paymentAuthorizations"> | null> {
+  const rows = await ctx.db
+    .query("paymentAuthorizations")
+    .withIndex("by_company_plan", (q) => q.eq("companyId", plan.companyId).eq("scope.planId", plan._id))
+    .take(20);
+  return rows.find((row) => row.status === "active") ?? null;
+}
 
 /** Books a plan that just started online through the horizon. Its first visit is already on it. */
 export const bookPlan = internalMutation({

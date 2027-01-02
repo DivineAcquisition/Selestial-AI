@@ -140,6 +140,11 @@ export const clientsTables = {
     /** The agreed price of each visit, and of the first one when it differs. */
     priceCents: v.union(v.number(), v.null()),
     firstVisit: v.union(v.null(), v.object({ priceCents: v.union(v.number(), v.null()), durationMinutes: v.number(), note: v.string() })),
+    /**
+     * Later changes to the price, each from a day and with how the client agreed to it. The price the plan began with stays
+     * above, and a visit already done or billed keeps the one it had.
+     */
+    prices: v.optional(v.array(v.object({ from: v.string(), visitCents: v.number(), monthCents: v.optional(v.number()), agreed: v.string(), by: v.id("members"), at: v.number() }))),
     scopeNote: v.string(),
     preferredCleanerIds: v.array(v.id("cleaners")),
     agreementId: v.optional(v.id("agreements")),

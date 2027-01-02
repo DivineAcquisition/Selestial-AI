@@ -321,5 +321,6 @@ crons.daily("ai ceiling: compare with the usage record", { hourUTC: 9, minuteUTC
 // Recurring (docs/recurring/00-architecture.md): a list worked out from the plans. These do nothing until RECURRING_WORKSPACE is on.
 crons.interval("recurring: look again at plans time has changed", { minutes: 10 }, internal.recurringSweep.sweep, {});
 crons.interval("recurring: go on with work that stopped part way", { minutes: 15 }, internal.recurringSweep.resume, {});
+crons.daily("recurring: give members the month that begins", { hourUTC: 9, minuteUTC: 21 }, internal.memberships.sweep, {});
 
 export default crons;
