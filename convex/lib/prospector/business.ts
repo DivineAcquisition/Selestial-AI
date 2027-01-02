@@ -16,7 +16,7 @@ import { knownRecords, nameKeyOf, type Known } from "./fit";
 import { activeLookup, lookupView, quoteFor } from "./lookup";
 import { openSequenceOf } from "./outreach";
 import { draftRow, settingsOf, targetLabel } from "./settings";
-import { STAGE_WORDS } from "./spec";
+import { REPLY_WORDS, STAGE_WORDS } from "./spec";
 import type { Who } from "./workspace";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -77,12 +77,22 @@ export async function placeRecord(ctx: QueryCtx, company: Doc<"companies">, plac
   };
 }
 
+/** The last thing they wrote, in their own words, so what to do about it can be decided beside it. */
+async function lastReply(ctx: QueryCtx, organizationId: Id<"prospectorOrganizations">): Promise<{ from: string | null; words: string; more: boolean; at: number; readAs: string | null } | null> {
+  const threads = await ctx.db.query("prospectorSequences").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)).order("desc").take(5);
+  const replies = (await Promise.all(threads.map((thread) => ctx.db.query("prospectorMessages").withIndex("by_sequence", (q) => q.eq("sequenceId", thread._id)).order("desc").take(30)))).flat().filter((message) => message.direction === "in");
+  const last = replies.sort((a, b) => (b.receivedAt ?? b.createdAt) - (a.receivedAt ?? a.createdAt))[0];
+  if (!last) return null;
+  const contact = last.contactId ? await ctx.db.get(last.contactId) : null;
+  return { from: contact?.name ?? last.from ?? null, words: last.body.slice(0, 600), more: last.body.length > 600, at: last.receivedAt ?? last.createdAt, readAs: last.category ? REPLY_WORDS[last.category] : null };
+}
+
 /** An account's next step, price and last lookup: what the inspector says above the account's own record. */
 export async function accountNext(ctx: QueryCtx, company: Doc<"companies">, organizationId: Id<"prospectorOrganizations">, role: Role, now: number) {
   const org = await ctx.db.get(organizationId);
   if (!org || org.companyId !== company._id) return null;
   const next = await nextStep(ctx, org, now);
-  return { id: org._id, name: org.name, saved: org.savedAt !== undefined, stage: org.stage, stageWords: STAGE_WORDS[org.stage], owner: org.owner, next, quote: next.do === "find_contact" ? await quoteFor(ctx, company, org, role, now) : null, lookup: await lookupView(ctx, org) };
+  return { id: org._id, name: org.name, saved: org.savedAt !== undefined, stage: org.stage, stageWords: STAGE_WORDS[org.stage], owner: org.owner, next, quote: next.do === "find_contact" ? await quoteFor(ctx, company, org, role, now) : null, reply: next.do === "read_reply" ? await lastReply(ctx, org._id) : null, lookup: await lookupView(ctx, org) };
 }
 
 // ── Saving ────────────────────────────────────────────────────────────────────────────────────────────

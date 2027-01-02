@@ -9,14 +9,16 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, ExternalLink, Loader2 } from "@/components/icons";
+import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { phoneWords } from "@/lib/app/client-words";
+import { ago } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -156,6 +158,47 @@ function Lookup({ lookup }: { lookup: NonNullable<Next["lookup"]> }) {
   );
 }
 
+/** What replaced the button that was pressed takes its place for a keyboard and a screen reader too. Kept still, so it runs once. */
+const focusFirst = (node: HTMLElement | null) => node?.focus();
+
+/** What they wrote, and the one thing to do about it. Handing them over says what it does before it does it. */
+function Reply({ next, reply }: { next: Next; reply: NonNullable<Next["reply"]> }) {
+  const { companyId, role, timezone } = useCompany();
+  const now = useNow();
+  const handToSales = useMutation(api.prospectorAccounts.handToSales);
+  const { busy, error, run } = useRun();
+  const [asked, setAsked] = useState(false);
+  return (
+    <NextBox title={`${reply.from ?? next.name} wrote back${now ? `, ${ago(reply.at, now, timezone)}` : ""}`}>
+      <blockquote className="text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+        “{reply.words}
+        {reply.more ? "…" : ""}”
+      </blockquote>
+      {reply.readAs ? <p className="text-xs text-muted-foreground">Read as: {reply.readAs}</p> : null}
+      {canManage(role) ? (
+        asked ? (
+          <div role="group" aria-label="Confirm" tabIndex={-1} ref={focusFirst} className="grid gap-2 outline-none">
+            <p className="text-sm text-foreground">Prospector stops writing here, and Sales gets the thread, the research and what is known and still open.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" loading={busy} className="min-h-11" onClick={() => void run(() => handToSales({ companyId, organizationId: next.id }))}>
+                Hand {next.name.length > 28 ? "them" : next.name} to Sales
+              </Button>
+              <Button variant="ghost" disabled={busy} className="min-h-11" onClick={() => setAsked(false)}>
+                Not yet
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="primary" size="lg" className="min-h-11 w-full justify-center" onClick={() => setAsked(true)}>
+            Hand to Sales
+          </Button>
+        )
+      ) : null}
+      <FormError message={error} />
+    </NextBox>
+  );
+}
+
 function NextAction({ next }: { next: Next }) {
   const { companyId, role } = useCompany();
   const router = useRouter();
@@ -179,6 +222,7 @@ function NextAction({ next }: { next: Next }) {
         <FormError message={error} />
       </NextBox>
     );
+  if (next.reply) return <Reply next={next} reply={next.reply} />;
   if (step.do === "none") return step.words ? <NextBox title={step.words} /> : null;
   if (step.do === "campaign")
     return (

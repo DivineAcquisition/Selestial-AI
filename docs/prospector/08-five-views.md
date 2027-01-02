@@ -1,7 +1,9 @@
 # Prospector: five views, a local directory and its own credits
 
 Built on January 2, 2027 from the owner's implementation brief. **All of it is off.** With no switch set, every company sees, pays and is
-told exactly what it did before. What was checked, and what wasn't, is in [09-release-review.md](09-release-review.md).
+told exactly what it did before. Two things do run for everyone: each search keeps a count of what came back and why the rest was left out (counts
+and town names, no business), and two daily jobs look for work that isn't there yet. What was checked, and what wasn't, is in
+[09-release-review.md](09-release-review.md).
 
 ## The five views
 
@@ -23,7 +25,7 @@ The code is `src/components/app/prospector/views/`, `convex/prospectorDiscover.t
 - **Looking is free.** Filtering, opening, saving, importing and reading never make a receipt or ask an outside source.
 - **A price comes before every paid step.** It is the most it can use, made of its parts, with what is left. The server works it out
   again and refuses if it moved.
-- **One next step.** Each business shows one: save, find a contact, write, call, read the reply, or hand to Sales.
+- **One next step.** Each business shows one: save, find a contact, write, or hand to Sales with what they wrote beside it.
 - **Empty says why.** No area set, nothing loaded here yet, filters hide everything, or nothing there: each has its own words and its
   own way on.
 - **An open bid is a published request with a stated closing time.** Everything else is a signal, and is called a reason to look.

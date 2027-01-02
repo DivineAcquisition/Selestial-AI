@@ -196,7 +196,11 @@ it("reads a reply, hands it to Sales once, and says so only when Sales has it", 
   await panel.getByText(/What would weekly cleaning for two floors cost/).first().waitFor();
   // Opened, it is read, and it still waits for somebody to decide.
   await page.waitForFunction(() => !document.querySelector("[data-list-row] .sr-only"));
-  await panel.getByRole("button", { name: "Hand to Sales" }).click();
+  // What they wrote and the one thing to do about it are together at the top, and the press says what it does before it does it.
+  await panel.getByRole("region", { name: "Next step" }).getByText(/What would weekly cleaning/).waitFor();
+  expect(await panel.getByRole("button", { name: /Read their reply/ }).count()).toBe(0);
+  await panel.getByRole("button", { name: "Hand to Sales", exact: true }).click();
+  await panel.getByRole("group", { name: "Confirm" }).getByText(/Prospector stops writing here/).waitFor();
   await shot(page, "views-reply", false);
   const confirm = panel.getByRole("button", { name: /Hand (it|them|this)?.*Sales/i }).last();
   await confirm.dblclick();
@@ -253,6 +257,12 @@ it("is exactly what it was for a company it isn't on for, and every new address 
   await page.goto(P);
   await page.locator('[data-agent-home="prospector"]').waitFor({ timeout: 20_000 });
   expect(await page.locator("[data-prospector-view]").count()).toBe(0);
+  await shot(page, "views-off-desktop", false);
+  const phone = await j.open("owner-a", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await phone.page.goto(P);
+  await phone.page.locator('[data-agent-home="prospector"]').waitFor({ timeout: 20_000 });
+  await shot(phone.page, "views-off-phone", false);
+  await phone.context.close();
   await page.goto(`${P}/opportunities`);
   await page.waitForURL(/accounts\?view=spotted/);
   await page.getByText("Linden Dental Studio").waitFor();

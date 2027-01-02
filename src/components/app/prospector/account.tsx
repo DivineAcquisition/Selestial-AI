@@ -125,19 +125,20 @@ export function AccountBody({ organizationId, step }: { organizationId: Id<"pros
       {record.canCall || record.canVisit ? (
         <div className="flex flex-wrap gap-2">
           {record.canCall ? (
-            <Button size="lg" variant="primary" render={<Link href={callHref(record.id)} />}>
+            <Button size="lg" variant={step ? "outline" : "primary"} render={<Link href={callHref(record.id)} />}>
               <Phone aria-hidden /> Call them
             </Button>
           ) : null}
           {record.canVisit ? (
-            <Button size="lg" variant={record.canCall ? "outline" : "primary"} render={<Link href={doorHref(record.id)} />}>
+            <Button size="lg" variant={record.canCall || step ? "outline" : "primary"} render={<Link href={doorHref(record.id)} />}>
               <MapPin aria-hidden /> Stop by
             </Button>
           ) : null}
         </div>
       ) : null}
 
-      <Actions record={record} />
+      {/* Where the next step is handing them to Sales, that press is in it, once. */}
+      <Actions record={step && record.stage === "replied" ? { ...record, can: { ...record.can, handOff: false } } : record} />
 
       {record.opportunity ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-500/30 bg-brand-500/5 px-4 py-3 text-sm">

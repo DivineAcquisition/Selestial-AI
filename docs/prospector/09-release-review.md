@@ -22,10 +22,54 @@ stand-in. The one thing read from outside was Overture's public release files, t
 
 ## What ran
 
+On one Linux machine, with the app's real server functions on the in-memory Convex test database, and Hunter, Overture, SAM.gov, Gmail and billing as
+stand-ins. Nothing here is from staging or production.
+
+| Check | Result |
+| --- | --- |
+| Before any change: Prospector's suites and the brief's two tests | 231 passed |
+| The whole suite, on the final code (`npx vitest run`) | 1,132 files and 11,516 tests passed, none failed, 30 skipped |
+| Every browser journey in the repository (`npm run test:journeys`) | 34 files, 150 tests, all passed. Run before the last change to the reply panel, whose own journeys were run again after it |
+| The five views' own journeys (`tests/journey/prospector-views.journey.ts`) | 10 passed: nine sizes from 320 to 1920, one of them a phone on its side, keyboard, back and forward, a reload in the middle, a copied link, each role, every old address, the switch off, the wallet |
+| Accessibility (axe, WCAG 2.1 A and AA), by day and by night | No faults on the six pages, an open business, a price and the filters. The credits were checked by day |
+| Prospector's existing visual checks (`tests/visual/prospector-agent.mjs`) | 21 passed |
+| Types, both compilers as CI runs them; lint; production build | Clean. Lint has 48 old warnings of the 50 allowed, none in these files |
+| With every switch off, what every agent and Chat is told | The same bytes as before this work: 4.7 MB of tool lists compared |
+| Real Overture files: Montgomery County, Maryland | 114,520 records read, 39,473 kept, 2,726 listings of one named person left out |
+
+**Under load** (`STRESS=10 npx vitest run --config tests/stress/prospector-views.config.ts`, seed 20270102):
+
+- 15,000 businesses read page by page, 378 pages: none missing, none twice, and the same while others were saving.
+- 5,000 steps by 100 companies in the brief's mix, ten at a time, half of them on the wallet, in 125 seconds. No company saw or paid for another's.
+  Every receipt, count and wallet added up. Nothing was sent.
+- A page took 19 ms at the middle and 40 ms at the 95th percentile. That is the test database on this machine, not what a customer would wait.
+
+## Not run
+
+- **Firefox and Safari.** Only Chromium is installed here.
+- **A real phone**, a screen reader used by a person, and 200% zoom by hand. Phone sizes and touch were emulated.
+- **A real Convex backend.** Its image is on a host this environment can't reach. So the wallet under many writers at once, the real indexes, a directory load
+  through the real API, and the brief's hour-long load with 100 live sessions have not been seen.
+- **Any live provider**: Hunter, SAM.gov, Gmail, Autumn, Stripe.
+- 30 tests in the repository skip themselves here, as they do without keys. None is Prospector's.
+
+## How it looks
+
+| Before, and with the switch off | With the views on |
+| --- | --- |
+| ![Prospector's Home today](screens/five-views/before-1280.webp) | ![Discover](screens/five-views/discover-1440.webp) |
+| ![Home on a phone](screens/five-views/before-390.webp) | ![Discover on a phone](screens/five-views/discover-390.webp) |
+
+[A price before anything is spent](screens/five-views/price-1440.webp), [an open bid](screens/five-views/bid-1280.webp),
+[Accounts](screens/five-views/accounts-1440.webp), [Campaigns](screens/five-views/campaigns-1440.webp), [a reply](screens/five-views/reply-1280.webp),
+[Sources & coverage](screens/five-views/sources-1440.webp), [the wallet](screens/five-views/wallet-1280.webp). Every business, person and agency in them is invented.
+
+The shortest way from nothing to a contact: open Prospector, press a business, **Save**, **Find contact**, agree to the price. Five presses, one of which can
+use credits. With nothing nearby it says why, and offers importing a list or widening the area.
 
 ## Every address Prospector had
 
-With the views on. With them off, every row opens what it always did, and the four new addresses open the page they came from.
+With the views on, checked in a browser. With them off, every row opens what it always did, and the four new addresses open the page they came from.
 
 | Address under `/app/agents/prospector` | Opens |
 | --- | --- |

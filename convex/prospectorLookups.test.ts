@@ -132,6 +132,24 @@ describe("finding a contact", () => {
     expect(await spend(c)).toMatchObject({ used: 3, reserved: 0 });
   });
 
+  it("finishes what was under way when the views are switched off, and it is all still there when they come back", async () => {
+    const { c, org } = await saved();
+    await press(c, org);
+    vi.stubEnv("PROSPECTOR_VIEWS", "");
+    vi.stubEnv("PROSPECTOR_DIRECTORY", "");
+    await settle();
+    expect(await spend(c)).toMatchObject({ used: 3, reserved: 0 });
+    // Nothing new can be asked for, by the screen or by its address.
+    expect(await refusal(press(c, org, "while-off"))).toBeTruthy();
+    expect(await refusal(next(c, org))).toBeTruthy();
+    // The business and what was found are in the Accounts everyone has, with its receipt.
+    const old = await c.as.query(api.prospectorAccounts.accounts, { companyId: c.companyId });
+    expect(JSON.stringify(old)).toContain("Linden Dental Studio");
+    vi.stubEnv("PROSPECTOR_VIEWS", "on");
+    expect((await next(c, org))!.lookup).toMatchObject({ state: "done", charged: 3, held: 0 });
+    expect(hunter()).toHaveLength(2);
+  });
+
   it("charges for neither step twice when the worker dies between them", async () => {
     const { c, org } = await saved();
     const real = prospectorTransport(fx);
