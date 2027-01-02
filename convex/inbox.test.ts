@@ -11,6 +11,8 @@ import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarnes
 import { addMember, loseJob, refusal, sweepAfter } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { CREDIT_SOURCES, netPerCreditCentiCents, rateCostUsd, taskCost } from "./lib/billing/creditEconomics";
+import { rateCard } from "./lib/billing/rateCards";
 import { mockWriter } from "./lib/inbox/assist";
 import { mockOutbox } from "./lib/messaging/provider";
 
@@ -201,6 +203,15 @@ describe("Inbox", () => {
     await s.as.mutation(api.inbox.assist, { companyId: s.companyId, conversationId: id, kind: "summary" });
     const thread = await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id });
     expect(thread!.assists[0]).toMatchObject({ state: "unavailable" });
+  });
+
+  it("costs 1 credit on the card the Owner approved, which changes no other price and keeps the margin", () => {
+    const { inbox_reply_assist: now, ...rest } = rateCard("2027-01a")!.rates;
+    const { inbox_reply_assist: before, ...was } = rateCard("2026-12y")!.rates;
+    expect([now, before]).toEqual([1, null]);
+    expect(rest).toEqual(was);
+    const cost = rateCostUsd(taskCost("inbox_reply_assist", "legacy"))!;
+    for (const source of CREDIT_SOURCES) expect((netPerCreditCentiCents(source) / 10_000 - cost) / (source.revenueCents / 100 / source.credits)).toBeGreaterThanOrEqual(0.65);
   });
 
   it("shows who else has the conversation open", async () => {

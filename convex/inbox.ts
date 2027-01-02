@@ -24,7 +24,7 @@ import { reserveExecution } from "./lib/billing/reserve";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { withholdAccess } from "./lib/clientCare/read";
 import { unsaidWords, wentOut } from "./lib/messaging/reached";
-import { activeSuppressions } from "./lib/compliance/permissions";
+import { activeSuppressions, excerpt } from "./lib/compliance/permissions";
 import { recipientsAt, smsDirectory, type RecipientRecord } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { admitFile, fileUrl } from "./lib/files/intake";
@@ -180,7 +180,7 @@ export const overview = companyQuery({
         .order("desc")
         .first();
       const outAt = lastOut ? (lastOut.attemptedAt ?? lastOut.queuedAt) : 0;
-      let preview: { direction: "in" | "out"; text: string; at: number; failed?: boolean } | null = lastIn && lastIn.receivedAt >= outAt ? { direction: "in" as const, text: lastIn.body, at: lastIn.receivedAt } : lastOut && (lastOut.channel ?? "sms") === "sms" ? { direction: "out" as const, text: lastOut.body ?? "", at: outAt, failed: ["failed", "not_sent"].includes(lastOut.status) } : null;
+      let preview: { direction: "in" | "out"; text: string; at: number; failed?: boolean } | null = lastIn && lastIn.receivedAt >= outAt ? { direction: "in" as const, text: excerpt(lastIn.body), at: lastIn.receivedAt } : lastOut && (lastOut.channel ?? "sms") === "sms" ? { direction: "out" as const, text: lastOut.body ?? "", at: outAt, failed: ["failed", "not_sent"].includes(lastOut.status) } : null;
       // The newest thing said through HighLevel itself (someone on the team, a workflow, a call), when that is newer.
       const relayed = row.provider === "highlevel" ? (await highlevelAt(ctx, ctx.companyId, row.address, 1))[0] : undefined;
       if (relayed && relayed.occurredAt > (preview?.at ?? 0)) preview = { direction: relayed.direction === "incoming" ? "in" : "out", text: relayedWords(relayed), at: relayed.occurredAt };

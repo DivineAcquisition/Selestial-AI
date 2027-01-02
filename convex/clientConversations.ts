@@ -113,8 +113,6 @@ export const thread = companyQuery({
       scheduled: scheduled.map((m) => ({ id: m._id, at: m.scheduledFor!, channel: m.channel ?? "sms", toName: contactName(m.contactId), body: m.body, draftedBy: m.draftedBy ?? "person" })),
       hiddenBilling,
       timezone: ctx.company.timezone,
-      /** Texts the client sends are kept as their first 200 characters with links taken out, as for every inbound text. */
-      inboundKept: "excerpt",
     };
   },
 });
@@ -146,7 +144,7 @@ export const latest = companyQuery({
     const waiting = received.filter((m) => !out || m.receivedAt > out.sentAt!).length;
     if (heard && waiting) {
       const contact = heard.contactId ? await ctx.db.get(heard.contactId) : null;
-      return { waiting, last: { from: "client" as const, name: contact?.name ?? customer.name, body: heard.body, at: heard.receivedAt } };
+      return { waiting, last: { from: "client" as const, name: contact?.name ?? customer.name, body: heard.body.slice(0, 300), at: heard.receivedAt } };
     }
     if (out) return { waiting: 0, last: { from: "us" as const, name: out.authorId ? ((await ctx.db.get(out.authorId))?.name ?? "A team member") : "Selestial", body: wholeBody(out).slice(0, 300), at: out.sentAt! } };
     return { waiting: 0, last: null };

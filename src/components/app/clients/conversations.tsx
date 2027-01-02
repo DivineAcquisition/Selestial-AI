@@ -54,7 +54,7 @@ export function ConversationsTab({ profile }: { profile: Profile }) {
               </Small>
             ) : null}
             <Compose profile={profile} composer={composer} />
-            {thread.items.some((item) => item.type === "in") ? <Small>Their texts are kept as the first 200 characters, without links.</Small> : null}
+            {thread.items.some((item) => item.type === "in") ? <Small>Links are left out of their texts.</Small> : null}
           </Box>
           <aside aria-label="About these messages" className="grid min-w-0 gap-2.5">
             <Handling profile={profile} thread={thread} />

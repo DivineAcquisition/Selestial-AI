@@ -142,7 +142,7 @@ export const GOOGLE_TOOLS: ChatTool[] = [
   {
     name: "export_schedule_to_google_sheet",
     label: "Exporting the schedule to Google Sheets",
-    description: "Queue a Google Sheet of the next two weeks of visits in the reports folder. Owners and Managers. Returns the queued job.",
+    description: "Queue a Google Sheet of the next two weeks of visits in the reports folder, or several when it is too long for one. Owners and Managers. Returns the queued job.",
     kind: "write",
     minimumRole: "manager",
     input: { type: "object", properties: {} },
@@ -153,7 +153,7 @@ export const GOOGLE_TOOLS: ChatTool[] = [
         const folder = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.company._id).eq("kind", "drive_output")).take(50)).find((r) => r.purpose === "reports" && r.access !== "lost");
         if (!folder) return refused("No Drive folder is chosen for reports. The Owner chooses one under Settings › Connected apps (each Google card).");
         const queued = await queueScheduleExport(ctx, { company: ctx.company, connectionId: connection._id, folderId: folder._id, memberId: ctx.member._id });
-        return { status: "done", summary: queued.repeated ? `This schedule export is already ${queued.status}` : `Queued a Google Sheet of the next two weeks with every visit in it (${queued.visits}); it appears in the reports folder once Google confirms`, data: { jobId: queued.jobId, jobStatus: queued.status, visits: queued.visits } };
+        return { status: "done", summary: queued.repeated ? `This schedule export is already ${queued.status}` : queued.sheets > 1 ? `Queued ${queued.sheets} Google Sheets of the next two weeks with every visit in them (${queued.visits}): too many for one sheet. They appear in the reports folder, and whoever asked is emailed the list once all of them are there` : `Queued a Google Sheet of the next two weeks with every visit in it (${queued.visits}); it appears in the reports folder once Google confirms`, data: { jobId: queued.jobId, jobStatus: queued.status, visits: queued.visits, sheets: queued.sheets } };
       } catch (error) {
         return refused(say(error, "The export could not be queued."));
       }

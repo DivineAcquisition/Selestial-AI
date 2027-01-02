@@ -116,12 +116,12 @@ export async function clientsAtPhone(ctx: Ctx, companyId: Id<"companies">, addre
  */
 export async function fileClientText(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; from: string; excerpt: string; kind: Doc<"inboundMessages">["kind"]; at: number; taskId?: Id<"tasks"> },
+  input: { companyId: Id<"companies">; from: string; body: string; kind: Doc<"inboundMessages">["kind"]; at: number; taskId?: Id<"tasks"> },
   known?: Awaited<ReturnType<typeof clientsAtPhone>>,
 ) {
   const clients = known ?? (await clientsAtPhone(ctx, input.companyId, input.from));
   for (const client of clients) {
-    await ctx.db.insert("inboundMessages", { companyId: input.companyId, customerId: client.customerId, contactId: client.contact?._id, channel: "sms", from: input.from, body: input.excerpt, kind: input.kind, taskId: input.taskId, receivedAt: input.at });
+    await ctx.db.insert("inboundMessages", { companyId: input.companyId, customerId: client.customerId, contactId: client.contact?._id, channel: "sms", from: input.from, body: input.body, kind: input.kind, taskId: input.taskId, receivedAt: input.at });
     if (input.kind === "message") await stopFollowUps(ctx, input.companyId, client.customerId, "replied", { kind: "system" });
     if (input.kind === "opt_out") await stopFollowUps(ctx, input.companyId, client.customerId, "opted_out", { kind: "system" });
   }
