@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, refusal, start, type T } from "../tests/harness";
+import { company, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { SCOPE } from "./lib/google/features";
@@ -261,5 +261,54 @@ describe("Google Sheets", () => {
     expect(status.sources).toEqual([]);
     expect(status.imports).toHaveLength(1);
     expect(await t.run(async (ctx) => (await ctx.db.query("googleSheetSources").collect()).length)).toBe(0);
+  });
+
+  describe("a look at Google whose job died (convex/stuckWork.ts)", () => {
+    const source = async (as: As, companyId: Id<"companies">) => (await as.query(api.googleSheets.status, { companyId })).sources[0];
+
+    it("lists the worksheets within half an hour, and asks no more than that", async () => {
+      const t = start();
+      const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+      await connectSheets(t, as, companyId);
+      const calls = fakeGoogle();
+      await as.mutation(api.googleSheets.choose, { companyId, spreadsheetId: SHEET, name: "Spring clients.xlsx" });
+      await loseJob(t, "googleSheets:inspect");
+      expect(await source(as, companyId)).toMatchObject({ status: "checking" });
+      await sweepAfter(t, 25 * 60_000);
+      expect(await source(as, companyId)).toMatchObject({ status: "ready", worksheets: [{ title: "Clients" }, { title: "Old 'notes'" }] });
+      const asked = calls.length;
+      await sweepAfter(t, 25 * 60_000);
+      expect(calls).toHaveLength(asked);
+    });
+
+    it("found with no time of its own, from before that was kept, still ends", async () => {
+      const t = start();
+      const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+      await connectSheets(t, as, companyId);
+      fakeGoogle();
+      await as.mutation(api.googleSheets.choose, { companyId, spreadsheetId: SHEET, name: "Spring clients.xlsx" });
+      await loseJob(t, "googleSheets:inspect");
+      await t.run(async (ctx) => {
+        for (const row of await ctx.db.query("googleSheetSources").collect()) await ctx.db.patch(row._id, { askedAt: undefined });
+      });
+      await sweepAfter(t, 25 * 60_000);
+      expect(await source(as, companyId)).toMatchObject({ status: "ready" });
+    });
+
+    it("shows the first rows after the preview's job died, and says so when it was found too late", async () => {
+      const t = start();
+      const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+      const { sourceId } = await chosen(t, as, companyId);
+      await as.mutation(api.googleSheets.selectWorksheet, { companyId, sourceId, sheetId: 0 });
+      await loseJob(t, "googleSheets:loadPreview");
+      expect(await source(as, companyId)).toMatchObject({ previewing: true });
+      await sweepAfter(t, 25 * 60_000);
+      expect(await source(as, companyId)).toMatchObject({ previewing: false, preview: { sheetId: 0 } });
+
+      await as.mutation(api.googleSheets.selectWorksheet, { companyId, sourceId, sheetId: 7 });
+      await loseJob(t, "googleSheets:loadPreview");
+      await sweepAfter(t, 3 * 60 * 60_000);
+      expect(await source(as, companyId)).toMatchObject({ previewing: false, problem: expect.stringMatching(/Try again/) });
+    });
   });
 });

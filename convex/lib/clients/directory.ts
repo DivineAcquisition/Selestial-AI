@@ -165,6 +165,38 @@ export async function refreshClient(ctx: MutationCtx, customerId: Id<"customers"
   }
 }
 
+/** How many of the newest clients a name is also looked for among, for one the directory hasn't been rebuilt for. */
+const NEWEST = 1000;
+
+/**
+ * Clients whose name has these words in it, at any size of company: the directory's own search, and the newest records,
+ * which also match part of a word. Newest first after the search's own order. The first 1,000 records alone were read
+ * here once, so a company's later clients were "not on file" to Chat and every agent.
+ */
+export async function clientsNamed(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, query: string): Promise<Doc<"customers">[]> {
+  const words = query.trim().toLowerCase();
+  const found = new Map<string, Doc<"customers">>();
+  if (!words) return [];
+  const hits = await ctx.db
+    .query("clientViews")
+    .withSearchIndex("search_text", (q) => q.search("searchText", words).eq("companyId", companyId))
+    .take(200);
+  for (const hit of hits) {
+    if (found.has(hit.customerId) || !hit.sortName.includes(words)) continue;
+    const customer = await ctx.db.get(hit.customerId);
+    if (customer) found.set(customer._id, customer);
+  }
+  for (const status of ["active", "archived"] as const) {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(NEWEST);
+    for (const row of rows) if (!found.has(row._id) && row.name.toLowerCase().includes(words)) found.set(row._id, row);
+  }
+  return [...found.values()];
+}
+
 /** Clients already on file who look like this one: same email, same phone, or the same name. */
 export async function possibleDuplicates(ctx: QueryCtx, companyId: Id<"companies">, input: { name?: string; email?: string; phone?: string }, except?: Id<"customers">) {
   const email = input.email?.trim().toLowerCase();

@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
+import { currentCleaners } from "./lib/cleaners/current";
 import { payoutOf } from "./lib/cleaners/guided";
 import { money } from "./lib/dispatch/pay";
 import { userError } from "./lib/errors";
@@ -376,7 +377,7 @@ export const panel = ownerQuery({
     const problem = plan?.status === "active" && a ? await authorizationProblem(ctx, a, ctx.company) : null;
 
     // Who could be added now: independent contractors Stripe confirms for ACH. A new hire is here, never in the plan by itself.
-    const cleaners = s ? (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((c) => c.engagement === "contractor" && c.status !== "ended") : [];
+    const cleaners = s ? (await currentCleaners(ctx, ctx.companyId)).filter((c) => c.engagement === "contractor") : [];
     const candidates = [];
     for (const cleaner of cleaners) {
       const target = await contractorTarget(ctx, s!, cleaner, await payoutOf(ctx, ctx.companyId, cleaner._id), args.asOf);

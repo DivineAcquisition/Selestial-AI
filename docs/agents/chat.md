@@ -59,7 +59,8 @@ again by the answer: it reads it in the conversation when the person writes next
   was asked, the run that goes on with its answer, a follow-up, and what a watch brought (`chat/feed.ts` `chatBehind`). A new
   way for one run to come of another is added to `COMES_OF` there, or other managers read its words in Activity.
 - **Deletion.** Deleting a company deletes all of these tables, with the pictures. Deleting a chat removes the
-  conversation and keeps the runs in the run log.
+  conversation and the files attached in it (a file another record came to keep stays), and keeps the runs in the run log.
+- **Long chats.** The newest 60 messages are shown, with "Show earlier messages" up to 240. The agent reads the last 14.
 
 ## Selestial AI
 

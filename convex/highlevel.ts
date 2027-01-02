@@ -116,7 +116,7 @@ async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string>
   // One sub-account per company: a different one needs the current one disconnected first.
   if (mine && mine.locationId !== args.locationId) return "different_location";
   const now = Date.now();
-  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, MAX_SCOPES) };
+  const health = { status: "checking" as const, checkingAt: now, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, MAX_SCOPES) };
   const connectionId = mine
     ? (await ctx.db.patch(mine._id, health), mine._id)
     : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
@@ -717,7 +717,7 @@ export const recheck = ownerMutation({
     // A connection that still holds its authorization may be tried again: HighLevel's answer decides, and a refusal
     // asks for the reconnect once more. One whose tokens are gone (the app was removed) has nothing to try.
     if (connection.status === "reconnect_required" && !(await holdsAccess(ctx, connection))) throw userError("Reconnect HighLevel first.");
-    await ctx.db.patch(connection._id, { status: "checking" });
+    await ctx.db.patch(connection._id, { status: "checking", checkingAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: connection._id });
     return null;
   },

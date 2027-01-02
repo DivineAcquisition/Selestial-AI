@@ -200,6 +200,26 @@ describe("cases, findings and corrections", () => {
     expect((await s.corrections())[0]).toMatchObject({ state: "quality_verified", verification: { by: { kind: "member" } } });
   });
 
+  it("says what the customer said on a case Quality had already opened from the records", async () => {
+    const s = await qualitySetup();
+    await s.publishCompany();
+    const jobId = await s.submitted({ scope: SCOPE, checklist: [{ label: "Clean the shower", state: "skipped", skipReason: "Not done" }, CHECKLIST[1]], after: 3 });
+    const fromRecords = (await s.qcases())[0];
+    expect(fromRecords).toMatchObject({ jobId, origin: "completion_review" });
+    await s.as.mutation(api.quality.reportConcern, { companyId: s.companyId, jobId, words: "The kitchen floor was sticky and the client is upset." });
+    const rows = await s.qcases();
+    expect(rows).toHaveLength(1);
+    // The list, the case and its one task are about the report now. What the records showed is still there, and on the case.
+    expect(rows[0]).toMatchObject({ _id: fromRecords._id, origin: "owner_report", reportWords: "The kitchen floor was sticky and the client is upset.", areas: expect.arrayContaining(["shower", "kitchen"]) });
+    expect(rows[0].title).toContain("Reported:");
+    expect(rows[0].happened).toContain(fromRecords.happened.slice(0, 60));
+    const task = (await s.t.run((ctx) => ctx.db.get(rows[0].taskId!)))!;
+    expect(task.title).toBe(rows[0].title);
+    const quotes = await s.t.run(async (ctx) => (await ctx.db.query("qualityEntries").collect()).filter((row) => row.quote).map((row) => row.text));
+    expect(quotes).toEqual(expect.arrayContaining(["What the completion review found:", "What was reported (a report, not a finding):"]));
+    expect(quotes).not.toContain("Reported again about the same visit:");
+  });
+
   it("9 and 10. a correction goes through Retention's remedy and Dispatch, Quality verifies it, and the customer's answer stays separate", async () => {
     const s = await qualitySetup();
     await s.publishCompany();

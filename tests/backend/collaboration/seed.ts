@@ -6,6 +6,7 @@
 import { v } from "convex/values";
 
 import { internalMutation, internalQuery } from "../../../convex/_generated/server";
+import { tokenFor } from "../../../convex/lib/dispatch/links";
 import { environment } from "../../../convex/lib/environment";
 import { raiseSignal } from "../../../convex/lib/retention/signals";
 import { agentValidator } from "../../../convex/lib/statuses";
@@ -62,9 +63,13 @@ export const page = internalQuery({
   },
 });
 
+/** One page of the background jobs, the newest first, with the failed ones of it. Each counts as more than one read, so a long run takes several pages. */
 export const pendingJobs = internalQuery({
-  args: {},
-  handler: async (ctx) => (await ctx.db.system.query("_scheduled_functions").order("desc").take(4000)).filter((row) => row.state.kind === "failed").map((row) => ({ name: row.name, state: row.state })).slice(0, 50),
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const out = await ctx.db.system.query("_scheduled_functions").order("desc").paginate({ cursor: args.cursor, numItems: 1000 });
+    return { failed: out.page.filter((row) => row.state.kind === "failed").map((row) => ({ name: row.name, state: row.state })), cursor: out.isDone ? null : out.continueCursor };
+  },
 });
 
 /** Conversations already ended, for reading times at the size of a company that has used this for a year. */
@@ -99,5 +104,24 @@ export const history = internalMutation({
       for (const seq of [1, 2]) await ctx.db.insert("agentConversationMessages", { companyId: args.companyId, conversationId, seq, kind: seq === 1 ? "question" : "answer", from: { kind: "agent", agent: seq === 1 ? "sales" : "dispatch" }, text: seq === 1 ? "Can we cover this week?" : "Yes, two cleaners are free.", key: `h${i}:${seq}`, at });
     }
     return null;
+  },
+});
+
+/** Managers of the company, as their accepted invitations would leave them. */
+export const office = internalMutation({
+  args: { companyId: v.id("companies"), issuer: v.string(), subjects: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    throwaway();
+    for (const userId of args.subjects) await ctx.db.insert("members", { companyId: args.companyId, userId, userIssuer: args.issuer, email: `${userId}@example.com`, name: userId, role: "manager", status: "active", createdAt: Date.now() });
+    return null;
+  },
+});
+
+/** The links cleaners were texted for a company's open offers. The texting service here is a stand-in with no phones. */
+export const offerLinks = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const links = await ctx.db.query("actionLinks").filter((q) => q.and(q.eq(q.field("companyId"), args.companyId), q.eq(q.field("purpose"), "offer"))).collect();
+    return Promise.all(links.map(async (link) => ({ assignmentId: link.assignmentId, cleanerId: link.cleanerId, token: await tokenFor(link) })));
   },
 });

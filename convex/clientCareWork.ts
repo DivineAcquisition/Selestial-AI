@@ -21,7 +21,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { agentVerdict, planEnded } from "./lib/billing/access";
 import { onTriage } from "./lib/clientCare/triage";
-import { finishExecution, openExecution } from "./lib/billing/executions";
+import { finishExecution, openRetry } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
 import { applyReading, joinNext } from "./lib/clientCare/intake";
@@ -34,7 +34,8 @@ import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 
 const MINUTE = 60_000;
-const LEASE = 3 * MINUTE;
+/** Longer than one reading can take: three tries of 45 seconds, the waits between them and holding the credits. */
+const LEASE = 6 * MINUTE;
 const MAX_ATTEMPTS = 3;
 const SYSTEM = { kind: "system" } as const;
 
@@ -91,11 +92,11 @@ export const begin = internalMutation({
     await ctx.db.patch(run._id, { status: "running", attempts: run.attempts + 1, startedAt: now, leaseUntil: now + LEASE });
     let executionId: Id<"aiExecutions"> | null = null;
     let billingNote: string | null = null;
-    // An AI reading is one billable unit, opened here and held in the action. A retry of the same run reuses it.
+    // An AI reading is one billable unit, opened here and held in the action. A retry goes on with credits still held, or holds afresh.
     if (careModel().name !== "rules" && !(await recordOnly(ctx, company!))) {
-      const opened = await openExecution(ctx, { company: company!, key: `care-read:${run._id}`, agent: "customer-care", task: "care_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "careMessages", id: message._id }, link: { label: "Care", path: "/app/agents/customer-care/requests" } });
-      if (opened.ok) executionId = opened.executionId;
-      else billingNote = opened.message;
+      const opened = await openRetry(ctx, { company: company!, key: `care-read:${run._id}`, agent: "customer-care", task: "care_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "careMessages", id: message._id }, link: { label: "Care", path: "/app/agents/customer-care/requests" } });
+      if (opened.ok && !opened.done) executionId = opened.executionId;
+      else if (!opened.ok) billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
     return { text: message.readText ?? message.text, timezone: company!.timezone, receivedAt: message.receivedAt, executionId, billingNote };

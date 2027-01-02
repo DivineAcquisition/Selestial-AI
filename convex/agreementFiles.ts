@@ -24,7 +24,7 @@ import { docType, SUPPORTING_KINDS } from "./lib/agreements/catalog";
 import { contentHash } from "./lib/agreements/compose";
 import { classify, checkFile, MAX_TEXT, supportingAccess } from "./lib/agreements/upload";
 import { createAgreement, load, prefill } from "./lib/agreements/store";
-import { freshUpload } from "./lib/uploads";
+import { deleteStored, freshUpload } from "./lib/uploads";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
 
 const linkInput = v.object({ table: v.union(v.literal("customers"), v.literal("properties"), v.literal("cleaners"), v.literal("jobs"), v.literal("applications")), id: v.string() });
@@ -119,7 +119,7 @@ export const inspected = internalMutation({
     if (!file || file.extraction.state !== "pending") return null;
     if (!args.ok) {
       // A file that is not what it claims is removed; nothing about it is kept but the reason.
-      await ctx.storage.delete(file.storageId);
+      await deleteStored(ctx, file.storageId);
       await ctx.db.patch(file._id, { extraction: { state: "rejected", note: args.why }, size: 0 });
       return null;
     }

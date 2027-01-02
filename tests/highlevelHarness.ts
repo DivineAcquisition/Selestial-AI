@@ -244,7 +244,8 @@ export async function signed(pair: CryptoKeyPair, body: string): Promise<Request
   return { method: "POST", headers: { "content-type": "application/json", "x-ghl-signature": toBase64(sig) }, body };
 }
 
-type Setup = Awaited<ReturnType<typeof qualitySetup>>;
+/** All these need of a company's setup, so any harness's company can connect HighLevel. */
+type Setup = Pick<Awaited<ReturnType<typeof qualitySetup>>, "t" | "as" | "companyId">;
 
 /** The Owner installs the app: start, HighLevel's page, back to the callback with a code. Not yet activated. */
 export async function install(s: Setup, code = "the-code") {

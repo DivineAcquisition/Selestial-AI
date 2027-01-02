@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { companyQuery, type MemberAccess } from "./lib/builders";
+import { currentCleaners } from "./lib/cleaners/current";
 import { kindsOf, recordKindValidator } from "./lib/jobber/schema";
 
 const LIST_LIMIT = 200;
@@ -47,7 +48,7 @@ export const review = companyQuery({
       .take(500);
     const manager = ctx.role === "owner" || ctx.role === "manager";
     const cleaners = ctx.role === "owner"
-      ? (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(300)).filter((c) => c.status !== "ended").map((c) => ({ id: c._id, name: c.name }))
+      ? (await currentCleaners(ctx, ctx.companyId)).map((c) => ({ id: c._id, name: c.name }))
       : [];
     return {
       clients: await Promise.all(

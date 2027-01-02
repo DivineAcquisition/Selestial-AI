@@ -147,12 +147,25 @@ async function crewOf(ctx: Ctx, job: Doc<"jobs">): Promise<Id<"cleaners">[]> {
   return [...new Set(rows.filter((r) => r.status === "accepted").map((r) => r.cleanerId))];
 }
 
-/** Opens a case once. Asked again with the same key, or for a visit that already has an open case, it answers with that one. */
+/** Origins where Quality found something in the records itself. Everywhere else, a person said it. */
+const FROM_RECORDS: readonly CaseOrigin[] = ["completion_review", "pattern"];
+
+/**
+ * Opens a case once. Asked again with the same key, or for a visit that already has an open case, it answers with that one.
+ * When Quality opened that case from the records and a person now reports a problem, the case becomes about the report: the
+ * list, the task and the case all say what the customer said, and what the records showed stays as evidence on it.
+ */
 export async function openCase(ctx: MutationCtx, input: NewCase): Promise<{ row: Case; created: boolean }> {
   const existing = (await caseByKey(ctx, input.companyId, input.key)) ?? (input.job ? await openCaseForJob(ctx, input.companyId, input.job._id) : null);
   if (existing && existing.stage !== "closed") {
-    if (input.reportWords) await addEntry(ctx, existing, { kind: "evidence", basis: input.origin === "cleaner_report" ? "cleaner_stated" : "customer_stated", text: "Reported again about the same visit:", quote: input.reportWords, source: input.originRef, actor: input.actor });
+    const firstReport = FROM_RECORDS.includes(existing.origin) && !FROM_RECORDS.includes(input.origin);
+    if (input.reportWords) await addEntry(ctx, existing, { kind: "evidence", basis: input.origin === "cleaner_report" ? "cleaner_stated" : "customer_stated", text: firstReport ? "What was reported (a report, not a finding):" : "Reported again about the same visit:", quote: input.reportWords, source: input.originRef, actor: input.actor });
     const patch: Partial<Case> = {};
+    if (firstReport) {
+      Object.assign(patch, { origin: input.origin, originRef: input.originRef, title: input.title.slice(0, 200), happened: `${input.happened} From the records: ${existing.happened}`.slice(0, 600), reportWords: input.reportWords?.slice(0, 2000) });
+      const task = existing.taskId ? await ctx.db.get(existing.taskId) : null;
+      if (task) await ctx.db.patch(task._id, { title: input.title.slice(0, 200), trigger: input.happened.slice(0, 500) });
+    }
     if (input.retentionCaseId && !existing.retentionCaseId) patch.retentionCaseId = input.retentionCaseId;
     if (input.reviewId && !existing.reviewId) patch.reviewId = input.reviewId;
     const areas = cleanAreas([...existing.areas, ...(input.areas ?? []), ...areasIn(input.reportWords)]);

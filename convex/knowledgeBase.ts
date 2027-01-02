@@ -11,6 +11,8 @@ import { companyMutation, companyQuery, managerMutation } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, type Role } from "./lib/roles";
+import { clientsNamed } from "./lib/clients/directory";
+import { SERVICE_STATUS } from "./lib/services/schema";
 import { literals } from "./lib/statuses";
 import { ACCESS_LABELS, defaultsFor, KIND_LABELS, READER_LABELS } from "./lib/knowledge/collections";
 import { ACCESS_LEVELS, appliesToValidator, ENTRY_KINDS, KNOWLEDGE_READERS, type AccessLevel } from "./lib/knowledge/schema";
@@ -107,10 +109,11 @@ export const workspace = companyQuery({
   handler: async (ctx) => {
     const list = await collections(ctx);
     const counts = new Map<string, number>();
-    const entries = await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(2000);
+    const entries: Doc<"knowledgeEntries">[] = [];
+    for (const status of ["approved", "draft", "in_review"] as const) entries.push(...(await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(1000)));
     let approved = 0;
     for (const entry of entries) {
-      if (!canRead(ctx.role, entry.access) || entry.status === "archived") continue;
+      if (!canRead(ctx.role, entry.access)) continue;
       counts.set(entry.collectionId, (counts.get(entry.collectionId) ?? 0) + 1);
       if (isLive(entry)) approved += 1;
     }
@@ -157,7 +160,9 @@ export const library = companyQuery({
       const seen = new Set<string>();
       rows = [...byTitle, ...byText].filter((e) => (seen.has(e._id) ? false : (seen.add(e._id), true)));
     } else {
-      rows = await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(1000);
+      // Only what this view can show: entries put away long ago must not stand in front of the ones in use.
+      rows = [];
+      for (const status of args.state === "archived" ? (["archived"] as const) : (["approved", "draft", "in_review"] as const)) rows.push(...(await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).order("desc").take(1000)));
       rows.sort((a, b) => b.updatedAt - a.updatedAt);
     }
     const state = args.state ?? "all";
@@ -406,10 +411,11 @@ export const usage = companyQuery({
 export const scopeChoices = companyQuery({
   args: { search: v.optional(v.string()), customerId: v.optional(v.id("customers")) },
   handler: async (ctx, args) => {
-    const services = (await ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(300)).filter((s) => s.publishedVersion !== undefined && s.status !== "archived").map((s) => ({ id: s._id, label: s.name }));
+    const offered = await Promise.all(SERVICE_STATUS.filter((status) => status !== "archived").map((status) => ctx.db.query("services").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(300)));
+    const services = offered.flat().filter((s) => s.publishedVersion !== undefined).map((s) => ({ id: s._id, label: s.name }));
     const areas = (ctx.company.businessSettings?.serviceAreas ?? []).slice(0, 100);
     const words = args.search?.trim().toLowerCase() ?? "";
-    const customers = words ? (await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(2000)).filter((c) => c.name.toLowerCase().includes(words)).slice(0, 10).map((c) => ({ id: c._id, label: c.name })) : [];
+    const customers = words ? (await clientsNamed(ctx, ctx.companyId, words)).filter((c) => c.status === "active").slice(0, 10).map((c) => ({ id: c._id, label: c.name })) : [];
     const properties = args.customerId ? (await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", args.customerId!)).take(20)).map((p) => ({ id: p._id, label: p.label ?? p.address.line1 })) : [];
     return { services, areas, customers, properties };
   },

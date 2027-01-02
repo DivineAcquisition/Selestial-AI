@@ -17,6 +17,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { areaBuilders, portalMutation, portalQuery } from "./lib/builders";
+import { currentCleaners } from "./lib/cleaners/current";
 import { isVerified, isVerifiedAsOf } from "./lib/cleaners/portal";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
@@ -63,7 +64,7 @@ export const setup = ownerQuery({
     const row = own ? null : await bankRow(ctx, ctx.companyId);
     const bank = own ? (found.ok ? { ok: true as const, bank: { name: "Stripe key", last4: account!.hint, addedAt: account!.connectedAt } } : { ok: false as const, code: found.problem }) : usableBank(row, mode);
     const page = row?.mode === mode && row.page && (row.page.expiresAt ?? 0) > args.asOf ? row.page : null;
-    const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((c) => c.engagement === "contractor" && c.status !== "ended");
+    const cleaners = (await currentCleaners(ctx, ctx.companyId)).filter((c) => c.engagement === "contractor");
     const month = payoutMonth(expectedDates(args.asOf).pays);
     const contractors = [];
     for (const cleaner of cleaners) {

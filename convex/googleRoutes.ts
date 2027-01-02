@@ -107,8 +107,9 @@ export const requestDayPlan = managerMutation({
 export const dayPlans = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("googleJobs").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(200);
-    return rows.filter((r) => r.kind === "route_proposal").slice(0, 10).map((r) => ({ day: (JSON.parse(r.payload) as { day: string }).day, status: r.status, proposal: r.result ? JSON.parse(r.result) : null, error: r.lastError ?? null, updatedAt: r.updatedAt }));
+    // By their own key: among everything else waiting for Google, a busy company's plans came after the first two hundred.
+    const rows = await ctx.db.query("googleJobs").withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).gte("key", "route_proposal:").lt("key", "route_proposal;")).order("desc").take(50);
+    return rows.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10).map((r) => ({ day: (JSON.parse(r.payload) as { day: string }).day, status: r.status, proposal: r.result ? JSON.parse(r.result) : null, error: r.lastError ?? null, updatedAt: r.updatedAt }));
   },
 });
 
@@ -160,12 +161,15 @@ export const propose = internalAction({
 
 /** Every 30 minutes: drive times for the next two days, for companies with visits that have map points. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // `now` is the sweep's own moment, kept for its later steps so they read on through the same list.
+  args: { cursor: v.optional(v.string()), now: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
     if (!mapsServerKey()) return 0;
-    const now = Date.now();
-    const jobs = await ctx.db.query("jobs").withIndex("by_status_start", (q) => q.eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + 2 * DAY)).take(2000);
-    const companies = new Set(jobs.map((j) => j.companyId));
+    const now = args.now ?? Date.now();
+    // Every company's visits, a page at a time: the first 2,000 of all of them together left later companies without drive times.
+    const page = await ctx.db.query("jobs").withIndex("by_status_start", (q) => q.eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + 2 * DAY)).paginate({ cursor: args.cursor ?? null, numItems: 2000 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleRoutes.sweep, { cursor: page.continueCursor, now });
+    const companies = new Set(page.page.map((j) => j.companyId));
     const bucket = Math.floor(now / (30 * 60_000));
     for (const companyId of companies) await enqueue(ctx, { companyId, kind: "travel_refresh", key: `travel_refresh:${bucket}`, payload: {} });
     return companies.size;

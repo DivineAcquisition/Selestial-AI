@@ -526,7 +526,9 @@ export const billingTables = {
     problem: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_company_created", ["companyId", "createdAt"]),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_status_updated", ["status", "updatedAt"]),
 
   /**
    * The billing workspace's copy of the company's Stripe customer on Selestial's own account (convex/billingWorkspace.ts):

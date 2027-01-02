@@ -39,7 +39,7 @@ export async function sweepHasWork(ctx: MutationCtx, company: Doc<"companies">, 
   if (agent === "retention") {
     // quietCustomers only reads (db, company, now); the rest of a tool's context is never touched.
     const reader = { db: ctx.db, company, now } as unknown as ToolCtx;
-    return (await quietCustomers(reader, 180, 1)).length > 0;
+    return (await quietCustomers(reader, 180, 1)).customers.length > 0;
   }
   return true;
 }

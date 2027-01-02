@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, loseJob, NOW, refusal, start, sweepAfter, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
@@ -33,6 +33,31 @@ describe("changing the card on file", () => {
     vi.useRealTimers();
     setStripeTransportForTests(null);
     for (const name of ["STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY"]) delete process.env[name];
+  });
+
+  it("a card whose saving died is the default within half an hour, and a form that never opened says so", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const customerId = stripe.platformCustomer(companyId);
+    const status = async (setupId: Id<"billingCardSetups">) => (await as.query(api.billingCardUpdate.setup, { companyId, setupId }))!;
+
+    // The form's own job died: nothing was asked of Stripe and nothing changed.
+    const never = await as.mutation(api.billingCardUpdate.start, { companyId });
+    await loseJob(t, "billingCardUpdate:create");
+    await sweepAfter(t, 15 * 60_000);
+    expect(await status(never)).toMatchObject({ status: "failed", problem: expect.stringMatching(/Nothing was changed/) });
+    expect(stripe.state.platform.setupIntents.size).toBe(0);
+
+    const setupId = await as.mutation(api.billingCardUpdate.start, { companyId });
+    await settle(t);
+    const [seti] = [...stripe.state.platform.setupIntents.values()];
+    const pm = stripe.completeSetup(seti.id, { brand: "visa", last4: "1881", expMonth: 1, expYear: 2030 });
+    await as.mutation(api.billingCardUpdate.confirmed, { companyId, setupId });
+    await loseJob(t, "billingCardUpdate:finish");
+    expect(await status(setupId)).toMatchObject({ status: "saving" });
+    await sweepAfter(t, 15 * 60_000);
+    expect(await status(setupId)).toMatchObject({ status: "saved" });
+    expect(stripe.state.platform.customers.get(customerId)!.defaultPaymentMethod).toBe(pm);
   });
 
   it("opens Stripe's card form, and makes the new card the default only after Stripe confirms it", async () => {

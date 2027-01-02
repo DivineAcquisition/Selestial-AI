@@ -16,6 +16,9 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { serviceTerms } from "../agreements/agents";
 import { missingPair, OUTCOME_WORDS, type AreaOutcome } from "../checklist/areas";
 import { jobAreas } from "../checklist/records";
+import { withholdAccess } from "../clientCare/read";
+import { unsaidWords } from "../messaging/reached";
+import { repliesByAddress, salesThread } from "../clients/said";
 import { jobAssignments } from "../dispatch/facts";
 import { jobChecklist, jobEvidence } from "../dispatch/live";
 import { clock, dayName } from "../time";
@@ -26,10 +29,17 @@ import { DAY, HOUR } from "./words";
 
 type Ctx = QueryCtx | MutationCtx;
 
+/** What a person or an agent writes to a customer in conversation, as against the notices that go by themselves. */
+const CONVERSATION: ReadonlySet<Doc<"messages">["purpose"]> = new Set(["conversation_reply", "customer_message", "client_care_reply", "missed_call_reply"]);
+/** How much of the Sales conversation is laid out as evidence. */
+const SALES_SHOWN = 12;
+/** A short piece of what was said, without an access code in it. */
+const quoted = (body: string) => `"${withholdAccess(body.replaceAll("{link}", "[link]")).text.slice(0, 200)}"`;
+
 /** Who is asking. The agent reads what it needs to review; a person sees what their role may see. */
 export type Viewer = { kind: "agent" } | { kind: "member"; role: Role; memberId: Id<"members"> };
 
-export type GapState = "not_found" | "no_access" | "not_connected" | "processing" | "stale" | "needs_association" | "restricted";
+export type GapState = "not_found" | "no_access" | "not_connected" | "processing" | "stale" | "needs_association" | "restricted" | "not_shown";
 
 export type EvidenceItem = { label: string; detail: string; basis: EvidenceBasis; at?: number; atKind?: "scheduled" | "occurred" | "received" | "recorded"; source?: QualitySource };
 export type EvidenceGap = { state: GapState; what: string; source?: QualitySource };
@@ -256,34 +266,57 @@ export async function assembleEvidence(ctx: Ctx, company: Doc<"companies">, job:
       .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId).gte("receivedAt", from))
       .take(100)
   ).filter((m) => m.receivedAt <= until && m.kind === "message");
-  for (const m of inbound) communications.items.push({ label: "From the customer", detail: `A ${m.channel === "email" ? "email" : "text"} (only a short excerpt is kept): "${m.body.slice(0, 200)}"`, basis: "customer_stated", at: m.receivedAt, atKind: "received", source: src("inboundMessages", m._id, "Customer message", m.receivedAt) });
+  for (const m of inbound) communications.items.push({ label: "From the customer", detail: `A ${m.channel === "email" ? "email" : "text"} (only a short excerpt is kept): ${quoted(m.body)}`, basis: "customer_stated", at: m.receivedAt, atKind: "received", source: src("inboundMessages", m._id, "Customer message", m.receivedAt) });
+  // What the company wrote to the customer that isn't tied to this visit: replies from the Inbox, and the agents' own.
+  const client = await ctx.db.get(job.customerId);
+  const filed = await ctx.db
+    .query("messages")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId).gte("queuedAt", from).lte("queuedAt", until))
+    .order("desc")
+    .take(100);
+  const unfiled = client ? (await repliesByAddress(ctx, client)).filter((m) => m.queuedAt >= from && m.queuedAt <= until) : [];
+  const replies = [...filed, ...unfiled].filter((m) => m.jobId === undefined && m.opportunityId === undefined && CONVERSATION.has(m.purpose));
+  for (const m of replies) {
+    const unsaid = unsaidWords(m);
+    communications.items.push({ label: unsaid ? "Written to the customer, not delivered" : "Company, to the customer", detail: `${quoted(m.body)}${unsaid ? ` ${unsaid}` : ""}`, basis: "fact", at: m.sentAt ?? m.queuedAt, atKind: m.sentAt ? "occurred" : "recorded", source: src("messages", m._id, "Message", m.sentAt ?? m.queuedAt) });
+  }
   const opportunities = job.customerId
     ? await ctx.db
         .query("salesOpportunities")
         .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId))
+        .order("desc")
         .take(10)
     : [];
-  let salesCount = 0;
+  // The latest of what was said with Sales: what was agreed last is nearest the visit, and a long conversation begins with the price.
+  const sales: Doc<"salesMessages">[] = [];
   for (const o of opportunities) {
     const rows = await ctx.db
       .query("salesMessages")
-      .withIndex("by_company_opportunity", (q) => q.eq("companyId", job.companyId).eq("opportunityId", o._id).gte("at", job.startsAt - 60 * DAY))
+      .withIndex("by_company_opportunity", (q) => q.eq("companyId", job.companyId).eq("opportunityId", o._id).gte("at", job.startsAt - 60 * DAY).lte("at", until))
+      .order("desc")
       .take(60);
-    for (const m of rows) {
-      if (m.direction === "note" || m.at > until) continue;
-      salesCount += 1;
-      if (salesCount <= 12) communications.items.push({ label: m.direction === "in" ? "Customer, in the Sales conversation" : "Company, in the Sales conversation", detail: `"${m.body.slice(0, 200)}"`, basis: m.direction === "in" ? "customer_stated" : "fact", at: m.at, atKind: "occurred", source: src("salesMessages", m._id, "Sales conversation", m.at) });
-    }
+    sales.push(...rows.filter((m) => m.direction !== "note" && (m.direction === "out" || m.author.kind === "customer")));
   }
-  const cleanerIds = new Set(f.crew.map((c) => c.cleanerId as string));
-  const readings = (
-    await ctx.db
+  sales.sort((x, y) => y.at - x.at);
+  if (sales.length > SALES_SHOWN) communications.gaps.push({ state: "not_shown", what: `Only the latest ${SALES_SHOWN} messages of the Sales conversation are here. The rest are in the Inbox.` });
+  const thread = await salesThread(ctx, sales.slice(0, SALES_SHOWN));
+  const laidOut = [...thread.said.map((row) => ({ row, why: null as string | null })), ...thread.unsaid].sort((x, y) => x.row.at - y.row.at);
+  for (const { row: m, why } of laidOut) {
+    communications.items.push({ label: m.direction === "in" ? "Customer, in the Sales conversation" : why ? "Written to the customer, not delivered" : "Company, in the Sales conversation", detail: `${quoted(m.body)}${why ? ` ${why}` : ""}`, basis: m.direction === "in" ? "customer_stated" : "fact", at: m.at, atKind: "occurred", source: src("salesMessages", m._id, "Sales conversation", m.at) });
+  }
+  // Read by cleaner, so a busy company's other crews never crowd out this one.
+  const readings: Doc<"replyReadings">[] = [];
+  for (const cleanerId of new Set(f.crew.map((c) => c.cleanerId))) {
+    const rows = await ctx.db
       .query("replyReadings")
-      .withIndex("by_company_received", (q) => q.eq("companyId", job.companyId).gte("receivedAt", from))
-      .take(200)
-  ).filter((r) => cleanerIds.has(r.cleanerId) && r.receivedAt <= until && (r.assignmentId === undefined || f.crew.some((c) => c.assignmentId === r.assignmentId)));
+      .withIndex("by_company_cleaner_received", (q) => q.eq("companyId", job.companyId).eq("cleanerId", cleanerId).gte("receivedAt", from).lte("receivedAt", until))
+      .order("desc")
+      .take(50);
+    readings.push(...rows.filter((r) => r.assignmentId === undefined || f.crew.some((c) => c.assignmentId === r.assignmentId)));
+  }
+  readings.sort((x, y) => x.receivedAt - y.receivedAt);
   for (const r of readings) communications.items.push({ label: "From the crew", detail: `A text (only an excerpt is kept): "${r.excerpt.slice(0, 200)}"`, basis: "cleaner_stated", at: r.receivedAt, atKind: "received", source: src("replyReadings", r._id, "Cleaner text", r.receivedAt) });
-  if (!inbound.length && !readings.length && !salesCount) communications.gaps.push({ state: "not_found", what: "No texts from the customer or crew near this visit are on record in Selestial." });
+  if (!inbound.length && !readings.length && !sales.length) communications.gaps.push({ state: "not_found", what: "No texts from the customer or crew near this visit are on record in Selestial." });
   // Calls: only from a connected phone platform the Owner allowed Quality to read.
   const settings = qualitySettings(company);
   // Any live phone platform Quality reads: Quo or HighLevel. Checking Quo alone told a HighLevel company that no

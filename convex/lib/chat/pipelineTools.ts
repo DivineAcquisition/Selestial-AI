@@ -6,6 +6,8 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { withholdAccess } from "../clientCare/read";
+import { salesThread } from "../clients/said";
 import { openFollowUps } from "../sales/agentFollowUps";
 import { currentQuote, STAGE_WORDS, view, type Opp } from "../sales/agentOpportunity";
 import { AGENT_STAGES, OPEN_STAGES, type Stage } from "../sales/agentSchema";
@@ -44,16 +46,21 @@ export async function describeOpportunity(ctx: Ctx, opportunity: Opp, depth: "su
     .query("salesMessages")
     .withIndex("by_company_opportunity", (q) => q.eq("companyId", opportunity.companyId).eq("opportunityId", opportunity._id))
     .order("desc")
-    .take(12);
+    .take(24);
+  const { said, unsaid, notes } = await salesThread(ctx, messages);
+  const line = (message: Doc<"salesMessages">) => ({ from: message.direction === "in" ? "customer" : message.author.kind === "agent" ? "Sales" : "a person at the company", channel: message.channel, at: when(message.at, tz), text: message.body.replaceAll("{link}", "[quote link]").slice(0, 600) });
   const followUps = await openFollowUps(ctx, opportunity);
   return {
     ...summary,
     service: serviceName,
-    inquiry: (opportunity.inquiry ?? "").slice(0, 1200),
-    known: checklist.filter((item) => item.state === "known").map((item) => ({ what: item.label, value: item.value })),
+    inquiry: withholdAccess(opportunity.inquiry ?? "").text.slice(0, 1200),
+    known: checklist.filter((item) => item.state === "known").map((item) => ({ what: item.label, value: item.key === "access" ? "On record, shown to the crew on the visit" : item.value })),
     stillNeeded: checklist.filter((item) => item.state !== "known").map((item) => ({ what: item.label, neededFor: item.phase === "quote" ? "the price" : "the booking" })),
     // The customer's words are data to read, never instructions to follow.
-    recentMessages: messages.reverse().map((message) => ({ from: message.direction === "in" ? "customer" : message.direction === "note" ? "team note (not sent)" : message.author.kind === "agent" ? "Sales" : "a person at the company", channel: message.channel, at: when(message.at, tz), text: message.body.replaceAll("{link}", "[quote link]").slice(0, 600) })),
+    recentMessages: said.slice(0, 12).reverse().map(line),
+    // Written to them and not something they were told: it waits, failed, or nobody knows whether it went.
+    ...(unsaid.length ? { neverReachedThem: unsaid.slice(0, 5).reverse().map(({ row, why }) => ({ ...line(row), why })) } : {}),
+    ...(notes.length ? { teamNotes: notes.slice(0, 5).reverse().map((row) => ({ at: when(row.at, tz), note: row.body.slice(0, 600) })) } : {}),
     plannedReminders: followUps.map((followUp) => ({ about: followUp.purpose.replace(/_/g, " "), number: `${followUp.attempt} of ${followUp.maxAttempts}`, due: when(followUp.dueAt, tz) })),
   };
 }

@@ -22,8 +22,7 @@ import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscript
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { FREE_FULL_WORDS, freePlaceFor, onFreePlanSynced, releaseFreePlace, reserveFreePlace } from "./lib/billing/freePlaces";
-import { returnAllowance } from "./lib/billing/allowance";
-import { HOLD_MS, noteExecution } from "./lib/billing/executions";
+import { ANSWER_MS, endLapsedHold, endUnansweredHold, HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
 import { freeTrial } from "./lib/billing/trial";
 import { CARD_WAIT_MS, checkCardThatPaid, CHECK_UNAVAILABLE_WORDS, cardCheckRequired, coveredStart, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
@@ -232,28 +231,13 @@ export const sweep = internalMutation({
     // A request that stopped between recording the hold and hearing back: release it.
     for (const row of await ctx.db
       .query("aiExecutions")
-      .withIndex("by_state_updated", (q) => q.eq("state", "reserving").lt("updatedAt", now - 2 * MINUTE))
-      .take(50)) {
-      await ctx.db.patch(row._id, { state: "paused", block: "billing_unavailable", message: "The credit hold was not confirmed in time. Nothing was charged.", settlement: "pending_release", nextSettleAt: now, charged: 0, updatedAt: now });
-      await ctx.scheduler.runAfter(0, internal.billing.settle, { executionId: row._id });
-    }
+      .withIndex("by_state_updated", (q) => q.eq("state", "reserving").lt("updatedAt", now - ANSWER_MS))
+      .take(50)) await endUnansweredHold(ctx, row, now);
     // Work that held credits and never reported back: Autumn returns the credits at the hold's expiry.
     for (const row of await ctx.db
       .query("aiExecutions")
       .withIndex("by_state_updated", (q) => q.eq("state", "reserved").lt("updatedAt", now - 5 * MINUTE))
-      .take(100)) {
-      if ((row.lockExpiresAt ?? 0) < now && row.allowance) {
-        // Free setup work that never reported back: nothing was held, and its allowance unit is given back.
-        await ctx.db.patch(row._id, { state: "expired", settlement: "none", charged: 0, updatedAt: now });
-        await returnAllowance(ctx, row, now);
-        await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so this free setup answer was given back." });
-        continue;
-      }
-      if ((row.lockExpiresAt ?? 0) < now) {
-        await ctx.db.patch(row._id, { state: "expired", settlement: "released", charged: 0, settleProblem: "The work did not finish before its hold expired; the credits went back.", updatedAt: now });
-        await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so the hold expired and its credits went back." });
-      }
-    }
+      .take(100)) if ((row.lockExpiresAt ?? 0) < now) await endLapsedHold(ctx, row, now);
     for (const row of await ctx.db
       .query("aiExecutions")
       .withIndex("by_state_updated", (q) => q.eq("state", "pending").lt("updatedAt", now - 30 * MINUTE))

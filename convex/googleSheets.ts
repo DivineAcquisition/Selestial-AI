@@ -121,11 +121,11 @@ export const choose = ownerMutation({
     let id: Id<"googleSheetSources">;
     if (existing) {
       // Choosing it again is how access is given back after it was removed.
-      await ctx.db.patch(existing._id, { status: "checking", problem: undefined, name });
+      await ctx.db.patch(existing._id, { status: "checking", askedAt: Date.now(), problem: undefined, name });
       id = existing._id;
     } else {
       if (sources.length >= MAX_SOURCES) await ctx.db.delete(sources.sort((a, b) => a.createdAt - b.createdAt)[0]._id);
-      id = await ctx.db.insert("googleSheetSources", { companyId: ctx.companyId, connectionId: connection._id, spreadsheetId, name, status: "checking", worksheets: [], chosenBy: ctx.member._id, createdAt: Date.now() });
+      id = await ctx.db.insert("googleSheetSources", { companyId: ctx.companyId, connectionId: connection._id, spreadsheetId, name, status: "checking", askedAt: Date.now(), worksheets: [], chosenBy: ctx.member._id, createdAt: Date.now() });
     }
     await ctx.scheduler.runAfter(0, internal.googleSheets.inspect, { sourceId: id });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "google.sheet_chosen", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
@@ -169,7 +169,7 @@ export const refresh = managerMutation({
     const source = await ownSource(ctx, args.sourceId);
     await requireFeature(ctx, ctx.companyId, "sheets");
     if (!(await allow(ctx, `sheets.refresh:${ctx.member._id}`, 20, 10 * 60 * 1000))) throw userError("Too many refreshes in a few minutes. Wait a moment.", "limit");
-    await ctx.db.patch(source._id, { status: "checking", problem: undefined });
+    await ctx.db.patch(source._id, { status: "checking", askedAt: Date.now(), problem: undefined });
     await ctx.scheduler.runAfter(0, internal.googleSheets.inspect, { sourceId: source._id });
     return null;
   },
@@ -193,7 +193,7 @@ export const selectWorksheet = managerMutation({
     await requireFeature(ctx, ctx.companyId, "sheets");
     if (source.status !== "ready") throw userError("Selestial is still checking this spreadsheet, or can't open it. See what it says above.");
     if (!source.worksheets.some((w) => w.sheetId === args.sheetId)) throw userError("That worksheet isn't in this spreadsheet any more. Refresh the list of worksheets.");
-    await ctx.db.patch(source._id, { sheetId: args.sheetId, previewing: true, problem: undefined });
+    await ctx.db.patch(source._id, { sheetId: args.sheetId, previewing: true, askedAt: Date.now(), problem: undefined });
     await ctx.scheduler.runAfter(0, internal.googleSheets.loadPreview, { sourceId: source._id, sheetId: args.sheetId });
     return null;
   },
@@ -252,8 +252,10 @@ export const inspected = internalMutation({
       problem: args.problem,
       worksheets,
       ...(args.name ? { name: args.name } : {}),
-      ...(keep ? {} : { sheetId: undefined, preview: undefined }),
+      // Its first rows are no longer on their way either.
+      ...(keep ? {} : { sheetId: undefined, preview: undefined, previewing: false }),
       checkedAt: Date.now(),
+      askedAt: keep && source.previewing ? source.askedAt : undefined,
     });
     return null;
   },
@@ -293,10 +295,10 @@ export const previewed = internalMutation({
     // Another worksheet was chosen meanwhile: this answer is for a tab nobody is looking at.
     if (!source || source.sheetId !== args.sheetId) return null;
     if (args.problem) {
-      await ctx.db.patch(source._id, { previewing: false, problem: args.problem, ...(args.state === "access_removed" ? { status: "access_removed" as const } : {}) });
+      await ctx.db.patch(source._id, { previewing: false, askedAt: undefined, problem: args.problem, ...(args.state === "access_removed" ? { status: "access_removed" as const } : {}) });
       return null;
     }
-    await ctx.db.patch(source._id, { previewing: false, problem: undefined, preview: { sheetId: args.sheetId, header: args.header ?? [], rows: args.rows ?? [], rowCount: args.rowCount ?? 0, fetchedAt: Date.now() } });
+    await ctx.db.patch(source._id, { previewing: false, askedAt: undefined, problem: undefined, preview: { sheetId: args.sheetId, header: args.header ?? [], rows: args.rows ?? [], rowCount: args.rowCount ?? 0, fetchedAt: Date.now() } });
     return null;
   },
 });

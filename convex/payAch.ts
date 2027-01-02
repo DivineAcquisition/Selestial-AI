@@ -9,10 +9,11 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders } from "./lib/builders";
+import { currentCleaners } from "./lib/cleaners/current";
 import { payoutOf } from "./lib/cleaners/guided";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -39,7 +40,9 @@ export const setup = ownerQuery({
     const balance = s ? usableBalance(saved, s, args.asOf) : null;
     const seen = Boolean(s && saved && saved.account === s.account && saved.mode === s.mode);
 
-    const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(500)).filter((c) => c.engagement === "contractor" && (c.status !== "ended" || s?.destinations[c._id] !== undefined));
+    // Someone who left is listed too while the bank list still names them, so it can be taken off.
+    const named = (await Promise.all(Object.keys(s?.destinations ?? {}).map((key) => ctx.db.normalizeId("cleaners", key)).map((id) => (id ? ctx.db.get(id) : null)))).filter((c): c is Doc<"cleaners"> => c !== null && c.companyId === ctx.companyId && c.status === "ended");
+    const cleaners = [...(await currentCleaners(ctx, ctx.companyId)), ...named].filter((c) => c.engagement === "contractor");
     const contractors = [];
     for (const cleaner of cleaners) {
       const target = s ? await contractorTarget(ctx, s, cleaner, await payoutOf(ctx, ctx.companyId, cleaner._id), args.asOf) : null;

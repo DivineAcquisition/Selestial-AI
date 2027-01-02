@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { addMember, company } from "../tests/harness";
+import { addMember, company, loseJob, sweepAfter } from "../tests/harness";
 import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, install, signed } from "../tests/highlevelHarness";
 import { CUSTOMER_PHONE, DAY, flush, JOB_START, qualitySetup } from "../tests/qualityHarness";
 import { api, internal } from "./_generated/api";
@@ -546,5 +546,42 @@ describe("The HighLevel card on Settings › Connected apps", () => {
     await post(s, JSON.stringify({ type: "UNINSTALL", appId: "APP1", locationId: "LOC1", webhookId: "wh-card" }));
     await flush(s.t);
     expect(await card()).toMatchObject({ state: "in_progress", detail: "Reconnect needed", health: "reconnection_required", notice: { title: "HighLevel needs to be reconnected" } });
+  });
+});
+
+describe("a check of the connection whose job died (convex/stuckWork.ts)", () => {
+  it("reads messages again within half an hour of a lost \"Check again\"", async () => {
+    const s = await qualitySetup();
+    const fake = fakeHighLevel();
+    await connectAndActivate(s);
+    await s.as.mutation(api.highlevel.recheck, { companyId: s.companyId });
+    await loseJob(s.t, "highlevel:check");
+    fake.messages.push({ id: "late-1", contactId: "CT1", conversationId: "CV1", kind: "sms", direction: "incoming", body: "Is the gate code still the same?", from: CUSTOMER_PHONE, to: "+15125550199", occurredAt: Date.now() });
+    // Every sync passes a connection that is being checked by, so nothing is read while it says so.
+    await s.t.mutation(internal.highlevelSync.sweep, {});
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await connections(s))[0].status).toBe("checking");
+    expect(await hlMessages(s)).toHaveLength(0);
+
+    await sweepAfter(s.t, 25 * MINUTE);
+    expect((await connections(s))[0].status).toBe("connected");
+    await s.t.mutation(internal.highlevelSync.sweep, {});
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await hlMessages(s)).filter((m) => m.direction === "incoming").map((m) => m.body)).toEqual(["Is the gate code still the same?"]);
+  });
+
+  it("found hours later, or left from before its time was kept, it goes back to reading and says it needs a look", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    await s.as.mutation(api.highlevel.recheck, { companyId: s.companyId });
+    await loseJob(s.t, "highlevel:check");
+    await sweepAfter(s.t, 3 * 60 * MINUTE);
+    expect((await connections(s))[0]).toMatchObject({ status: "needs_attention", problem: expect.stringMatching(/Check again/) });
+
+    const [row] = await connections(s);
+    await s.t.run((ctx) => ctx.db.patch(row._id, { status: "checking", checkingAt: undefined }));
+    await sweepAfter(s.t, MINUTE);
+    expect((await connections(s))[0].status).toBe("connected");
   });
 });

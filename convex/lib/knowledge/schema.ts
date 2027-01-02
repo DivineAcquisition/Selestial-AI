@@ -255,6 +255,7 @@ export const knowledgeTables = {
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_status", ["companyId", "status"])
+    .index("by_status_kind_updated", ["status", "kind", "updatedAt"])
     .index("by_storage", ["storageId"])
     /** Web pages and calls due a daily re-read, oldest read first; every call source, for erasing a client. */
     .index("by_company_kind_status_synced", ["companyId", "kind", "status", "syncedAt"])
@@ -391,7 +392,9 @@ export const knowledgeTables = {
     createdAt: v.number(),
   })
     .index("by_company_member_created", ["companyId", "memberId", "createdAt"])
-    .index("by_created", ["createdAt"]),
+    .index("by_created", ["createdAt"])
+    /** Questions that have said "answering" too long (convex/stuckWork.ts). */
+    .index("by_status", ["status", "createdAt"]),
 
   /** Representative questions, re-run after a source changes to catch regressions. */
   knowledgeEvalQuestions: defineTable({

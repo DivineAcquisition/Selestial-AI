@@ -14,7 +14,7 @@ import { requestApproval } from "../approvalQueue";
 import { serviceKey } from "../dispatch/templates";
 import { recordEvent } from "../events";
 import { openTask, setTaskState } from "../taskState";
-import type { FindingCategory, ImprovementKind } from "./schema";
+import { FINDING_CATEGORIES, type FindingCategory, type ImprovementKind } from "./schema";
 import { qualitySettings } from "./settings";
 import { standardKey, versionsOf } from "./standards";
 import { DAY, IMPROVEMENT_WORDS, QUALITY, SYSTEM } from "./words";
@@ -87,17 +87,30 @@ function words(g: Group, serviceName: string): { title: string; change: string; 
   }
 }
 
+/**
+ * Findings a person reviewed since a moment, the newest of each kind. Taken in one go they come by kind and oldest first, so
+ * in a company with years of them the window's own were the ones left out, and no pattern was ever found.
+ */
+export async function findingsSince(ctx: Ctx, companyId: Id<"companies">, since: number): Promise<Doc<"qualityFindings">[]> {
+  const out: Doc<"qualityFindings">[] = [];
+  for (const category of FINDING_CATEGORIES) {
+    const rows = await ctx.db
+      .query("qualityFindings")
+      .withIndex("by_company_category", (q) => q.eq("companyId", companyId).eq("category", category).gte("updatedAt", since))
+      .order("desc")
+      .take(500);
+    out.push(...rows.filter((finding) => finding.state === "reviewed" && (finding.reviewedAt ?? 0) >= since));
+  }
+  return out;
+}
+
 /** Finds patterns worth a proposal and records each once. Returns how many were proposed. */
 export async function scanPatterns(ctx: MutationCtx, company: Doc<"companies">, now: number): Promise<number> {
   const since = now - WINDOW_DAYS * DAY;
   const minimum = qualitySettings(company).patternMinimum;
-  const reviewed = await ctx.db
-    .query("qualityFindings")
-    .withIndex("by_company_category", (q) => q.eq("companyId", company._id))
-    .take(2000);
+  const reviewed = await findingsSince(ctx, company._id, since);
   const rows: { finding: Doc<"qualityFindings">; job: Doc<"jobs"> | null }[] = [];
   for (const finding of reviewed) {
-    if (finding.state !== "reviewed" || (finding.reviewedAt ?? 0) < since) continue;
     const row = await ctx.db.get(finding.caseId);
     if (!row || row.historical || row.restricted) continue;
     rows.push({ finding, job: row.jobId ? await ctx.db.get(row.jobId) : null });
@@ -191,12 +204,9 @@ export async function evaluateImprovements(ctx: MutationCtx, company: Doc<"compa
   for (const imp of adopted) {
     if (!imp.adoptedAt || now < imp.adoptedAt + imp.evaluation.windowDays * DAY) continue;
     const denominator = await visitsSince(ctx, company._id, imp.adoptedAt, (j) => (imp.affects.propertyIds.length ? imp.affects.propertyIds.includes(j.propertyId) : imp.affects.services.length ? imp.affects.services.includes(serviceKey(j.serviceType)) : true));
-    const findings = await ctx.db
-      .query("qualityFindings")
-      .withIndex("by_company_category", (q) => q.eq("companyId", company._id))
-      .take(2000);
+    const findings = await findingsSince(ctx, company._id, imp.adoptedAt);
     const sample = imp.evidence.findingIds.length ? await ctx.db.get(imp.evidence.findingIds[0]) : null;
-    const after = new Set(findings.filter((f) => f.state === "reviewed" && sample && f.category === sample.category && (f.reviewedAt ?? 0) >= imp.adoptedAt! && (!sample.areas.length || f.areas.some((a) => sample.areas.includes(a)))).map((f) => f.caseId)).size;
+    const after = new Set(findings.filter((f) => sample && f.category === sample.category && (!sample.areas.length || f.areas.some((a) => sample.areas.includes(a)))).map((f) => f.caseId)).size;
     const small = denominator < SMALL_SAMPLE || imp.evaluation.baselineDenominator < SMALL_SAMPLE;
     const words = `${after} of ${denominator} visits since the change, against ${imp.evaluation.baselineCount} of ${imp.evaluation.baselineDenominator} before. ${small ? `With fewer than ${SMALL_SAMPLE} visits on one side, this is too small to say whether the change made a difference.` : "This is a before-and-after count; other things changed too, so it does not prove the change caused the difference."}`;
     await ctx.db.patch(imp._id, { state: "evaluated", result: { at: now, count: after, denominator, words }, updatedAt: now });

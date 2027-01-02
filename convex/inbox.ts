@@ -22,6 +22,8 @@ import { finishExecution, openExecution } from "./lib/billing/executions";
 import { activeRateCard, priceOf } from "./lib/billing/rateCards";
 import { reserveExecution } from "./lib/billing/reserve";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
+import { withholdAccess } from "./lib/clientCare/read";
+import { unsaidWords, wentOut } from "./lib/messaging/reached";
 import { activeSuppressions } from "./lib/compliance/permissions";
 import { recipientsAt, smsDirectory, type RecipientRecord } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
@@ -30,6 +32,7 @@ import { checkAssist, inboxWriter, KIND_WORDS, needsDraft, type AssistInput } fr
 import { cardFor, type Card } from "./lib/inbox/cards";
 import { draftsFor, waitingDrafts } from "./lib/inbox/drafts";
 import { bookingFact, dateWords, offerFact, quoteFact, stageFact, visitFact, type BookingFact, type OfferFact, type QuoteFact, type StageFact, type VisitFact } from "./lib/inbox/records";
+import { highlevelAt, readableByAi, relayedAt, relayedWords } from "./lib/inbox/relayed";
 import { OUTBOUND_MAX, OUTBOUND_TYPES, OUTBOUND_WORDS } from "./lib/inbox/media";
 import { ASSIST_KINDS } from "./lib/inbox/schema";
 import { countViews, fillReply, mentionsIn, stateOf, VIEW_WORDS, VIEWS, viewsOf, type Facts, type View } from "./lib/inbox/views";
@@ -39,7 +42,6 @@ import { rateCardAt } from "./lib/messagingBilling/rates";
 import { countSegments } from "./lib/messagingBilling/segments";
 import { notifyMembers } from "./lib/notify/route";
 import { quoConnectionOf } from "./lib/quo/route";
-import { callOutcome } from "./lib/highlevel/ingest";
 import { allow } from "./lib/rateLimit";
 import { isManager } from "./lib/roles";
 import { freshUpload } from "./lib/uploads";
@@ -95,25 +97,6 @@ function aiState(): { available: boolean; why: string | null } {
   const card = activeRateCard();
   if (!card || priceOf(card, "inbox_reply_assist", 1) === null) return { available: false, why: "Writing help isn't priced yet. It turns on once the Owner approves its price." };
   return { available: true, why: null };
-}
-
-/** What HighLevel recorded with this number, newest first: texts and calls, leaving out Selestial's own sends. */
-async function highlevelAt(ctx: QueryCtx, companyId: Id<"companies">, address: string, limit: number): Promise<Doc<"highlevelMessages">[]> {
-  const rows = await ctx.db
-    .query("highlevelMessages")
-    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address))
-    .order("desc")
-    .take(limit + 20);
-  return rows.filter((m) => m.origin !== "selestial" && m.channel !== "email").slice(0, limit);
-}
-
-/** A HighLevel call in words: what happened, how long, and what a voicemail said when HighLevel wrote it out. */
-function callWords(m: Doc<"highlevelMessages">): string {
-  const outcome = callOutcome(m);
-  const minutes = m.callDurationSec ? ` · ${m.callDurationSec < 60 ? `${Math.round(m.callDurationSec)} sec` : `${Math.round(m.callDurationSec / 60)} min`}` : "";
-  if (outcome === "voicemail") return m.direction === "incoming" ? `Left a voicemail${m.transcriptText ? `: “${m.transcriptText.slice(0, 600)}”` : ""}` : "Called and left a voicemail";
-  if (outcome === "answered") return `${m.direction === "incoming" ? "Called in" : "Called them"}${minutes}`;
-  return m.direction === "incoming" ? "Missed call" : "Called them, no answer";
 }
 
 function displayName(people: RecipientRecord[], address: string): string {
@@ -200,7 +183,7 @@ export const overview = companyQuery({
       let preview: { direction: "in" | "out"; text: string; at: number; failed?: boolean } | null = lastIn && lastIn.receivedAt >= outAt ? { direction: "in" as const, text: lastIn.body, at: lastIn.receivedAt } : lastOut && (lastOut.channel ?? "sms") === "sms" ? { direction: "out" as const, text: lastOut.body ?? "", at: outAt, failed: ["failed", "not_sent"].includes(lastOut.status) } : null;
       // The newest thing said through HighLevel itself (someone on the team, a workflow, a call), when that is newer.
       const relayed = row.provider === "highlevel" ? (await highlevelAt(ctx, ctx.companyId, row.address, 1))[0] : undefined;
-      if (relayed && relayed.occurredAt > (preview?.at ?? 0)) preview = { direction: relayed.direction === "incoming" ? "in" : "out", text: relayed.channel === "sms" ? (relayed.body ?? "") : callWords(relayed), at: relayed.occurredAt };
+      if (relayed && relayed.occurredAt > (preview?.at ?? 0)) preview = { direction: relayed.direction === "incoming" ? "in" : "out", text: relayedWords(relayed), at: relayed.occurredAt };
       out.push({
         conversationId: row._id,
         address: row.address,
@@ -442,12 +425,12 @@ export const thread = companyQuery({
 
     // What was said through the company's HighLevel that Selestial didn't send or take in itself: the team's own texts,
     // its workflows', calls, the 30 days before it was turned on, and texts still waiting for a person.
-    const shown = new Set([...inbound.map((m) => m.providerMessageId), ...outbound.map((m) => m.providerMessageId)]);
-    for (const m of await highlevelAt(ctx, ctx.companyId, row.address, THREAD_LIMIT)) {
-      if (shown.has(m.messageId)) continue;
+    const relayed = await relayedAt(ctx, ctx.companyId, row.address, [...inbound, ...outbound], THREAD_LIMIT);
+    const readable = await readableByAi(ctx, ctx.companyId, row);
+    for (const m of relayed) {
       const isCall = m.channel !== "sms";
       const out = m.direction === "outgoing";
-      const body = isCall ? callWords(m) : (m.body ?? "");
+      const body = relayedWords(m);
       if (!body.trim()) continue;
       const workflow = m.origin === "highlevel_automation";
       items.push({ kind: "text", id: m._id, direction: out ? "out" : "in", at: m.occurredAt, body, by: out ? (workflow ? "HighLevel workflow" : "Your team, in HighLevel") : null, byKind: out ? (workflow ? "system" : "member") : null, mine: false, status: null, problem: null, retry: false, ...(isCall ? { call: true } : {}), card: null, photos: [] });
@@ -509,6 +492,8 @@ export const thread = companyQuery({
       drafts,
       here: present.filter((p) => p.memberId !== me).map((p) => ({ name: names.get(p.memberId) ?? "A teammate", typing: p.typing })),
       assists: assists.map((a) => ({ id: a._id, kind: a.kind, label: KIND_WORDS[a.kind], state: a.state, text: a.text ?? null, problem: a.problem ?? null, at: a.createdAt })),
+      /** Said in the Writing help menu before anyone asks: part of what this thread shows is not read by it. */
+      assistSkips: relayed.some((m) => !readable(m) && relayedWords(m).trim()),
       context,
       /** The company's clock: every time in the details column is already in words on it. */
       timezone,
@@ -819,6 +804,9 @@ export const assist = companyMutation({
   },
 });
 
+/** How many of the latest messages the writing help reads. */
+const WRITER_READS = 20;
+
 export const assistInput = internalQuery({
   args: { assistId: v.id("inboxAssists") },
   handler: async (ctx, args): Promise<{ input: AssistInput; executionId: Id<"aiExecutions">; companyId: Id<"companies"> } | null> => {
@@ -827,26 +815,48 @@ export const assistInput = internalQuery({
     const conversation = await ctx.db.get(row.conversationId);
     const company = await ctx.db.get(row.companyId);
     const member = await ctx.db.get(row.memberId);
-    if (!conversation || !company || !member) return null;
+    // Nothing is written, or charged, for a company whose account was suspended after they asked.
+    if (!conversation || !company || company.suspendedAt || !member) return null;
     const people = await recipientsAt(ctx, row.companyId, "sms", conversation.address);
     const inbound = await ctx.db
       .query("smsInbound")
       .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
       .order("desc")
-      .take(20);
+      .take(THREAD_LIMIT);
     const outbound = await ctx.db
       .query("messages")
       .withIndex("by_company_to", (q) => q.eq("companyId", row.companyId).eq("to", conversation.address))
       .order("desc")
-      .take(20);
+      .take(THREAD_LIMIT);
+    const readable = await readableByAi(ctx, row.companyId, conversation);
+    const relayed = (await relayedAt(ctx, row.companyId, conversation.address, [...inbound, ...outbound], THREAD_LIMIT)).filter(readable);
     const lines = [
       ...inbound.map((m) => ({ from: "customer" as const, text: m.body, at: m.receivedAt })),
-      ...outbound.filter((m) => (m.channel ?? "sms") === "sms" && m.body && ["sent", "delivered", "sending", "queued", "held"].includes(m.status)).map((m) => ({ from: "us" as const, text: m.body ?? "", at: m.attemptedAt ?? m.queuedAt })),
+      ...outbound.filter((m) => (m.channel ?? "sms") === "sms" && m.body && wentOut(m)).map((m) => ({ from: "us" as const, text: m.body ?? "", at: m.attemptedAt ?? m.queuedAt })),
+      ...relayed.map((m) => ({ from: m.direction === "incoming" ? ("customer" as const) : ("us" as const), text: relayedWords(m), at: m.occurredAt })),
     ]
+      .filter((line) => line.text.trim())
       .sort((a, b) => a.at - b.at)
-      .slice(-20)
-      .map(({ from, text }) => ({ from, text }));
-    return { input: { kind: row.kind, company: company.name, writer: firstName(member.name) ?? member.name, firstName: firstName(people[0]?.name), lines, draft: row.draft ?? null }, executionId: row.executionId, companyId: row.companyId };
+      .slice(-WRITER_READS);
+    // Written here and not something they were told, from as far back as the conversation is read.
+    const unsaid = outbound
+      .flatMap((m) => {
+        const why = (m.channel ?? "sms") === "sms" && m.body ? unsaidWords(m) : null;
+        return why ? [{ text: m.body ?? "", why, at: m.attemptedAt ?? m.queuedAt }] : [];
+      })
+      .filter((m) => lines.length < WRITER_READS || m.at >= lines[0].at)
+      .sort((a, b) => a.at - b.at)
+      .slice(-5);
+    const input: AssistInput = {
+      kind: row.kind,
+      company: company.name,
+      writer: firstName(member.name) ?? member.name,
+      firstName: firstName(people[0]?.name),
+      lines: lines.map(({ from, text }) => ({ from, text: withholdAccess(text).text })),
+      unsaid: unsaid.map(({ text, why }) => ({ text: withholdAccess(text).text, why })),
+      draft: row.draft ?? null,
+    };
+    return { input, executionId: row.executionId, companyId: row.companyId };
   },
 });
 
@@ -854,7 +864,11 @@ export const runAssist = internalAction({
   args: { assistId: v.id("inboxAssists") },
   handler: async (ctx, args) => {
     const started = await ctx.runQuery(internal.inbox.assistInput, { assistId: args.assistId });
-    if (!started) return null;
+    if (!started) {
+      // Nothing to write for any more. Ended here, so the person isn't left waiting for the sweep.
+      await ctx.runMutation(internal.inbox.finishAssist, { assistId: args.assistId, outcome: { ok: false, why: "Writing help couldn't start. Nothing was charged." }, charged: false });
+      return null;
+    }
     const meter = usageMeter(paidAi(ctx, { payer: { companyId: started.companyId }, agent: "chat", what: "inbox.reply_assist" }));
     const writer = inboxWriter(meter);
     const held = writer ? await reserveExecution(ctx, started.executionId) : null;
@@ -877,8 +891,10 @@ export const finishAssist = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.assistId);
     if (!row) return null;
-    if (row.executionId) await finishExecution(ctx, row.executionId, args.charged ? { completedUnits: 1 } : { ended: "failed" });
-    if (row.state !== "running") return null;
+    // An answer that comes after the request was closed is not shown, so it is never charged either.
+    const open = row.state === "running";
+    if (row.executionId) await finishExecution(ctx, row.executionId, args.charged && open ? { completedUnits: 1 } : { ended: "failed" });
+    if (!open) return null;
     await ctx.db.patch(row._id, args.outcome.ok ? { state: "done", text: args.outcome.text, finishedAt: Date.now() } : { state: "failed", problem: args.outcome.why.slice(0, 300), finishedAt: Date.now() });
     return null;
   },

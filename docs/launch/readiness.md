@@ -16,6 +16,8 @@ taken from older documents).
 
 Nothing in this record is marked passed on the strength of a mock, a screenshot or a successful deploy.
 
+The state of each system, with evidence and what is left, is kept in [ENTERPRISE_READINESS.md](ENTERPRISE_READINESS.md) since January 2027.
+
 ## Verdicts
 
 | | Verdict | Why |

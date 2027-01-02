@@ -137,11 +137,20 @@ note's words as a text. A note only ever goes to `addNote`.
 the conversation. Nothing is ever sent by it. The answer appears above the composer with **Use this**, which puts the
 words in the composer for the person to change and send.
 
-- The model sees the last 20 texts (not notes), the company and the person's first name, and the person's draft.
+- The model sees the last 20 things said (not notes), the company and the person's first name, and the person's draft.
+  **Said** means the provider has it (`lib/messaging/reached.ts`). A reply that waits, is held, failed, was never sent or
+  may not have gone is given apart, as not said, with the reason, so nobody is told "as we said" about words they never had.
+- It reads what was said in the company's HighLevel too (`lib/inbox/relayed.ts`), in order and once: texts the team or a
+  HighLevel workflow sent, and the history read when it was connected. Only while that sub-account is connected, and only
+  this contact's when a number is shared. What it can't read is said to be missing. Reading it sends nothing.
   It is told to invent no prices, times, links or promises. Its answer is checked (`checkAssist`): a rewrite or
   suggestion that adds a dollar amount, a link or an email address that wasn't in the conversation is refused.
 - It is metered like other AI work: `openExecution` → `reserveExecution` → `finishExecution` with agent `chat` and
   task `inbox_reply_assist`, one unit per answer. An answer the AI declines or fails to write is not charged.
+- A door code, alarm code or key place is withheld from the text it reads, the draft and the lines that never went included.
+- **It always ends.** When it can't start at all (the plan ended, the thread is gone), the request ends at once: "Writing help
+  couldn't start. Nothing was charged." If the job dies, the request ends when the credit it held does (`stuckWork.ts` pass `writing`):
+  "This stopped part way, and nothing was charged. Ask again." An answer that comes after that is dropped and never charged.
 - `INBOX_AI_MODEL` picks the writer: `claude` (with `ANTHROPIC_API_KEY`) or `mock` (tests). With neither, the menu
   says writing help isn't connected.
 - **Price.** The task is on the rate card's task list and priced at 1 on the test card (`fixture-2026-11`). Approved

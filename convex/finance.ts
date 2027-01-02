@@ -38,6 +38,7 @@ import { stripeConfig } from "./lib/finance/stripe";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
 import { secretsConfigured } from "./lib/recruiter/secrets";
+import { paidSince, paymentsGoing } from "./lib/finance/teamPay";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 
 export { cancelStartedPayments, closeOversizedPayments };
@@ -152,15 +153,10 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       .take(1500);
   const review = [...(await byStatus("calculated")), ...(await byStatus("needs_review"))];
   const approved = await byStatus("approved");
-  const started = await ctx.db
-    .query("teamPayments")
-    .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "started"))
-    .take(200);
-  const paid = await ctx.db
-    .query("teamPayments")
-    .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", range.from - 62 * DAY))
-    .take(1000);
-  const paidInPeriod = paid.filter((p) => p.provider?.state !== "returned" && (p.paidAt ?? p.createdAt) >= range.from && (p.paidAt ?? p.createdAt) <= range.to);
+  const started = await paymentsGoing(ctx, ctx.companyId);
+  const { payments: paid, complete: paidComplete } = await paidSince(ctx, ctx.companyId, range.from);
+  const paidInPeriod = paid.filter((p) => p.provider?.state !== "returned" && p.paidAt! <= range.to);
+  const everPaid = paid.length > 0 || (await ctx.db.query("teamPayments").withIndex("by_company_status_paid", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid")).first()) !== null;
   const cleaners = new Map<string, Doc<"cleaners"> | null>();
   const cleanerRow = async (id: Id<"cleaners">) => {
     if (!cleaners.has(id)) cleaners.set(id, await ctx.db.get(id));
@@ -197,14 +193,16 @@ async function teamPayWaiting(ctx: QueryCtx & { companyId: Id<"companies">; comp
       startedCents: started.reduce((s, p) => s + p.amountCents, 0),
       paidInPeriodCents: paidInPeriod.reduce((s, p) => s + p.amountCents, 0),
       paidInPeriodCount: paidInPeriod.length,
-      any: review.length + approved.length + started.length + paid.length > 0,
+      /** False when the period holds more payments than one page adds up, so the newest are what is counted. */
+      paidInPeriodComplete: paidComplete,
+      any: review.length + approved.length + started.length > 0 || everPaid,
     },
   };
 }
 
 const NO_TEAM_PAY: Awaited<ReturnType<typeof teamPayWaiting>> = {
   findings: { review: [], unpaid: [], started: [], noPay: [] },
-  metric: { reviewCents: 0, reviewCount: 0, reviewMissing: 0, approvedUnpaidCents: 0, approvedCount: 0, startedCents: 0, paidInPeriodCents: 0, paidInPeriodCount: 0, any: false },
+  metric: { reviewCents: 0, reviewCount: 0, reviewMissing: 0, approvedUnpaidCents: 0, approvedCount: 0, startedCents: 0, paidInPeriodCents: 0, paidInPeriodCount: 0, paidInPeriodComplete: true, any: false },
 };
 /** What the Overview finds that someone who keeps the books can finish themselves. */
 const BOOKS_FINDINGS = new Set(["uninvoiced", "expense_repeats", "expenses_review"]);

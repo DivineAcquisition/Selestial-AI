@@ -117,12 +117,13 @@ export type RecruiterProgress = { kind: "not_started" } | { kind: "started" } | 
 
 /** How far Recruiter's own setup has come, from the company's real records only. */
 export async function recruiterProgress(ctx: QueryCtx, companyId: Id<"companies">): Promise<RecruiterProgress> {
-  const needs = await ctx.db
-    .query("hiringNeeds")
-    .withIndex("by_company_status", (q) => q.eq("companyId", companyId))
-    .take(50);
-  if (!needs.length) return { kind: "not_started" };
-  if (!needs.some((need) => need.status === "open")) return { kind: "started" };
+  const need = (status?: "open") =>
+    ctx.db
+      .query("hiringNeeds")
+      .withIndex("by_company_status", (q) => (status ? q.eq("companyId", companyId).eq("status", status) : q.eq("companyId", companyId)))
+      .first();
+  if (!(await need())) return { kind: "not_started" };
+  if (!(await need("open"))) return { kind: "started" };
   const applications = await ctx.db
     .query("applications")
     .withIndex("by_company_stage", (q) => q.eq("companyId", companyId))

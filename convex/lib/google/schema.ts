@@ -319,10 +319,14 @@ export const googleTables = {
     lastFileId: v.optional(v.id("migrationFiles")),
     chosenBy: v.id("members"),
     checkedAt: v.optional(v.number()),
+    /** When Google was last asked for the worksheets or the first rows and hasn't answered yet. One that died is found by it (convex/stuckWork.ts). */
+    askedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_company", ["companyId"])
-    .index("by_connection", ["connectionId"]),
+    .index("by_connection", ["connectionId"])
+    .index("by_status_asked", ["status", "askedAt"])
+    .index("by_previewing_asked", ["previewing", "askedAt"]),
 
   /** Busy times from the calendars the Owner chose, refreshed on a timer, so scheduling can check them without waiting on Google. */
   googleBusy: defineTable({

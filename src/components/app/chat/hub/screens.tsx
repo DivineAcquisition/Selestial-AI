@@ -39,6 +39,8 @@ import type { Topic } from "../../../../../convex/lib/chat/openers";
 import type { Agent } from "../../../../../convex/lib/statuses";
 
 const LONG = 6;
+/** How many earlier messages each ask brings back. */
+const MORE = 60;
 
 /** Someone else in an existing conversation is a new one addressed to them, with the way back to this. */
 function useReaddress(current: Recipient) {
@@ -327,7 +329,9 @@ export function AgentChat({ id }: { id: string }) {
   const { people, openPreview, preview, roomy } = useFrame();
   const back = useReturn();
   const router = useRouter();
-  const view = useQuery(api.agentChat.thread, { companyId, threadId: id });
+  // How far back is shown. While more loads, what is on the page stays there.
+  const [show, setShow] = useState<number | undefined>(undefined);
+  const view = useStableQuery(api.agentChat.thread, { companyId, threadId: id, ...(show ? { show } : {}) });
   const stop = useMutation(api.agentChat.stop);
   const slot = threadSlot("agent", id);
   const who: Recipient = view?.agent ?? SELESTIAL;
@@ -405,7 +409,7 @@ export function AgentChat({ id }: { id: string }) {
           </Identity>
         }
       >
-        <AgentMessages view={view} />
+        <AgentMessages view={view} loading={show !== undefined && view.messages.length <= show - MORE} onEarlier={() => setShow(view.messages.length + MORE)} />
       </Reading>
       <Foot>
         <ChatComposer
@@ -435,7 +439,8 @@ export function Updates({ agent }: { agent: string }) {
   const known: Agent | null = isAgent(agent) ? agent : null;
   const all = useQuery(api.chatHistory.updates, { companyId });
   const row = all?.find((entry) => entry.recipient === known) ?? null;
-  const view = useQuery(api.agentChat.thread, row ? { companyId, threadId: row.id } : "skip");
+  const [show, setShow] = useState<number | undefined>(undefined);
+  const view = useStableQuery(api.agentChat.thread, row ? { companyId, threadId: row.id, ...(show ? { show } : {}) } : "skip");
   const who: Recipient = known ?? SELESTIAL;
   // An answer is a new, private conversation: it shares its unsent words with a new chat to this agent.
   const slot = newSlot(who);
@@ -462,7 +467,7 @@ export function Updates({ agent }: { agent: string }) {
           </Identity>
         }
       >
-        {all === undefined ? null : view ? <AgentMessages view={view} /> : row ? null : <p className="py-10 text-center text-sm text-muted-foreground">{name} hasn&apos;t posted anything yet, or its updates are for managers.</p>}
+        {all === undefined ? null : view ? <AgentMessages view={view} loading={show !== undefined && view.messages.length <= show - MORE} onEarlier={() => setShow(view.messages.length + MORE)} /> : row ? null : <p className="py-10 text-center text-sm text-muted-foreground">{name} hasn&apos;t posted anything yet, or its updates are for managers.</p>}
       </Reading>
       <Foot>
         <p className="mb-2 text-center text-sm text-muted-foreground">

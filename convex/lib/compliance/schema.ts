@@ -316,7 +316,9 @@ export const complianceTables = {
     nearbyRegion: v.optional(v.string()),
     problem: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_company_created", ["companyId", "createdAt"]),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_status_created", ["status", "createdAt"]),
 
   /** One per company: who the company is and how it sends. Recipient choices are not here. */
   complianceProfiles: defineTable({

@@ -51,6 +51,11 @@ describe("Care's rules reader", () => {
     expect(withholdAccess("Door code is now 7788 and the spare key is under the blue pot.").text).toBe("Door code is now [withheld] and the spare key is under [withheld].");
   });
 
+  it("finds a code whichever way it is said, and leaves other numbers alone", () => {
+    for (const text of ["The code for the side gate is 4471", "Alarm: 9920", "lockbox 4411", "gate code 4471#", "The combo is 12-34-56"]) expect(withholdAccess(text).text, text).toContain("[withheld]");
+    for (const text of ["Our ZIP code is 78704", "Use promo code 2027 please", "The gate is at 4471 Oak Street", "It was $140 last time", "3 bedrooms, 1800 square feet"]) expect(withholdAccess(text).text, text).toBe(text);
+  });
+
   it("reads complaints, and serious words as serious", () => {
     expect(read("The bathroom still looks dirty").intents[0].category).toBe("complaint");
     expect(read("The bathroom still looks dirty").areas).toEqual(["bathroom"]);
