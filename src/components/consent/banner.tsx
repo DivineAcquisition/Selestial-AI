@@ -51,6 +51,8 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
 
   return (
     <>
+      {/* The website's chat bubble (ghl-chat-widget.tsx) sits in the same corner, above everything, and covered "Reject optional". It waits for the answer. */}
+      {showBanner || open ? <style>{"chat-widget{display:none!important}"}</style> : null}
       {showBanner && !asking ? (
         <section role="region" aria-label="Cookie notice" className={banner}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
