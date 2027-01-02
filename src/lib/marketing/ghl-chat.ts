@@ -59,8 +59,12 @@ export function ghlChatWidgetEnabled(env: Record<string, string | undefined> = {
   return internalBuild(env) === null;
 }
 
-/** Whether this browser path is a public marketing page that should show the chat widget. */
+/**
+ * Whether this path is a public marketing page that should show the chat widget. Vercel refreshes the home page in the
+ * background as "/index": taken for a page without the chat, its HTML hid the chat from everybody who opened the site.
+ */
 export function ghlChatOnPage(pathname: string): boolean {
-  const path = pathname.replace(/\/+$/, "") || "/";
+  const trimmed = pathname.replace(/\/+$/, "") || "/";
+  const path = trimmed === "/index" ? "/" : trimmed;
   return EXACT.has(path) || SLUG.test(path);
 }
