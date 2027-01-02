@@ -105,6 +105,15 @@ export const rows = internalQuery({
     return { rows: page.page.map((row) => bare(row, "projectedAt", "checkAt")), cursor: page.continueCursor, done: page.isDone };
   },
 });
+/** Spoils what the list says about every plan, a page being the whole of a test company. Its counts are left as they are. */
+export const blot = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query("recurringPlanIndex").withIndex("by_company_name", (q) => q.eq("companyId", args.companyId)).take(1_000);
+    for (const row of rows) await ctx.db.patch(row._id, { client: "blotted", address: "blotted", service: "blotted" });
+    return rows.length;
+  },
+});
 /** A membership with one visit left, and `count` visits two people will want it for, at the same moment. */
 export const lastOne = internalMutation({
   args: { membershipId: v.id("memberships"), count: v.number(), day: v.string() },

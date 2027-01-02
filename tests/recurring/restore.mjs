@@ -102,9 +102,12 @@ try {
   const same = (rows) => rows.length === before.rows.length && rows.every((row, i) => JSON.stringify(row) === JSON.stringify(before.rows[i]));
   must("every line of the list is as it was", same(await rowsOf(copy)), `${before.rows.length} lines`);
   await step("the list made again from the plans", async () => {
+    // Every line is blotted first, so lines that weren't made again can't pass for ones that were.
+    const blotted = (await pages(copy, "recurringLoad:rows")).length && (await copy.mutation("recurringLoad:blot", { companyId }));
     await copy.mutation("recurringSweep:startRebuild", { companyId });
-    await pause(1_000);
+    while ((await there.query("recurring:access", { companyId })).list !== "ready") await pause(300);
     await settled(copy);
+    return { blotted };
   });
   const again = await rowsOf(copy);
   const changed = again.filter((row, i) => JSON.stringify(row) !== JSON.stringify(before.rows[i])).length;
@@ -116,9 +119,10 @@ try {
   });
   const doubled = (await pages(copy, "recurringLoad:doubles", { companyId })).reduce((sum, page) => sum + page.found, 0);
   must("nothing is booked twice", doubled === 0, `${doubled} doubled`);
-  // Locked down, the company is closed to its team: its Owner is refused until release.
-  const closed = await there.query("recurring:overview", { companyId, asOf: 0 }).then(() => false, () => true);
-  must("nobody is let in before release", closed);
+  // Locking down stops what the company sends, not who may look. Charging is off until the bank's list has been read.
+  const collect = (await there.query("recurringControls:list", { companyId })).rows.find((row) => row.control === "collect");
+  const early = await there.mutation("recurringControls:set", { companyId, control: "collect", on: true, reason: "In a hurry" }).then(() => null, (error) => error.data?.message ?? null);
+  must("charging is off, and can't be switched on before the bank was read", collect?.on === false && Boolean(early), early ?? "it was switched on");
   must("a restore is ready well inside the hour the brief allows", report.restoreSeconds < 3_600, `${report.restoreSeconds} s`);
 } catch (error) {
   code = 1;
