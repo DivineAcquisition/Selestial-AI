@@ -2,8 +2,8 @@
 
 January 2, 2027. What [08-five-views.md](08-five-views.md) describes, checked on branch `claude/eager-clarke-du6znb`, from commit `42c5ee56`.
 
-**Touched for real: nothing.** No message, no payment, no purchase, no customer record, no production read or write, no deploy. Every provider was a
-stand-in. The one thing read from outside was Overture's public release files, to try the loader.
+**Touched for real: nothing.** No message, no payment, no purchase, no customer record, no production read or write, and no deploy but to a
+throwaway backend on one machine. Every provider was a stand-in. The one thing read from outside was Overture's public release files, to try the loader.
 
 ## Verdicts
 
@@ -49,7 +49,7 @@ function were accepted. The one thing added was a small module to reach the ledg
 
 | Check | Result |
 | --- | --- |
-| 600 writers for one company's 500 credits at once (and 12, 60 and 180) | 41 set aside, 492 in all, 8 stay, every time. Each settled three times at once: right, and the ledger added up |
+| 600 writers for one company's 500 credits at once, and 60 and 180 | 41 set aside, 492 in all, 8 stay, every time. Twelve at once: ten set aside, as asked. Each settled three times at once: right, and the ledger added up |
 | 28,047 real businesses in Maryland, through the real load | 12 seconds. Loaded again: nothing doubled |
 | Every page for 12 miles around Rockville | 20,021 businesses in 521 pages, none twice, the same number as counted straight from the file. A page took 92 ms at the middle, 111 ms at the 95th percentile |
 | The heaviest questions: 50 miles, rare kinds, names nobody has | 211 ms at most, against Convex's one-second limit |
