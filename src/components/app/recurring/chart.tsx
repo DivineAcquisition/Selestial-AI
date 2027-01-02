@@ -108,10 +108,10 @@ export function MoneyChart({ data, href }: { data: Data; timezone: string; href:
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-2.5 rounded-[3px] bg-brand-500" /> Received
+          <span aria-hidden className="size-2.5 rounded-[3px] bg-brand-500 dark:bg-brand-600" /> Received
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-2.5 rounded-[3px] border-[1.5px] border-dashed border-brand-500 bg-brand-500/10" /> Expected
+          <span aria-hidden className="size-2.5 rounded-[3px] border-[1.5px] border-dashed border-brand-500 bg-brand-500/10 dark:border-brand-600 dark:bg-brand-600/10" /> Expected
         </span>
         <Link href={href} className={cn("ml-auto", textLink)}>
           See the payments

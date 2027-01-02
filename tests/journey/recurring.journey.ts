@@ -11,6 +11,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { createPlan } from "../../convex/lib/sales/plans";
 import { addMember, company, person } from "../harness";
 import { packageSpec } from "../offerHarness";
+import { without } from "../recurringReference";
 import { homeSpec, publish } from "../salesHarness";
 import { billing } from "../setupBilling";
 import { begin, shot, sound, type Journey } from "./journey";
@@ -87,6 +88,43 @@ it("puts the plans together on the Owner's first visit, and never shows a zero b
   await quiet(page);
   await sound(page, "the overview");
   await shot(page, "02-overview");
+  await context.close();
+});
+
+it("shows what came in by day, as a picture and as a table, in the light and in the dark", async () => {
+  // Three visits done, billed and paid for in cash, a week apart.
+  await j.t.run(async (ctx) => {
+    for (const job of (await ctx.db.query("jobs").collect()).filter((row) => row.planId && plans["Dana Whitfield"]!.endsWith(row.planId)).slice(0, 1)) for (const back of [3, 10, 17]) {
+      await ctx.db.insert("jobs", { ...without(job, "_id", "_creationTime"), startsAt: Date.now() - back * DAY, endsAt: Date.now() - back * DAY + 7_200_000, status: "completed", planDate: day(-back) });
+    }
+  });
+  const done = (await j.t.run((ctx) => ctx.db.query("jobs").collect())).filter((job) => job.status === "completed");
+  for (const [i, job] of done.entries()) {
+    const { invoiceId } = await as.mutation(api.finance.createInvoice, { companyId, jobId: job._id });
+    await as.mutation(api.finance.issueInvoice, { companyId, invoiceId, revision: 0, dueDate: null });
+    // Sent on the day of its visit: a payment never counts before the bill it pays.
+    await j.t.run((ctx) => ctx.db.patch(invoiceId, { issuedAt: job.endsAt }));
+    await as.mutation(api.finance.recordPayment, { companyId, invoiceId, amountCents: 14_000, method: "cash", receivedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date(job.startsAt)), reference: null, note: null, confirmedReceived: true, clientKey: `cash-key-${i}-0000` });
+  }
+  await settle();
+  const { page, context } = await j.open("owner-r");
+  await page.goto("/app/recurring");
+  await page.getByText("$420.00").first().waitFor();
+  // Three days, three bars, and the table says the same.
+  await expect.poll(() => page.locator("tbody td", { hasText: "$140.00" }).count()).toBe(3);
+  await page.getByText("Show as a table").click();
+  await quiet(page);
+  await sound(page, "what came in");
+  await shot(page, "02b-came-in");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await quiet(page);
+  await shot(page, "02c-came-in-dark");
+  await page.goto("/app/recurring/billing");
+  await page.getByText("Owed to you").waitFor();
+  await page.getByRole("button", { name: "Check now" }).click();
+  await quiet(page);
+  await page.getByText(/3 bills checked/).waitFor();
   await context.close();
 });
 
